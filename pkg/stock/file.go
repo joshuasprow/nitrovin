@@ -15,7 +15,9 @@ type Decode func(vin string) (model int32, year *int, ok bool)
 
 // FileSource is a stock file (a vocab.File of kind stock, linked) as a
 // Source: its rows indexed, and its yard rows' VINs decoded, once when it
-// is made, for the life of the process (ADR 0019). It never fails.
+// is made (ADR 0019). It never changes and never fails: a file read again
+// while nitrovin runs is another FileSource, served in this one's place
+// (ADR 0029).
 type FileSource struct {
 	f *vocab.File
 

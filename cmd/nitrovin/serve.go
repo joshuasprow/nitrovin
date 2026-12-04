@@ -94,10 +94,12 @@ func listenAddr(addr string, getenv func(string) string) string {
 
 // serve loads the data and the vocabularies beside it, then listens on
 // addr and serves the API until SIGINT or SIGTERM, when it stops accepting
-// and lets requests in flight finish. A cors origin other than "" lets
-// browsers there call /v1 and /mcp. With NITROVIN_POSTHOG_TOKEN set
-// (newPostHog), its faults and log lines go to PostHog too, and so does
-// the error it stops with.
+// and lets requests in flight finish. While it serves it reads its stock
+// files again, each when the file at its path changes and all of them on
+// SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again. A
+// cors origin other than "" lets browsers there call /v1 and /mcp. With
+// NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
+// to PostHog too, and so does the error it stops with.
 func serve(e *env, addr, cors string) (err error) {
 	ph, err := newPostHog(e.getenv, e.stderr)
 	if err != nil {
@@ -138,15 +140,29 @@ func serve(e *env, addr, cors string) (err error) {
 	defer stop()
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.New(ph.logTo(e.stderr, severityInfo), "nitrovin: ", 0).
-		Printf("serving data %s on http://%s", d.Decoder.Info().DataMonth, ln.Addr())
+	info := log.New(ph.logTo(e.stderr, severityInfo), "nitrovin: ", 0)
+	info.Printf("serving data %s on http://%s", d.Decoder.Info().DataMonth, ln.Addr())
+
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+	ticker := time.NewTicker(stockPoll)
+	defer ticker.Stop()
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		watchStock(ctx, t, ticker.C, hup, reloadLog(info, log.New(ph.logTo(e.stderr, severityWarn), "nitrovin: ", 0)))
+	}()
 
 	select {
 	case err := <-served:
+		stop()
+		<-watched
 		return err
 	case <-ctx.Done():
 	}
 	stop()
+	<-watched // a reload in flight is logged before the logs close
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return srv.Shutdown(ctx)

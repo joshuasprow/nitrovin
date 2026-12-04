@@ -409,6 +409,22 @@ yard's pins nothing: `TestStockPin` (`pkg/vocab`) refuses each fault at
 library's smoke hold `/v1/info` to reporting the shelf's pin and no
 other.
 
+A stock file is read again while `serve` runs
+([ADR 0029](docs/adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)),
+and its tests write copies of `yard-stock` and `shelf-stock` in a
+directory of their own. `go test -race ./pkg/nitrovin` holds
+`Translator.ReloadStock`: `TestReloadStock` (a new file is served, and
+`Info` lists it with its reload), `TestReloadStockRefused` (each fault,
+a missing file and a file that is no longer the same source are refused,
+and the file before stays served), `TestReloadStockShelf` (a shelf, and
+its orphans as drift), `TestReloadStockMidRequest` (a reload landing in
+the middle of a batch changes nothing in it) and
+`TestReloadStockConcurrent` (two files swapped back and forth under
+requests: every answer is of one generation). `cmd/nitrovin`'s
+`TestWatchStock` and `TestWatchStockStart` hold `serve`'s watcher, look
+by look, and `TestServeReload` the built binary: a file renamed over its
+path, `SIGHUP`, `/v1/info` and the log lines.
+
 `testdata/vocab/stock/live/` reads the same three sources through
 connectors ([ADR 0020](docs/adr/0020-request-time-stock-the-postgres-connector.md)):
 a header each, and `views.sql`, a synthetic parts system's and yard
@@ -430,7 +446,9 @@ columns alone, read by the system catalogs' indexes; the others check
 missing and mistyped columns, credentials, as_of, the `READ ONLY`
 transaction, a cancelled and a timed-out query, a full pool, a relation
 that changes, a database lost after its check (and `Close`), a yard with
-no catalog, and a vpic catalog behind a barrier:
+no catalog, and a vpic catalog behind a barrier; and
+`TestExportParityPostgres` renders a yard relation as a stock file by
+ADR 0029's export rules and holds the file to the connector's answers:
 
 ```sh
 docker run -d --name nitrovin-stock -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=stock -p 55432:5432 \

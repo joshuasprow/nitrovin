@@ -487,8 +487,16 @@ A file of `kind: "stock"` loaded with `--vocab`, or in a browser's Vocabularies
 dialog (ADR 0023): one stock source's header
 (`source`, `as_of`, and a shelf's `catalog` and `release`), then one row a line,
 each a shelf part or a yard vehicle. A row is the line, or a connector's relation
-row, a part or vehicle comes from.
+row, a part or vehicle comes from. It is the one kind of file `serve` reloads.
 _Avoid_: inventory file, stock feed
+
+**Reload**:
+Reading a stock file again from its path while `nitrovin serve` runs, and serving
+it in place of the one before (ADR 0029): on a change to the file, or on
+`SIGHUP`. Its outcome is `swapped`, `unchanged` or `refused`; a refused file has a
+fault, and the one before it stays served. In Go, `Translator.ReloadStock`.
+_Avoid_: refresh (that is a new data month), hot reload, sync, snapshot (the file
+read is a stock file)
 
 **Browser's stock**:
 The stock files a visitor's browser holds, loaded in the Vocabularies dialog and

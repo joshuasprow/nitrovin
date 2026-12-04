@@ -50,9 +50,10 @@ func (t *Translator) List(req contract.ListRequest) (contract.List, error) {
 // status. The error is a *contract.Problem, an InvalidRequest for a
 // malformed request, an Internal for a fault in nitrovin. ctx bounds its
 // stock lookups: a stock source that has not answered when ctx ends is
-// unavailable, and the rest of the answer stands.
+// unavailable, and the rest of the answer stands. Every stock list of the
+// answer is of the stock files as one ReloadStock left them (ADR 0029).
 func (t *Translator) Fit(ctx context.Context, req contract.FitRequest) (contract.Fit, error) {
-	return t.core.Fit(ctx, req)
+	return t.fitter().Fit(ctx, req)
 }
 
 // Stocked answers one stocked request (ADR 0028): the vehicles the loaded
@@ -62,22 +63,24 @@ func (t *Translator) Fit(ctx context.Context, req contract.FitRequest) (contract
 // source answered. The error is a *contract.Problem, an InvalidRequest
 // for a malformed request. ctx bounds its lookups, as a fit's.
 func (t *Translator) Stocked(ctx context.Context, req contract.StockedRequest) (contract.Stocked, error) {
-	return t.core.Stocked(ctx, req)
+	return t.fitter().Stocked(ctx, req)
 }
 
 // FitBatch fits requests in order, reading the wall clock once for every
 // request whose Now is zero, as the contract fixes for one HTTP request.
 // It stops at the first error, a *contract.Problem whose pointer names the
 // request ("/3/part"). ctx bounds every fit's stock lookups, as Fit's.
+// The whole batch answers from the stock files as one ReloadStock left
+// them (ADR 0029).
 func (t *Translator) FitBatch(ctx context.Context, reqs []contract.FitRequest) ([]contract.Fit, error) {
-	return t.core.FitBatch(ctx, reqs)
+	return t.fitter().FitBatch(ctx, reqs)
 }
 
 // FitBatchRows is FitBatch with the batch's stock rows once (ADR 0018):
 // every stock list's rows are indexes into one table of the batch's
 // distinct rows (contract.Fitter.FitBatchRows).
 func (t *Translator) FitBatchRows(ctx context.Context, reqs []contract.FitRequest) (contract.FitBatchRows, error) {
-	return t.core.FitBatchRows(ctx, reqs)
+	return t.fitter().FitBatchRows(ctx, reqs)
 }
 
 // decode is the core's decoder: the engine, answering with the Decoder's

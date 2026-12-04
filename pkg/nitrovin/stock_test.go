@@ -35,6 +35,16 @@ func stockTranslator(t *testing.T) *Translator {
 	return tr
 }
 
+// serveStock serves sources as tr's stock sources, as if they had loaded.
+func serveStock(tr *Translator, sources ...stock.Source) {
+	tr.stock.Store(&stockView{sources: sources})
+}
+
+// addStock serves sources after tr's own.
+func addStock(tr *Translator, sources ...stock.Source) {
+	serveStock(tr, append(slices.Clone(tr.stock.Load().sources), sources...)...)
+}
+
 // stockText writes a list as "total: row row …", each row its id, how it
 // matched, and how its number reached the fitment when not directly.
 func stockText(l *contract.StockList) string {
@@ -282,14 +292,16 @@ func TestFitBatchStock(t *testing.T) {
 	var mu sync.Mutex
 	calls := map[string]int{}
 	want := map[string]int{}
-	for i, s := range tr.core.Stock {
-		tr.core.Stock[i] = counting{s, &mu, calls}
+	counted := slices.Clone(tr.stock.Load().sources)
+	for i, s := range counted {
+		counted[i] = counting{s, &mu, calls}
 		lookup := "yard"
 		if s.Info().Holds == stock.Shelf {
 			lookup = "shelf by fitment"
 		}
 		want[s.Info().Name+" "+lookup] = 3
 	}
+	serveStock(tr, counted...)
 	keys := []string{
 		`{"type":"brake-rotor-front","number":"BR-1999"}`,
 		`{"type":"brake-rotor-front","number":"BR-2001"}`,
@@ -615,7 +627,7 @@ func (s failing) Yard(context.Context, []stock.YardQuery, stock.Page) ([]stock.R
 // The rest of the answer stands.
 func TestFitStockUnavailable(t *testing.T) {
 	tr := stockTranslator(t)
-	tr.core.Stock = append(tr.core.Stock,
+	addStock(tr,
 		failing{"live-shelf", stock.Shelf, &stock.Unavailable{Reason: "the database is not answering"}},
 		failing{"live-yard", stock.Yard, errors.New("dial tcp 10.0.0.5:5432: user=stock password=secret")})
 	const liveShelf = "live-shelf live unavailable (the database is not answering)"
@@ -961,7 +973,7 @@ func TestFitStockCancelled(t *testing.T) {
 	tr := stockTranslator(t)
 	deaf := make(chan struct{})
 	defer close(deaf)
-	tr.core.Stock = append(tr.core.Stock, blocking{"slow-shelf", stock.Shelf, nil}, blocking{"deaf-yard", stock.Yard, deaf})
+	addStock(tr, blocking{"slow-shelf", stock.Shelf, nil}, blocking{"deaf-yard", stock.Yard, deaf})
 	req := contract.FitRequest{From: contract.FitFrom{Fitment: &contract.FitmentKey{Type: "brake-rotor-front", Number: "BR-2001"}}, Stock: []string{"shelf", "yard"}, Now: fitNow}
 	const cancelled = "unavailable (" + contract.StockCancelled + ")"
 
@@ -1037,7 +1049,7 @@ func TestFitStockConcurrent(t *testing.T) {
 	tr := stockTranslator(t)
 	var group sync.WaitGroup
 	group.Add(3) // the candidates' shelf, their yard, and shelf_by_vehicle
-	tr.core.Stock = append(tr.core.Stock, rendezvous{"live-shelf", stock.Shelf, &group}, rendezvous{"live-yard", stock.Yard, &group})
+	addStock(tr, rendezvous{"live-shelf", stock.Shelf, &group}, rendezvous{"live-yard", stock.Yard, &group})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	f, err := tr.Fit(ctx, contract.FitRequest{
@@ -1111,7 +1123,7 @@ func TestFitStockPanic(t *testing.T) {
 	for _, kind := range []stock.Kind{stock.KindFile, stock.KindLive} {
 		t.Run(string(kind), func(t *testing.T) {
 			tr := stockTranslator(t)
-			tr.core.Stock = append(tr.core.Stock, panicking{name: "faulty-yard", holds: stock.Yard, kind: kind})
+			addStock(tr, panicking{name: "faulty-yard", holds: stock.Yard, kind: kind})
 			var v any
 			func() {
 				defer func() { v = recover() }()
@@ -1127,7 +1139,7 @@ func TestFitStockPanic(t *testing.T) {
 	// An error it panics with is found through the LookupPanic.
 	tr := stockTranslator(t)
 	damaged := &damagedCatalog{"catalog.compiled"}
-	tr.core.Stock = append(tr.core.Stock, panicking{value: damaged, name: "damaged-yard", holds: stock.Yard, kind: stock.KindLive})
+	addStock(tr, panicking{value: damaged, name: "damaged-yard", holds: stock.Yard, kind: stock.KindLive})
 	var v any
 	func() {
 		defer func() { v = recover() }()
@@ -1144,7 +1156,7 @@ func TestFitStockPanic(t *testing.T) {
 
 	tr = stockTranslator(t)
 	late := panicking{name: "late-yard", holds: stock.Yard, kind: stock.KindLive, release: make(chan struct{}), panicked: make(chan struct{})}
-	tr.core.Stock = append(tr.core.Stock, late)
+	addStock(tr, late)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	f, err := tr.Fit(ctx, req)

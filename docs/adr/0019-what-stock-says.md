@@ -254,3 +254,13 @@ and the price came last.
 - **Additive to `/v1`:** a header without `fields`, and an answer from
   one, are unchanged. No request or answer gains a property but
   `/v1/info`'s.
+
+## Amendment (2026-12-03): a new stock file no longer means a restart
+
+[ADR 0029](0029-a-stock-file-is-read-again-while-nitrovin-runs.md): `serve` reads a
+stock file again when the file at its path changes, and on `SIGHUP`. The new file
+is read, linked and indexed whole, then served in place of the old one; a request
+answers from one or the other, never both. A file with a fault is refused, and the
+one before stays served. `/v1/info` reports the file served and what its latest
+reload came to. "The decode is cached for the life of the process" becomes "for the
+life of the file": a file's VINs are decoded once, as it is read.

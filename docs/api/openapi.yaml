@@ -6,7 +6,9 @@ info:
   description: |
     `nitrovin serve`. Every route answers with the artifact and the
     vocabularies (`--vocab`) the server loaded at startup; the server is
-    ready when it is alive. Wire types live in `decode.schema.json`; the
+    ready when it is alive. Only a stock file is read again while it runs
+    (ADR 0029): `GET /v1/info` reports the file served and its latest
+    reload. Wire types live in `decode.schema.json`; the
     rules this document cannot express (layouts, item order, the clock,
     translation and listing, versioning) are in `README.md` beside it.
 

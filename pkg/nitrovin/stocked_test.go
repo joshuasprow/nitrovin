@@ -87,7 +87,7 @@ func TestStocked(t *testing.T) {
 	}
 
 	live := func(name string) failing { return failing{name: name, holds: stock.Yard} }
-	tr.core.Stock = append(tr.core.Stock,
+	addStock(tr,
 		ranked{failing: live("live-a"), asOf: "2026-11-20", vehicles: []stock.StockedVehicle{
 			{Model: 1850, Year: 2012, Rows: 9, VIN: "VINA1850"}, {Model: 1801, Year: 2015, Rows: 5, VIN: "VINA1801"}, {Model: 1938, Year: 2011, Rows: 5, VIN: "VINA1938"}, {Model: 99999999, Year: 2001, Rows: 1, VIN: "VINDRIFT"}}},
 		ranked{failing: live("live-b"), vehicles: []stock.StockedVehicle{{Model: 1850, Year: 2014, Rows: 4, VIN: "VINB1850"}}},
@@ -112,7 +112,7 @@ func TestStocked(t *testing.T) {
 		t.Errorf("limit 2: %s, %v", stockedText(s), err)
 	}
 
-	tr.core.Stock = append(tr.core.Stock[:1:1], waiting{live("slow")})
+	serveStock(tr, tr.stock.Load().sources[0], waiting{live("slow")})
 	done, cancel := context.WithCancel(ctx)
 	cancel()
 	if s, err := tr.Stocked(done, contract.StockedRequest{}); err != nil || !strings.HasSuffix(stockedSources(s), "slow live unavailable ("+contract.StockCancelled+")") {

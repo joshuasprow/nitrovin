@@ -153,3 +153,13 @@ schema already refused, is refused. That is a breaking change for a file whose
 extension ids or references hold a vertical tab, NEL, NBSP or another category Z
 space: it loaded, and is refused. Of those, the schema accepted only NEL. An id
 with U+FEFF, which the schema refused, now validates, as it always loaded.
+
+## Amendment (2026-12-03): a stock file is read again
+
+[ADR 0029](0029-a-stock-file-is-read-again-while-nitrovin-runs.md): `serve` reads a
+stock file (ADR 0019) again when the file at its path changes, and on `SIGHUP`, and
+serves it in place of the one before with no restart. A faulting file is refused
+and the one before stays served. That is the atomic swap this record declined to
+build, built for stock alone, where a file's rows change every few minutes.
+Vocabularies, extension sets, spines and the catalog still load once: a new one
+still means a restart.

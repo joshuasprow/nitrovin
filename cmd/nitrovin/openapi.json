@@ -4,7 +4,7 @@
     "title": "nitrovin HTTP API",
     "version": "v1",
     "summary": "Offline VIN decoding that answers like NHTSA's vPIC.",
-    "description": "`nitrovin serve`. Every route answers with the artifact and the\nvocabularies (`--vocab`) the server loaded at startup; the server is\nready when it is alive. Wire types live in `decode.schema.json`; the\nrules this document cannot express (layouts, item order, the clock,\ntranslation and listing, versioning) are in `README.md` beside it.\n\nWithin `/v1` changes are additive only: new fields, routes and optional\nparameters. Element names and codes change with data months; that is data,\nnot a breaking change. Pin `element_id` for anything long-lived.\n\nEvery response, refusals, `/mcp` and `/healthz` included, carries\n`Nitrovin-Release: <decoder_version>/<data_month>/<artifact_hash>`, the\nrelease answering, as `GET /v1/info` reports it.\n",
+    "description": "`nitrovin serve`. Every route answers with the artifact and the\nvocabularies (`--vocab`) the server loaded at startup; the server is\nready when it is alive. Only a stock file is read again while it runs\n(ADR 0029): `GET /v1/info` reports the file served and its latest\nreload. Wire types live in `decode.schema.json`; the\nrules this document cannot express (layouts, item order, the clock,\ntranslation and listing, versioning) are in `README.md` beside it.\n\nWithin `/v1` changes are additive only: new fields, routes and optional\nparameters. Element names and codes change with data months; that is data,\nnot a breaking change. Pin `element_id` for anything long-lived.\n\nEvery response, refusals, `/mcp` and `/healthz` included, carries\n`Nitrovin-Release: <decoder_version>/<data_month>/<artifact_hash>`, the\nrelease answering, as `GET /v1/info` reports it.\n",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -1930,6 +1930,55 @@
                   "minimum": 0,
                   "description": "A stock file's rows; absent for a connector and for every other kind."
                 },
+                "reload": {
+                  "type": "object",
+                  "description": "A stock file's latest reload (ADR 0029): what reading it again from its path, while nitrovin runs, came to. Absent for a stock file served as it loaded and never read again, for a connector and for every other kind. The entry's version, blake3, release, drift, fields, pin, as_of and rows are those of the file served, whatever the outcome.",
+                  "required": [
+                    "outcome",
+                    "at"
+                  ],
+                  "properties": {
+                    "outcome": {
+                      "enum": [
+                        "swapped",
+                        "unchanged",
+                        "refused"
+                      ],
+                      "description": "swapped: the file read is served, in place of the one before. unchanged: the file read is the one served, byte for byte. refused: the file read has a fault, or could not be read, and the one before is still served."
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+                      "description": "When the file was read, in UTC whole seconds."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Why a refused file was: its first fault, as file:line: detail, and how many follow it, or why it could not be read. Absent for every other outcome."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "if": {
+                    "properties": {
+                      "outcome": {
+                        "const": "refused"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "reason"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "reason"
+                      ]
+                    }
+                  }
+                },
                 "connector": {
                   "const": "postgres",
                   "description": "How a connector's stock source is read (ADR 0020); absent for a stock file and every other kind."
@@ -2118,6 +2167,11 @@
                             "required": [
                               "rows"
                             ]
+                          },
+                          {
+                            "required": [
+                              "reload"
+                            ]
                           }
                         ]
                       }
@@ -2179,6 +2233,11 @@
                         {
                           "required": [
                             "rows"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "reload"
                           ]
                         },
                         {

@@ -770,8 +770,10 @@ func ReadWorkerConfig(config []byte) (BrowserConfig, error) {
 // release and the server's files, so a new release, or a server restarted
 // with other files, is a new worker, which the browser installs beside
 // the old one and starts once the old one's pages close, or at once when
-// the visitor asks for it (Update now). It is never cached without asking
-// (no-cache), and it alone may run WebAssembly.
+// the visitor asks for it (Update now). A stock file the server reads
+// again while it runs (ADR 0029) is not one: the bytes say what a stock
+// source holds and declares, never its version or hash. It is never
+// cached without asking (no-cache), and it alone may run WebAssembly.
 func (h *Handler) serviceWorker(w http.ResponseWriter, info contract.Info) error {
 	base := assetsPath(Release(info))
 	c := workerConfig{
@@ -789,9 +791,13 @@ func (h *Handler) serviceWorker(w http.ResponseWriter, info contract.Info) error
 		if f.Kind == string(vocab.KindStock) {
 			// Never published: a browser loads stock of its own. It only
 			// needs to know what the server's fit can ask of it, and the
-			// fields its header declares, the columns of its print.
+			// fields its header declares, the columns of its print. Its
+			// version and hash, which no page reads, change with every
+			// reload, and would make each one a new worker.
 			if f.StockCounts != nil {
-				c.Stock = append(c.Stock, configFile(f))
+				w := configFile(f)
+				w.Version, w.Blake3 = "", ""
+				c.Stock = append(c.Stock, w)
 			}
 			continue
 		}
