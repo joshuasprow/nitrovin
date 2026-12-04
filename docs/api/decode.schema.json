@@ -413,6 +413,20 @@
               "pin": { "type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "The one or two of its fields a stock source's header pins (#404), each also in fields: the first held at a print's leading edge beside the row's id, the second at its trailing edge; absent when it pins none and for every other kind." },
               "as_of": { "type": "string", "minLength": 1, "description": "A stock file's time, as its header gives it; absent for a connector, whose rows carry their own, and for every other kind." },
               "rows": { "type": "integer", "minimum": 0, "description": "A stock file's rows; absent for a connector and for every other kind." },
+              "reload": {
+                "type": "object",
+                "description": "A stock file's latest reload (ADR 0029): what reading it again from its path, while nitrovin runs, came to. Absent for a stock file served as it loaded and never read again, for a connector and for every other kind. The entry's version, blake3, release, drift, fields, pin, as_of and rows are those of the file served, whatever the outcome.",
+                "required": ["outcome", "at"],
+                "properties": {
+                  "outcome": { "enum": ["swapped", "unchanged", "refused"], "description": "swapped: the file read is served, in place of the one before. unchanged: the file read is the one served, byte for byte. refused: the file read has a fault, or could not be read, and the one before is still served." },
+                  "at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "description": "When the file was read, in UTC whole seconds." },
+                  "reason": { "type": "string", "minLength": 1, "description": "Why a refused file was: its first fault, as file:line: detail, and how many follow it, or why it could not be read. Absent for every other outcome." }
+                },
+                "additionalProperties": false,
+                "if": { "properties": { "outcome": { "const": "refused" } } },
+                "then": { "required": ["reason"] },
+                "else": { "not": { "required": ["reason"] } }
+              },
               "connector": { "const": "postgres", "description": "How a connector's stock source is read (ADR 0020); absent for a stock file and every other kind." },
               "relation": { "type": "string", "minLength": 1, "description": "The relation a connector's rows are read from, as its header names it; absent otherwise. Never a DSN, host or user." },
               "status": { "enum": ["unchecked", "available", "unavailable"], "description": "A connector's status as its latest connection found it: unchecked until its first lookup connects (nothing connects at load), then available, or unavailable with a reason; absent otherwise." },
@@ -463,11 +477,11 @@
                 "then": {
                   "required": ["source"],
                   "if": { "required": ["connector"] },
-                  "then": { "required": ["relation", "status"], "not": { "anyOf": [{ "required": ["as_of"] }, { "required": ["rows"] }] } },
+                  "then": { "required": ["relation", "status"], "not": { "anyOf": [{ "required": ["as_of"] }, { "required": ["rows"] }, { "required": ["reload"] }] } },
                   "else": { "required": ["as_of", "rows"], "not": { "anyOf": [{ "required": ["relation"] }, { "required": ["status"] }, { "required": ["reason"] }] } }
                 },
                 "else": {
-                  "not": { "anyOf": [{ "required": ["source"] }, { "required": ["catalog"] }, { "required": ["fields"] }, { "required": ["pin"] }, { "required": ["as_of"] }, { "required": ["rows"] }, { "required": ["connector"] }, { "required": ["relation"] }, { "required": ["status"] }, { "required": ["reason"] }] }
+                  "not": { "anyOf": [{ "required": ["source"] }, { "required": ["catalog"] }, { "required": ["fields"] }, { "required": ["pin"] }, { "required": ["as_of"] }, { "required": ["rows"] }, { "required": ["reload"] }, { "required": ["connector"] }, { "required": ["relation"] }, { "required": ["status"] }, { "required": ["reason"] }] }
                 }
               },
               {

@@ -143,6 +143,9 @@ stock files only: a connector needs the nitrovin binary`.
   its heap otherwise.
 - **Handles are thread-safe.** Decode from as many threads as you like on
   one handle. Two handles may hold two data months in one process.
+- **A handle never changes.** Its files are the ones it opened: only
+  `nitrovin serve` reads a stock file again while it runs (ADR 0029). Open
+  another handle to read a new one.
 - **Never unload the library** (`dlclose`, `FreeLibrary`,
   `NativeLibrary.Free`): it starts the Go runtime when it loads, and Go
   cannot be unloaded ([golang/go#11100](https://github.com/golang/go/issues/11100)).

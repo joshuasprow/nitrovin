@@ -104,10 +104,11 @@ uvx openapi-spec-validator docs/api/openapi.yaml
   - 1: nitrovin could not answer (Problem JSON on stderr), or `vocab check` had findings.
   - 2: a usage error or a refusal, with nothing on stdout.
 - **Nulls:** `contract.Null[T]` (zero value = NULL) keeps NULL distinct from `""`. The decoder uses `sqlText` and the artifact's sentinel nulls the same way.
-- **State:** load once, then immutable (ADR 0011).
+- **State:** load once, then immutable (ADR 0011). Only stock changes while nitrovin runs: a connector's rows (ADR 0020), and a stock file, which `serve` reloads whole (ADR 0029).
   - Decoders and Translators are safe for concurrent use, and two data months can coexist in one process.
   - Expensive indexes are built lazily with `sync.OnceValue`. Connectors connect on their first lookup.
   - `Translator.Close` must be called.
+  - A request reads the stock sources once (`Translator.fitter`), so a reload never mixes two files in one answer. Never read a stock file's state from a second place within a request.
 - **Time and context:** the engine and the contract never read the clock. `Now` is set once per request or batch, in UTC, truncated to the second. Only `Fitter.Fit(ctx, …)` takes a context, and it bounds the stock lookups.
 - **Dependency injection:** pass dependencies through struct fields and function values: `Translator.Decode`, `TranslatorConfig.Connect`, and the CLI's `env{stdin, stdout, stderr, getenv, terminal}`. Avoid package globals.
 - **Dependencies:** every `go.mod` requirement has a comment saying why it exists and who imports it. Give a new requirement the same comment.

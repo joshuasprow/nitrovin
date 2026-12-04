@@ -978,9 +978,10 @@ func itemLines(lines []string) []string {
 // withoutSharer is tr with its catalog read as a fitment.Reader alone,
 // not a fitment.Sharer: fit reads related vehicles through ByVehicle.
 func withoutSharer(tr *Translator) *Translator {
-	hidden := *tr
+	hidden := &Translator{d: tr.d, core: tr.core, catalog: tr.catalog}
 	hidden.core.Catalog = struct{ fitment.Reader }{tr.core.Catalog}
-	return &hidden
+	hidden.stock.Store(tr.stock.Load())
+	return hidden
 }
 
 // TestFitRelatedTies: related vehicles that tie on their count, name and

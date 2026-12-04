@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/joshuasprow/nitrovin-data/pkg/artifact"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -79,9 +80,10 @@ type VocabularyFile struct {
 
 // StockCounts describe a stock source (ADR 0019): what it holds, its
 // catalog when a shelf, and the order its header declares of its rows'
-// fields; for a stock file, its time and how many rows it has; for a
-// connector (ADR 0020), how it is read, its relation and its status as
-// its latest connection found it. Never a DSN, host or user.
+// fields; for a stock file, its time, how many rows it has and its latest
+// reload (ADR 0029); for a connector (ADR 0020), how it is read, its
+// relation and its status as its latest connection found it. Never a DSN,
+// host or user.
 type StockCounts struct {
 	Source  string `json:"source"`
 	Catalog string `json:"catalog,omitempty"`
@@ -104,7 +106,35 @@ type StockCounts struct {
 	// connects, then StockAvailable, or StockUnavailable with Reason.
 	Status string `json:"status,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Reload is the latest reload of a stock file (ADR 0029): nil
+	// (absent) for one served as it loaded, never read again, and for a
+	// connector. The file's Version, Blake3, Release, Drift, Fields, Pin,
+	// AsOf and Rows are those of the file served, whatever Reload says.
+	Reload *StockReload `json:"reload,omitempty"`
 }
+
+// StockReload is what the latest reading again of a stock file came to
+// (ADR 0029).
+type StockReload struct {
+	// Outcome is ReloadSwapped, ReloadUnchanged or ReloadRefused.
+	Outcome string `json:"outcome"`
+	// At is when it was read, in UTC to the second.
+	At time.Time `json:"at"`
+	// Reason is why a file was refused: its first fault, and how many
+	// follow it, or why it could not be read. "" (absent) otherwise.
+	Reason string `json:"reason,omitempty"`
+}
+
+// The outcomes of a stock file's reload.
+const (
+	// ReloadSwapped: the file read is served, in place of the one before.
+	ReloadSwapped = "swapped"
+	// ReloadUnchanged: the file read is the one served, byte for byte.
+	ReloadUnchanged = "unchanged"
+	// ReloadRefused: the file read has a fault, or could not be read; the
+	// one before is still served.
+	ReloadRefused = "refused"
+)
 
 // CompiledCatalog is what a compiled catalog records of its compiling
 // (ADR 0021).

@@ -231,3 +231,15 @@ the 1 s statement timeout of single keys.
   and 1.4 s for a server's first request, which connects and checks the columns.
 - **What is left is the view's rows.** The one lookup reads 769 vehicles, each
   through the view's joins; the view, not the lookup, sets that price.
+
+## Amendment (2026-12-03): a file read again is the other way to fresh stock
+
+[ADR 0029](0029-a-stock-file-is-read-again-while-nitrovin-runs.md): a connector was
+the only way to stock that changes while nitrovin runs, and it ties each answer to
+its database's speed at that moment. A stock file is now read again when it
+changes, so a source can render its relation to a file after each sync and be
+served from memory. That is how the first user's yard is deployed, in place of its
+connector: its view ran past the statement timeout for vehicles with many rows.
+ADR 0029 lists what such a file must do to answer as the connector does, and
+`TestExportParityPostgres` holds it to that. The connector is unchanged, and stays
+the way to rows that must be as fresh as the request.

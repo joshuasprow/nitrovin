@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
@@ -15,16 +16,20 @@ import (
 
 // Translator is a Decoder with the vocabularies, extension sets, declared
 // spines, catalog and stock files loaded beside it (ADR 0011, ADR 0012,
-// ADR 0017, ADR 0019): the
-// files never change for its life, and the Decoder stays vocabulary-free.
-// Only a connector's stock (ADR 0020) is read while it runs.
+// ADR 0017, ADR 0019): the vocabularies, extension sets, spines and
+// catalog never change for its life, and the Decoder stays
+// vocabulary-free. Only stock changes while it runs: a connector's
+// (ADR 0020) is read at request time, and a stock file is read again by
+// ReloadStock (ADR 0029).
 // It translates, lists and fits through them (Translate, List, Fit),
 // wrapping the decoder-free core (contract.Translator over a vocab.Set,
 // ADR 0013, and contract.Fitter over the catalog's fitment.Reader,
 // ADR 0018) with the Decoder's engine, and reads the catalog through
 // Catalog. It is safe for concurrent use.
 type Translator struct {
-	d       *Decoder
+	d *Decoder
+	// core's Stock is unset: each request reads stock's sources, once
+	// (fitter).
 	core    contract.Fitter
 	catalog fitment.Reader
 	drift   []vocab.Finding
@@ -38,6 +43,13 @@ type Translator struct {
 	// live are the connectors' sources, by their file's index in Info's
 	// vocabularies: their status is read on every Info.
 	live map[int]stock.Live
+	// stock is the stock a request reads, whole: ReloadStock stores
+	// another, and never changes one (ADR 0029).
+	stock atomic.Pointer[stockView]
+	// reloading holds one ReloadStock at a time, and guards files: the
+	// stock files it reads again, in load order.
+	reloading sync.Mutex
+	files     []*stockFile
 }
 
 // NewTranslator loads files beside d, as --vocab and NITROVIN_VOCAB do: it
@@ -78,9 +90,12 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 	}
 	decode := t.core.Translator.StockDecode(time.Now())
 	live := map[*vocab.File]stock.Live{}
+	view := &stockView{}
+	source := map[*vocab.File]int{} // a stock file's source, in view.sources
 	for _, f := range set.Stock() {
 		if f.Connector == nil {
-			t.core.Stock = append(t.core.Stock, stock.NewFile(f, decode))
+			source[f] = len(view.sources)
+			view.sources = append(view.sources, stock.NewFile(f, decode))
 			continue
 		}
 		var src stock.Live
@@ -92,8 +107,9 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 			src = c.Connect(stock.Declared{File: f, Catalog: catalog, Vehicles: vehicles})
 		}
 		live[f] = src
-		t.core.Stock = append(t.core.Stock, src)
+		view.sources = append(view.sources, src)
 	}
+	t.stock.Store(view)
 	if len(files) > 0 {
 		t.drift = vocab.Drift(m, files)
 	}
@@ -116,14 +132,7 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 		info := base
 		info.Vocabularies = make([]contract.VocabularyFile, len(files))
 		for i, f := range files {
-			v := contract.VocabularyFile{
-				Name:    f.Name,
-				Kind:    string(f.Kind),
-				Version: f.Version,
-				Blake3:  hex.EncodeToString(f.Hash[:]),
-				Path:    f.Path,
-				Drift:   contract.DriftCounts(f.Path, drift),
-			}
+			v := vocabularyFile(f, drift)
 			if c := f.Catalog(); c != nil {
 				ci := c.Info()
 				v.Release, v.FiledUnder, v.Spine, v.Vehicles = ci.Release, ci.FiledUnder, ci.Spine, ci.Vehicles
@@ -142,15 +151,6 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 					}
 				}
 			}
-			if f.Kind == vocab.KindStock {
-				v.Release = f.Release
-				v.StockCounts = &contract.StockCounts{Source: string(f.Holds), Catalog: f.StockCatalog, Fields: f.Fields, Pin: f.Pin, AsOf: f.AsOf}
-				if f.Connector != nil {
-					v.StockCounts.Connector, v.StockCounts.Relation = vocab.ConnectorPostgres, f.Connector.Relation
-				} else {
-					v.StockCounts.Rows = new(len(f.Stock))
-				}
-			}
 			info.Vocabularies[i] = v
 		}
 		return info
@@ -160,10 +160,36 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 		if src, ok := live[f]; ok {
 			t.live[i] = src
 		}
+		if n, ok := source[f]; ok {
+			t.files = append(t.files, &stockFile{index: i, source: n, served: f})
+		}
 	}
 	t.load = infoWith(t.drift)
 	t.info = sync.OnceValue(func() contract.Info { return infoWith(t.all()) })
 	return t, nil
+}
+
+// vocabularyFile is Info's entry of f, with its counts of drift, the
+// findings about it: every kind's but what a catalog adds.
+func vocabularyFile(f *vocab.File, drift []vocab.Finding) contract.VocabularyFile {
+	v := contract.VocabularyFile{
+		Name:    f.Name,
+		Kind:    string(f.Kind),
+		Version: f.Version,
+		Blake3:  hex.EncodeToString(f.Hash[:]),
+		Path:    f.Path,
+		Drift:   contract.DriftCounts(f.Path, drift),
+	}
+	if f.Kind == vocab.KindStock {
+		v.Release = f.Release
+		v.StockCounts = &contract.StockCounts{Source: string(f.Holds), Catalog: f.StockCatalog, Fields: f.Fields, Pin: f.Pin, AsOf: f.AsOf}
+		if f.Connector != nil {
+			v.StockCounts.Connector, v.StockCounts.Relation = vocab.ConnectorPostgres, f.Connector.Relation
+		} else {
+			v.StockCounts.Rows = new(len(f.Stock))
+		}
+	}
+	return v
 }
 
 // connectorCatalog is the catalog a connector's rows name vehicles of, and
@@ -188,7 +214,8 @@ func (t *Translator) Decoder() *Decoder { return t.d }
 // Info is the Decoder's Info with the loaded files and all their drift,
 // model-qualifier included: GET /v1/info. The first call measures the
 // model-qualifier drift (AllDrift); LoadInfo does not. A connector's
-// status is what its latest lookup found.
+// status is what its latest lookup found, and a stock file read again
+// (ReloadStock) is the one served, with what its latest reload came to.
 func (t *Translator) Info() contract.Info { return t.withStatus(t.info()) }
 
 // LoadInfo is Info with only the drift measured at load, no
@@ -196,10 +223,12 @@ func (t *Translator) Info() contract.Info { return t.withStatus(t.info()) }
 // cost (ADR 0015).
 func (t *Translator) LoadInfo() contract.Info { return t.withStatus(t.load) }
 
-// withStatus is info with each connector's status as of now, its own copy
-// of what changes.
+// withStatus is info with each connector's status as of now, and each
+// stock file a reload has read as it is served now: its own copy of what
+// changes.
 func (t *Translator) withStatus(info contract.Info) contract.Info {
-	if len(t.live) == 0 {
+	reloaded := t.stock.Load().reloaded
+	if len(t.live) == 0 && len(reloaded) == 0 {
 		return info
 	}
 	info.Vocabularies = slices.Clone(info.Vocabularies)
@@ -215,12 +244,16 @@ func (t *Translator) withStatus(info contract.Info) contract.Info {
 		}
 		info.Vocabularies[i].StockCounts = &c
 	}
+	for i, v := range reloaded {
+		info.Vocabularies[i] = v
+	}
 	return info
 }
 
-// Drift is the drift findings of the loaded files measured at load (every
-// kind but model-qualifier), in file and line order: what `nitrovin`
-// reports on stderr at load.
+// Drift is the drift findings of the files as they loaded (every kind but
+// model-qualifier), in file and line order: what `nitrovin` reports on
+// stderr at load. A stock file read again since has its own, which
+// ReloadStock returns and Info counts.
 func (t *Translator) Drift() []vocab.Finding { return t.drift }
 
 // AllDrift is Drift with the model-qualifier findings (vocab.ModelDrift),

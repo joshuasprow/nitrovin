@@ -476,7 +476,9 @@ sha256sum --check --ignore-missing checksums.txt
 A **stock file** is one stock source for callers with no database
 ([ADR 0019](adr/0019-what-stock-says.md)): shelf parts, or whole vehicles
 in a self-service yard, that `fit` answers beside its candidates. Any
-number load with `--vocab`, each named in the one namespace; a new file
+number load with `--vocab`, each named in the one namespace. `serve`
+reads one again when it changes
+([Reloading a stock file](#reloading-a-stock-file)); every other file
 means a restart. Its header names the `source` (`shelf` or `yard`), its
 `as_of` time (RFC 3339 or `YYYY-MM-DD`), and for a shelf the `catalog`
 its numbers belong to, which must be loaded, and optionally the catalog
@@ -648,6 +650,83 @@ read with its rows; a source that cannot answer returns
 `*stock.Unavailable`, whose reason the answer shows. `Translator.Fit(ctx,
 req)` passes its `ctx` on: a live source that has not answered when it
 ends is `unavailable`, and the fit returns.
+
+### Reloading a stock file
+
+`nitrovin serve` reads a stock file again while it runs
+([ADR 0029](adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)),
+so stock that changes every few minutes needs neither a restart nor a
+database at request time. Nothing else reloads: a vocabulary, an
+extension set, a spine and the catalog load once, and a connector's file
+has no rows to read.
+
+- **Replace the file by a rename.** Write the new file beside the old one
+  and `mv` it over the path nitrovin loaded: the path then holds a whole
+  file at every moment. `serve` looks at each stock file's path every
+  second and reads a file that has changed and then kept still for one
+  more look, so the new rows answer one to two seconds after the rename.
+- **Or send `SIGHUP`**, which reads every stock file at once, changed or
+  not.
+- **A request sees the old file or the new one.** The new file is read,
+  linked against the loaded vocabularies and catalog and indexed, its
+  VINs decoded, before it takes the old one's place. A fit, a batch and a
+  `stocked` each answer every list from one of them, and a request in
+  flight finishes on the one it began with.
+- **A file with a fault is refused**, and the one before stays served:
+  every fault that stops a stock file from loading, a file that cannot be
+  read, and a file that is no longer the same source (another `name`, the
+  other `source`, or a connector's header: those take a restart). Drift is
+  counted and served, as at load. A refused file is read again when it
+  changes.
+- **`/v1/info` says what is served**: the entry's `version`, `blake3`,
+  `rows`, `as_of` and `drift` are the served file's, and `reload` is what
+  the latest reload came to:
+
+  ```sh
+  curl -s localhost:8080/v1/info | jq -c '.vocabularies[] | select(.kind == "stock") | {name, version, rows, as_of, reload}'
+  ```
+
+  ```json
+  {"name":"yard-stock","version":"2026.11.01","rows":4,"as_of":"2026-11-01T06:30:00Z","reload":{"outcome":"refused","at":"2026-12-01T10:30:41Z","reason":"/srv/stock/yard-stock.jsonl:2: /vehicle: vocabulary \"catalog-models\" has no entry {\"make\":\"Dodge\",\"model\":\"Dakota\"}, so the row could never match (and 1 more)"}}
+  ```
+
+  `outcome` is `swapped`, `unchanged` (the bytes read are the ones
+  served) or `refused`. A file served as it loaded has no `reload`.
+- **Each reload is a line on stderr**: the version, rows and `as_of`
+  served after it, its count of drift findings and how long it took, or
+  the refusal's reason.
+- **Check a file before you replace it.** `nitrovin vocab check` on the
+  new file and the files it links against finds what a reload would
+  refuse, before any instance reads it.
+
+Only `serve` watches its files. `stdio` and `mcp` load once, as the C
+library and a browser do. In Go, `Translator.ReloadStock` reads them
+again when you call it, and answers what each came to.
+
+**A yard rendered from a connector's relation.** A deployment whose yard
+is slow to read at request time can render the relation to a stock file
+after each sync, and serve that. The file answers as the connector does
+when it follows these rules, which
+[ADR 0029](adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)
+explains and `TestExportParityPostgres` holds:
+
+- write `decoded` only when `decoded_make`, `decoded_model` and
+  `decoded_year` are all there;
+- write `vin` only on a row with `decoded`: nitrovin decodes any other
+  VIN as the file loads, and would match the row by a decode its source
+  never made;
+- write `vehicle` and `year` only when the row has every vehicle column
+  and a year, and the vehicle is an entry of the catalog's vehicle
+  vocabulary: one it lacks is a fault;
+- leave out a row that is left naming no vehicle, or has no `id` or
+  `location`: each is a fault, and the connector never answers one;
+- write the lines in `id` order, collated `"C"`;
+- keep the connector's `fields` and `pin` in the header, and write each
+  row's `fields` as the relation has them.
+
+A row then lacks only what these rules leave out of it, a `vin`,
+`vehicle` or `year` that matched nothing, and its own `as_of`: the file
+has one time, its header's.
 
 ### Connectors
 
@@ -891,7 +970,9 @@ their input).
 files and directories (every `*.jsonl` directly in one, in name order).
 Without it, `NITROVIN_VOCAB` is a path list (`:`-separated, `;` on
 Windows). Files load once, with the data, and never change while nitrovin
-runs; restart `serve` to pick up a new file.
+runs; restart `serve` to pick up a new file. Only a stock file is read
+again while `serve` runs
+([Reloading a stock file](#reloading-a-stock-file)).
 
 ```sh
 nitrovin --vocab testdata/vocab info | jq -c '.vocabularies[] | {name, kind, version, drift}'

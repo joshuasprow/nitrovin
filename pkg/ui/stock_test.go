@@ -342,8 +342,9 @@ func TestLibraryStockPage(t *testing.T) {
 // TestWorkerConfigStockFields: the worker's config carries the fields a
 // server's stock source declares (#390), so a browser whose worker
 // answers the page prints the server's stock in the server's columns. A
-// source that declares none is listed in the config as it was, with no
-// fields, and prints an id and a location a row. VIN mode is drawn from
+// source that declares none is listed in the config with no fields, and
+// prints an id and a location a row. No entry says its file's version or
+// hash: a stock file read again (ADR 0029) is the same worker. VIN mode is drawn from
 // the config the server's /sw.js gives. Part-number mode is drawn from
 // the fixture's own list of the server's files (decoderServer.serve),
 // which carries the declared fields as the config does and also the
@@ -394,8 +395,8 @@ func TestWorkerConfigStockFields(t *testing.T) {
 	// the browser's print has the server's columns.
 	srv, browser, entries := beside("shelf-order", "yard-order")
 	for _, want := range []string{
-		`"name":"shelf-order","kind":"stock","version":"2026.11.01"`, `"holds":"shelf","fields":["stock_number","condition","price","warranty"],"pin":["stock_number","price"]}`,
-		`"name":"yard-order","kind":"stock","version":"2026.11.01"`, `"holds":"yard","fields":["stock_number","row","photos"]}`,
+		`"name":"shelf-order","kind":"stock","version":"","blake3":"","holds":"shelf","fields":["stock_number","condition","price","warranty"],"pin":["stock_number","price"]}`,
+		`"name":"yard-order","kind":"stock","version":"","blake3":"","holds":"yard","fields":["stock_number","row","photos"]}`,
 	} {
 		if !strings.Contains(entries, want) {
 			t.Errorf("the config's stock lacks %s:\n%s", want, entries)
@@ -424,12 +425,11 @@ func TestWorkerConfigStockFields(t *testing.T) {
 		t.Errorf("%s in the browser: want the columns the server's stock declares\n%s", partMode, got)
 	}
 
-	// Declared by none: the config's entries are a name, a kind, a
-	// version, a hash and a source's kind, as before a header could
-	// declare any, and the print has no column but the id and the
+	// Declared by none: the config's entries are a name, a kind and a
+	// source's kind, and the print has no column but the id and the
 	// location.
 	srv, browser, entries = beside("shelf-stock", "yard-stock")
-	if strings.Contains(entries, "fields") || !regexp.MustCompile(`^\[\{"name":"shelf-stock","kind":"stock","version":"[^"]*","blake3":"[0-9a-f]{64}","holds":"shelf"\},\{"name":"yard-stock","kind":"stock","version":"[^"]*","blake3":"[0-9a-f]{64}","holds":"yard"\}\]$`).MatchString(entries) {
+	if want := `[{"name":"shelf-stock","kind":"stock","version":"","blake3":"","holds":"shelf"},{"name":"yard-stock","kind":"stock","version":"","blake3":"","holds":"yard"}]`; entries != want {
 		t.Errorf("the config's stock, of sources that declare no field:\n%s", entries)
 	}
 	const rotor = "/?from.vin=1D7RV1GT5AS123456&part.id=brake-rotor-front&fitment.number=BR-2001"

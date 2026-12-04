@@ -488,7 +488,9 @@ and fuzzy matching belong to whoever builds the file.
 it, and translate, list and fit on every surface. A **catalog** (which
 parts fit which vehicles) loads the same way, and `nitrovin fit` reads it,
 and so do **stock files**: shelf parts and yard vehicles a fit answers
-beside its candidates. A stock source can instead be a Postgres table or
+beside its candidates, which `nitrovin serve` reads again when they
+change ([Reloading a stock file](docs/vocabularies.md#reloading-a-stock-file)).
+A stock source can instead be a Postgres table or
 view read at request time, a **connector**: a stock file of one header
 line naming the relation and the environment variable holding its DSN
 ([Connectors](docs/vocabularies.md#connectors)). It is the one thing

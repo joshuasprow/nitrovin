@@ -213,3 +213,46 @@ func (s *Set) vocabulary(name, ptr string) (*File, error) {
 	}
 	return f, nil
 }
+
+// LinkStock links f, a stock file read on its own (Read), to take the
+// place of old, a stock file s was made with or one that took its place
+// since (ADR 0029): it resolves f's rows' parts and vehicles against s's
+// files, as Link does those of a stock file loaded with them. f is
+// refused, with Faults, when it is no stock file, is a connector's, names
+// another source than old or holds the other kind, and for every fault
+// Link finds in a stock file. s is not changed, and neither is old: the
+// caller serves f in old's place.
+func (s *Set) LinkStock(f, old *File) error {
+	switch {
+	case f.Kind != KindStock:
+		return Faults{fault(f.Path, 1, "/kind: the file is %s now, not a stock source: only a stock file is read again", f.Kind.noun())}
+	case f.Name != old.Name:
+		return Faults{fault(f.Path, 1, "/name: the file names %q now, and was loaded as %q: a source keeps its name while nitrovin runs", f.Name, old.Name)}
+	case f.Holds != old.Holds:
+		return Faults{fault(f.Path, 1, "/source: the file holds a %s now, and was loaded holding a %s: a source keeps what it holds while nitrovin runs", f.Holds, old.Holds)}
+	case f.Connector != nil:
+		return Faults{fault(f.Path, 1, "/connector: the file is a connector's now, and was loaded with its rows: a source keeps how it is read while nitrovin runs")}
+	}
+	var catalog *File
+	if s.fitments != nil {
+		catalog = s.fitments.f
+	}
+	if faults := linkStock(f, s.byName, catalog); len(faults) > 0 {
+		return faults
+	}
+	return nil
+}
+
+// StockDrift measures f, a stock file linked beside s's files (Link, or
+// LinkStock), as Drift does a stock file among them: a shelf's orphan
+// rows, and field names that look personal. Findings come in line order.
+func (s *Set) StockDrift(f *File) []Finding {
+	d := newDrifts(s.month, nil)
+	d.f = f
+	var c *Catalog
+	if g := s.byName[f.StockCatalog]; g != nil {
+		c = g.Catalog()
+	}
+	d.stock(c)
+	return d.out
+}

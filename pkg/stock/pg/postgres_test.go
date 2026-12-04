@@ -1566,3 +1566,349 @@ ANALYZE nvtest.vehicles`)
 		t.Logf("Stocked on 200,000 rows, %s: %v", run, time.Since(start).Round(time.Millisecond))
 	}
 }
+
+// exported is one line of a yard's stock file as the export rules write
+// it, but for its fields.
+type exported struct {
+	ID       string            `json:"id"`
+	Location string            `json:"location"`
+	Decoded  map[string]int32  `json:"decoded,omitempty"`
+	VIN      string            `json:"vin,omitempty"`
+	Vehicle  map[string]string `json:"vehicle,omitempty"`
+	Year     *int32            `json:"year,omitempty"`
+}
+
+// export renders a yard relation as a stock file under header, by the
+// rules that make the file answer as the connector does, each because of
+// how the two sources differ:
+//
+//   - decoded is written only when make, model and year are all there:
+//     the connector reads a decode only whole.
+//   - vin is written only on a decoded row. A file decodes the VIN of a
+//     row with no decode as it loads, and matches the row by that; the
+//     connector never decodes, and matches it by its catalog vehicle.
+//     keepVINs breaks this rule, for the test to show what it is for.
+//   - vehicle and year are written only together, and only for a vehicle
+//     its vocabulary has: a file refuses a vehicle it lacks, and a year
+//     alone; the connector never matches either.
+//   - a row left with no route is left out, as is one with no id or
+//     location: a file refuses each, and the connector never answers one.
+//   - lines come in id order, collated "C": the order the connector
+//     answers in, and a file answers in its lines' order.
+//   - fields are the relation's own bytes, as jsonb writes them, which
+//     are the bytes the connector answers: a file serves its lines'
+//     fields as written. The header's fields put both in one order.
+func export(t *testing.T, conn *pgx.Conn, relation, header string, vehicles *vocab.File, keepVINs bool) []byte {
+	t.Helper()
+	rows, err := conn.Query(context.Background(), `SELECT id, location, decoded_make, decoded_model, decoded_year, vin, vehicle_make, vehicle_model, year, fields::jsonb::text
+FROM `+relation+` WHERE id IS NOT NULL AND location IS NOT NULL ORDER BY id COLLATE "C"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var (
+		id, location             string
+		dmake, dmodel, dyear, yr *int32
+		vin, vmake, vmodel, flds *string
+	)
+	out := []byte(header + "\n")
+	if _, err := pgx.ForEachRow(rows, []any{&id, &location, &dmake, &dmodel, &dyear, &vin, &vmake, &vmodel, &yr, &flds}, func() error {
+		line := exported{ID: id, Location: location}
+		decoded := dmake != nil && dmodel != nil && dyear != nil
+		if decoded {
+			line.Decoded = map[string]int32{"make": *dmake, "model": *dmodel, "year": *dyear}
+		}
+		if vin != nil && (decoded || keepVINs) {
+			line.VIN = *vin
+		}
+		if vmake != nil && vmodel != nil && yr != nil {
+			entry := map[string]string{"make": *vmake, "model": *vmodel}
+			if _, known := vehicles.Entry(entry); known {
+				line.Vehicle, line.Year = entry, yr
+			}
+		}
+		if !decoded && line.Vehicle == nil && line.VIN == "" {
+			return nil
+		}
+		b, err := json.Marshal(line)
+		if flds != nil && strings.HasPrefix(*flds, "{") {
+			b = append(append(b[:len(b)-1], `,"fields":`...), *flds+"}"...)
+		}
+		out = append(append(out, b...), '\n')
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestExportParityPostgres: a yard relation rendered as a stock file by
+// the export rules (export) answers as the connector reading the relation
+// does: every fit's yard rows, in the same order, with the same totals,
+// pages, routes, decodes and fields, byte for byte in the same field
+// order, the related vehicles' counts, a batch, and stocked. So a
+// deployment that reloads such a file (ADR 0029) changes where its yard
+// is read from, not what it answers.
+//
+// The relation holds a row for each rule: decoded with and without a
+// catalog vehicle, a decode with no year, a VIN that nitrovin decodes on a
+// row its source did not, a vehicle the vocabulary lacks on a decoded row
+// and on a row with no decode, a vehicle with no year and a year with no
+// vehicle, an empty VIN, a row with no id, and ids whose "C" order is not
+// their natural one.
+//
+// What still differs is what the rules leave out of a row, and is pinned
+// here: a row the connector answers with its VIN, vehicle or year where
+// the file's row has none, each row's own as_of, which a file has one of
+// in its header, and the source block's kind.
+func TestExportParityPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE; CREATE SCHEMA nvtest;
+CREATE TABLE nvtest.vehicles (id text, location text, decoded_make integer, decoded_model integer, decoded_year integer, vin text,
+  vehicle_make text, vehicle_model text, year integer, fields jsonb, as_of timestamptz);
+CREATE INDEX yard_by_model ON nvtest.vehicles (decoded_model, decoded_year);
+CREATE INDEX yard_by_vehicle ON nvtest.vehicles (vehicle_make, vehicle_model, year);
+CREATE VIEW nvtest.yard WITH (security_barrier) AS SELECT * FROM nvtest.vehicles;
+INSERT INTO nvtest.vehicles VALUES
+ ('Y-1',  'north', 476, 1938, 2010, '1D7RV1GT5AS123456', 'Dodge', 'Ram 1500', 2010, '{"row": "B", "color": "red", "stock_number": "Y100", "photos": ["y100-1.jpg", "y100-2.jpg"]}', '2026-12-01 09:45:00+00'),
+ ('Y-10', 'south', 476, 1938, 2010, '1D7RV1GT5AS000010', NULL, NULL, NULL, '{"stock_number": "Y110", "row": "C"}', '2026-12-01 09:45:00+00'),
+ ('Y-2',  'south', NULL, NULL, NULL, '1D7RV1GT5AS123456', 'Chevrolet', 'Silverado 1500', 2010, '{"stock_number": "Y102", "row": "A"}', '2026-12-01 09:30:00+00'),
+ ('Y-3',  'north', 476, 1938, NULL, '1D7RV1GT5AS000003', 'Dodge', 'Ram 1500', 2011, '{"stock_number": "Y103"}', '2026-12-01 09:45:00+00'),
+ ('Y-4',  'north', 476, 1938, 2010, '1D7RV1GT5AS000004', 'Dodge', 'Dakota', 2010, '{"stock_number": "Y104", "price": 1850.00}', '2026-12-01 09:45:00+00'),
+ ('Y-5',  'north', NULL, NULL, NULL, '1D7RV1GT5AS123456', 'Dodge', 'Dakota', 2010, '{"stock_number": "Y105"}', '2026-12-01 09:45:00+00'),
+ ('Y-6',  'north', NULL, NULL, NULL, NULL, 'Dodge', 'Ram 1500', NULL, '{"stock_number": "Y106"}', '2026-12-01 09:45:00+00'),
+ ('Y-7',  'south', 467, 1850, 2010, NULL, 'Chevrolet', 'Silverado 1500', NULL, NULL, '2026-12-01 09:45:00+00'),
+ ('Y-9',  'north', 476, 1938, 2011, '1D7RV1GT5AS000009', 'Dodge', 'Ram 1500', 2011, '{}', '2026-12-01 09:45:00+00'),
+ ('y-8',  'north', 476, 1938, 2010, '', NULL, NULL, 2012, '{"stock_number": "Y108"}', '2026-12-01 09:45:00+00'),
+ (NULL,   'north', 476, 1938, 2010, '1D7RV1GT5AS000000', NULL, NULL, NULL, '{}', '2026-12-01 09:45:00+00')`)
+	t.Cleanup(func() { exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE`) })
+
+	d, err := nitrovin.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fixtures = "../../../testdata/vocab/fitment"
+	const declared = `"fields":["stock_number","row"],"pin":["stock_number"]`
+	liveDir, fileDir, naiveDir := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(dir string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "yard-stock.jsonl"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(liveDir, []byte(`{"format":1,"kind":"stock","name":"yard-stock","version":"1","source":"yard",`+declared+`,"connector":{"postgres":{"relation":"nvtest.yard","dsn_env":"DSN"}}}`+"\n"))
+	live := open(t, d, map[string]string{"DSN": u.String()}, fixtures, liveDir)
+	t.Cleanup(live.Close)
+	var vehicles *vocab.File
+	committed, err := vocab.Open(fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range committed {
+		if f.Name == "catalog-models" {
+			vehicles = f
+		}
+	}
+	const header = `{"format":1,"kind":"stock","name":"yard-stock","version":"2026-12-01T10:00:00Z","source":"yard","as_of":"2026-12-01T10:00:00Z",` + declared + `}`
+	rendered := export(t, conn, "nvtest.yard", header, vehicles, false)
+	write(fileDir, rendered)
+	file := open(t, d, nil, fixtures, fileDir)
+	write(naiveDir, export(t, conn, "nvtest.yard", header, vehicles, true))
+	naive := open(t, d, nil, fixtures, naiveDir)
+
+	var ids []string
+	for _, l := range strings.Split(strings.TrimSpace(string(rendered)), "\n")[1:] {
+		var row struct{ ID string }
+		if err := json.Unmarshal([]byte(l), &row); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, row.ID)
+	}
+	if want := []string{"Y-1", "Y-10", "Y-2", "Y-3", "Y-4", "Y-7", "Y-9", "y-8"}; !slices.Equal(ids, want) {
+		t.Fatalf("the file's rows %q; want %q: in \"C\" order, without the rows that name no vehicle or no id", ids, want)
+	}
+
+	// left is what the rules leave out of a row that the connector's row
+	// has: the only difference between the two sources' rows.
+	left := map[string][]string{
+		"Y-2": {"vin"},             // a VIN with no decode
+		"Y-3": {"vin"},             // a decode with no year is none
+		"Y-4": {"vehicle", "year"}, // a vehicle its vocabulary lacks
+		"Y-7": {"vehicle"},         // a vehicle with no year
+		"y-8": {"year"},            // a year with no vehicle
+	}
+	seen := map[string]bool{}
+	// same fails unless the two answers are one but for left, each row's
+	// as_of and the source blocks' kind and time.
+	same := func(what string, fromLive, fromFile any) {
+		t.Helper()
+		a, b := decoded(t, fromLive), decoded(t, fromFile)
+		var blocks int
+		sourcesOf(a, func(block map[string]any) {
+			blocks++
+			if block["kind"] != "live" || block["connector"] != "postgres" || block["relation"] != "nvtest.yard" || block["status"] != "available" {
+				t.Errorf("%s: live block %v", what, block)
+			}
+			for _, k := range []string{"kind", "connector", "relation", "as_of"} {
+				delete(block, k)
+			}
+		})
+		sourcesOf(b, func(block map[string]any) {
+			if block["kind"] != "file" || block["as_of"] != "2026-12-01T10:00:00Z" || block["status"] != "available" {
+				t.Errorf("%s: file block %v", what, block)
+			}
+			delete(block, "kind")
+			delete(block, "as_of")
+		})
+		if blocks == 0 {
+			t.Errorf("%s: no source block", what)
+		}
+		// What is left out is taken from the connector's rows, which
+		// must have it: the answers are then equal only if the file's
+		// rows have none of it.
+		stockListsOf(a, func(l map[string]any) {
+			for _, r := range l["rows"].([]any) {
+				row := r.(map[string]any)
+				id := row["id"].(string)
+				seen[id] = true
+				if row["as_of"] == nil {
+					t.Errorf("%s: live row %s has no as_of", what, id)
+				}
+				delete(row, "as_of")
+				for _, k := range left[id] {
+					if row[k] == nil {
+						t.Errorf("%s: the connector's row %s has no %s", what, id, k)
+					}
+					delete(row, k)
+				}
+			}
+		})
+		if !reflect.DeepEqual(a, b) {
+			ja, _ := json.Marshal(a)
+			jb, _ := json.Marshal(b)
+			t.Errorf("%s\nlive %s\nfile %s", what, ja, jb)
+		}
+	}
+	// fieldsOf are an answer's rows' fields as served, in answer order.
+	fieldsOf := func(fits ...contract.Fit) []string {
+		var out []string
+		list := func(l *contract.StockList) {
+			if l != nil {
+				for _, r := range l.Rows {
+					out = append(out, r.ID+" "+string(r.Fields))
+				}
+			}
+		}
+		for _, f := range fits {
+			for _, c := range f.Candidates {
+				list(c.Yard)
+			}
+			list(f.Yard)
+		}
+		return out
+	}
+	ask := func(tr *nitrovin.Translator, request string) contract.Fit {
+		t.Helper()
+		req, err := contract.ParseFitRequest([]byte(request))
+		if err != nil {
+			t.Fatalf("%s: %v", request, err)
+		}
+		req.Now = fitNow
+		f, err := tr.Fit(context.Background(), req)
+		if err != nil {
+			t.Fatalf("%s: %v", request, err)
+		}
+		return f
+	}
+
+	const rotor = `"from":{"fitment":{"type":"brake-rotor-front","number":"BR-2001"}},"stock":["yard"]`
+	const ram = `"from":{"vocabulary":"catalog-models","entry":{"make":"Dodge","model":"Ram 1500"}},"model_year":2010`
+	requests := []string{
+		`{` + rotor + `}`,
+		`{` + rotor + `,"location":["north"]}`,
+		`{` + rotor + `,"stock_fields":["row","stock_number","vin"]}`,
+		`{"from":{"fitment":{"type":"brake-rotor-front","number":"BR-2002"}},"stock":["yard"]}`,
+		`{"from":{"fitment":{"type":"engine","number":"EN-57"}},"stock":["yard"],"limit":3}`,
+		`{` + ram + `,"part":{"vocabulary":"part-codes","entry":{"code":"ROT"}},"stock":["yard"]}`,
+		`{"from":{"vocabulary":"catalog-models","entry":{"make":"Chevrolet","model":"Silverado 1500"}},"model_year":2010,"part":{"spine":"part-types","id":"brake-rotor-front"},"stock":["yard"]}`,
+		`{"from":"1D7RV1GT5AS123456","related":true,"stock":["yard"]}`,
+		`{"from":{"model":1850},"model_year":2010,"related":true,"stock":["yard"]}`,
+	}
+	// Every page of the rotor's yard, two rows at a time, by its cursor.
+	for after := ""; ; {
+		req := `{` + rotor + `,"limit":2` + after + `}`
+		requests = append(requests, req)
+		next := ask(file, req).Next
+		if next == "" {
+			break
+		}
+		after = `,"after":"` + next + `"`
+	}
+	if got, want := stockIDs(t, fitJSON(t, live, requests[0])), "yard 8: Y-1/vin Y-10/vin Y-2/catalog-vehicle Y-3/catalog-vehicle Y-4/vin Y-7/vin Y-9/vin y-8/vin"; got != want {
+		t.Fatalf("the connector's rotor yard\n%s\nwant\n%s", got, want)
+	}
+	if got, want := fieldsOf(ask(file, requests[0]))[0], `Y-1 {"stock_number": "Y100", "row": "B", "color": "red", "photos": ["y100-1.jpg", "y100-2.jpg"]}`; got != want {
+		t.Errorf("the file's first row's fields\n%s\nwant, in the header's order and as jsonb writes them\n%s", got, want)
+	}
+	reqs := make([]contract.FitRequest, len(requests))
+	for i, req := range requests {
+		a, b := ask(live, req), ask(file, req)
+		same(req, a, b)
+		if got, want := fieldsOf(b), fieldsOf(a); !slices.Equal(got, want) {
+			t.Errorf("%s: fields as served\nfile %q\nlive %q", req, got, want)
+		}
+		if reqs[i], err = contract.ParseFitRequest([]byte(req)); err != nil {
+			t.Fatal(err)
+		}
+		reqs[i].Now = fitNow
+	}
+	for id := range left {
+		if !seen[id] {
+			t.Errorf("no answer held row %s: its difference is not pinned", id)
+		}
+	}
+	for _, id := range []string{"Y-5", "Y-6"} {
+		if seen[id] {
+			t.Errorf("an answer held row %s, which names no vehicle the connector reads", id)
+		}
+	}
+
+	a, err := live.FitBatch(context.Background(), reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := file.FitBatch(context.Background(), reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same("the requests as one batch", a, b)
+	if got, want := fieldsOf(b...), fieldsOf(a...); !slices.Equal(got, want) {
+		t.Errorf("the batch's fields as served\nfile %q\nlive %q", got, want)
+	}
+
+	for _, req := range []contract.StockedRequest{{}, {Limit: 1}, {Location: []string{"south"}}, {Location: []string{"north"}, Limit: 5}} {
+		a, err := live.Stocked(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := file.Stocked(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(fmt.Sprintf("stocked %+v", req), a, b)
+	}
+	s, err := file.Stocked(context.Background(), contract.StockedRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Vehicles) != 1 || s.Vehicles[0].VIN != "1D7RV1GT5AS000004" || s.Vehicles[0].ModelYear != 2010 || s.Vehicles[0].Yard != 4 {
+		t.Errorf("the file's stocked %+v; want the 2010 Ram alone, 4 rows, by the least of their VINs: a Silverado with no VIN is passed over", s.Vehicles)
+	}
+
+	// What the VIN rule is for. Kept on every row, a VIN with no decode
+	// is decoded as the file loads: Y-2, a Silverado to its source, and
+	// Y-3 are answered as the Rams their VINs decode to, and Y-5, which
+	// the connector never answers, is a ninth row.
+	if got, want := stockIDs(t, fitJSON(t, naive, requests[0])), "yard 9: Y-1/vin Y-10/vin Y-2/vin Y-3/vin Y-4/vin Y-5/vin Y-7/vin Y-9/vin y-8/vin"; got != want {
+		t.Errorf("a file that keeps every VIN\n%s\nwant\n%s", got, want)
+	}
+}

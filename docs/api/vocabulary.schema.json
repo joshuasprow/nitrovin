@@ -209,7 +209,7 @@
     },
     "StockHeader": {
       "type": "object",
-      "description": "A stock file's header (ADR 0019): one stock source, shelf parts or yard vehicles. Without connector, its rows are the file's lines, for callers with no database; a new file means a restart. With connector, the file is this header alone, and its rows are read from a database relation at request time (ADR 0020). A deployment loads any number.",
+      "description": "A stock file's header (ADR 0019): one stock source, shelf parts or yard vehicles. Without connector, its rows are the file's lines, for callers with no database; nitrovin serve reads the file again when it changes, and serves it in place of the one before unless it has a fault (ADR 0029). With connector, the file is this header alone, and its rows are read from a database relation at request time (ADR 0020). A deployment loads any number.",
       "required": ["format", "kind", "name", "version", "source"],
       "additionalProperties": false,
       "properties": {

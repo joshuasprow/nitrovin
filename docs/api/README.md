@@ -484,7 +484,11 @@ specifies.
   order. Without `--vocab`, `NITROVIN_VOCAB` is a path list (`:`-separated,
   `;` on Windows); flags replace it, as `--data` replaces `NITROVIN_DATA`.
   Files load once, with the data, and never change for the life of the
-  process: `serve` picks up new files on restart.
+  process: `serve` picks up new files on restart. A stock file is the one
+  exception ([ADR 0029](../adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)):
+  `serve` reads it again when the file at its path changes, and on
+  `SIGHUP`, and serves it in place of the one before
+  ([Reloading a stock file](../vocabularies.md#reloading-a-stock-file)).
 - **Compiled catalogs.** A file named on `--vocab` that begins with the
   compiled catalog's magic, `nvcatalg`, loads as a compiled catalog
   (ADR 0021), which `nitrovin vocab compile` writes: it opens in
@@ -624,7 +628,15 @@ specifies.
   one, and its counts of `fitments`, `applications`, `redirects`,
   `retired` numbers and `filings`, its (entry, fitment) pairs (0 without a
   `filed_under` vocabulary); a stock file its `source`, a
-  shelf's `catalog` and `release`, its `as_of` and its `rows`; a stock
+  shelf's `catalog` and `release`, its `as_of` and its `rows`, each the
+  file's that is served now, and, once `serve` has read it again
+  ([ADR 0029](../adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)),
+  `reload`: `{"outcome", "at", "reason"}`, the latest reload's outcome
+  (`swapped`: the file read is served; `unchanged`: it is the one served,
+  byte for byte; `refused`: it has a fault or could not be read, and the
+  one before is still served), when the file was read, in UTC whole
+  seconds, and a refusal's reason, its first fault as `file:line: detail`
+  and how many follow it; a stock
   connector ([ADR 0020](../adr/0020-request-time-stock-the-postgres-connector.md))
   its `source`, a shelf's `catalog`, `connector: "postgres"`, its
   `relation` and its `status`: `unchecked` until its first lookup connects

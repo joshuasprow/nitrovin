@@ -794,7 +794,9 @@ func TestServiceWorker(t *testing.T) {
 	// compiles none (ADR 0023), and what the pages read of it: its spine,
 	// its vehicle vocabulary and its filed-under vocabulary (#393). Its
 	// stock is never published either: the worker learns each source's
-	// name and kind, which the page's fit asks the server for (#323).
+	// name and kind, which the page's fit asks the server for (#323),
+	// and never its version or hash, which change with every reload
+	// (ADR 0029).
 	withCatalog := testInfo
 	catalog := contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "fleet", FiledUnder: "part-codes"}
 	yard := contract.VocabularyFile{Name: "yard-stock", Kind: "stock", Version: "2", Blake3: "ef56", StockCounts: &contract.StockCounts{Source: "yard", Rows: new(4)}}
@@ -812,9 +814,27 @@ func TestServiceWorker(t *testing.T) {
 		t.Errorf("the server's catalog, read back: %+v; want %+v", got, catalog)
 	}
 	if !slices.ContainsFunc(read, func(v contract.VocabularyFile) bool {
-		return v.Name == yard.Name && v.Kind == yard.Kind && v.Version == yard.Version && v.Blake3 == yard.Blake3 && v.StockCounts != nil && v.Source == "yard"
+		return v.Name == yard.Name && v.Kind == yard.Kind && v.Version == "" && v.Blake3 == "" && v.StockCounts != nil && v.Source == "yard"
 	}) {
-		t.Errorf("the worker's config with a server's stock: %+v", read)
+		t.Errorf("the worker's config with a server's stock: %+v; want its name and kind, and no version or hash", read)
+	}
+	// The stock file read again, with other rows, is the same worker; its
+	// header declaring other fields, which the page prints, is another.
+	reloaded := withCatalog
+	reloaded.Vocabularies = slices.Clone(withCatalog.Vocabularies)
+	last := len(reloaded.Vocabularies) - 1
+	reloaded.Vocabularies[last] = contract.VocabularyFile{Name: "yard-stock", Kind: "stock", Version: "3", Blake3: "0a1b", StockCounts: &contract.StockCounts{Source: "yard", Rows: new(9), AsOf: "2026-12-01"}}
+	sw := func(info contract.Info) string {
+		t.Helper()
+		_, _, body := response(t, New(backend{info: info}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")}), "GET", "/sw.js", nil)
+		return body
+	}
+	if got := sw(reloaded); got != body {
+		t.Errorf("/sw.js after a stock file was read again:\n%s\nwant the worker unchanged\n%s", got, body)
+	}
+	reloaded.Vocabularies[last].StockCounts = &contract.StockCounts{Source: "yard", Rows: new(9), Fields: []string{"row"}}
+	if got := sw(reloaded); got == body || !strings.Contains(got, `"holds":"yard","fields":["row"]`) {
+		t.Errorf("/sw.js after a stock file's header declared fields:\n%s\nwant another worker, with them", got)
 	}
 	if status, _, body := response(t, hc, "GET", FilePath(withCatalog, catalog), nil); status != 404 || !strings.Contains(body, "publishes no catalog") {
 		t.Errorf("the server's catalog's URL: %d\n%s", status, body)
