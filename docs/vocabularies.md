@@ -57,6 +57,22 @@ Names (`name` in the header) share one namespace across all six, and
 the schema does not name refuses the file, so a typo never passes
 silently.
 
+**`"server_only": true`**, in a vocabulary's, extension set's, spine's or
+profile's header, keeps the file on the server that loads it (#440). It
+answers translate and fit there exactly as before, but `serve` never
+publishes it on the file route (`404`), never sends it to a browser,
+and `list` neither names it in the catalog nor pages it (an
+`#invalid-request` at `/of`). `/v1/info` still names it, its kind and
+version, with `"server_only": true`, so you can check what is kept back.
+`false`, or no field, publishes the file as before; a catalog and stock
+are never published anyway, and take no such field. Mark a file built from
+licensed data (an interchange catalog's names, a yard system's codes, a
+spine a licensed catalog defines): access control decides who opens the
+page, not what they can take from it. The mark stops bulk copying, not
+what one answer says: a translation still carries the names and ids it
+reached. [Keeping a vocabulary private](#keeping-a-vocabulary-private)
+says what that means in a browser.
+
 ## A vehicle vocabulary
 
 [`testdata/vocab/fleet.jsonl`](../testdata/vocab/fleet.jsonl) begins:
@@ -1267,7 +1283,8 @@ curl localhost:8080/v1/vocabularies
 curl 'localhost:8080/v1/vocabularies/fleet/entries?where.make=dodge&limit=2'
 ```
 
-`serve` also publishes each loaded file but a catalog, byte for byte, for a browser that
+`serve` also publishes each loaded file but a catalog, stock and a
+server-only file, byte for byte, for a browser that
 translates locally
 ([ADR 0013](adr/0013-browser-vocabularies-in-a-service-worker.md)), at
 `/ui/r/<release>/vocab/<blake3>/<name>.jsonl`, where the release is
@@ -1725,3 +1742,19 @@ built from licensed names (a parts catalog, a marketplace's compatibility
 data) is yours to build and load under your own licence, and stays on the
 machines you load it on. A catalog stays on its server: `serve` neither
 publishes it nor offers it to the browser.
+
+`serve` does publish every other file it loads, for the page's browser
+translation, unless its header says `"server_only": true`
+([The six kinds](#the-six-kinds)). A server-only file is left out of
+the Service Worker's files and its files panel. A server file that needs
+one, a part vocabulary on a server-only spine or a profile speaking a
+server-only vocabulary, is withheld from the browser too, listed in the
+panel with why; a file a visitor picks that needs one is refused with the
+same words, since the browser would link it short. While the server holds
+any server-only file, the page at `/` is the server's answer, not the
+browser's, so its "Also known as" and parts that fit still name what those
+files reach. A visitor's own files still load, and their entry lists
+still answer in the browser, but the page does not translate through
+them on such a server. `nitrovin vocab check` says on stderr which
+files it checked are server-only, so a file left unmarked shows before a
+deploy.

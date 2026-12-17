@@ -573,6 +573,13 @@ speaks, and its rules, each dropping a row, or only a row's field, with a
 **reason code**, the field to fix and its **fix**. In Go, `vocab.Profile`.
 _Avoid_: partner config, ruleset, adapter, spec, feed rules, integration
 
+**Server-only**:
+A vocabulary, extension set, spine or profile whose header says
+`"server_only": true` (#440): it answers on the server that loads it, and
+never leaves it as a file, by the file route, the browser or `list`.
+`/v1/info` still names it. A catalog and stock are never published anyway.
+_Avoid_: private, hidden, secret, restricted
+
 **Reason code**:
 A rule's `reason`, unique in its **profile** and kept across its versions, so
 a caller can key on why a partner drops a row (`no-price`, `unmapped-model`).

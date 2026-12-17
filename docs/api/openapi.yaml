@@ -412,8 +412,8 @@ paths:
       summary: What is loaded, by name.
       description: |
         The catalog: vPIC, then every loaded vocabulary, extension set and
-        declared spine, in load order. It is neither filtered nor paged, so
-        any query parameter is refused.
+        declared spine, in load order, but a server-only one (#440). It is
+        neither filtered nor paged, so any query parameter is refused.
       responses:
         '200':
           description: The catalog, its entries `CatalogEntry` values.
@@ -442,7 +442,8 @@ paths:
         vocabulary's fields; for vPIC vehicles one of `make`, `model` and
         `ext`, a second refused), each line then holding only the matching
         vehicles' applications; no other field. Every parameter
-        is given at most once, and an unknown one is refused.
+        is given at most once, and an unknown one is refused. A
+        server-only file (#440) is refused, `#invalid-request` at `/of`.
       parameters:
         - name: name
           in: path
