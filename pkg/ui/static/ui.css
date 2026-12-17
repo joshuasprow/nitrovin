@@ -84,7 +84,7 @@ body { --bg: #dcecf7; --fg: #14181d; --muted: #47515c; --line: #9fb3c2; --faint:
      height for a row: a tag laid long, the picker, a blank strip. A row
      is in rem, as the type on it is. */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --inset: 12px; --row: 3rem;
-  /* The type roles (docs/design/page.md, "Tokens"): a font and a
+  /* The type roles (ADR 0027's look, "Tokens"): a font and a
      tracking each, in rem, so a visitor's font setting scales them. A
      micro label and a key's word are never under 11px. */
   --type-micro: 700 max(11px, .6875rem)/1.2 var(--cell-font);
@@ -1266,7 +1266,7 @@ button.linkish:active { transform: none; box-shadow: none; }
    with more beyond it. The details take the focus there as on a wider
    page, and the line is what a keyboard scrolls from them.
    No line runs from the cards to the block here, a knowing break of rule
-   7 (docs/design/page.md): at rest the words are past the line's end,
+   7 of ADR 0027's look: at rest the words are past the line's end,
    and lines that followed them would need a view timeline a word. */
 @media (max-width: 34rem) {
   :root { --held: 2.75rem; }

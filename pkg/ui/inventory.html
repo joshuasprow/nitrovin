@@ -50,7 +50,7 @@ in a noscript: with it, the worker's panel draws the loader instead. */}}
 
 {{define "inventory" -}}
 <h1>{{.Title}}</h1>
-<p><a href="/">VIN decoder</a></p>
+<p><a href="/?from.vin=">VIN decoder</a></p>
 {{with .Inputs}}{{template "inventory-inputs" .}}{{end}}
 {{- with .What}}<p class="inventory-what">{{.}}{{if $.Invented}} Every value in it is invented.{{end}}</p>
 {{end}}

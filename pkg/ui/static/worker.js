@@ -25,6 +25,11 @@
 //   Scoring it sends the server its VINs, to POST /v1/decode, and no
 //   row. The Demo Yard and a stock source are the server's, so their
 //   pages are the server's answers, with JavaScript on or off.
+// - The landing (/ with no question of the plate's, pkg/ui's landing.go)
+//   is the server's when the server opens / on an inventory of its own
+//   (config.landing): it scores the server's Demo Yard or stock against
+//   the server's profiles. On a visitor's file (file=) it is the
+//   module's, as that file's inventory page is.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -53,7 +58,7 @@
 const config = self.nitrovinConfig;
 const CACHE = 'nitrovin ' + config.release;
 // The assets a page or the module needs, kept per release.
-const ASSETS = ['htmx.min.js', 'ui.css', 'copy.js', 'plate.js', 'vocab.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
+const ASSETS = ['htmx.min.js', 'ui.css', 'landing.css', 'landing.js', 'copy.js', 'plate.js', 'vocab.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
   .map((name) => config.assets + '/' + name);
 // The header the server names its release in (pkg/ui's ReleaseHeader).
 const RELEASE = 'Nitrovin-Release';
@@ -282,6 +287,16 @@ const DOWNLOAD = '/ui/files/catalog';
 // change the browser's inventory files.
 const INVENTORY = '/ui/inventory';
 const INVENTORY_POSTS = ['/ui/inventory/map', '/ui/inventory/remove'];
+// LANDING_KEYS and LANDING_PREFIXES are the query keys of the landing,
+// LANDING_PATHS its request's body, its lanes section and a vehicle's
+// request body (landing.go, lanes.go, vehicles.go). The landing is the
+// server's when it opens / on an inventory of its own (config.landing),
+// but for a visitor's file (file=), which only this browser holds; on
+// a server with none, / is the page's, as below.
+const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'vehicle', 'make', 'q', 'page'];
+const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
+const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/yard/request'];
+const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));
 
 // fileName is the name a downloaded catalog is saved as.
 const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
@@ -310,7 +325,12 @@ async function download() {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
-  if (INVENTORY_POSTS.includes(url.pathname) || (url.pathname === INVENTORY && url.searchParams.has('file'))) {
+  const landing = (url.pathname === PAGE && [...url.searchParams.keys()].every(landingKey)) || LANDING_PATHS.includes(url.pathname);
+  if (landing && !url.searchParams.has('file') && (config.landing || url.pathname !== PAGE)) {
+    e.respondWith(network(e.request));
+    return;
+  }
+  if (INVENTORY_POSTS.includes(url.pathname) || ((url.pathname === INVENTORY || landing) && url.searchParams.has('file'))) {
     e.respondWith(kept(e.request, () => serve(e.request)));
     return;
   }

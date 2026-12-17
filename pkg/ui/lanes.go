@@ -1,0 +1,1362 @@
+package ui
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
+)
+
+// The landing's lanes (#430, ADR 0031): one part, handed lane to lane.
+// The leftmost lane holds the part as it was typed or pasted; each
+// lane after it writes the part in its own language from the lane to its
+// left alone: GET /v1/translate from the left lane's names into its own
+// vocabularies, and POST /v1/acceptance of the left lane's fields against
+// its profile. A lane gets only what its left neighbour could say, so the
+// order changes the answer: a name nothing to the left could give is a
+// gap, and a name that reads as several is a choice the visitor makes,
+// which then flows on. Nothing waits on a guess: an open choice stops
+// that name until it is made.
+//
+// One GET form carries it all, so it works without JavaScript: the order
+// (lanes), the leftmost lane's fields (f.<field>), each choice made
+// (pick.<lane>.<vocabulary>), what narrows a long choice
+// (filter.<lane>.<vocabulary>), and a move (move=<lane>:left, :right or
+// :<index>), which the move buttons submit and which answers with a
+// redirect to the moved chain. landing.js drags, moves, narrows as it is
+// typed and redraws the section in place from lanesPath.
+
+const (
+	lanesParam   = "lanes"
+	moveParam    = "move"
+	fieldPrefix  = "f."
+	pickPrefix   = "pick."
+	filterPrefix = "filter."
+	// choiceFilterAt is the most options a choice shows without a filter.
+	choiceFilterAt = 8
+	// yardLane is the inventory's own lane: the yard's words.
+	yardLane = "yard"
+	// lanesPath answers the lanes section alone, for landing.js.
+	lanesPath = "/ui/landing/lanes"
+)
+
+// laneFacts are the row fields a lane hands on as they are: no vocabulary
+// names them, so no translation changes them; a partner's not-carried
+// rule drops them.
+var laneFacts = []string{"stock_number", "oe_number", "grade", "price", "side", "location"}
+
+// laneParts are the row fields that name a part in a vocabulary.
+var laneParts = []string{"part_code", "interchange"}
+
+// laneSpec is one lane's language: the vocabularies it names a part and a
+// vehicle in.
+type laneSpec struct {
+	ID, Name, Kind string
+	Profile        bool
+	Parts          []laneVocab
+	// Vehicles is the vocabulary a partner names a vehicle in; nil for the
+	// yard, which names it by VIN, and for a partner on vPIC itself.
+	Vehicles *laneVocab
+}
+
+// laneVocab is a vocabulary a lane speaks: its name and entry fields, and
+// for the yard the row field its entries are (part_code, interchange).
+type laneVocab struct {
+	Name   string
+	Fields []string
+	Row    string
+}
+
+// label is the vocabulary's entry in words: its fields'.
+func (v laneVocab) label() string {
+	if v.Row != "" {
+		return fieldLabel(v.Row)
+	}
+	labels := make([]string, len(v.Fields))
+	for i, f := range v.Fields {
+		labels[i] = vocabFieldLabel(f)
+	}
+	return strings.Join(labels, " · ")
+}
+
+// vocabFieldLabel is a vocabulary's field in words.
+func vocabFieldLabel(f string) string {
+	switch f {
+	case "interchange", "vin", "part_code", "oe_number":
+		return fieldLabel(f)
+	case "code":
+		return "Part code"
+	}
+	s := strings.ReplaceAll(f, "_", " ")
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// laneHeld is what one lane holds of the part: its names in the lane's
+// vocabularies, the VIN and model year when known, and the facts it
+// carries.
+type laneHeld struct {
+	parts   []heldEntry
+	vehicle *heldEntry
+	vin     string
+	year    string
+	facts   map[string]string
+}
+
+// heldEntry is one name: an entry of a vocabulary, and what it reads as on
+// the spine ("Alternator", "2014 Acura ILX").
+type heldEntry struct {
+	Vocab string
+	Entry map[string]string
+	Name  string
+	// Year is the one model year the entry maps to, "" for several.
+	Year string
+}
+
+// rowValue is e as an acceptance row's field writes it: one field's
+// value, else every field as a URL query.
+func (e heldEntry) rowValue() string {
+	if len(e.Entry) == 1 {
+		for _, v := range e.Entry {
+			return v
+		}
+	}
+	q := url.Values{}
+	for k, v := range e.Entry {
+		q.Set(k, v)
+	}
+	return q.Encode()
+}
+
+// part is h's entry in vocabulary name, nil for none.
+func (h laneHeld) part(name string) *heldEntry {
+	for i := range h.parts {
+		if h.parts[i].Vocab == name {
+			return &h.parts[i]
+		}
+	}
+	return nil
+}
+
+// entryText is an entry's values in its fields' order, in words.
+func entryText(fields []string, e map[string]string) string {
+	vs := make([]string, 0, len(fields))
+	for _, f := range fields {
+		vs = append(vs, e[f])
+	}
+	return strings.Join(vs, " ")
+}
+
+// entryKey is an entry's values in its fields' order: a choice's value.
+func entryKey(fields []string, e map[string]string) string {
+	vs := make([]string, 0, len(fields))
+	for _, f := range fields {
+		vs = append(vs, e[f])
+	}
+	return strings.Join(vs, " / ")
+}
+
+// laneChain is one chain to run: the lanes by id, their order, the
+// choices made, and what the page's requests are named with.
+type laneChain struct {
+	specs map[string]*laneSpec
+	order []string
+	// picks are the choices made, and filters what narrows each long one.
+	picks, filters url.Values
+	// interchange is the vocabulary whose entries are interchange numbers:
+	// the yard's; "" when it names none.
+	interchange string
+	unpriced    bool
+	origin      string
+}
+
+// laneRun is one lane run: what it holds and how the page draws it.
+type laneRun struct {
+	spec *laneSpec
+	out  laneHeld
+	// waits are the subjects ("part", "vehicle") an open choice in this
+	// lane stops, and gaps those nothing reached.
+	waits, gaps map[string]bool
+	view        laneView
+}
+
+// laneView is one lane as the template draws it.
+type laneView struct {
+	ID, Name, Kind string
+	DOMID          string
+	Profile        bool
+	Index, Of      int
+	First, Last    bool
+	Source         bool
+	// Reads is the name of the lane it reads, "" for the source.
+	Reads  string
+	Inputs []laneInput
+	// Facts are the source's facts in words; Hidden carry them.
+	Facts  string
+	Hidden []hiddenField
+	Slots  []slotView
+	// State is the class of its readiness (ok, pick, wait, maybe), "" for
+	// a lane no profile judges; StateText its words.
+	State, StateText string
+	Needs            []needView
+	Without          string
+	Problem          string
+	API              laneAPI
+}
+
+// needView is one thing a lane needs: a field, or a decode's trim or
+// engine (no-decode), drawn as its own state.
+type needView struct {
+	Label  string
+	Decode bool
+}
+
+// laneInput is one of the source lane's fields.
+type laneInput struct {
+	ID, Name, Label, Value, Hint string
+	Wide                         bool
+}
+
+// hiddenField is a form field the page carries unseen.
+type hiddenField struct{ Name, Value string }
+
+// slotView is one name of a lane: a value, an open choice, or a gap.
+type slotView struct {
+	Kind, Label string
+	Value, Name string
+	// From says where it came from: the name it was translated from, or
+	// that it was carried as it was.
+	From string
+	// Gap says nothing reached it, and Why why.
+	Gap, Why string
+	Choice   *choiceView
+}
+
+// choiceView is a name that read as several: the visitor picks one. It
+// opens drawn when a filter narrows it.
+type choiceView struct {
+	Field, What string
+	ListID      string
+	N           int
+	Picked      bool
+	Open        bool
+	Top         *chipView
+	Behind      []chipView
+	Options     []chipView
+	// Filter narrows a choice of more than choiceFilterAt options; nil
+	// for a shorter one.
+	Filter *choiceFilter
+}
+
+// choiceFilter is a long choice's filter: its field, what was typed into
+// it, and how many options it shows, in words, for its live count.
+type choiceFilter struct {
+	ID, Field, Value, Count string
+}
+
+// chipView is one candidate of a choice; Hidden is one a filter leaves
+// out.
+type chipView struct {
+	ID, Value, Text, Name string
+	Checked, Hidden       bool
+}
+
+// filterCount is how many of n options a filter shows, in words; landing.js
+// says the same as it narrows.
+func filterCount(shown, n int, typed bool) string {
+	switch {
+	case !typed:
+		return "Showing all " + strconv.Itoa(n)
+	case shown == 0:
+		return "Showing none of " + strconv.Itoa(n)
+	}
+	return "Showing " + strconv.Itoa(shown) + " of " + strconv.Itoa(n)
+}
+
+// matches reports whether a filter's text, folded, is in the chip's
+// value or name.
+func (c chipView) matches(folded string) bool {
+	return strings.Contains(strings.ToLower(c.Text+" "+c.Name), folded)
+}
+
+// laneAPI is a lane's request popover: every request that gave its
+// values, in order.
+type laneAPI struct {
+	ID, Title, Lede string
+	Steps           []apiStep
+}
+
+// apiStep is one request of a lane: on /v1 and on MCP, and where its
+// figures are in the answer; or, with no request, why none was needed.
+type apiStep struct {
+	Title, Note string
+	Href        string
+	Body        template.HTML
+	Curl, MCP   string
+	Figures     []figure
+}
+
+// lanesView is the lanes section: one form.
+type lanesView struct {
+	Action string
+	Hidden []hiddenField
+	Lanes  []laneView
+	// Status says what the last move did, for the live region.
+	Status string
+	// Href is the chain's own URL; Next, Mixed and Decode open another
+	// part: one ready everywhere, one ready for some partners only, and
+	// one a partner cannot judge without its trim or engine. Order is the
+	// lanes', comma-separated.
+	Href, Next, Mixed, Decode, Order string
+}
+
+// laneSpecs are the lanes: the yard's, then a lane a profile. The yard's
+// part vocabularies are those input names.
+func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceProfile) ([]*laneSpec, error) {
+	cat, err := h.catalog()
+	if err != nil {
+		return nil, err
+	}
+	fields := map[string][]string{}
+	for _, c := range cat {
+		if c.Kind == string(vocab.KindVocabulary) {
+			fields[c.Name] = c.Fields
+		}
+	}
+	yard := &laneSpec{ID: yardLane, Name: "Your yard", Kind: "The stock you already have"}
+	for _, row := range laneParts {
+		if name := input.req.Vocabularies[row]; name != "" && len(fields[name]) == 1 {
+			yard.Parts = append(yard.Parts, laneVocab{Name: name, Fields: fields[name], Row: row})
+		}
+	}
+	if name := input.req.Vocabularies["vehicle"]; fields[name] != nil {
+		yard.Vehicles = &laneVocab{Name: name, Fields: fields[name]}
+	}
+	specs := []*laneSpec{yard}
+	for _, p := range profiles {
+		kind, _ := partnerKind(p.Note)
+		s := &laneSpec{ID: p.Name, Name: p.Name, Kind: kind, Profile: true}
+		if f := fields[p.Vocabularies.Parts.Name]; f != nil {
+			s.Parts = []laneVocab{{Name: p.Vocabularies.Parts.Name, Fields: f}}
+		}
+		if f := fields[p.Vocabularies.Vehicles.Name]; f != nil {
+			s.Vehicles = &laneVocab{Name: p.Vocabularies.Vehicles.Name, Fields: f}
+		}
+		specs = append(specs, s)
+	}
+	return specs, nil
+}
+
+// defaultOrder is the yard, then the lanes that share a vocabulary with
+// it, so the part travels furthest before it changes language, then the
+// rest, each by name.
+func defaultOrder(specs []*laneSpec) []string {
+	yard := specs[0]
+	shares := func(s *laneSpec) bool {
+		return slices.ContainsFunc(s.Parts, func(v laneVocab) bool {
+			return slices.ContainsFunc(yard.Parts, func(y laneVocab) bool { return y.Name == v.Name })
+		})
+	}
+	rest := slices.Clone(specs[1:])
+	slices.SortStableFunc(rest, func(a, b *laneSpec) int {
+		if sa, sb := shares(a), shares(b); sa != sb {
+			if sa {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	out := []string{yard.ID}
+	for _, s := range rest {
+		out = append(out, s.ID)
+	}
+	return out
+}
+
+// laneOrder is the order s names, lanes it does not name after it in the
+// default order, unknown and repeated names dropped.
+func laneOrder(s string, specs []*laneSpec) []string {
+	var out []string
+	for id := range strings.SplitSeq(s, ",") {
+		id = strings.TrimSpace(id)
+		if id != "" && !slices.Contains(out, id) && slices.ContainsFunc(specs, func(l *laneSpec) bool { return l.ID == id }) {
+			out = append(out, id)
+		}
+	}
+	for _, id := range defaultOrder(specs) {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// moved is order with the move m applied (<lane>:left, :right or :<index
+// from 0>); ok is false for a move that names no lane or no place.
+func moved(order []string, m string) ([]string, string, bool) {
+	id, where, found := strings.Cut(m, ":")
+	i := slices.Index(order, id)
+	if !found || i < 0 {
+		return order, "", false
+	}
+	to := i
+	switch where {
+	case "left":
+		to = i - 1
+	case "right":
+		to = i + 1
+	default:
+		n, err := strconv.Atoi(where)
+		if err != nil {
+			return order, "", false
+		}
+		to = n
+	}
+	to = max(0, min(to, len(order)-1))
+	out := slices.Delete(slices.Clone(order), i, i+1)
+	out = slices.Insert(out, to, id)
+	return out, id, true
+}
+
+// hasFields reports whether q names the leftmost lane's fields.
+func hasFields(q url.Values) bool {
+	for k := range q {
+		if strings.HasPrefix(k, fieldPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// sourceOf is what lane s holds when q's fields are its own.
+func sourceOf(q url.Values, s *laneSpec) laneHeld {
+	get := func(k string) string { return strings.TrimSpace(q.Get(fieldPrefix + k)) }
+	hd := laneHeld{facts: map[string]string{}, vin: strings.ToUpper(get("vin")), year: get("year")}
+	entry := func(v laneVocab) *heldEntry {
+		e := map[string]string{}
+		for _, f := range v.Fields {
+			if x := get(f); x != "" {
+				e[f] = x
+			}
+		}
+		if len(e) == 0 {
+			return nil
+		}
+		return &heldEntry{Vocab: v.Name, Entry: e}
+	}
+	if s.ID == yardLane {
+		for _, v := range s.Parts {
+			if x := get(v.Row); x != "" {
+				hd.parts = append(hd.parts, heldEntry{Vocab: v.Name, Entry: map[string]string{v.Fields[0]: x}})
+			}
+		}
+		// A part code or interchange number in no vocabulary is a fact.
+		for _, row := range laneParts {
+			if x := get(row); x != "" && !slices.ContainsFunc(s.Parts, func(v laneVocab) bool { return v.Row == row }) {
+				hd.facts[row] = x
+			}
+		}
+	} else {
+		for _, v := range s.Parts {
+			if e := entry(v); e != nil {
+				hd.parts = append(hd.parts, *e)
+			}
+		}
+	}
+	if s.Vehicles != nil {
+		hd.vehicle = entry(*s.Vehicles)
+	}
+	for _, f := range laneFacts {
+		if x := get(f); x != "" {
+			hd.facts[f] = x
+		}
+	}
+	return hd
+}
+
+// fieldsOf are hd's fields, lane s's, as the form names them.
+func fieldsOf(hd laneHeld, s *laneSpec) url.Values {
+	q := url.Values{}
+	if s.ID == yardLane {
+		for _, v := range s.Parts {
+			if e := hd.part(v.Name); e != nil {
+				q.Set(fieldPrefix+v.Row, e.Entry[v.Fields[0]])
+			}
+		}
+	} else {
+		for _, v := range s.Parts {
+			if e := hd.part(v.Name); e != nil {
+				for _, f := range v.Fields {
+					q.Set(fieldPrefix+f, e.Entry[f])
+				}
+			}
+		}
+	}
+	if s.Vehicles != nil && hd.vehicle != nil && hd.vehicle.Vocab == s.Vehicles.Name {
+		for _, f := range s.Vehicles.Fields {
+			q.Set(fieldPrefix+f, hd.vehicle.Entry[f])
+		}
+	}
+	for k, v := range map[string]string{"vin": hd.vin, "year": hd.year} {
+		if v != "" {
+			q.Set(fieldPrefix+k, v)
+		}
+	}
+	for k, v := range hd.facts {
+		q.Set(fieldPrefix+k, v)
+	}
+	return q
+}
+
+// rowFields are the row's fields as yard lane s holds them: its vehicle
+// as its vehicle vocabulary's fields.
+func rowFields(f map[string]string, s *laneSpec) url.Values {
+	q := url.Values{}
+	for k, v := range f {
+		switch {
+		case v == "":
+		case k == "vehicle" && s.Vehicles != nil && len(s.Vehicles.Fields) == 1:
+			q.Set(fieldPrefix+s.Vehicles.Fields[0], v)
+		case k == "vehicle":
+			if e, err := url.ParseQuery(v); err == nil {
+				for _, field := range s.Vehicles.Fields {
+					if x := e.Get(field); x != "" {
+						q.Set(fieldPrefix+field, x)
+					}
+				}
+			}
+		default:
+			q.Set(fieldPrefix+k, v)
+		}
+	}
+	return q
+}
+
+// newLanes is the lanes section of the landing q asks: its chain, from
+// q's fields, else from row (nil: none) in the yard's words. A move
+// answers with loc, the moved chain's URL, instead.
+func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, profiles []contract.AcceptanceProfile, row *contract.AcceptanceRowResult, base string) (lv *lanesView, loc string, err error) {
+	list, err := h.laneSpecs(input, profiles)
+	if err != nil {
+		return nil, "", err
+	}
+	c := &laneChain{specs: map[string]*laneSpec{}, picks: url.Values{}, filters: url.Values{}, interchange: input.req.Vocabularies["interchange"], unpriced: input.req.Unpriced, origin: requestOrigin(r)}
+	for _, s := range list {
+		c.specs[s.ID] = s
+	}
+	for k, v := range q {
+		if len(v) == 0 || strings.TrimSpace(v[0]) == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(k, pickPrefix):
+			c.picks.Set(k, v[0])
+		case strings.HasPrefix(k, filterPrefix):
+			c.filters.Set(k, strings.TrimSpace(v[0]))
+		}
+	}
+	c.order = laneOrder(q.Get(lanesParam), list)
+
+	var src laneHeld
+	switch {
+	case hasFields(q):
+		src = sourceOf(q, c.specs[c.order[0]])
+	case row != nil:
+		// The row is in the yard's words: a chain from the yard gives the
+		// leftmost lane's.
+		seed := *c
+		seed.order = append([]string{yardLane}, slices.DeleteFunc(slices.Clone(c.order), func(id string) bool { return id == yardLane })...)
+		src = sourceOf(rowFields(row.Fields, c.specs[yardLane]), c.specs[yardLane])
+		if c.order[0] != yardLane {
+			runs, err := h.runLanes(r.Context(), &seed, src)
+			if err != nil {
+				return nil, "", err
+			}
+			src = runs[slices.Index(seed.order, c.order[0])].out
+		}
+	default:
+		src = laneHeld{facts: map[string]string{}}
+	}
+
+	if m := q.Get(moveParam); m != "" {
+		order, id, ok := moved(c.order, m)
+		if ok && order[0] != c.order[0] {
+			// The new leftmost lane holds what it laneHeld in the chain before.
+			runs, err := h.runLanes(r.Context(), c, src)
+			if err != nil {
+				return nil, "", err
+			}
+			src = runs[slices.Index(c.order, order[0])].out
+		}
+		c.order = order
+		u := c.query(input, src)
+		u.Set("moved", id)
+		return nil, base + "?" + u.Encode() + "#part", nil
+	}
+
+	runs, err := h.runLanes(r.Context(), c, src)
+	if err != nil {
+		return nil, "", err
+	}
+	lv = &lanesView{Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ",")}
+	for k, v := range input.query {
+		lv.Hidden = append(lv.Hidden, hiddenField{k, v[0]})
+	}
+	for _, k := range []string{vehicleMakeParam, vehicleFindParam, vehiclePageParam} {
+		if v := q.Get(k); v != "" {
+			lv.Hidden = append(lv.Hidden, hiddenField{k, v})
+		}
+	}
+	lv.Hidden = append(lv.Hidden, hiddenField{lanesParam, strings.Join(c.order, ",")})
+	for i := range runs {
+		lv.Lanes = append(lv.Lanes, runs[i].view)
+	}
+	if id := q.Get("moved"); id != "" {
+		if i := slices.Index(c.order, id); i >= 0 {
+			s := c.specs[id]
+			lv.Status = fmt.Sprintf("%s is lane %d of %d", s.Name, i+1, len(c.order))
+			if i == 0 {
+				lv.Status += ", the source: type or paste the part into it."
+			} else {
+				lv.Status += ", reading " + c.specs[c.order[i-1]].Name + "."
+			}
+		}
+	}
+	return lv, "", nil
+}
+
+// query is the chain's own query: the inventory, the order, the leftmost
+// lane's fields and the choices made.
+func (c *laneChain) query(input *landingInput, src laneHeld) url.Values {
+	u := url.Values{}
+	for k, v := range input.query {
+		u[k] = v
+	}
+	u.Set(lanesParam, strings.Join(c.order, ","))
+	for k, v := range fieldsOf(src, c.specs[c.order[0]]) {
+		u[k] = v
+	}
+	for k, v := range c.picks {
+		u[k] = v
+	}
+	for k, v := range c.filters {
+		u[k] = v
+	}
+	return u
+}
+
+// runLanes runs c's chain from src, the leftmost lane's.
+func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]laneRun, error) {
+	runs := make([]laneRun, 0, len(c.order))
+	for i, id := range c.order {
+		s := c.specs[id]
+		var run laneRun
+		var err error
+		if i == 0 {
+			run, err = h.sourceLane(c, s, src)
+		} else {
+			run, err = h.lane(ctx, c, s, &runs[i-1])
+		}
+		if err != nil {
+			return nil, err
+		}
+		v := &run.view
+		v.ID, v.Name, v.Kind, v.Profile = s.ID, s.Name, s.Kind, s.Profile
+		v.DOMID = "lane" + strconv.Itoa(i)
+		v.Index, v.Of, v.First, v.Last = i+1, len(c.order), i == 0, i == len(c.order)-1
+		v.API.ID = "api-" + v.DOMID
+		runs = append(runs, run)
+	}
+	return runs, nil
+}
+
+// sourceLane is the leftmost lane: its fields to type or paste into, each
+// with what it reads as.
+func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, error) {
+	run := laneRun{spec: s, out: src}
+	v := &run.view
+	v.Source, v.DOMID = true, "lane0"
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "The leftmost lane holds the part as you typed or pasted it. What each value reads as is one translation to the spine, a GET each."}
+	input := func(field, label, value string) *laneInput {
+		v.Inputs = append(v.Inputs, laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value})
+		return &v.Inputs[len(v.Inputs)-1]
+	}
+	spineName := func(in *laneInput, q url.Values, what string) {
+		tr, words := h.laneTranslate(q)
+		switch {
+		case words != "":
+			in.Hint = words
+		case tr.From.Status != contract.FromMapped:
+			in.Hint = "Not in " + q.Get("from.vocabulary")
+		default:
+			in.Hint = "Reads as " + spineNames(tr)
+		}
+		v.API.Steps = append(v.API.Steps, translateStep(c.origin, "What its "+what+" reads as: GET /v1/translate", q, ".spine[] | {name, id, model, make}"))
+	}
+	if s.ID == yardLane {
+		for _, voc := range s.Parts {
+			e := src.part(voc.Name)
+			val := ""
+			if e != nil {
+				val = e.Entry[voc.Fields[0]]
+			}
+			in := input(voc.Row, fieldLabel(voc.Row), val)
+			if val != "" {
+				spineName(in, entryQuery(voc.Name, e.Entry, ""), strings.ToLower(fieldLabel(voc.Row)))
+			}
+		}
+		input("oe_number", fieldLabel("oe_number"), src.facts["oe_number"])
+		vin := input("vin", fieldLabel("vin"), src.vin)
+		vin.Wide = true
+		if src.vin != "" {
+			q := url.Values{"from.vin": {src.vin}}
+			tr, words := h.laneTranslate(q)
+			switch {
+			case words != "":
+				vin.Hint = words
+			case tr.Vehicle != nil:
+				vin.Hint = "Decodes to " + vinName(tr)
+				if y := tr.Vehicle.ModelYear; run.out.year == "" && y.Valid {
+					run.out.year = strconv.Itoa(int(y.V))
+				}
+			}
+			v.API.Steps = append(v.API.Steps, translateStep(c.origin, "The vehicle its VIN decodes to: GET /v1/translate", q, "{vehicle, spine: [.spine[] | {name, make, model}]}"))
+		}
+	} else {
+		for _, voc := range s.Parts {
+			e := src.part(voc.Name)
+			for _, f := range voc.Fields {
+				val := ""
+				if e != nil {
+					val = e.Entry[f]
+				}
+				input(f, vocabFieldLabel(f), val)
+			}
+			if e != nil && len(e.Entry) == len(voc.Fields) {
+				spineName(&v.Inputs[len(v.Inputs)-1], entryQuery(voc.Name, e.Entry, ""), "part")
+			}
+		}
+		if src.vin != "" {
+			// A VIN rides along whichever lane holds the part: it wins.
+			v.Hidden = append(v.Hidden, hiddenField{fieldPrefix + "vin", src.vin})
+		}
+	}
+	input("year", "Year", src.year)
+	if voc := s.Vehicles; voc != nil {
+		for _, f := range voc.Fields {
+			val := ""
+			if src.vehicle != nil {
+				val = src.vehicle.Entry[f]
+			}
+			input(f, vocabFieldLabel(f), val)
+		}
+		if e := src.vehicle; e != nil && len(e.Entry) == len(voc.Fields) {
+			q := entryQuery(voc.Name, e.Entry, "")
+			if src.year != "" {
+				q.Set("model_year", src.year)
+			}
+			spineName(&v.Inputs[len(v.Inputs)-1], q, "vehicle")
+		}
+	}
+	var facts []string
+	if src.vin != "" && s.ID != yardLane {
+		facts = append(facts, "VIN "+src.vin)
+	}
+	for _, f := range laneFacts {
+		x := src.facts[f]
+		if x == "" || f == "oe_number" && s.ID == yardLane {
+			continue
+		}
+		v.Hidden = append(v.Hidden, hiddenField{fieldPrefix + f, x})
+		if f == "price" {
+			if d, err := contract.AcceptancePrice(x); err == nil {
+				x = wholeMoney(d)
+			}
+		}
+		facts = append(facts, fieldLabel(f)+" "+x)
+	}
+	v.Facts = strings.Join(facts, " · ")
+	return run, nil
+}
+
+// lane is lane s from the lane to its left: its names translated from the
+// left lane's, and its readiness judged from what reached it.
+func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *laneRun) (laneRun, error) {
+	in := left.out
+	run := laneRun{spec: s, out: laneHeld{facts: map[string]string{}}, waits: map[string]bool{}, gaps: map[string]bool{}}
+	v := &run.view
+	v.Reads = left.spec.Name
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane to its left, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
+	open := false
+
+	// Its part, in each part vocabulary it speaks.
+	for _, t := range s.Parts {
+		var froms []fromName
+		for _, e := range in.parts {
+			froms = append(froms, fromName{q: entryQuery(e.Vocab, e.Entry, t.Name), what: c.entryWords(left.spec, e)})
+		}
+		slot, got, isOpen, steps := h.slot(c, s, t, "part", in.part(t.Name), froms)
+		if slot.Gap != "" {
+			slot.Why = cmp.Or(slot.Why, whyGap(left, "part"))
+		}
+		v.Slots = append(v.Slots, slot)
+		v.API.Steps = append(v.API.Steps, steps...)
+		if got != nil {
+			run.out.parts = append(run.out.parts, *got)
+		}
+		if isOpen {
+			open, run.waits["part"] = true, true
+		}
+	}
+
+	run.gaps["part"] = len(run.out.parts) == 0 && !run.waits["part"]
+
+	// Its vehicle: from the VIN, which wins, else the left lane's
+	// vehicle, in its year when one is known.
+	run.out.vin, run.out.year = in.vin, in.year
+	if s.Vehicles != nil {
+		var froms []fromName
+		var carried *heldEntry
+		switch {
+		case in.vin != "":
+			froms = []fromName{{q: url.Values{"from.vin": {in.vin}, "to": {s.Vehicles.Name}}, what: "VIN " + in.vin}}
+		case in.vehicle != nil && in.vehicle.Vocab == s.Vehicles.Name:
+			carried = in.vehicle
+		case in.vehicle != nil:
+			q := entryQuery(in.vehicle.Vocab, in.vehicle.Entry, s.Vehicles.Name)
+			what := c.entryWords(left.spec, *in.vehicle)
+			if in.year != "" {
+				q.Set("model_year", in.year)
+				what = in.year + " " + what
+			}
+			froms = []fromName{{q: q, what: what}}
+		}
+		slot, got, isOpen, steps := h.slot(c, s, *s.Vehicles, "vehicle", carried, froms)
+		if slot.Gap != "" {
+			slot.Why = cmp.Or(slot.Why, whyGap(left, "vehicle"))
+			run.gaps["vehicle"] = true
+		}
+		v.Slots = append(v.Slots, slot)
+		v.API.Steps = append(v.API.Steps, steps...)
+		run.out.vehicle = got
+		if got != nil && run.out.year == "" {
+			run.out.year = got.Year
+		}
+		if isOpen {
+			open, run.waits["vehicle"] = true, true
+		}
+	}
+	if s.ID == yardLane {
+		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, From: "As it was: a VIN rides along every lane"}
+		if in.vin == "" {
+			vin = slotView{Kind: "vehicle", Label: fieldLabel("vin"), Gap: "Not reached", Why: "No partner's language names a VIN"}
+		}
+		v.Slots = append(v.Slots, vin)
+	}
+	if run.out.year != "" {
+		from := "As it was"
+		if in.year == "" {
+			from = "From its vehicle's one year"
+		}
+		v.Slots = append(v.Slots, slotView{Kind: "year", Label: "Year", Value: run.out.year, From: from})
+	}
+
+	if !s.Profile {
+		maps.Copy(run.out.facts, in.facts)
+		return run, nil
+	}
+
+	// Its readiness: the left lane's fields, its own part as it reached
+	// it, judged against its profile.
+	row := map[string]string{}
+	vocabs := map[string]string{}
+	maps.Copy(row, in.facts)
+	if in.vin != "" {
+		row["vin"] = in.vin
+	}
+	if in.year != "" {
+		row["year"] = in.year
+	}
+	if e := in.vehicle; e != nil {
+		// The vehicle it received, in the words it came in.
+		row["vehicle"], vocabs["vehicle"] = e.rowValue(), e.Vocab
+	}
+	put := func(e *heldEntry, field string) {
+		if e == nil || len(e.Entry) != 1 {
+			return
+		}
+		for _, x := range e.Entry {
+			row[field], vocabs[field] = x, e.Vocab
+		}
+	}
+	if len(in.parts) > 0 {
+		put(&in.parts[0], "part_code")
+	}
+	if c.interchange != "" {
+		put(in.part(c.interchange), "interchange")
+	}
+	for i := range run.out.parts {
+		own := &run.out.parts[i]
+		if own.Vocab == c.interchange {
+			put(own, "interchange")
+		} else {
+			put(own, "part_code")
+		}
+	}
+	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Unpriced: c.unpriced, Limit: contract.Value(int32(1))}
+	if len(vocabs) == 0 {
+		req.Vocabularies = nil
+	}
+	body, err := acceptanceJSON(req)
+	if err != nil {
+		return run, err
+	}
+	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The lane to its left's fields, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
+	step.Curl, step.MCP = postCommands(c.origin, "/v1/acceptance", "acceptance", body, ".rows[0].verdicts[0] | {verdict, reasons: [.reasons[].field], undecided: [.undecided[].field], not_carried}")
+	if step.Body, err = indentText(body); err != nil {
+		return run, err
+	}
+	step.Figures = []figure{{"Ready or not", ".rows[0].verdicts[0].verdict"}, {"What it needs", ".rows[0].verdicts[0].reasons[].field, .rows[0].verdicts[0].undecided[].field"}, {"Sent without", ".rows[0].verdicts[0].not_carried"}}
+	v.API.Steps = append(v.API.Steps, step)
+	a, err := h.p.Acceptance(ctx, req)
+	if err != nil {
+		_, words, fault := refusal(err)
+		if fault != nil {
+			return run, fault
+		}
+		v.Problem = words
+		return run, nil
+	}
+	if len(a.Rows) != 1 || len(a.Rows[0].Verdicts) != 1 {
+		return run, fmt.Errorf("acceptance of one row against %s answered %d rows", s.ID, len(a.Rows))
+	}
+	verdict := a.Rows[0].Verdicts[0]
+	noDecode := slices.ContainsFunc(verdict.Undecided, func(hit contract.AcceptanceRuleHit) bool { return hit.Why == contract.UndecidedNoDecode })
+	switch {
+	case verdict.Verdict == contract.VerdictUnknown && noDecode:
+		v.State, v.StateText = "decode", "Needs trim or engine"
+	case verdict.Verdict == contract.VerdictAccepted && open:
+		v.State, v.StateText = "pick", "Ready once you pick"
+	case verdict.Verdict == contract.VerdictAccepted:
+		v.State, v.StateText = "ok", "Ready to send"
+	case verdict.Verdict == contract.VerdictDropped:
+		v.State, v.StateText = "wait", "Ready after a fix"
+	default:
+		v.State, v.StateText = "maybe", "Can’t tell yet"
+	}
+	for _, hit := range append(slices.Clone(verdict.Reasons), verdict.Undecided...) {
+		need := needView{Label: fieldLabel(hit.Field)}
+		switch {
+		case hit.Why == contract.UndecidedNoDecode:
+			need = needView{Label: "Trim / engine", Decode: true}
+		case hit.Field == "part_code" && len(s.Parts) > 0:
+			need.Label = s.Parts[0].label()
+		case hit.Field == "vehicle" && s.Vehicles != nil:
+			need.Label = "Vehicle"
+		}
+		if !slices.ContainsFunc(v.Needs, func(n needView) bool { return n.Label == need.Label }) {
+			v.Needs = append(v.Needs, need)
+		}
+	}
+	var without []string
+	for k, x := range in.facts {
+		if !slices.Contains(verdict.NotCarried, k) {
+			run.out.facts[k] = x
+		}
+	}
+	for _, f := range verdict.NotCarried {
+		without = append(without, fieldLabel(f))
+	}
+	v.Without = strings.Join(without, ", ")
+	return run, nil
+}
+
+// fromName is one name a slot can be translated from: its request, and
+// the name in words.
+type fromName struct {
+	q    url.Values
+	what string
+}
+
+// slot is lane s's name in vocabulary t: carried as it was when the left
+// lane holds it in t, else translated from the first of froms that t's
+// spine knows. got is the name it holds, nil for none; open reports a
+// choice not yet made.
+func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carried *heldEntry, froms []fromName) (slot slotView, got *heldEntry, open bool, steps []apiStep) {
+	slot = slotView{Kind: kind, Label: t.label()}
+	defer func() {
+		// A name that says what the value does adds nothing.
+		if strings.EqualFold(slot.Name, slot.Value) {
+			slot.Name = ""
+		}
+	}()
+	if carried != nil {
+		e := *carried
+		slot.Value, slot.Name, slot.From = entryText(t.Fields, e.Entry), e.Name, "As it was: the same list, "+t.Name
+		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane to its left holds it in the same list, " + t.Name + ", so no request changes it."})
+		return slot, &e, false, steps
+	}
+	if len(froms) == 0 {
+		slot.Gap = "Not reached"
+		return slot, nil, false, nil
+	}
+	var cands []contract.TranslatedEntry
+	var tr contract.Translation
+	var from fromName
+	for _, f := range froms {
+		got, words := h.laneTranslate(f.q)
+		steps = append(steps, translateStep(c.origin, "Its "+strings.ToLower(t.label())+" from "+f.what+": GET /v1/translate", f.q, ".to[0].entries[].entry"))
+		if words != "" {
+			slot.Gap, slot.Why = "Not read", words
+			continue
+		}
+		if got.From.Status != contract.FromMapped || len(got.To) == 0 {
+			slot.Gap, slot.Why = "Not listed", "Nothing knows "+f.what
+			continue
+		}
+		tr, from, cands = got, f, got.To[0].Entries
+		break
+	}
+	if from.q == nil {
+		return slot, nil, false, steps
+	}
+	slot.Gap, slot.Why = "", ""
+	slot.From = "From " + from.what
+	if len(cands) == 0 {
+		slot.Gap, slot.Why = "Not listed", "No "+strings.ToLower(t.label())+" for "+from.what
+		return slot, nil, false, steps
+	}
+	entries := make([]heldEntry, len(cands))
+	for i, e := range cands {
+		entries[i] = heldEntry{Vocab: t.Name, Entry: e.Entry, Name: candidateName(e, tr), Year: entryYear(e)}
+	}
+	if len(entries) == 1 {
+		slot.Value, slot.Name = entryText(t.Fields, entries[0].Entry), entries[0].Name
+		return slot, &entries[0], false, steps
+	}
+	key := s.ID + "." + t.Name
+	field := pickPrefix + key
+	pick := c.picks.Get(field)
+	dom := strings.ReplaceAll(s.ID, ".", "-") + "-" + kind
+	ch := &choiceView{Field: field, What: pluralWords(strings.ToLower(t.label())), ListID: dom + "-opts", N: len(entries)}
+	for i, e := range entries {
+		chip := chipView{ID: fmt.Sprintf("%s-%d", dom, i), Value: entryKey(t.Fields, e.Entry), Text: entryText(t.Fields, e.Entry), Name: e.Name}
+		if chip.Value == pick {
+			chip.Checked, got = true, &entries[i]
+		}
+		ch.Options = append(ch.Options, chip)
+	}
+	if len(entries) > choiceFilterAt {
+		// A long choice narrows on what is typed: on the server for a
+		// form sent without a script, as landing.js does as it is typed.
+		// The pick made stays in view, so the form still sends it.
+		f := &choiceFilter{ID: dom + "-filter", Field: filterPrefix + key, Value: c.filters.Get(filterPrefix + key)}
+		folded := strings.ToLower(f.Value)
+		shown := 0
+		for i := range ch.Options {
+			o := &ch.Options[i]
+			o.Hidden = !o.Checked && !o.matches(folded)
+			if !o.Hidden {
+				shown++
+			}
+		}
+		f.Count = filterCount(shown, len(entries), f.Value != "")
+		ch.Filter, ch.Open = f, f.Value != ""
+	}
+	for i, chip := range ch.Options {
+		switch {
+		case chip.Checked:
+			ch.Top = &ch.Options[i]
+		case len(ch.Behind) < 3:
+			ch.Behind = append(ch.Behind, chip)
+		}
+	}
+	ch.Picked = got != nil
+	slot.Choice = ch
+	if got != nil {
+		slot.Value, slot.Name = entryText(t.Fields, got.Entry), got.Name
+	}
+	return slot, got, got == nil, steps
+}
+
+// whyGap is why nothing reached a lane's name of subject from left.
+func whyGap(left *laneRun, subject string) string {
+	switch {
+	case left.waits[subject]:
+		return "Waits on a pick in " + left.spec.Name
+	case left.gaps[subject]:
+		return "No " + subject + " reached " + left.spec.Name
+	}
+	return left.spec.Name + " names no " + subject
+}
+
+// entryWords is e, a name lane s holds, in words: "part code DEMO-ALT".
+func (c *laneChain) entryWords(s *laneSpec, e heldEntry) string {
+	for _, v := range append(slices.Clone(s.Parts), func() []laneVocab {
+		if s.Vehicles != nil {
+			return []laneVocab{*s.Vehicles}
+		}
+		return nil
+	}()...) {
+		if v.Name == e.Vocab {
+			return strings.ToLower(v.label()) + " " + entryKey(v.Fields, e.Entry)
+		}
+	}
+	return e.Vocab + " " + strings.Join(slices.Collect(maps.Values(e.Entry)), " ")
+}
+
+// plural is a label's plural, for a choice: "part terminology ids".
+func pluralWords(s string) string {
+	switch {
+	case strings.HasSuffix(s, "y") && !strings.HasSuffix(s, "ey"):
+		return s[:len(s)-1] + "ies"
+	case strings.HasSuffix(s, "s"):
+		return s
+	case strings.Contains(s, " · "):
+		return s + " pairs"
+	}
+	return s + "s"
+}
+
+// entryQuery is GET /v1/translate's query from vocabulary name's entry e,
+// to vocabulary to ("" for the spine alone).
+func entryQuery(name string, e map[string]string, to string) url.Values {
+	q := url.Values{"from.vocabulary": {name}}
+	for k, v := range e {
+		q.Set("from.entry."+k, v)
+	}
+	if to != "" {
+		q.Set("to", to)
+	}
+	return q
+}
+
+// laneTranslate answers the translation q spells, as GET /v1/translate
+// would; words is its refusal, "" for none.
+func (h *Handler) laneTranslate(q url.Values) (contract.Translation, string) {
+	req, err := contract.ParseTranslateQuery(q)
+	if err == nil {
+		var tr contract.Translation
+		if tr, err = h.p.Translate(req); err == nil {
+			return tr, ""
+		}
+	}
+	_, words, _ := refusal(err)
+	return contract.Translation{}, cmp.Or(words, "nitrovin cannot read it")
+}
+
+// spineNames are the names a translation reaches on its spines, once
+// each: the part types a part reads as, the make and model a vehicle does.
+func spineNames(tr contract.Translation) string {
+	if tr.Vehicle != nil || slices.ContainsFunc(tr.Spine, func(s contract.SpineEntry) bool { return s.Model != 0 || s.Make != 0 }) {
+		var vias []contract.Via
+		for _, s := range tr.Spine {
+			vias = append(vias, s.Via...)
+		}
+		return vehicleName(tr.Spine, contract.Null[int32]{}, vias)
+	}
+	var names []string
+	for _, s := range tr.Spine {
+		if n := cmp.Or(s.Name, s.ID); n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// vinName is the vehicle a VIN translation decodes to: its year, make and
+// model.
+func vinName(tr contract.Translation) string {
+	return vehicleName(tr.Spine, tr.Vehicle.ModelYear, nil)
+}
+
+// vehicleName is a vehicle in words: the years (year, else vias'), then
+// the make and model of spine.
+func vehicleName(spine []contract.SpineEntry, year contract.Null[int32], vias []contract.Via) string {
+	var mk, md string
+	for _, s := range spine {
+		switch {
+		case s.Model != 0 && md == "":
+			md = s.Name
+		case s.Make != 0 && mk == "":
+			mk = s.Name
+		}
+	}
+	var out []string
+	switch {
+	case year.Valid:
+		out = append(out, strconv.Itoa(int(year.V)))
+	case len(vias) > 0:
+		if y := viaYears(vias); y != "" {
+			out = append(out, y)
+		}
+	}
+	for _, s := range []string{mk, md} {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// viaYears are the model years a mapping's vias hold, "" for none.
+func viaYears(vias []contract.Via) string {
+	for _, v := range vias {
+		switch {
+		case v.First.Valid && v.Last.Valid && v.First.V == v.Last.V:
+			return strconv.Itoa(int(v.First.V))
+		case v.First.Valid && v.Last.Valid:
+			return strconv.Itoa(int(v.First.V)) + "–" + strconv.Itoa(int(v.Last.V))
+		case v.First.Valid:
+			return strconv.Itoa(int(v.First.V)) + " on"
+		}
+	}
+	return ""
+}
+
+// entryYear is the one model year entry e's mappings hold, "" for none or
+// several.
+func entryYear(e contract.TranslatedEntry) string {
+	year := ""
+	for _, v := range e.Via {
+		if !v.First.Valid || !v.Last.Valid || v.First.V != v.Last.V {
+			return ""
+		}
+		y := strconv.Itoa(int(v.First.V))
+		if year != "" && year != y {
+			return ""
+		}
+		year = y
+	}
+	return year
+}
+
+// candidateName is what entry e of translation tr reads as: the spine
+// entries its mappings reach.
+func candidateName(e contract.TranslatedEntry, tr contract.Translation) string {
+	var spine []contract.SpineEntry
+	for _, via := range e.Via {
+		for _, s := range tr.Spine {
+			if s.SpineRef == via.SpineRef {
+				spine = append(spine, s)
+				if s.Under != nil {
+					for _, u := range tr.Spine {
+						if u.SpineRef == *s.Under {
+							spine = append(spine, u)
+						}
+					}
+				}
+			}
+		}
+	}
+	if slices.ContainsFunc(spine, func(s contract.SpineEntry) bool { return s.Model != 0 }) {
+		return vehicleName(spine, contract.Null[int32]{}, e.Via)
+	}
+	var names []string
+	for _, s := range spine {
+		if n := cmp.Or(s.Name, s.ID); n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// translateStep is GET /v1/translate of q as a request step, and the same
+// call over MCP; path picks its figure out.
+func translateStep(origin, title string, q url.Values, path string) apiStep {
+	href := "/v1/translate?" + q.Encode()
+	st := apiStep{Title: title, Href: href}
+	st.Curl = "curl -s " + shellQuote(origin+href) + " |\n  jq " + shellQuote(path)
+	args := map[string]any{}
+	if vin := q.Get("from.vin"); vin != "" {
+		args["from"] = vin
+	} else {
+		e := map[string]string{}
+		for k, v := range q {
+			if f, ok := strings.CutPrefix(k, "from.entry."); ok {
+				e[f] = v[0]
+			}
+		}
+		args["from"] = map[string]any{"vocabulary": q.Get("from.vocabulary"), "entry": e}
+	}
+	if to := q["to"]; len(to) > 0 {
+		args["to"] = to
+	}
+	b, err := json.Marshal(args)
+	if err != nil { // strings only: unreachable
+		panic(err)
+	}
+	st.MCP = mcpCommand(origin, "translate", b, path)
+	st.Figures = []figure{{"Its names", path}}
+	return st
+}
+
+// postCommands are the shell pipelines that POST body to path and call
+// the MCP tool with it, each picking jq out of the answer.
+func postCommands(origin, path, tool string, body []byte, jq string) (curl, mcp string) {
+	curl = "curl -s " + origin + path + " -H 'Content-Type: application/json' \\\n  -d '" + shellQuoted(string(body)) + "' |\n  jq " + shellQuote(jq)
+	return curl, mcpCommand(origin, tool, body, jq)
+}
+
+// mcpCommand is the shell pipeline that calls MCP tool with args, a JSON
+// object, and picks jq out of its answer.
+func mcpCommand(origin, tool string, args []byte, jq string) string {
+	return "echo '" + shellQuoted(string(args)) + "' |\n  jq -c '{jsonrpc: \"2.0\", id: 1, method: \"tools/call\", params: {name: \"" + tool + "\", arguments: .}}' |\n  curl -s " + origin + "/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary @- |\n  jq " + shellQuote(".result.structuredContent | "+jq)
+}
+
+// lanesSection is GET /ui/landing/lanes: the landing's lanes section
+// alone, for landing.js to swap in.
+func (h *Handler) lanesSection(r *http.Request) (view, error) {
+	q := r.URL.Query()
+	in, err := h.inventoryInputsOf()
+	if err != nil {
+		return view{}, err
+	}
+	input, err := h.landingInputOf(q, in)
+	if err != nil {
+		return view{}, err
+	}
+	if input == nil {
+		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin offers no inventory to score."}
+	}
+	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))}
+	var row *contract.AcceptanceRowResult
+	if !hasFields(q) {
+		req = input.req
+		req.Limit = contract.Value(landingPage)
+	}
+	a, err := h.p.Acceptance(r.Context(), req)
+	if err != nil {
+		return view{}, err
+	}
+	if !hasFields(q) {
+		if at := pickHero(a.Rows, -1); at >= 0 {
+			row = &a.Rows[at]
+		}
+	}
+	lv, loc, err := h.newLanes(r, q, input, a.Profiles, row, lanesPath)
+	if err != nil {
+		return view{}, err
+	}
+	if loc != "" {
+		return view{location: loc, status: http.StatusSeeOther}, nil
+	}
+	var b strings.Builder
+	if err := tpl.ExecuteTemplate(&b, "lanes", lv); err != nil {
+		return view{}, err
+	}
+	return view{raw: []byte(b.String()), rawType: "text/html; charset=utf-8"}, nil
+}

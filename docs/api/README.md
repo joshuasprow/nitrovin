@@ -169,8 +169,9 @@ Routes, bodies and status codes are in [`openapi.yaml`](openapi.yaml):
 below over Streamable HTTP. `GET /` (`HEAD` too) and `/ui/…` are pages for
 browsers (HTML, a fragment for htmx, and the whole page for its history
 restore: back and forward ask again, htmx keeps no snapshot; ADR 0013):
-`/` the one page, which decodes and translates, drawing each translation
-as a map of linked cards, and which old links (`/?vin=…`, `/ui/decode`,
+`/` the landing on a server with an inventory and a profile (one part
+read lane by lane, each partner's ready count; ADR 0031), else the VIN
+decoder, which is `/?from.vin=…` there too and which old links (`/?vin=…`, `/ui/decode`,
 `/ui/translate`, `/vocab`, `/ui/vocabularies`) redirect to (`301`); a
 vocabulary's entries (`/ui/vocabularies/{name}`), which carries the same
 Vocabularies dialog; the Service Worker's panel (`/ui/files`) and

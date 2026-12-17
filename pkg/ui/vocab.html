@@ -31,7 +31,7 @@ Manage, the worker's panel, adds a Remove to each of the browser's files. */}}
 
 {{define "entries" -}}
 <h1>{{.Name}}</h1>
-<p><a href="/">VIN decoder</a></p>
+<p><a href="/?from.vin=">VIN decoder</a></p>
 {{with .Intro}}<p>{{.}}</p>
 {{end}}{{with .Filter}}<form method="get" action="/ui/vocabularies/{{$.Name}}" class="filter" role="search">
 {{range .Fields}}<div class="field"><label for="{{.ID}}">Show only this {{.Label}}</label>

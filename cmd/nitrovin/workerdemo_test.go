@@ -206,7 +206,9 @@ func TestWorkerDemoSeed(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	tb := newTab(t, path, srv.URL, &requestLog{}, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	// The landing (#430) holds no Vocabularies dialog: the plate's page
+	// does.
+	tb.do(chromedp.Navigate(srv.URL + "/?from.vin="))
 	tb.vocabularies()
 	if n := tb.count("#score-demo-yard"); n != 1 {
 		t.Errorf("the dialog beside serve --seed offers the Demo Yard %d times; want once", n)
@@ -237,7 +239,7 @@ func TestWorkerDemoSeed(t *testing.T) {
 		}
 	}
 
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/?from.vin="))
 	tb.vocabularies()
 	tb.do(chromedp.Click(chromedp.CSS("#remove-demo")))
 	tb.wait("#load-demo")

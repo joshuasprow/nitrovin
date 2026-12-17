@@ -159,9 +159,21 @@ curl localhost:8080/v1/vocabularies
 curl 'localhost:8080/v1/vocabularies/vpic/entries?where.make=474&limit=5'
 ```
 
-Open the address in a browser: one page, the VIN decoder, drawn as the
-VIN's diagram. Type a VIN on the plate, 17 cells under the six groups
-of a VIN (maker, vehicle, check digit, model year, plant, serial): each
+Open the address in a browser. On a server with an inventory to show and
+a partner's profile (`nitrovin serve --seed`, as the Docker image runs,
+or your own stock source and profiles), `/` is the landing: one part of
+the inventory read lane by lane, the yard's words first and then each
+partner's, each lane translating the one on its left; how many parts are
+ready to send to each partner, and what would make more of them ready;
+and, on the Demo Yard, each vehicle's parts as a row of dots a partner.
+Type or paste a part into the first lane, and drag or move the lanes to
+change who reads whom. Every figure opens its `/v1` and MCP request
+([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
+
+The VIN decoder is at `/?from.vin=`, and is `/` itself on a server with
+no inventory: drawn as the VIN's diagram. Type a VIN on the plate, 17
+cells under the six groups of a VIN (maker, vehicle, check digit, model
+year, plant, serial): each
 group's card fills as its characters are typed, a partial VIN included.
 A whole VIN gets the check digit's verdict, with its arithmetic behind a
 button, the decoder's error codes in NHTSA's words, and a suggested VIN

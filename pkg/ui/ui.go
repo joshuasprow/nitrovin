@@ -35,6 +35,7 @@ package ui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -113,6 +114,8 @@ var static = func() map[string]asset {
 	}
 	return map[string]asset{
 		"brushed.svg": {"image/svg+xml", read("brushed.svg")},
+		"landing.css": {"text/css; charset=utf-8", read("landing.css")},
+		"landing.js":  {"text/javascript; charset=utf-8", read("landing.js")},
 		"compile.js":  {"text/javascript; charset=utf-8", read("compile.js")},
 		"copy.js":     {"text/javascript; charset=utf-8", read("copy.js")},
 		"disk.js":     {"text/javascript; charset=utf-8", read("disk.js")},
@@ -272,6 +275,9 @@ type Handler struct {
 	errorTexts  map[int]string
 	// stock is the VINs menu's stocked vehicles, kept (stocked.go).
 	stock stockedCache
+	// yard is the Demo Yard, read on first need (vehicles.go); nil in the
+	// browser, which never scores it.
+	yard func() (*yardData, error)
 	// candidates is how many candidates the page shows at a time,
 	// candidatesPage when 0, and vehicles how many of a part's vehicles,
 	// vehiclesPage when 0.
@@ -298,12 +304,19 @@ type view struct {
 	// main, when the page is whole.
 	vocabDialog bool
 	dialog      *vocabDialog
+	// layout is the template the page is drawn in, "page" when "": the
+	// landing draws its own (landing.html).
+	layout string
+	// raw is a body answered as it is, of type rawType, in no template.
+	raw     []byte
+	rawType string
 }
 
 // New is the server's handler of /, /sw.js and /ui answering from b. A
 // route's fault and a panic are logged to log.
 func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, errorTexts: b.ErrorTexts(), log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
+	h.yard = sync.OnceValues(h.readYard)
 	h.pageRoutes()
 	return h
 }
@@ -407,6 +420,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.location != "" {
 		http.Redirect(w, r, v.location, v.status)
+		return
+	}
+	if v.raw != nil {
+		w.Header().Set("Content-Type", v.rawType)
+		w.Header().Set("Content-Length", strconv.Itoa(len(v.raw)))
+		_, _ = w.Write(v.raw)
 		return
 	}
 	if v.vocabDialog && !frag {
@@ -647,8 +666,9 @@ func (h *Handler) render(w http.ResponseWriter, frag bool, info *contract.Info, 
 			}
 			page.VocabDialog = template.HTML(dialog.String())
 		}
-		if err := tpl.ExecuteTemplate(out, "page", page); err != nil {
-			panic(fmt.Errorf("template page: %w", err))
+		name := cmp.Or(v.layout, "page")
+		if err := tpl.ExecuteTemplate(out, name, page); err != nil {
+			panic(fmt.Errorf("template %s: %w", name, err))
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

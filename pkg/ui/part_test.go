@@ -73,7 +73,7 @@ func TestPagePartMode(t *testing.T) {
 	// mode with nothing on the plate.
 	_, _, body := response(t, h, "GET", "/", nil)
 	for _, want := range []string{
-		`<nav class="modes" aria-label="Look up by">` + "\n" + `<a class="mode" href="/" aria-current="true">VIN</a><a class="mode" href="/?from.fitment.number=">Part number</a>`,
+		`<nav class="modes" aria-label="Look up by">` + "\n" + `<a class="mode" href="/?from.vin=" aria-current="true">VIN</a><a class="mode" href="/?from.fitment.number=">Part number</a>`,
 		`<form id="vin-form" class="plate-form"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -90,7 +90,7 @@ func TestPagePartMode(t *testing.T) {
 	status, _, body := response(t, h, "GET", "/?from.fitment.number=", nil)
 	for _, want := range []string{
 		"<title>" + partTitle + " · nitrovin</title>",
-		`<a class="mode" href="/">VIN</a><a class="mode" href="/?from.fitment.number=" aria-current="true">Part number</a>`,
+		`<a class="mode" href="/?from.vin=">VIN</a><a class="mode" href="/?from.fitment.number=" aria-current="true">Part number</a>`,
 		`<form id="part-form" class="plate-form part-form" method="get" action="/" aria-label="Look up a part number">`,
 		`<button type="button" class="ptpick" popovertarget="part-types" aria-labelledby="ptype-l ptype-v"><span class="nm" id="ptype-v">Choose a part type</span>`,
 		`<input type="text" id="from-number" name="from.fitment.number" value=""`,
@@ -308,7 +308,7 @@ func TestPagePartMode(t *testing.T) {
 	for _, want := range []string{
 		choice,
 		`<input type="text" id="from-vin" name="from.vin" value=""`,
-		`<a class="mode" href="/" aria-current="true">VIN</a>`,
+		`<a class="mode" href="/?from.vin=" aria-current="true">VIN</a>`,
 		`<div class="cards">`,
 	} {
 		if status != http.StatusBadRequest || !strings.Contains(body, want) {

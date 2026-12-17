@@ -1,8 +1,12 @@
 ---
-status: accepted
+status: accepted; superseded for `/` by ADR 0031, it holds for `/?from.vin=`
 ---
 
 # The page is the VIN's diagram, and takes a VIN alone
+
+> **Superseded for `/`.** ADR 0031 opens `/` on one part read lane by lane.
+> This ADR still draws the plate's pages: `/?from.vin=…` and part-number
+> mode.
 
 `GET /`, nitrovin's one page for browsers, is the VIN decoder drawn as the
 VIN's diagram: a plate of 17 cells under six groups, a card for each group, and
@@ -259,3 +263,13 @@ scoreboard, for owners first and integrators second. The plate, its second
 mode and the counter under the vehicle's block are kept, as the drill-down a
 row of the inventory opens. ADR 0030 quotes each sentence of this ADR it
 amends.
+
+## Amendment (2026-12-17): `/` is the landing, and the plate is at `/?from.vin=`
+
+ADR 0031 supersedes this ADR for `/` with no question of the plate's: on a
+server with an inventory of its own, that is the landing, one part read
+lane by lane. The plate is reached from the landing's header (Decode a
+VIN, `/?from.vin=`; Find a part by number, `/?from.fitment.number=`), and
+from a vehicle's page (Its full decode). Every rule above still holds for
+those pages, the worker rule included; on a server with no inventory of
+its own, `/` is still the plate.

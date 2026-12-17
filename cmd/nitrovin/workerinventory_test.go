@@ -139,7 +139,11 @@ func TestWorkerInventory(t *testing.T) {
 	dir := t.TempDir()
 	mine := writeYard(t, dir, "my-yard.csv", 1, nil)
 	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	// The landing (#430) opens on the Demo Yard; its Your own CSV leads to
+	// the inventory page, whose Vocabularies dialog loads a file.
 	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.wait("section.lanes")
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/ui/inventory"]`)))
 	tb.vocabularies()
 	tb.wait("#inventory-file")
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{mine}))
@@ -229,9 +233,13 @@ func TestWorkerInventory(t *testing.T) {
 	}
 	tb.window(1280, 900)
 
-	// Remove: the file's page is gone from this browser.
+	// Remove: the file's page is gone from this browser, and the page is
+	// the inventory's, where another file loads.
 	tb.do(chromedp.Click(chromedp.CSS(`form[action="/ui/inventory/remove"] button`)))
-	tb.wait("#vin-form")
+	tb.wait("#ui-main section.inventory-inputs")
+	if at := tb.at(); at != "/ui/inventory" {
+		t.Errorf("after Remove: at %s; want /ui/inventory", at)
+	}
 	if status := eval[int](tb, `fetch("/ui/inventory?file=next-week.csv").then(r => r.status)`); status != 404 {
 		t.Errorf("the removed file's page: %d; want 404", status)
 	}
@@ -269,7 +277,7 @@ func TestWorkerInventory(t *testing.T) {
 	// The page's link and the dialog's offer, which go to the server, say
 	// nothing of the file in a Referer.
 	tb.left()
-	tb.do(chromedp.Click(chromedp.CSS(`#ui-main a[href="/"]`)))
+	tb.do(chromedp.Click(chromedp.CSS(`#ui-main a[href="/?from.vin="]`)))
 	tb.wait(`html:not([data-left]) #vin-form`)
 	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory?file=my-yard.csv"))
 	tb.wait("#inventory-read")
@@ -445,7 +453,7 @@ func TestWorkerInventoryScale(t *testing.T) {
 		return l
 	})
 	tb := newTab(t, path, srv.URL, &requestLog{}, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory"))
 	tb.vocabularies()
 	tb.wait("#inventory-file")
 	start := time.Now()

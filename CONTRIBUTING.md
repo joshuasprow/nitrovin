@@ -609,7 +609,7 @@ and `cmd/nitrovin/mcp-tools.json` are generated copies of the files in
 `docs/api/`; tests fail when they drift (`-update-openapi`,
 `go generate ./cmd/nitrovin`).
 
-`pkg/ui` is the pages for browsers, the one page at `/` and everything
+`pkg/ui` is the pages for browsers, `/` and everything
 under `/ui`
 ([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)),
 which `serve` hands those paths to (and `/sw.js`) and the
@@ -658,7 +658,25 @@ assets, the published files and the page's routes; `TestUI` and
 `TestServePublished` in
 `cmd/nitrovin` the same through `serve`.
 
-The page (`page.go`, `page.html`, `diagram.go`) is the VIN decoder, drawn
+The landing (`landing.go`, `lanes.go`, `vehicles.go`, `landing.html`,
+`landing.css`, `landing.js`; ADR 0031) is `/` with no question of the
+plate's, on a server with an inventory and a profile: one part read lane
+by lane, each partner's ready count, and the Demo Yard's vehicles. It
+draws its own layout, not the page's, and docs/design/page.md describes
+it. Its lanes are one GET form (`f.`, `pick.`, `filter.`, `lanes`,
+`move`), so it works without JavaScript; `landing.js` redraws the lanes
+from `/ui/landing/lanes`, drags them and narrows a long choice as it is
+typed. `/ui/landing/request.json` and `/ui/yard/request` serve the bodies
+its request popovers POST. The worker's config says whether the server
+opens `/` on it (`landing`), and the worker then sends it to the server
+but for a visitor's file. `TestLanding`, `TestLandingLanes`,
+`TestLandingVehicles` and `TestLibraryLanding` (`pkg/ui`) hold its figures
+to acceptance's, its moves, filter and `no-decode` part; `TestLanding`
+(`cmd/nitrovin`) runs it in Chrome with JavaScript and without, axe
+auditing each state at 1280 and 390 px.
+
+The page (`page.go`, `page.html`, `diagram.go`) is the VIN decoder at
+`/?from.vin=` (and `/` on a server with no inventory), drawn
 as the VIN's diagram; `docs/research/vin-page.md` has the design's
 references, and its section 9 what the page took of them. Its form is the
 plate: 17 cells under six brackets, the standard groups of a VIN (maker,

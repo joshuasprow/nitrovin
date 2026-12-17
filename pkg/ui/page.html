@@ -34,7 +34,7 @@ which opens the menu of what to try (chips). */}}
 {{define "modes" -}}
 <div class="moderow">
 <nav class="modes" aria-label="Look up by">
-<a class="mode" href="/"{{if not .Part}} aria-current="true"{{end}}>VIN</a><a class="mode" href="{{.PartMode}}"{{if .Part}} aria-current="true"{{end}}>Part number</a>
+<a class="mode" href="/?from.vin="{{if not .Part}} aria-current="true"{{end}}>VIN</a><a class="mode" href="{{.PartMode}}"{{if .Part}} aria-current="true"{{end}}>Part number</a>
 </nav>
 <button type="button" class="open-vins" popovertarget="vins">VINs</button>
 </div>

@@ -47,7 +47,7 @@ document.addEventListener('htmx:configRequest', (e) => { delete e.detail.headers
   const STORE = 'nitrovin.recent';
 
   const clean = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LENGTH);
-  const urlFor = (vin) => '/' + (vin ? '?' + new URLSearchParams({ 'from.vin': vin }) : '');
+  const urlFor = (vin) => '/?' + new URLSearchParams({ 'from.vin': vin });
   // partMode is whether q, a query, asks for part-number mode: any of the
   // fitment key's parameters (part.go).
   const partMode = (q) => ['from.fitment.type', 'from.fitment.number', 'from.fitment.side'].some((p) => q.has(p));

@@ -74,6 +74,9 @@ func (h *Handler) pageRoutes() {
 	h.routes[catalogPath] = h.download
 	h.posts[removePath] = h.remove
 	h.routes[inventoryPath] = h.inventory
+	h.routes[landingRequestPath] = h.landingRequest
+	h.routes[lanesPath] = h.lanesSection
+	h.routes[yardRequestPath] = h.yardRequest
 	h.posts[inventoryMapPath] = h.inventoryMap
 	h.posts[inventoryRemovePath] = h.inventoryRemove
 	for _, old := range []string{decodePath, translatePath, vocabPath, vocabulariesPath} {
@@ -677,6 +680,10 @@ type workerConfig struct {
 	DataMonth      string       `json:"data_month"`
 	ArtifactHash   string       `json:"artifact_hash"`
 	Files          []workerFile `json:"files"`
+	// Landing is whether the server opens / on an inventory of its own
+	// (landingOffered): the landing is then the server's answer, but for
+	// a visitor's file.
+	Landing bool `json:"landing,omitempty"`
 	// Catalog is the server's catalog, nil for none: it is not published,
 	// but while the server has one the browser compiles none (ADR 0023).
 	Catalog *workerFile `json:"catalog,omitempty"`
@@ -801,7 +808,7 @@ func (h *Handler) serviceWorker(w http.ResponseWriter, info contract.Info) error
 	base := assetsPath(Release(info))
 	c := workerConfig{
 		Assets: base, Release: Release(info), DecoderVersion: info.DecoderVersion, DataMonth: info.DataMonth, ArtifactHash: info.ArtifactHash,
-		Files: []workerFile{}, EPA: h.offered(), Elements: info.Elements, ErrorTexts: h.errorTexts, DataRelease: h.links(info).DataRelease,
+		Files: []workerFile{}, Landing: h.landingOffered(), EPA: h.offered(), Elements: info.Elements, ErrorTexts: h.errorTexts, DataRelease: h.links(info).DataRelease,
 	}
 	for _, f := range info.Vocabularies {
 		if f.Kind == string(vocab.KindCatalog) {

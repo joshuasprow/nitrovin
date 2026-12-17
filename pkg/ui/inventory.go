@@ -1126,7 +1126,8 @@ func inventoryFileHref(name string) string {
 
 // inventoryRemove is POST /ui/inventory/remove: the visitor's file the
 // form names, and its column map with it unless another file kept has
-// its header, dropped from the browser. The panel, for htmx; else the page.
+// its header, dropped from the browser. The panel, for htmx; else the
+// inventory page, where another file loads.
 func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 	if h.lib == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: needsBrowser}
@@ -1138,7 +1139,7 @@ func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 		return view{}, err
 	}
 	if !fragment(r) {
-		return view{location: homePath, status: http.StatusSeeOther}, nil
+		return view{location: inventoryPath, status: http.StatusSeeOther}, nil
 	}
 	return h.files(r)
 }
