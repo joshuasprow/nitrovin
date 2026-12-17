@@ -120,7 +120,7 @@ jobs:
             "pkg/nitrovin "{TestListCatalogVehicle,TestListCatalogVPIC}
             "pkg/ui "{TestLibraryDemoFit,TestDemoPanel,TestPageFit,TestCatalogEntries,TestLibraryPageFit,TestPageStock,TestLibraryStockPage,TestPartTypePicker,TestPagePartMode,TestLibraryPartMode}
             "pkg/ui "{TestPageDemoVPIC,TestDemoVPICNotOffered,TestPageBadVIN}
-            "pkg/nitrovin TestAcceptance" "cmd/nitrovin TestAcceptanceCommand" "pkg/ui TestLibraryAcceptance"
+            "pkg/nitrovin TestAcceptance" "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

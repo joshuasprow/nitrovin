@@ -2,7 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +17,7 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // TestAcceptanceCommand: `nitrovin acceptance` scores a CSV whose header
@@ -110,6 +116,214 @@ func TestAcceptanceCommand(t *testing.T) {
 	r = run("", "--profile", "nobody", csv)
 	if p := problem(t, r); r.exit != 2 || r.stdout != "" || p.Pointer != "/profiles/0" {
 		t.Errorf("an unknown profile: exit %d, stdout %q, problem %+v; want exit 2 and a refusal at /profiles/0", r.exit, r.stdout, p)
+	}
+}
+
+// demoYardColumns map the Demo Yard's columns onto the row fields, as
+// docs/vocabularies.md's seed section does; the others map to none.
+var demoYardColumns = map[string]string{
+	"Stock #": "stock_number", "VIN": "vin", "Part Code": "part_code", "Interchange": "interchange",
+	"OE #": "oe_number", "Grade": "grade", "Price": "price", "Location": "location", "Side": "side",
+}
+
+// demoYardCSV is the Demo Yard (pkg/ui/demo/seed/demo-yard.csv) with its
+// columns mapped onto the row fields, and the others dropped: the CSV
+// `nitrovin acceptance` takes.
+func demoYardCSV(t *testing.T) string {
+	t.Helper()
+	f, err := os.Open(filepath.Join(seedDir, "demo-yard.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	lines, err := csv.NewReader(f).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keep []int
+	var header []string
+	for i, h := range lines[0] {
+		if field, ok := demoYardColumns[h]; ok {
+			keep, header = append(keep, i), append(header, field)
+		}
+	}
+	if len(keep) != len(demoYardColumns) {
+		t.Fatalf("the Demo Yard's header %q lacks a mapped column", lines[0])
+	}
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	_ = w.Write(header)
+	for _, line := range lines[1:] {
+		cells := make([]string, len(keep))
+		for j, i := range keep {
+			cells[j] = line[i]
+		}
+		_ = w.Write(cells)
+	}
+	w.Flush()
+	return b.String()
+}
+
+// TestDemoYardAcceptance scores the seed's Demo Yard against its three
+// profiles (#428's done-when): /v1, MCP and the CLI give the same
+// scoreboard, every dropped row has a reason, the primary reasons'
+// dollars add up to the dropped total, and each profile drops parts for
+// four reasons or more (#431).
+func TestDemoYardAcceptance(t *testing.T) {
+	fixtureData(t)
+	d, err := nitrovin.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := vocab.Open(demoDir, seedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	svc := loaded{d, tr}
+	rows := filepath.Join(t.TempDir(), "demo-yard.csv")
+	if err := os.WriteFile(rows, []byte(demoYardCSV(t)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// The CLI's scoreboard: the reference.
+	r := cli(t, nil, "", "--vocab", demoDir, "--vocab", seedDir, "acceptance",
+		"--part-code-vocabulary", "demo-yard-codes", "--interchange-vocabulary", "demo-interchange-parts", "--limit", "0", "--now", now, rows)
+	if r.exit != 0 || r.stderr != "" {
+		t.Fatalf("nitrovin acceptance: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	var byCLI contract.Acceptance
+	if err := json.Unmarshal([]byte(r.stdout), &byCLI); err != nil {
+		t.Fatal(err)
+	}
+	if byCLI.Total != 2000 || len(byCLI.Profiles) != 3 {
+		t.Fatalf("the CLI scored %d rows against %d profiles; want 2,000 against 3", byCLI.Total, len(byCLI.Profiles))
+	}
+
+	// The same rows as one request object, on /v1 and MCP.
+	parsed, err := readRowsCSV(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req strings.Builder
+	req.WriteString(`{"rows":[`)
+	for i, row := range parsed {
+		if i > 0 {
+			req.WriteByte(',')
+		}
+		b, _ := json.Marshal(row.Fields)
+		req.Write(b)
+	}
+	req.WriteString(`],"vocabularies":{"part_code":"demo-yard-codes","interchange":"demo-interchange-parts"},"limit":0,"now":"` + now + `"}`)
+	if req.Len() > contract.MaxBody {
+		t.Fatalf("the Demo Yard's request is %d bytes, over /v1's %d", req.Len(), contract.MaxBody)
+	}
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+	resp, err := http.Post(srv.URL+"/v1/acceptance", "application/json", strings.NewReader(req.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	var byV1 contract.Acceptance
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &byV1) != nil {
+		t.Fatalf("POST /v1/acceptance: HTTP %d, %.300s", resp.StatusCode, body)
+	}
+
+	ctx := context.Background()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "nitrovin-test", Version: "v0.0.0"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp", MaxRetries: -1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "acceptance", Arguments: json.RawMessage(req.String())})
+	if err != nil || res.IsError || len(res.Content) != 1 {
+		t.Fatalf("the MCP tool acceptance: %+v, %v", res, err)
+	}
+	var byMCP contract.Acceptance
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &byMCP); err != nil {
+		t.Fatal(err)
+	}
+
+	want, _ := json.Marshal(byCLI.Profiles)
+	for _, c := range []struct {
+		surface string
+		got     contract.Acceptance
+	}{{"/v1", byV1}, {"MCP", byMCP}} {
+		if got, _ := json.Marshal(c.got.Profiles); string(got) != string(want) || c.got.Total != byCLI.Total {
+			t.Errorf("%s's scoreboard differs from the CLI's:\n%s\nwant\n%s", c.surface, got, want)
+		}
+	}
+
+	// Every row, two pages of the Go module's answer, against the sums.
+	whole, err := contract.ParseAcceptanceRequest([]byte(req.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole.Limit = contract.Value[int32](contract.MaxAcceptanceLimit)
+	all := byCLI
+	all.Rows = nil
+	for {
+		page, err := tr.Acceptance(ctx, whole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Rows = append(all.Rows, page.Rows...)
+		if whole.After = page.Next; page.Next == "" {
+			break
+		}
+	}
+	checkScoreboard(t, all)
+}
+
+// checkScoreboard holds an answer whose page is every row to the
+// contract's sums, and each profile to four drop reasons or more.
+func checkScoreboard(t *testing.T, a contract.Acceptance) {
+	t.Helper()
+	if len(a.Rows) != a.Total {
+		t.Fatalf("a page of %d of %d rows; want every row", len(a.Rows), a.Total)
+	}
+	for i, p := range a.Profiles {
+		var dropped int
+		var primary contract.Dollars
+		for _, r := range p.Reasons {
+			if r.Dollars != nil {
+				primary += *r.Dollars
+			}
+		}
+		var reasons []string
+		for _, r := range p.Reasons {
+			if r.Parts > 0 {
+				reasons = append(reasons, r.Reason)
+			}
+		}
+		for _, row := range a.Rows {
+			v := row.Verdicts[i]
+			if v.Verdict == contract.VerdictDropped {
+				dropped++
+				if len(v.Reasons) == 0 {
+					t.Errorf("%s drops row %d with no reason", p.Name, row.Row)
+				}
+			}
+		}
+		if dropped != p.Parts.Dropped || p.Dollars == nil || primary != p.Dollars.Dropped {
+			t.Errorf("%s: %d rows dropped, parts %+v; primary reasons $%d, dollars %+v; want them to agree", p.Name, dropped, p.Parts, primary, p.Dollars)
+		}
+		if len(reasons) < 4 {
+			t.Errorf("%s drops parts for %q; want four reasons or more", p.Name, reasons)
+		}
+		accepted, _ := json.Marshal(p.Dollars.Accepted)
+		total, _ := json.Marshal(p.Dollars.Total)
+		t.Logf("%s: %d of %d accepted, $%s of $%s; reasons %q", p.Name, p.Parts.Accepted, p.Parts.Total, accepted, total, reasons)
 	}
 }
 
