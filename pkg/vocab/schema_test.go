@@ -89,10 +89,11 @@ func TestSchema(t *testing.T) {
 	}
 	demo, _ := filepath.Glob("../../pkg/ui/demo/*.jsonl")
 	vpicDemo, _ := filepath.Glob("../../pkg/ui/demo/vpic/*.jsonl")
-	if len(demo) == 0 || len(vpicDemo) == 0 {
-		t.Fatal("no pkg/ui/demo/*.jsonl or pkg/ui/demo/vpic/*.jsonl")
+	seed, _ := filepath.Glob("../../pkg/ui/demo/seed/*.jsonl")
+	if len(demo) == 0 || len(vpicDemo) == 0 || len(seed) == 0 {
+		t.Fatal("no pkg/ui/demo/*.jsonl, pkg/ui/demo/vpic/*.jsonl or pkg/ui/demo/seed/*.jsonl")
 	}
-	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, strip, partMode, profiles, demo, vpicDemo) {
+	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, strip, partMode, profiles, demo, vpicDemo, seed) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)

@@ -1,0 +1,13 @@
+{"fields":["category"],"format":1,"kind":"vocabulary","name":"demo-ymm-categories","spine":"demo-part-types","subject":"part","version":"2026.12-demo"}
+{"entry":{"category":"Body Panels"},"mappings":[{"id":"bumper-front"},{"id":"bumper-rear"},{"id":"door-front"},{"id":"door-rear"},{"id":"fender"},{"id":"grille"},{"id":"hood"},{"id":"trunk-lid"}]}
+{"entry":{"category":"Brakes \u0026 ABS"},"mappings":[{"id":"abs-module"},{"id":"brake-rotor-front"},{"id":"brake-rotor-rear"}]}
+{"entry":{"category":"Charging \u0026 Starting"},"mappings":[{"id":"alternator"},{"id":"starter"}]}
+{"entry":{"category":"Engine Electronics"},"mappings":[{"id":"ecm"}]}
+{"entry":{"category":"Engines"},"mappings":[{"id":"engine"}]}
+{"entry":{"category":"Heating \u0026 Cooling"},"mappings":[{"id":"ac-compressor"},{"id":"radiator"}]}
+{"entry":{"category":"Interior \u0026 Electronics"},"mappings":[{"id":"instrument-cluster"},{"id":"radio"},{"id":"window-regulator"}]}
+{"entry":{"category":"Lighting"},"mappings":[{"id":"fog-lamp"},{"id":"headlamp"},{"id":"tail-lamp"}]}
+{"entry":{"category":"Mirrors"},"mappings":[{"id":"mirror"}]}
+{"entry":{"category":"Steering \u0026 Suspension"},"mappings":[{"id":"cv-axle"},{"id":"power-steering-pump"},{"id":"strut-front"}]}
+{"entry":{"category":"Transmissions"},"mappings":[{"id":"transmission"}]}
+{"entry":{"category":"Wheels"},"mappings":[{"id":"wheel"}]}

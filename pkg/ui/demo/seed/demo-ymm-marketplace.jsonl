@@ -1,0 +1,8 @@
+{"format":1,"kind":"profile","name":"demo-ymm-marketplace","version":"2026.12-demo","note":"demo: an invented year/make/model marketplace; no real marketplace's rules","vehicles":{"name":"demo-ymm-vehicles","version":"2026.12-demo"},"parts":{"name":"demo-ymm-categories","version":"2026.12-demo"}}
+{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-model","fix":"The marketplace does not list this model: map it in demo-ymm-vehicles."}
+{"rule":"unmapped-part","field":"part_code","reason":"unmapped-category","fix":"The part code reaches none of the marketplace's categories: map it in demo-ymm-categories."}
+{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}
+{"rule":"placeholder","field":"price","values":["99999"],"reason":"placeholder-price","fix":"Replace the placeholder price with the part's list price."}
+{"rule":"required","field":"stock_number","reason":"no-stock-number","fix":"Give the part its stock number."}
+{"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part: A, B or C."}
+{"rule":"not-carried","field":"interchange","reason":"interchange-dropped","fix":"The marketplace drops interchange numbers: buyers find the part by year, make and model."}

@@ -460,7 +460,9 @@ mode is in the URL, and nothing is remembered between visits.
   as a control, its name in its own case and a chevron at its trailing end.
   It is a button that opens the part types dialog (a popover, so without a
   script too), which lists every part type of the catalog: its spine's
-  entries, under the headings of a part vocabulary, with no count. Choosing
+  entries, those the catalog has numbers for first, under the headings of
+  a part vocabulary, then the rest under "Not in" and the catalog's name,
+  with no count. Choosing
   one closes the dialog, fills the field, and keeps the number; with a
   script the focus goes back to the number. While the dialog is open the
   strip is pressed. With no catalog it reads "No catalog loaded" and opens

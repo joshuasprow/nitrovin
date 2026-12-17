@@ -66,6 +66,11 @@ type Library struct {
 	// names them, never published: the page's fit asks the server for
 	// their stock while the server holds the catalog (ADR 0019).
 	serverStock []contract.VocabularyFile
+	// serverTypes are whether the server's catalog has a fitment of each
+	// part type asked about, by id, each asked of the server once
+	// (ServerCatalogTypes): the server's catalog does not change while
+	// the worker runs.
+	serverTypes sync.Map
 	now         func() time.Time
 	// opened is how long each step of opening took, as Server-Timing
 	// metrics: what a cold start costs.
@@ -515,6 +520,66 @@ func (l *Library) infoWith(drift bool) contract.Info {
 // its name, its spine, its vehicle vocabulary and its filed-under
 // vocabulary; a zero Name when it has none.
 func (l *Library) ServerCatalog() contract.VocabularyFile { return l.serverCatalog }
+
+// serverTypeAsks is how many part types ServerCatalogTypes asks the
+// server about at once.
+const serverTypeAsks = 8
+
+// ServerCatalogTypes reports, for each part type in ids, whether the
+// server's catalog has a fitment of it: a one-line page of the catalog's
+// lines of the type, asked of the server once per type and at most
+// serverTypeAsks at a time. Known is false when any ask failed; a failed
+// ask is not kept, so a later page asks again.
+func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
+	var (
+		wg     sync.WaitGroup
+		failed atomic.Bool
+		slots  = make(chan struct{}, serverTypeAsks)
+	)
+	for _, id := range ids {
+		if _, ok := l.serverTypes.Load(id); ok {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			has, ok := l.askServerType(id)
+			if !ok {
+				failed.Store(true)
+				return
+			}
+			l.serverTypes.Store(id, has)
+		}()
+	}
+	wg.Wait()
+	if failed.Load() {
+		return nil, false
+	}
+	has = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		v, _ := l.serverTypes.Load(id)
+		has[id] = v.(bool)
+	}
+	return has, true
+}
+
+// askServerType asks the server whether its catalog has a fitment of
+// part type id; ok is false when it gave no answer.
+func (l *Library) askServerType(id string) (has, ok bool) {
+	q := url.Values{"where.type": {id}, "limit": {"1"}}
+	status, body, err := l.remote.Get("/v1/vocabularies/" + url.PathEscape(l.serverCatalog.Name) + "/entries?" + q.Encode())
+	if err != nil || status != http.StatusOK {
+		return false, false
+	}
+	var page struct {
+		Entries []json.RawMessage `json:"entries"`
+	}
+	if json.Unmarshal(body, &page) != nil {
+		return false, false
+	}
+	return len(page.Entries) > 0, true
+}
 
 // ServerStock are the server's stock sources, each its name and kind.
 func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock }

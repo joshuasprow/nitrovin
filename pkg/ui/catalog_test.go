@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,6 +52,9 @@ type decoderServer struct {
 	// decodesDown fails every POST /v1/decode, as a server out of reach.
 	decodesDown bool
 	fits        *nitrovin.Translator
+	// entriesDown fails every GET of a list page, as a server out of
+	// reach.
+	entriesDown atomic.Bool
 }
 
 func newDecoderServer(t *testing.T, d *nitrovin.Decoder, names ...string) *decoderServer {
@@ -77,7 +81,7 @@ func newDecoderServer(t *testing.T, d *nitrovin.Decoder, names ...string) *decod
 
 func (s *decoderServer) Get(path string) (int, []byte, error) {
 	if query, ok := strings.CutPrefix(path, "/v1/fit?"); ok && s.fits != nil {
-		s.gets = append(s.gets, path)
+		s.logGet(path)
 		q, err := url.ParseQuery(query)
 		if err != nil {
 			return 0, nil, err
@@ -94,11 +98,34 @@ func (s *decoderServer) Get(path string) (int, []byte, error) {
 		b, _ := json.Marshal(p)
 		return p.Status, b, nil
 	}
+	if rest, ok := strings.CutPrefix(path, "/v1/vocabularies/"); ok && s.fits != nil {
+		if name, query, ok := strings.Cut(rest, "/entries?"); ok {
+			s.logGet(path)
+			if s.entriesDown.Load() {
+				return 0, nil, errors.New("Failed to fetch")
+			}
+			q, err := url.ParseQuery(query)
+			if err != nil {
+				return 0, nil, err
+			}
+			req, err := contract.ParseListQuery(name, q)
+			if err == nil {
+				var l contract.List
+				if l, err = s.fits.List(req); err == nil {
+					b, err := json.Marshal(l)
+					return http.StatusOK, b, err
+				}
+			}
+			p := contract.AsProblem(err)
+			b, _ := json.Marshal(p)
+			return p.Status, b, nil
+		}
+	}
 	rest, ok := strings.CutPrefix(path, "/v1/decode/")
 	if !ok {
 		return s.fakeServer.Get(path)
 	}
-	s.gets = append(s.gets, path)
+	s.logGet(path)
 	vin, query, _ := strings.Cut(rest, "?")
 	q, err := url.ParseQuery(query)
 	if err != nil {

@@ -1,0 +1,8 @@
+{"format":1,"kind":"profile","name":"demo-interchange","version":"2026.12-demo","note":"demo: an invented interchange receiver, keyed by interchange number; no real partner's rules","vehicles":{"name":"demo-interchange-vehicles","version":"2026.12-demo"},"parts":{"name":"demo-interchange-parts","version":"2026.12-demo"}}
+{"rule":"required","field":"interchange","reason":"no-interchange","fix":"Look up the part's interchange number and add it."}
+{"rule":"unmapped-part","field":"interchange","reason":"unmapped-part","fix":"The receiver does not list this interchange number: check it for a typo, or map it in demo-interchange-parts."}
+{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-model","fix":"The receiver does not list this model: map it in demo-interchange-vehicles."}
+{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}
+{"rule":"placeholder","field":"price","values":["99999"],"reason":"placeholder-price","fix":"Replace the placeholder price with the part's list price."}
+{"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part: A, B or C."}
+{"rule":"not-carried","field":"oe_number","reason":"oe-number-dropped","fix":"The receiver drops OE numbers: put the number in the part's description to keep it."}

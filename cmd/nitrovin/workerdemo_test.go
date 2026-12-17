@@ -55,7 +55,14 @@ func TestWorkerDemo(t *testing.T) {
 	stored := func() []string {
 		return eval[[]string](tb, `[...document.querySelectorAll("#browser-files tr[data-where=browser] th")].map(th => th.textContent.trim())`)
 	}
-	demoFiles := []string{"demo-catalog", "demo-classics", "demo-part-codes", "demo-part-types", "demo-shelf", "demo-vehicles", "demo-yard-stock"}
+	demoPaths, err := filepath.Glob(filepath.Join(demoDir, "*.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var demoFiles []string
+	for _, p := range demoPaths {
+		demoFiles = append(demoFiles, strings.TrimSuffix(filepath.Base(p), ".jsonl"))
+	}
 	if got := stored(); !slices.Equal(got, demoFiles) {
 		t.Errorf("stored %q; want %q", got, demoFiles)
 	}

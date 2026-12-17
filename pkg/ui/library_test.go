@@ -308,6 +308,15 @@ type fakeServer struct {
 	down    bool
 	gets    []string
 	posts   [][]byte // the bodies POSTed
+	// mu guards gets: the library asks some things at once.
+	mu sync.Mutex
+}
+
+// logGet records a GET of path.
+func (s *fakeServer) logGet(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gets = append(s.gets, path)
 }
 
 func (s *fakeServer) Post(path string, body []byte) (int, []byte, error) {
@@ -319,7 +328,7 @@ func (s *fakeServer) Post(path string, body []byte) (int, []byte, error) {
 }
 
 func (s *fakeServer) Get(path string) (int, []byte, error) {
-	s.gets = append(s.gets, path)
+	s.logGet(path)
 	if s.down {
 		return 0, nil, errors.New("Failed to fetch")
 	}

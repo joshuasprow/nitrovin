@@ -535,6 +535,13 @@ A stock row's field whose name has a word `email`, `phone`, `name`, `address` or
 `license`: drift, a nudge that a source supplies no personal data.
 _Avoid_: PII detection (nitrovin cannot see what a field holds)
 
+**Demo Yard**:
+The seed's invented yard: a 2,000-row inventory export in a yard system's
+columns (`pkg/ui/demo/seed/demo-yard.csv`), with the gaps real exports have
+built in, so that each seed profile drops parts for reasons. Generated,
+never hand-edited.
+_Avoid_: sample inventory, test yard
+
 **Demo set**:
 The invented catalog and the files around it that `pkg/ui/demo` holds, each
 named `demo-*` (a part spine, a part vocabulary, a vehicle vocabulary of popular
