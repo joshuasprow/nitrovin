@@ -78,7 +78,8 @@ nitrovin v0.1.2 (data 2026_10)
 ```
 
 The binary is about 80 MB, most of it the data; an archive is about 21 MB.
-The Docker image runs `nitrovin serve --addr :8080` by default, as a
+The Docker image runs `nitrovin serve --addr :8080 --seed` by default,
+serving [the seed](docs/vocabularies.md#the-seed) built in, as a
 non-root user, and takes any other command in its place
 (`docker run --rm ghcr.io/joshuasprow/nitrovin decode 1HGCM82633A004352`).
 Its tags are `vX.Y.Z`, `vX.Y`, `vX`, `latest` and `data-<YYYY_MM>`.
@@ -531,7 +532,11 @@ extension set, a shelf and a yard, every number and stock row made up.
 With the worker, the dialog offers it as one **Load demo**, which
 compiles its catalog in your browser; `nitrovin --vocab pkg/ui/demo
 serve` serves the same files
-([The demo set](docs/vocabularies.md#the-demo-set)).
+([The demo set](docs/vocabularies.md#the-demo-set)). The **seed** beside
+it, the invented Demo Yard and three invented trading partners' profiles
+and vocabularies, is built into the binary: `nitrovin serve --seed` loads
+it with no file of yours, as the Docker image does
+([The seed](docs/vocabularies.md#the-seed)).
 
 The dialog's **Inventory** section scores an inventory against every
 partner's profile loaded, through acceptance (`/ui/inventory`). With the
@@ -540,8 +545,8 @@ the browser keeps it, guesses what each column holds from its header or
 its values, and lets you correct each guess, keeping your column map for
 that header; it scores the rows in the browser, so only their VINs reach
 the server, to be decoded. It offers the seed's **Demo Yard** on a server
-that loaded the seed (`nitrovin --vocab pkg/ui/demo --vocab
-pkg/ui/demo/seed serve`), and each stock source the server loaded; those
+that loaded the seed (`nitrovin serve --seed`, as the Docker image does),
+and each stock source the server loaded; those
 score on the server, with JavaScript or without
 ([The seed](docs/vocabularies.md#the-seed)).
 
@@ -564,9 +569,10 @@ nitrovin --vocab epa-vehicles.jsonl translate --to epa-vehicles 1C6RR7LT5FS12345
 
 A vocabulary built against another month loads too, with a drift warning for
 each id NHTSA has changed since. `checksums.txt` on the same release covers
-it ([Verify a release](#verify-a-release)). nitrovin ships no other
-vocabulary, and [nitrovin.app](https://nitrovin.app) loads none on the
-server: its page offers EPA's to load into your browser.
+it ([Verify a release](#verify-a-release)). Beside it and the seed built
+in, nitrovin ships no vocabulary, and [nitrovin.app](https://nitrovin.app)
+loads only the seed on the server: its page offers EPA's to load into
+your browser.
 
 ## Parity
 

@@ -181,3 +181,67 @@ func TestWorkerDemo(t *testing.T) {
 		t.Errorf("the server decoded %d of the yard's VINs; want each of its %d once a load, twice", len(vins), len(demoVINs))
 	}
 }
+
+// TestWorkerDemoSeed (#448): beside a server started with --seed, which
+// holds the demo's spine, vocabularies and extension set with the demo's
+// own bytes, Load demo still loads the demo in one click: its catalog
+// compiled in the browser, its shelf and yard beside it, and nothing the
+// server holds. The dialog's Inventory offers the Demo Yard (#447)
+// throughout. The page then answers as a server with every demo file
+// and the seed, and Remove demo removes what the browser loaded.
+func TestWorkerDemoSeed(t *testing.T) {
+	path := chromePath()
+	if path == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("no Chrome or Chromium to run the worker in: set NITROVIN_CHROME")
+		}
+		t.Skip("no Chrome or Chromium: set NITROVIN_CHROME to run the worker in a browser")
+	}
+	if testing.Short() {
+		t.Skip("builds the module and compiles a catalog in a browser")
+	}
+	fixtureData(t)
+	module := buildWorker(t)
+	srv := httptest.NewServer(seededServer(t, &module))
+	t.Cleanup(srv.Close)
+
+	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.vocabularies()
+	if n := tb.count("#score-demo-yard"); n != 1 {
+		t.Errorf("the dialog beside serve --seed offers the Demo Yard %d times; want once", n)
+	}
+	tb.do(chromedp.Click(chromedp.CSS("#load-demo")))
+	tb.waitPrefix("#load-status", "Loaded the demo set in ")
+	if n := tb.count("#score-demo-yard"); n != 1 {
+		t.Errorf("with the demo loaded, the dialog offers the Demo Yard %d times; want once", n)
+	}
+	if said := tb.html("#load-status"); !strings.Contains(said, "Compiled demo-catalog (") {
+		t.Errorf("the demo's load said %q; want its catalog compiled here", said)
+	}
+	stored := func() []string {
+		return eval[[]string](tb, `[...document.querySelectorAll("#browser-files tr[data-where=browser] th")].map(th => th.textContent.trim())`)
+	}
+	if got, want := stored(), []string{"demo-catalog", "demo-shelf", "demo-yard-stock"}; !slices.Equal(got, want) {
+		t.Errorf("stored %q; want the demo's files the server lacks, %q", got, want)
+	}
+	if n := tb.count("#remove-demo"); n != 1 {
+		t.Error("the panel offers no Remove demo once it is loaded")
+	}
+
+	same := seededServer(t, nil, demoDir)
+	for _, target := range []string{"/?from.vin=1C6RR7LT6FS512345", "/?from.vin=1FTEW1EG7FFA12345&part.id=alternator", "/?from.vin=1GCVKREC6EZ123456&part.id=brake-rotor-rear"} {
+		got := eval[[]string](tb, `fetch(`+jsString(target)+`, {headers: {"HX-Request": "true"}}).then(async r => [String(r.status), await r.text()])`)
+		if want := mainOf(t, same, srv.URL, target, true); got[0] != "200" || timeless(got[1]) != want {
+			t.Errorf("%s: the worker's page differs from the server's\nworker: %s %s\nserver: %s", target, got[0], got[1], want)
+		}
+	}
+
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.vocabularies()
+	tb.do(chromedp.Click(chromedp.CSS("#remove-demo")))
+	tb.wait("#load-demo")
+	if got := stored(); len(got) != 0 {
+		t.Errorf("after Remove demo: stored %q", got)
+	}
+}

@@ -374,6 +374,10 @@ func TestWorkerInventoryOutdated(t *testing.T) {
 	if at := tb.at(); at != page {
 		t.Fatalf("after the pick: at %s; want %s", at, page)
 	}
+	// The file's page has drawn its files: htmx drops a request while
+	// another is in flight, so the panel's own GET /ui/files, still
+	// waiting on the worker, would swallow the three below.
+	tb.waitState("ready")
 
 	// The deploy, then the dialog's requests from the file's page.
 	dep.current.Store(next)
@@ -388,7 +392,12 @@ func TestWorkerInventoryOutdated(t *testing.T) {
 		}
 	}
 	if reached != 3 {
-		t.Fatalf("the server got %d of the page's 3 requests after the deploy; want them passed on", reached)
+		var got []string
+		for _, r := range wire.all()[since:] {
+			got = append(got, r.method+" "+r.target)
+		}
+		state := eval[string](tb, `JSON.stringify({main: !!document.getElementById("ui-main"), controlled: !!navigator.serviceWorker.controller, at: location.pathname + location.search})`)
+		t.Fatalf("the server got %d of the page's 3 requests after the deploy; want them passed on\nthe server got after the deploy: %q\nthe page: %s", reached, got, state)
 	}
 	refused := eval[string](tb, `fetch(`+jsString(page)+`).then(r => r.text().then(t => r.status + " " + t))`)
 	if want := "503 This inventory file is read in this browser alone: the translator in this browser is nitrovin v0.3.2, and this server now runs nitrovin v0.3.3. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again."; refused != want {

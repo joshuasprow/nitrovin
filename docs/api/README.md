@@ -516,6 +516,10 @@ and nothing answers from it yet.
   repeatable; a directory loads every `*.jsonl` directly in it, in name
   order. Without `--vocab`, `NITROVIN_VOCAB` is a path list (`:`-separated,
   `;` on Windows); flags replace it, as `--data` replaces `NITROVIN_DATA`.
+  `serve --seed` (or `NITROVIN_SEED=true`) loads the seed built into the
+  binary after them, as if named by `--vocab`
+  ([The seed](../vocabularies.md#the-seed)); `/v1/info` lists each of its
+  files with the path `embedded:pkg/ui/demo/…`.
   Files load once, with the data, and never change for the life of the
   process: `serve` picks up new files on restart. A stock file is the one
   exception ([ADR 0029](../adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)):

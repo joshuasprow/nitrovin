@@ -47,11 +47,12 @@ var openAPI []byte
 func init() {
 	register(command{
 		name:     "serve",
-		synopsis: "[--addr ADDR] [--cors ORIGIN]",
+		synopsis: "[--addr ADDR] [--cors ORIGIN] [--seed]",
 		summary:  "Serve the HTTP API (docs/api/openapi.yaml), MCP over Streamable HTTP at /mcp and a page for browsers at / on --addr, then :$PORT, then 127.0.0.1:8080, once the data has loaded.",
 		setup: func(fs *flag.FlagSet) func(*env, []string) error {
 			addr := fs.String("addr", "", "listen on `address` (default :$PORT when PORT is set, else 127.0.0.1:8080)")
 			cors := fs.String("cors", "", "let browsers on `origin` (scheme://host[:port], or * for any) call /v1 and /mcp (default none)")
+			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			return func(e *env, args []string) error {
 				if len(args) > 0 {
 					return usageError("serve takes no arguments")
@@ -59,6 +60,11 @@ func init() {
 				if err := checkOrigin(*cors); err != nil {
 					return usageError(err.Error())
 				}
+				from, err := seedOn(fs, *seed, e.getenv)
+				if err != nil {
+					return usageError(err.Error())
+				}
+				e.seed = from
 				return serve(e, listenAddr(*addr, e.getenv), *cors)
 			}
 		},
@@ -78,6 +84,34 @@ func checkOrigin(origin string) error {
 		return fmt.Errorf("--cors %q: want * or an origin, scheme://host[:port]", origin)
 	}
 	return nil
+}
+
+// seedOn is what has serve load the seed (#448), "--seed" or
+// "NITROVIN_SEED", "" for nothing: --seed when given, else
+// $NITROVIN_SEED, a boolean as strconv.ParseBool reads it, else not. A
+// deploy turns it on with the variable where a release before --seed may
+// run the same command, which an unknown flag stops.
+func seedOn(fs *flag.FlagSet, flagged bool, getenv func(string) string) (string, error) {
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "seed" })
+	if given {
+		if flagged {
+			return "--seed", nil
+		}
+		return "", nil
+	}
+	v := getenv("NITROVIN_SEED")
+	if v == "" {
+		return "", nil
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return "", fmt.Errorf("NITROVIN_SEED=%q: want true or false", v)
+	}
+	if on {
+		return "NITROVIN_SEED", nil
+	}
+	return "", nil
 }
 
 // listenAddr is the address serve listens on: --addr, then :$PORT, then
@@ -190,17 +224,20 @@ func (l loaded) SpineBundle() ([]byte, error) {
 }
 
 // File is loaded file name's bytes, read again from its path: they are
-// not kept, and a browser asks for them once a release. Bytes that are
-// not the ones loaded are refused, so the URL naming their blake3 never
-// serves others.
+// not kept, and a browser asks for them once a release. A file of the
+// seed's is the binary's own (ui.SeedData). Bytes that are not the ones
+// loaded are refused, so the URL naming their blake3 never serves others.
 func (l loaded) File(name string) ([]byte, error) {
 	for _, f := range l.LoadInfo().Vocabularies {
 		if f.Name != name {
 			continue
 		}
-		data, err := os.ReadFile(f.Path)
-		if err != nil {
-			return nil, err
+		data, ok := ui.SeedData(f.Path)
+		if !ok {
+			var err error
+			if data, err = os.ReadFile(f.Path); err != nil {
+				return nil, err
+			}
 		}
 		if sum := blake3.Sum256(data); hex.EncodeToString(sum[:]) != f.Blake3 {
 			return nil, fmt.Errorf("%s changed since nitrovin loaded it as %s: restart nitrovin serve to serve it", f.Path, name)

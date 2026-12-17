@@ -66,7 +66,9 @@ type VocabularyFile struct {
 	// own 32 zero (ADR 0021).
 	Blake3 string `json:"blake3"`
 	// Path is where the file was loaded from: an absolute path for --vocab
-	// and NITROVIN_VOCAB, the name given to vocab.Read otherwise.
+	// and NITROVIN_VOCAB, "embedded:" and its path in the nitrovin
+	// repository for a file of the seed built into the binary (`serve
+	// --seed`, ui.Seed), the name given to vocab.Read otherwise.
 	Path string `json:"path"`
 	// Drift counts the file's drift findings by kind ("make", "model",
 	// "qualifier", "extension", "model-years", "vehicle", "redirect",

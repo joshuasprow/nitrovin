@@ -12,7 +12,7 @@ flowchart LR
     zone --> worker["Worker nitrovin<br/>(worker/src/index.ts)"]
     worker -- "cacheable GET" --> cache[(Cache API<br/>key: release + URL)]
     worker --> do["Durable Object Nitrovin<br/>one instance, nitrovin-enam,<br/>kept warm"]
-    do --> container["container, lite<br/>ghcr.io/joshuasprow/nitrovin:tag@digest<br/>serve --cors *"]
+    do --> container["container, lite<br/>ghcr.io/joshuasprow/nitrovin:tag@digest<br/>serve --cors *, NITROVIN_SEED=true"]
 ```
 
 | Piece | Where | Applied by |
@@ -64,6 +64,15 @@ flowchart LR
   three such pairs in a row fail
   ([#131](https://github.com/joshuasprow/nitrovin/issues/131)).
 - **CORS** is the container's (`serve --cors '*'`): `/v1` and `/mcp` only.
+- **The seed.** The container serves the seed built into the binary, the
+  Demo Yard's profiles and vocabularies
+  ([The seed](../../docs/vocabularies.md#the-seed),
+  [#448](https://github.com/joshuasprow/nitrovin/issues/448)), and loads
+  no other file. `worker/Dockerfile` turns it on with
+  `ENV NITROVIN_SEED=true`, not `--seed`: its command replaces the image's,
+  and deploying a release from before the flag (a rollback) would stop on
+  an unknown flag, where it ignores the variable and serves without the
+  seed.
 - **Logs.** Workers Logs without invocation logs, which would record each
   URL and so each VIN. The Worker logs nothing itself.
 - **Web Analytics** is off for the zone: on, Cloudflare injects its beacon

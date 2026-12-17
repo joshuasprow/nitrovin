@@ -8,9 +8,9 @@
 // then $NITROVIN_DATA, then the one embedded in the binary. Vocabularies,
 // extension sets and declared spines load beside it from every --vocab
 // file or directory (repeatable, on the root and any command), or else from
-// $NITROVIN_VOCAB, a path list. Run `nitrovin -h` for the commands and
-// `nitrovin <command> -h` for their flags; docs/api/README.md is the
-// contract they follow.
+// $NITROVIN_VOCAB, a path list; `serve --seed` adds the seed built in. Run
+// `nitrovin -h` for the commands and `nitrovin <command> -h` for their
+// flags; docs/api/README.md is the contract they follow.
 //
 // Exit codes: 0 when every request was answered, whatever error codes the
 // VINs decode to; 1 when nitrovin could not answer (data or a vocabulary
@@ -37,6 +37,7 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/stock/pg"
+	"github.com/joshuasprow/nitrovin/pkg/ui"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 
 	// Mozilla's CA roots, used only where the system has none: the image is
@@ -89,6 +90,9 @@ type env struct {
 	// vocab is every --vocab, the root's then the command's; none means
 	// $NITROVIN_VOCAB.
 	vocab []string
+	// seed is what had serve load the seed built in (ui.Seed) beside
+	// vocab, "--seed" or "NITROVIN_SEED"; "" loads none.
+	seed string
 	// loaded are the Translators load made, closed when the command ends:
 	// a connector's pool (ADR 0020) is released however the command
 	// stops, serve's shutdown and stdio's and MCP's end of input included.
@@ -273,11 +277,13 @@ func (e *env) decoder() (*nitrovin.Decoder, error) {
 }
 
 // translator loads the data, then the vocabularies beside it: every
-// --vocab, or else $NITROVIN_VOCAB. A fault in a file is an internal
-// problem naming the flag or variable, the file and the line; drift is
-// written to stderr, one vocab.Finding per line, and served. A
-// connector's stock file (ADR 0020) reads its DSN from the environment
-// variable it names, and connects on its first lookup.
+// --vocab, or else $NITROVIN_VOCAB, and with serve's --seed the seed
+// built in, after them, each of its files but one a file there is named
+// like (vocab.OpenWith). A fault in a file is an internal problem naming
+// the flag or variable, the file and the line; drift is written to
+// stderr, one vocab.Finding per line, and served. A connector's stock
+// file (ADR 0020) reads its DSN from the environment variable it names,
+// and connects on its first lookup.
 func (e *env) translator() (*nitrovin.Translator, error) {
 	t, _, err := e.load()
 	return t, err
@@ -300,7 +306,16 @@ func (e *env) load() (*nitrovin.Translator, []byte, error) {
 			}
 		}
 	}
-	files, err := vocab.Open(paths...)
+	var files []*vocab.File
+	if e.seed != "" {
+		from += " with " + e.seed
+		var seed []*vocab.File
+		if seed, err = ui.Seed(); err == nil {
+			files, err = vocab.OpenWith(seed, paths...)
+		}
+	} else {
+		files, err = vocab.Open(paths...)
+	}
 	var t *nitrovin.Translator
 	if err == nil {
 		t, err = nitrovin.NewTranslatorWith(d, nitrovin.TranslatorConfig{Connect: pg.Connect(e.getenv)}, files...)

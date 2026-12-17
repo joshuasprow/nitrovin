@@ -4,5 +4,8 @@
 # it deploys, after checking the digest is the one release.yml signed.
 FROM ghcr.io/joshuasprow/nitrovin:v0.1.5@sha256:ae840befe66aa1501b36d9c611a9ff4d4ee0ecc4284c9aa6d8164e1884deab3c
 # The image's command, plus CORS for browsers on any origin, on /v1 and /mcp
-# only (docs/api/README.md).
+# only (docs/api/README.md). The seed (#448) is turned on by its variable,
+# not --seed: a release before it ignores the variable, where the flag
+# would stop it, so deploying an older tag (a rollback) still starts.
+ENV NITROVIN_SEED=true
 CMD ["serve", "--addr", ":8080", "--cors", "*"]

@@ -30,7 +30,17 @@ import (
 // vocabularies do (ADR 0026). Each File's Path is absolute. The error is
 // Faults: every fault of every file, which refuses them all.
 func Open(paths ...string) ([]*File, error) {
-	files, _, err := open(paths, false)
+	files, _, err := open(paths, false, nil)
+	return files, err
+}
+
+// OpenWith is Open with extra, files read already (Read), loaded after
+// the files at paths and linked with them, as if read from paths: a JSON
+// Lines catalog among paths matches as their vocabularies do too. An extra
+// file named like a file at paths is left out, so the file at paths
+// takes its place and the name stays one file's (ADR 0011).
+func OpenWith(extra []*File, paths ...string) ([]*File, error) {
+	files, _, err := open(paths, false, extra)
 	return files, err
 }
 
@@ -39,12 +49,12 @@ func Open(paths ...string) ([]*File, error) {
 // for Compile to stream, and links the rest. Two catalogs, a compiled
 // one, or none is an error.
 func OpenCompile(paths ...string) (files []*File, catalog string, err error) {
-	return open(paths, true)
+	return open(paths, true, nil)
 }
 
-// open is Open, and OpenCompile when source: the catalog's path is
+// open is OpenWith, and OpenCompile when source: the catalog's path is
 // returned, not read.
-func open(paths []string, source bool) ([]*File, string, error) {
+func open(paths []string, source bool, extra []*File) ([]*File, string, error) {
 	// Each file read, in path order: a JSON Lines catalog is read last, in
 	// its vocabularies' case.
 	type slot struct {
@@ -88,6 +98,11 @@ func open(paths []string, source bool) ([]*File, string, error) {
 				return s.f.Case
 			}
 		}
+		for _, f := range extra {
+			if f.Kind == KindVocabulary && f.Name == name {
+				return f.Case
+			}
+		}
 		return CaseFolded
 	}
 	var files []*File
@@ -104,6 +119,11 @@ func open(paths []string, source bool) ([]*File, string, error) {
 		faults = append(faults, s.faults...)
 		if s.f != nil {
 			files = append(files, s.f)
+		}
+	}
+	for _, x := range extra {
+		if !slices.ContainsFunc(files, func(f *File) bool { return f.Name == x.Name }) {
+			files = append(files, x)
 		}
 	}
 	if source && catalog == "" && len(faults) == 0 {
