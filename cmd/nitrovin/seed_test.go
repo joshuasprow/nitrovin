@@ -118,6 +118,18 @@ func TestServeSeed(t *testing.T) {
 	if offered, status := demoYard(s); !offered || status != http.StatusOK {
 		t.Errorf("serve --seed: the Inventory section offers the Demo Yard: %v, and scores it: HTTP %d; want true and 200", offered, status)
 	}
+	// / opens on the Demo Yard scored (#430), and its fix list is served.
+	for target, want := range map[string]string{"/": `<section class="board" id="board"`, "/ui/fixes.csv?demo=demo-yard": "Partner,Reason,Fix,Stock #,"} {
+		resp, err := http.Get("http://127.0.0.1:" + s.port + target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
+			t.Errorf("serve --seed: GET %s: HTTP %d, lacking %s", target, resp.StatusCode, want)
+		}
+	}
 	for _, f := range info.Vocabularies {
 		rel, ok := strings.CutPrefix(f.Path, "embedded:pkg/ui/")
 		if !ok {
