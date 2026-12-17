@@ -235,6 +235,9 @@ function boot() {
 // The page, and the page that translated before it, whose old links move
 // to it; and the browser's compiled catalog, as a download.
 const PAGE = '/';
+// serverOnly is whether the server holds a file it keeps to itself
+// (#440): never published, so the page's answers are the server's.
+const serverOnly = (config.server_only || []).length > 0;
 const MOVED = '/ui/translate';
 const DOWNLOAD = '/ui/files/catalog';
 
@@ -293,7 +296,13 @@ self.addEventListener('fetch', (e) => {
   // The page is the module's once this browser holds a file: its "Also
   // known as" is over the browser's vocabularies and the server's, and
   // its parts that fit over the catalog of either.
+  // A server holding a server-only file (#440) answers the page itself:
+  // the browser never holds that file, so its answers need the server.
   if (url.pathname === PAGE) {
+    if (serverOnly) {
+      e.respondWith(network(e.request));
+      return;
+    }
     e.respondWith(storedNames().then((stored) => (stored.size > 0 ? own(e.request, () => serve(e.request)) : network(e.request))));
     return;
   }

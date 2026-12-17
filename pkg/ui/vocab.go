@@ -80,7 +80,7 @@ func (h *Handler) pageRoutes() {
 
 // catalog is what is loaded, vPIC first.
 func (h *Handler) catalog() ([]contract.CatalogEntry, error) {
-	l, err := h.p.List(contract.ListRequest{})
+	l, err := h.listAll(contract.ListRequest{})
 	if err != nil {
 		return nil, err
 	}
@@ -674,7 +674,12 @@ type workerConfig struct {
 	// holds: never published, but the page's fit asks the server for
 	// their stock while the server holds the catalog (ADR 0019).
 	Stock []workerFile `json:"stock,omitempty"`
-	EPA   *Offer       `json:"epa,omitempty"`
+	// ServerOnly are the server's files its headers keep on the server
+	// (#440), each its name, kind and version: never published, so Files
+	// holds only what the worker may fetch, and the browser links no file
+	// that needs one of these.
+	ServerOnly []workerFile `json:"server_only,omitempty"`
+	EPA        *Offer       `json:"epa,omitempty"`
 	// Elements are the data month's public elements, which the worker
 	// lays a VIN's decode out by and names a translation's unchecked
 	// qualifiers by; ErrorTexts its error codes' texts, by code.
@@ -763,6 +768,11 @@ func ReadWorkerConfig(config []byte) (BrowserConfig, error) {
 	for _, f := range c.Stock {
 		info.Vocabularies = append(info.Vocabularies, f.served(vocab.KindStock))
 	}
+	for _, f := range c.ServerOnly {
+		v := f.served(vocab.Kind(f.Kind))
+		v.ServerOnly = true
+		info.Vocabularies = append(info.Vocabularies, v)
+	}
 	return BrowserConfig{Info: info, Offer: c.EPA, DataRelease: c.DataRelease, ErrorTexts: c.ErrorTexts}, nil
 }
 
@@ -799,6 +809,12 @@ func (h *Handler) serviceWorker(w http.ResponseWriter, info contract.Info) error
 				w.Version, w.Blake3 = "", ""
 				c.Stock = append(c.Stock, w)
 			}
+			continue
+		}
+		if f.ServerOnly {
+			// Never published (#440): the browser learns only that it
+			// is there, what it is, and so what cannot link without it.
+			c.ServerOnly = append(c.ServerOnly, workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version})
 			continue
 		}
 		w := configFile(f)

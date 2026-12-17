@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -63,6 +64,11 @@ func vocabSetup(fs *flag.FlagSet) func(*env, []string) error {
 		findings, err := vocab.Check(d.Month(), vocab.DirScratch(scratch), args[1:]...)
 		if err != nil {
 			return err
+		}
+		// The mark is no finding: said on stderr, so a file left
+		// unmarked shows before a deploy publishes it (#440).
+		for _, f := range vocab.ServerOnly(args[1:]...) {
+			fmt.Fprintf(e.stderr, "nitrovin: %s: %s %q is server-only: serve keeps it off the file route, the browser and list\n", f.Path, f.Kind, f.Name)
 		}
 		for _, f := range findings {
 			if err := writeFinding(e.stdout, f); err != nil {

@@ -42,6 +42,10 @@ type VocabularyFile struct {
 	// "profile".
 	Kind    string `json:"kind"`
 	Version string `json:"version"`
+	// ServerOnly is true for a file its header marks server-only (#440):
+	// it answers on this nitrovin and is never published, listed or sent
+	// to a browser. false (absent) for every other file.
+	ServerOnly bool `json:"server_only,omitempty"`
 	// Release is a catalog's publisher's release, or a shelf stock
 	// source's catalog release; "" (absent) when it gives none and for
 	// every other kind.

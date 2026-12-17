@@ -924,3 +924,80 @@ func TestServiceWorker(t *testing.T) {
 		}
 	}
 }
+
+// TestLibraryServerOnly: a server-only file (#440) never reaches the
+// browser. The worker's config names it without a URL, the Library never
+// fetches it and leaves it out of the files it lists, its URL is a 404,
+// and a file that needs it, the server's or one a visitor picks, is
+// withheld with why rather than linked short.
+func TestLibraryServerOnly(t *testing.T) {
+	s := server(t, "classics", "fleet", "parts", "listing")
+	spine := &s.info.Vocabularies[2]
+	spine.Kind, spine.ServerOnly = "spine", true
+
+	h := New(backend{info: s.info}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
+	_, _, sw := response(t, h, "GET", swPath, nil)
+	if !strings.Contains(sw, `"name":"parts"`) || !strings.Contains(sw, `"server_only":[{"name":"parts","kind":"spine","version":""`) || strings.Contains(sw, "parts.jsonl") {
+		t.Errorf("/sw.js with a server-only spine:\n%s", sw)
+	}
+	if status, _, body := response(t, h, "GET", FilePath(s.info, *spine), nil); status != 404 || !strings.Contains(body, "server-only") {
+		t.Errorf("the server-only file's URL: %d\n%s", status, body)
+	}
+
+	l := open(t, s, newDisk())
+	if slices.ContainsFunc(s.gets, func(p string) bool { return strings.HasSuffix(p, "/parts.jsonl") }) {
+		t.Errorf("the browser fetched the server-only file: %q", s.gets)
+	}
+	if got := l.ServerOnly(); len(got) != 1 || got[0].Name != "parts" {
+		t.Errorf("ServerOnly: %+v", got)
+	}
+	var served []string
+	for _, f := range l.Server() {
+		served = append(served, f.Name+": "+f.Fault)
+	}
+	if len(served) != 3 || served[1] != "fleet: " || !strings.HasPrefix(served[2], "listing: ") || !strings.Contains(served[2], `"parts", which this nitrovin keeps on its server (server-only)`) {
+		t.Errorf("the server's files in the browser: %q", served)
+	}
+	if slices.ContainsFunc(l.Info().Vocabularies, func(v contract.VocabularyFile) bool { return v.Name == "parts" }) {
+		t.Errorf("the browser's info names the server-only file: %+v", l.Info().Vocabularies)
+	}
+
+	s = server(t, "classics", "fleet", "parts")
+	s.info.Vocabularies[2].Kind, s.info.Vocabularies[2].ServerOnly = "spine", true
+	l = open(t, s, newDisk())
+	if _, err := l.Load(pick(t, "listing"), quiet); err == nil || !strings.Contains(err.Error(), "server-only") {
+		t.Errorf("picking a vocabulary on the server-only spine: %v", err)
+	}
+	if got := stored(l); len(got) != 0 {
+		t.Errorf("stored after the refusal: %q", got)
+	}
+
+	// A vehicle vocabulary mapping onto a server-only extension set is
+	// withheld too, and a catalog on a server-only spine is not compiled.
+	s = server(t, "classics", "fleet")
+	s.info.Vocabularies[0].Kind, s.info.Vocabularies[0].ServerOnly = "extension-set", true
+	s.info.Vocabularies = append(s.info.Vocabularies, contract.VocabularyFile{Name: "part-types", Kind: "spine", Version: "1", ServerOnly: true})
+	l = open(t, s, newDisk())
+	if got := l.Server(); len(got) != 1 || got[0].Name != "fleet" || !strings.Contains(got[0].Fault, `extension-set "classics", which this nitrovin keeps on its server (server-only)`) {
+		t.Errorf("fleet beside a server-only classics: %+v", got)
+	}
+	catalog, err := os.ReadFile(fitmentPath("catalog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Compile(bytes.NewReader(catalog), "catalog.jsonl", int64(len(catalog)), vocab.DirScratch(t.TempDir()), quiet); err == nil || !strings.Contains(err.Error(), `spine "part-types", which this nitrovin keeps on its server (server-only)`) {
+		t.Errorf("compiling a catalog on a server-only spine: %v", err)
+	}
+
+	// The server's catalog on a server-only spine is never asked about
+	// part type by part type: that would page the spine out.
+	s = server(t, "classics", "fleet")
+	s.info.Vocabularies = append(s.info.Vocabularies,
+		contract.VocabularyFile{Name: "part-types", Kind: "spine", Version: "1", ServerOnly: true},
+		contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "vpic"})
+	l = open(t, s, newDisk())
+	asked := len(s.gets)
+	if _, known := l.ServerCatalogTypes([]string{"engine", "mirror"}); known || len(s.gets) != asked {
+		t.Errorf("ServerCatalogTypes on a server-only spine: known %v, asked %q", known, s.gets[asked:])
+	}
+}

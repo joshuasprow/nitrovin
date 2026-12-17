@@ -107,6 +107,11 @@ type File struct {
 	// DataMonth is the data month the file says it was built against, ""
 	// when it says none.
 	DataMonth string
+	// ServerOnly is the header's "server_only": true (#440), which a
+	// vocabulary, extension set, spine or profile may give: the file
+	// answers on the server that loads it and never leaves it as a file,
+	// so no file route, browser or list gives it out.
+	ServerOnly bool
 
 	// Subject, Fields and Spine are a vocabulary's: what its mappings name,
 	// the fields that name an entry in order, and the declared spine a part

@@ -41,6 +41,10 @@
       "pattern": "^[0-9]{4}_(0[1-9]|1[0-2])$",
       "description": "The data month the file was built against. Used only in drift messages."
     },
+    "ServerOnly": {
+      "type": "boolean",
+      "description": "true keeps the file on the server that loads it (#440): it answers translate and fit there, and serve never publishes it on the file route, sends it to a browser or pages it with list; /v1/info names it, marked server_only. false, or absent, publishes it as before. A vocabulary, extension set, spine or profile may give it; a catalog and stock are never published anyway."
+    },
     "VocabularyHeader": {
       "type": "object",
       "required": ["format", "kind", "name", "version", "subject", "fields"],
@@ -69,7 +73,8 @@
         "case": {
           "const": "exact",
           "description": "Entries match after trimming and collapsing white space (Entry's entry says which), never folding case: two entries that differ only in case are two, and a spelling the vocabulary does not hold is unknown (ADR 0026). Absent, entries match after folding case too."
-        }
+        },
+        "server_only": { "$ref": "#/$defs/ServerOnly" }
       },
       "if": { "properties": { "subject": { "const": "part" } } },
       "then": { "required": ["spine"] },
@@ -84,7 +89,8 @@
         "kind": { "const": "extension-set" },
         "name": { "$ref": "#/$defs/Name" },
         "version": { "$ref": "#/$defs/Version" },
-        "data_month": { "$ref": "#/$defs/DataMonth" }
+        "data_month": { "$ref": "#/$defs/DataMonth" },
+        "server_only": { "$ref": "#/$defs/ServerOnly" }
       }
     },
     "SpineHeader": {
@@ -95,7 +101,8 @@
         "format": { "$ref": "#/$defs/Format" },
         "kind": { "const": "spine" },
         "name": { "$ref": "#/$defs/Name" },
-        "version": { "$ref": "#/$defs/Version" }
+        "version": { "$ref": "#/$defs/Version" },
+        "server_only": { "$ref": "#/$defs/ServerOnly" }
       }
     },
     "Entry": {
@@ -345,6 +352,7 @@
         "name": { "$ref": "#/$defs/Name" },
         "version": { "$ref": "#/$defs/Version" },
         "note": { "type": "string", "description": "Passed through, never interpreted." },
+        "server_only": { "$ref": "#/$defs/ServerOnly" },
         "vehicles": {
           "$ref": "#/$defs/ProfileRef",
           "description": "The vehicle vocabulary the partner names vehicles in, or vpic for vPIC's own makes and models (its version is the data month)."

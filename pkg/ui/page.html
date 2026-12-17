@@ -110,7 +110,7 @@ part type on the plate, which plate.js keeps as a recent part type. */}}
 {{end}}{{else}}<h2 id="part-h" class="visually-hidden">The part</h2>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>
 {{else}}<p class="blank"><span>{{.Blank}}</span>{{if .Add}}<button type="button" popovertarget="vocabularies">Add a catalog</button>{{end}}{{range .Ways}}<a class="swap" href="{{.Href}}">{{.Text}}</a>{{end}}</p>
-{{end}}{{end}}{{if .Groups}}{{template "part-types-dialog" .Dialog}}
+{{end}}{{end}}{{if or .Groups .Find}}{{template "part-types-dialog" .Dialog}}
 {{end}}</section>
 </div>
 {{- end}}
@@ -454,8 +454,18 @@ type, and data-spine is the spine plate.js keeps them by. */}}
 <h2 id="part-types-h">Part types</h2>
 <button type="button" popovertarget="part-types" popovertargetaction="hide">Close</button>
 </div>
-<p class="ptf" hidden><label class="visually-hidden" for="ptf-dialog">Filter part types</label><input type="search" id="ptf-dialog" class="ptfind" placeholder="Filter part types" autocomplete="off" aria-controls="ptgroups"></p>
-<p class="hint">{{.Hint}}</p>
+{{with .Find}}<form class="ptsearch" method="get" action="/" role="search" hx-get="/" hx-trigger="input changed delay:300ms, submit" hx-select="#ptgroups" hx-target="#ptgroups" hx-swap="outerHTML" hx-push-url="false">
+<input type="hidden" name="from.fitment.number" value="{{.Number}}">{{with .Side}}<input type="hidden" name="from.fitment.side" value="{{.}}">{{end}}
+<label for="ptsearch-q">Part type name or code</label> <input type="search" id="ptsearch-q" name="part.find" value="{{.Query}}" minlength="2" autocomplete="off" aria-controls="ptgroups"> <button type="submit">Search</button>
+</form>
+{{end}}<p class="hint">{{.Hint}}</p>
+{{if .Find}}<div class="ptgroups" id="ptgroups" aria-live="polite">
+{{with .Find.Said}}<p class="ptnone">{{.}}</p>
+{{end}}{{with .Find.Types}}<section class="ptgroup"><ul class="ptlist">
+{{range .}}<li data-part="{{.ID}}">{{template "ptype" .}}</li>
+{{end}}</ul></section>
+{{end}}</div>
+{{else}}<p class="ptf" hidden><label class="visually-hidden" for="ptf-dialog">Filter part types</label><input type="search" id="ptf-dialog" class="ptfind" placeholder="Filter part types" autocomplete="off" aria-controls="ptgroups"></p>
 <p class="ptnone" hidden></p>
 <section class="ptgroup ptrecent" aria-labelledby="ptrecent-h" hidden>
 <div class="pthead"><h3 id="ptrecent-h">Opened recently</h3><button type="button" class="linkish clear-parts">Clear recent</button></div>
@@ -469,6 +479,7 @@ type, and data-spine is the spine plate.js keeps them by. */}}
 {{end}}</ul>
 </section>
 {{end}}</div>
+{{end}}
 </dialog>
 {{- end}}
 

@@ -140,6 +140,9 @@ type partGroup struct {
 type ptDialog struct {
 	Hint, Spine string
 	Groups      []partGroup
+	// Find is the part type search in place of Groups (#440), nil
+	// otherwise.
+	Find *partFind
 }
 
 // Dialog is c's part types dialog: the vehicle's part types.
@@ -458,7 +461,7 @@ func (h *Handler) partGroups(types []partTypeLink, voc *contract.CatalogEntry) (
 	claimed := map[string]bool{}
 	req := contract.ListRequest{Of: voc.Name, Limit: contract.MaxListLimit}
 	for {
-		l, err := h.p.List(req)
+		l, err := h.listAll(req)
 		if err != nil {
 			return nil, err
 		}

@@ -219,6 +219,18 @@ type pages struct {
 
 func (p pages) ErrorTexts() map[int]string { return p.errorTexts }
 
+// ListAll is List without the server-only rule (#440), for the names a
+// page's answer carries: the pages answer on the server, where those
+// files are.
+func (p pages) ListAll(req contract.ListRequest) (contract.List, error) {
+	if l, ok := p.decodeService.(interface {
+		ListAll(contract.ListRequest) (contract.List, error)
+	}); ok {
+		return l.ListAll(req)
+	}
+	return p.List(req)
+}
+
 // LoadInfo is Info without the drift a first Info measures (ADR 0015):
 // what the pages read for the release and the files' names, so only the
 // page that shows drift pays for it.

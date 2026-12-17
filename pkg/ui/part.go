@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -44,6 +45,13 @@ const (
 	// vehiclesPage is how many vehicles a part's page lists (Handler's
 	// vehicles, when not 0).
 	vehiclesPage = 30
+	// findParam is the part type search's query (#440), findMin the
+	// characters it takes at least and findMax the part types it answers
+	// at most: a catalog whose spine or headings are server-only is
+	// searched, never drawn whole.
+	findParam = "part.find"
+	findMin   = 2
+	findMax   = 10
 	// partTitle is the page's title in the mode before it has a part.
 	partTitle = "Part number"
 )
@@ -77,6 +85,10 @@ type partPage struct {
 	Groups           []partGroup
 	GroupedBy, Spine string
 	Split, Unknown   bool
+	// Find is the part type search the dialog holds in place of Groups
+	// when the catalog's spine or heading vocabulary is server-only
+	// (#440); nil otherwise.
+	Find *partFind
 	// Tag is the part, nil when the place says something else; Vehicles
 	// its vehicles, a page of them of Total, named in the vehicle
 	// vocabularies loaded when Named; Next the next page, "" on the last.
@@ -100,9 +112,22 @@ type partPage struct {
 	Error string
 }
 
+// partFind is the part type search (#440): the query as typed, the key
+// the form carries along (Number, Side), the matching part types, at
+// most findMax, names and ids only, and what it says of them.
+type partFind struct {
+	Query, Number, Side string
+	Types               []partTypeLink
+	Said                string
+}
+
 // Dialog is p's part types dialog: every part type of the catalog's
-// spine, the catalog's first.
+// spine, the catalog's first; or the search for one when the catalog's
+// spine or headings are server-only (#440).
 func (p *partPage) Dialog() ptDialog {
+	if p.Find != nil {
+		return ptDialog{Hint: "Search " + p.Catalog + "'s part types by name or code", Spine: p.Spine, Find: p.Find}
+	}
 	var hint string
 	switch {
 	case p.Split && p.GroupedBy != "":
@@ -216,6 +241,46 @@ func (h *Handler) partVocabularies(cat []contract.CatalogEntry) []string {
 	})
 }
 
+// serverOnly reports whether info names name as a server-only file
+// (#440).
+func serverOnly(info contract.Info, name string) bool {
+	return slices.ContainsFunc(info.Vocabularies, func(v contract.VocabularyFile) bool { return v.Name == name && v.ServerOnly })
+}
+
+// findTypes is the part type search over types, by name: query trimmed,
+// matched without case against each type's name and id. Fewer than
+// findMin characters match nothing; at most findMax types are answered.
+func findTypes(types []partTypeLink, query, number, side string) *partFind {
+	f := &partFind{Query: strings.TrimSpace(query), Number: number, Side: side}
+	if utf8.RuneCountInString(f.Query) < findMin {
+		if f.Query != "" {
+			f.Said = "Type at least " + strconv.Itoa(findMin) + " characters of a part type's name or code."
+		}
+		return f
+	}
+	q := strings.ToLower(f.Query)
+	more := false
+	for _, t := range types {
+		if !strings.Contains(strings.ToLower(t.Name), q) && !strings.Contains(strings.ToLower(t.ID), q) {
+			continue
+		}
+		if len(f.Types) == findMax {
+			more = true
+			break
+		}
+		f.Types = append(f.Types, t)
+	}
+	switch {
+	case len(f.Types) == 0:
+		f.Said = "No part type matches “" + f.Query + "”."
+	case more:
+		f.Said = "The first " + strconv.Itoa(findMax) + " part types matching “" + f.Query + "”: type more to narrow them."
+	default:
+		f.Said = "Part types matching “" + f.Query + "”:"
+	}
+	return f
+}
+
 // mixedHome is GET / for a link that names a VIN and a part number, which
 // a page does not: the VIN's plate, empty, and a link to each.
 func (h *Handler) mixedHome(q url.Values, info contract.Info, page *homePage) (view, error) {
@@ -274,21 +339,35 @@ func (h *Handler) partHome(r *http.Request, q url.Values, info contract.Info, pa
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	voc := headingVocabulary(cat, loaded.Spine, loaded.FiledUnder)
-	listed, rest, known, err := h.catalogTypes(loaded.Name, types)
-	if err != nil {
-		return view{}, err
-	}
-	p.Unknown = !known
-	if len(listed) > 0 {
-		if p.Groups, err = h.partGroups(listed, voc); err != nil {
+	if serverOnly(info, loaded.Spine) || (voc != nil && serverOnly(info, voc.Name)) {
+		// Drawing every part type, or every heading, of a server-only
+		// file would copy it out whole (#440): the dialog searches, and
+		// no type is asked of the catalog one by one (catalogTypes).
+		p.Find = findTypes(types, q.Get(findParam), p.Number, p.Side)
+		if p.Type == "" && p.Find.Query != "" {
+			p.Blank = p.Find.Said
+			for _, t := range p.Find.Types {
+				p.Ways = append(p.Ways, wayOn{Text: t.Name, Href: t.Href})
+			}
+			return v, nil
+		}
+	} else {
+		listed, rest, known, err := h.catalogTypes(loaded.Name, types)
+		if err != nil {
 			return view{}, err
 		}
-	}
-	if len(rest) > 0 {
-		p.Groups, p.Split = append(p.Groups, partGroup{Heading: "Not in " + loaded.Name, Types: rest}), true
-	}
-	if voc != nil {
-		p.GroupedBy = voc.Name
+		p.Unknown = !known
+		if len(listed) > 0 {
+			if p.Groups, err = h.partGroups(listed, voc); err != nil {
+				return view{}, err
+			}
+		}
+		if len(rest) > 0 {
+			p.Groups, p.Split = append(p.Groups, partGroup{Heading: "Not in " + loaded.Name, Types: rest}), true
+		}
+		if voc != nil {
+			p.GroupedBy = voc.Name
+		}
 	}
 	switch {
 	case p.Type == "" && p.Number != "":
@@ -445,7 +524,7 @@ func (h *Handler) spineNames(spine string) (map[string]string, error) {
 	out := map[string]string{}
 	req := contract.ListRequest{Of: spine, Limit: contract.MaxListLimit}
 	for {
-		l, err := h.p.List(req)
+		l, err := h.listAll(req)
 		if err != nil {
 			return nil, err
 		}

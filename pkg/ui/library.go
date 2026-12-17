@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -71,7 +72,11 @@ type Library struct {
 	// (ServerCatalogTypes): the server's catalog does not change while
 	// the worker runs.
 	serverTypes sync.Map
-	now         func() time.Time
+	// serverOnly are the server's files its headers mark server-only
+	// (#440), as its worker config names them: never fetched, and a file
+	// that needs one does not link here.
+	serverOnly []contract.VocabularyFile
+	now        func() time.Time
 	// opened is how long each step of opening took, as Server-Timing
 	// metrics: what a cold start costs.
 	opened string
@@ -253,6 +258,10 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 			l.serverStock = append(l.serverStock, v)
 			continue
 		}
+		if v.ServerOnly {
+			l.serverOnly = append(l.serverOnly, v)
+			continue
+		}
 		h := &held{name: v.Name, server: true}
 		h.file, _, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
 			status, body, err := remote.Get(FilePath(info, v))
@@ -432,6 +441,9 @@ func (l *Library) link(hs, required []*held) (*vocab.Set, map[*held]string, erro
 		for _, f := range files {
 			why := changedLinks(f, files)
 			if why == "" {
+				why = l.needsServerOnly(f, files)
+			}
+			if why == "" {
 				continue
 			}
 			h := byPath[f.Path]
@@ -489,7 +501,7 @@ func (l *Library) LoadInfo() contract.Info { return l.infoWith(false) }
 func (l *Library) infoWith(drift bool) contract.Info {
 	info := l.info
 	info.Vocabularies = slices.DeleteFunc(slices.Clone(info.Vocabularies), func(v contract.VocabularyFile) bool {
-		return v.Kind == string(vocab.KindCatalog) || v.Kind == string(vocab.KindStock)
+		return v.Kind == string(vocab.KindCatalog) || v.Kind == string(vocab.KindStock) || v.ServerOnly
 	})
 	s := l.state.Load()
 	for _, h := range s.browser {
@@ -529,8 +541,13 @@ const serverTypeAsks = 8
 // server's catalog has a fitment of it: a one-line page of the catalog's
 // lines of the type, asked of the server once per type and at most
 // serverTypeAsks at a time. Known is false when any ask failed; a failed
-// ask is not kept, so a later page asks again.
+// ask is not kept, so a later page asks again. It asks nothing, and
+// knows nothing, while the catalog's spine is server-only (#440): one
+// ask per type would page the spine out.
 func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
+	if slices.ContainsFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == l.serverCatalog.Spine }) {
+		return nil, false
+	}
 	var (
 		wg     sync.WaitGroup
 		failed atomic.Bool
@@ -583,6 +600,70 @@ func (l *Library) askServerType(id string) (has, ok bool) {
 
 // ServerStock are the server's stock sources, each its name and kind.
 func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock }
+
+// ServerOnly are the server's server-only files (#440), each its name,
+// kind and version: the browser holds none of them.
+func (l *Library) ServerOnly() []contract.VocabularyFile { return l.serverOnly }
+
+// needsServerOnly is why f cannot link in this browser: a file it maps
+// onto or names is one the server keeps to itself (#440) and no file of
+// that name is among files. Those are its spine; a catalog's vehicle and
+// filed-under vocabularies, compiled or not; a profile's vocabularies;
+// and the extension sets its mappings or extensions name (ext:<set>/…).
+// "" when it needs none. Such a file is withheld, the server's as the
+// browser opens and a picked one refused, rather than linked short.
+func (l *Library) needsServerOnly(f *vocab.File, files []*vocab.File) string {
+	if len(l.serverOnly) == 0 {
+		return ""
+	}
+	names := []string{f.Spine, f.Vehicles, f.FiledUnder}
+	if f.Profile != nil {
+		names = append(names, f.Profile.Vehicles.Name, f.Profile.Parts.Name)
+	}
+	sets := map[string]bool{}
+	for i := range f.Entries {
+		for _, m := range f.Entries[i].Mappings {
+			if s := extSet(m.Ext); s != "" {
+				sets[s] = true
+			}
+		}
+	}
+	for _, x := range f.Extensions {
+		if s := extSet(x.MakeExt); s != "" && s != f.Name {
+			sets[s] = true
+		}
+	}
+	for _, s := range slices.Sorted(maps.Keys(sets)) {
+		names = append(names, s)
+	}
+	return l.serverOnlyAmong(names, files)
+}
+
+// extSet is the extension set an extension reference (ext:<set>/<id>)
+// names, "" for none.
+func extSet(ref string) string {
+	rest, ok := strings.CutPrefix(ref, "ext:")
+	if !ok {
+		return ""
+	}
+	set, _, _ := strings.Cut(rest, "/")
+	return set
+}
+
+// serverOnlyAmong is why a file naming names cannot load in this
+// browser: the first of them that is a server-only file of the server's
+// (#440) with no file of its name among files; "" for none.
+func (l *Library) serverOnlyAmong(names []string, files []*vocab.File) string {
+	for _, n := range names {
+		if n == "" || slices.ContainsFunc(files, func(g *vocab.File) bool { return g.Name == n }) {
+			continue
+		}
+		if i := slices.IndexFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == n }); i >= 0 {
+			return fmt.Sprintf("it needs %s %q, which this nitrovin keeps on its server (server-only), so it does not load in a browser: the server's pages answer with both.", l.serverOnly[i].Kind, n)
+		}
+	}
+	return ""
+}
 
 // Month is the data month of the release's spine bundle.
 func (l *Library) Month() string { return l.month.Name() }

@@ -208,3 +208,38 @@ func readStock(t *testing.T, name string) *File {
 	}
 	return f
 }
+
+// TestServerOnlyHeader: "server_only" (#440) reads on a vocabulary,
+// extension set, spine and profile, false and absent alike publish, a
+// non-boolean refuses, a catalog and stock refuse the field, and a stored
+// index keeps the mark.
+func TestServerOnlyHeader(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		want   bool
+		fault  string
+	}{
+		{`{"format":1,"kind":"spine","name":"p","version":"1","server_only":true}`, true, ""},
+		{`{"format":1,"kind":"extension-set","name":"e","version":"1","server_only":true}`, true, ""},
+		{`{"format":1,"kind":"vocabulary","name":"v","version":"1","subject":"vehicle","fields":["make"],"server_only":true}`, true, ""},
+		{`{"format":1,"kind":"profile","name":"pr","version":"1","vehicles":{"name":"vpic"},"parts":{"name":"p"},"server_only":true}`, true, ""},
+		{`{"format":1,"kind":"vocabulary","name":"v","version":"1","subject":"part","fields":["c"],"spine":"p","server_only":false}`, false, ""},
+		{`{"format":1,"kind":"spine","name":"p","version":"1","server_only":"yes"}`, false, "/server_only: must be true or false"},
+		{`{"format":1,"kind":"catalog","name":"c","version":"1","spine":"p","vehicles":"vpic","server_only":true}`, false, `unknown field "server_only"`},
+		{`{"format":1,"kind":"stock","name":"s","version":"1","source":"yard","as_of":"2026-11-01","server_only":true}`, false, `unknown field "server_only"`},
+	} {
+		f, err := Read("x.jsonl", strings.NewReader(tc.header+"\n"))
+		switch {
+		case tc.fault != "":
+			if err == nil || !strings.Contains(err.Error(), tc.fault) {
+				t.Errorf("%s: %v; want %q", tc.header, err, tc.fault)
+			}
+		case err != nil:
+			t.Errorf("%s: %v", tc.header, err)
+		case f.ServerOnly != tc.want:
+			t.Errorf("%s: ServerOnly %v", tc.header, f.ServerOnly)
+		case f.Kind != KindCatalog && f.Kind != KindProfile && indexed(t, f).ServerOnly != tc.want:
+			t.Errorf("%s: the stored index lost the mark", tc.header)
+		}
+	}
+}

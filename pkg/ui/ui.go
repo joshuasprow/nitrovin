@@ -144,6 +144,23 @@ type loadInfoer interface {
 	LoadInfo() contract.Info
 }
 
+// listAller is a Pages that also lists without the server-only rule
+// (#440): the server's, which holds those files.
+type listAller interface {
+	ListAll(contract.ListRequest) (contract.List, error)
+}
+
+// listAll is what a page reads for the names its own answer carries:
+// the Pages' ListAll when it has one, else its List. A page that pages a
+// file's entries out (entries) reads List, which refuses a server-only
+// file.
+func (h *Handler) listAll(req contract.ListRequest) (contract.List, error) {
+	if l, ok := h.p.(listAller); ok {
+		return l.ListAll(req)
+	}
+	return h.p.List(req)
+}
+
 // info is what a page that shows no drift reads: the Pages' LoadInfo when
 // it has one, else its Info. Only the page listing the files' drift reads
 // Info itself.
@@ -483,6 +500,11 @@ func (h *Handler) published(info contract.Info, name string, missing *pageError)
 		if f.Kind == string(vocab.KindStock) {
 			// No page reads stock: a fit serves it.
 			return "", nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin publishes no stock file: " + fileName + " stays on the server."}
+		}
+		if f.ServerOnly {
+			// Its header marks it server-only (#440): it answers here, and
+			// never leaves as a file.
+			return "", nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin publishes no server-only file: " + fileName + " stays on the server."}
 		}
 		if f.Blake3 != hash {
 			return "", nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin's " + fileName +
