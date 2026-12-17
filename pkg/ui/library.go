@@ -71,7 +71,11 @@ type Library struct {
 	// (ServerCatalogTypes): the server's catalog does not change while
 	// the worker runs.
 	serverTypes sync.Map
-	now         func() time.Time
+	// serverOnly are the server's files its headers mark server-only
+	// (#440), as its worker config names them: never fetched, and a file
+	// that needs one does not link here.
+	serverOnly []contract.VocabularyFile
+	now        func() time.Time
 	// opened is how long each step of opening took, as Server-Timing
 	// metrics: what a cold start costs.
 	opened string
@@ -253,6 +257,10 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 			l.serverStock = append(l.serverStock, v)
 			continue
 		}
+		if v.ServerOnly {
+			l.serverOnly = append(l.serverOnly, v)
+			continue
+		}
 		h := &held{name: v.Name, server: true}
 		h.file, _, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
 			status, body, err := remote.Get(FilePath(info, v))
@@ -432,6 +440,9 @@ func (l *Library) link(hs, required []*held) (*vocab.Set, map[*held]string, erro
 		for _, f := range files {
 			why := changedLinks(f, files)
 			if why == "" {
+				why = l.needsServerOnly(f, files)
+			}
+			if why == "" {
 				continue
 			}
 			h := byPath[f.Path]
@@ -489,7 +500,7 @@ func (l *Library) LoadInfo() contract.Info { return l.infoWith(false) }
 func (l *Library) infoWith(drift bool) contract.Info {
 	info := l.info
 	info.Vocabularies = slices.DeleteFunc(slices.Clone(info.Vocabularies), func(v contract.VocabularyFile) bool {
-		return v.Kind == string(vocab.KindCatalog) || v.Kind == string(vocab.KindStock)
+		return v.Kind == string(vocab.KindCatalog) || v.Kind == string(vocab.KindStock) || v.ServerOnly
 	})
 	s := l.state.Load()
 	for _, h := range s.browser {
@@ -583,6 +594,31 @@ func (l *Library) askServerType(id string) (has, ok bool) {
 
 // ServerStock are the server's stock sources, each its name and kind.
 func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock }
+
+// ServerOnly are the server's server-only files (#440), each its name,
+// kind and version: the browser holds none of them.
+func (l *Library) ServerOnly() []contract.VocabularyFile { return l.serverOnly }
+
+// needsServerOnly is why f cannot link in this browser: a file it maps
+// onto or names, its spine or a profile's vocabularies, is one the
+// server keeps to itself (#440) and no file of that name is among files.
+// "" when it needs none. Such a file is withheld, the server's as the
+// browser opens and a picked one refused, rather than linked short.
+func (l *Library) needsServerOnly(f *vocab.File, files []*vocab.File) string {
+	names := []string{f.Spine}
+	if f.Profile != nil {
+		names = append(names, f.Profile.Vehicles.Name, f.Profile.Parts.Name)
+	}
+	for _, n := range names {
+		if n == "" || slices.ContainsFunc(files, func(g *vocab.File) bool { return g.Name == n }) {
+			continue
+		}
+		if i := slices.IndexFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == n }); i >= 0 {
+			return fmt.Sprintf("it needs %s %q, which this nitrovin keeps on its server (server-only), so it does not load in a browser: the server's pages answer with both.", l.serverOnly[i].Kind, n)
+		}
+	}
+	return ""
+}
 
 // Month is the data month of the release's spine bundle.
 func (l *Library) Month() string { return l.month.Name() }

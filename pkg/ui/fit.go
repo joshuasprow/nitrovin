@@ -458,7 +458,7 @@ func (h *Handler) partGroups(types []partTypeLink, voc *contract.CatalogEntry) (
 	claimed := map[string]bool{}
 	req := contract.ListRequest{Of: voc.Name, Limit: contract.MaxListLimit}
 	for {
-		l, err := h.p.List(req)
+		l, err := h.listAll(req)
 		if err != nil {
 			return nil, err
 		}

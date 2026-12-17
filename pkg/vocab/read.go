@@ -154,6 +154,21 @@ func eachFile(paths []string, read func(path string), unread func(Finding)) {
 	}
 }
 
+// ServerOnly are the files among paths (files, or directories of
+// *.jsonl, as Check takes them) whose headers mark them server-only
+// (#440), each its absolute path and name, in the order Check reads
+// them. A file whose header does not read is not among them: Check
+// reports it.
+func ServerOnly(paths ...string) []*File {
+	var out []*File
+	eachFile(paths, func(path string) {
+		if f, _ := readHeader(path); f != nil && f.ServerOnly {
+			out = append(out, f)
+		}
+	}, func(Finding) {})
+	return out
+}
+
 // readHeader reads the header of the JSON Lines file at path, reading no
 // more of it: nil when the file is a compiled catalog, or its first line
 // that is not blank is no header, which reading the file says.
@@ -693,17 +708,17 @@ func nameAt(raw []byte, ptr string) (string, error) {
 }
 
 // headerNames are a header's fields; headerFields picks each kind's.
-var headerNames = []string{"format", "kind", "name", "version", "data_month", "subject", "fields", "spine", "vehicles", "release", "source", "as_of", "catalog", "connector", "filed_under", "case", "pin", "parts", "note"}
+var headerNames = []string{"format", "kind", "name", "version", "data_month", "subject", "fields", "spine", "vehicles", "release", "source", "as_of", "catalog", "connector", "filed_under", "case", "pin", "parts", "note", "server_only"}
 
 // headerFields are the indexes in headerNames of each kind's header
 // fields.
 var headerFields = map[Kind][]int{
-	KindSpine:        {0, 1, 2, 3},
-	KindExtensionSet: {0, 1, 2, 3, 4},
-	KindVocabulary:   {0, 1, 2, 3, 4, 5, 6, 7, 15},
+	KindSpine:        {0, 1, 2, 3, 19},
+	KindExtensionSet: {0, 1, 2, 3, 4, 19},
+	KindVocabulary:   {0, 1, 2, 3, 4, 5, 6, 7, 15, 19},
 	KindCatalog:      {0, 1, 2, 3, 4, 7, 8, 9, 14},
 	KindStock:        {0, 1, 2, 3, 6, 9, 10, 11, 12, 13, 16},
-	KindProfile:      {0, 1, 2, 3, 8, 17, 18},
+	KindProfile:      {0, 1, 2, 3, 8, 17, 18, 19},
 }
 
 // header reads line 1.
@@ -712,7 +727,7 @@ func (f *File) header(line []byte) error {
 	if err != nil {
 		return err
 	}
-	var v, scratch [19][]byte
+	var v, scratch [20][]byte
 	if _, _, ok := members(raw, headerNames, v[:]); !ok {
 		return errAt("", "must be an object")
 	}
@@ -772,6 +787,15 @@ func (f *File) header(line []byte) error {
 		}
 		if !monthPattern.MatchString(f.DataMonth) {
 			return errAt("/data_month", "%q is not a data month, YYYY_MM", f.DataMonth)
+		}
+	}
+	if v[19] != nil {
+		switch string(bytes.TrimSpace(v[19])) {
+		case "true":
+			f.ServerOnly = true
+		case "false":
+		default:
+			return errAt("/server_only", "must be true or false")
 		}
 	}
 	switch f.Kind {

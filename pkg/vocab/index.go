@@ -46,6 +46,7 @@ func WriteIndex(w io.Writer, f *File) error {
 	for _, s := range []string{f.Path, string(f.Kind), f.Name, f.Version, f.DataMonth, string(f.Subject), f.Spine, string(f.Case)} {
 		e.str(s)
 	}
+	e.count(0, !f.ServerOnly)
 	e.strs(f.Fields)
 	e.count(len(f.Entries), f.Entries == nil)
 	for i := range f.Entries {
@@ -298,6 +299,8 @@ func (d *indexReader) file() (*File, error) {
 	f.Subject = Subject(d.str())
 	f.Spine = d.str()
 	f.Case = Case(d.str())
+	_, set := d.count()
+	f.ServerOnly = set
 	f.Fields = d.strs(nil)
 	nf := len(f.Fields)
 	if n, ok := d.count(); ok {

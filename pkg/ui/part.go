@@ -445,7 +445,7 @@ func (h *Handler) spineNames(spine string) (map[string]string, error) {
 	out := map[string]string{}
 	req := contract.ListRequest{Of: spine, Limit: contract.MaxListLimit}
 	for {
-		l, err := h.p.List(req)
+		l, err := h.listAll(req)
 		if err != nil {
 			return nil, err
 		}

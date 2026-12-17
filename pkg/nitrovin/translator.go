@@ -173,12 +173,13 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 // findings about it: every kind's but what a catalog adds.
 func vocabularyFile(f *vocab.File, drift []vocab.Finding) contract.VocabularyFile {
 	v := contract.VocabularyFile{
-		Name:    f.Name,
-		Kind:    string(f.Kind),
-		Version: f.Version,
-		Blake3:  hex.EncodeToString(f.Hash[:]),
-		Path:    f.Path,
-		Drift:   contract.DriftCounts(f.Path, drift),
+		Name:       f.Name,
+		Kind:       string(f.Kind),
+		Version:    f.Version,
+		ServerOnly: f.ServerOnly,
+		Blake3:     hex.EncodeToString(f.Hash[:]),
+		Path:       f.Path,
+		Drift:      contract.DriftCounts(f.Path, drift),
 	}
 	if f.Kind == vocab.KindStock {
 		v.Release = f.Release

@@ -3,6 +3,7 @@ package contract
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -150,8 +151,32 @@ func (t Translator) TranslateBatch(reqs []TranslateRequest) ([]Translation, erro
 // an extension set's extensions. The error is a *Problem, an
 // InvalidRequest for an Of nothing loaded has, a where field the listing
 // lacks or a vPIC where it refuses (ADR 0015), a limit out of range or an
-// after it never gave.
+// after it never gave. A file its header marks server-only (#440) is
+// neither listed nor in the catalog: an Of naming one is an
+// InvalidRequest, so its entries are never paged out in bulk.
 func (t Translator) List(req ListRequest) (List, error) {
+	if f := t.Set.File(req.Of); f != nil && f.ServerOnly {
+		return List{}, NewProblem(InvalidRequest, "/of", fmt.Sprintf("%q is server-only: it answers translate and fit on this nitrovin, and list never pages it", req.Of))
+	}
+	l, err := t.ListAll(req)
+	if err != nil || req.Of != "" {
+		return l, err
+	}
+	l.Vocabularies = slices.DeleteFunc(l.Vocabularies, func(v FileVersion) bool { return t.Set.File(v.Name).ServerOnly })
+	l.Entries = slices.DeleteFunc(l.Entries, func(e ListEntry) bool {
+		c, ok := e.(CatalogEntry)
+		if !ok || c.Name == vocab.Reserved {
+			return false
+		}
+		return t.Set.File(c.Name).ServerOnly
+	})
+	return l, nil
+}
+
+// ListAll is List without its server-only rule (#440): the server's own
+// pages read it, for the names one answer of theirs carries, never a
+// surface a caller pages through.
+func (t Translator) ListAll(req ListRequest) (List, error) {
 	l, err := t.Set.List(vocab.ListQuery{Of: req.Of, Where: req.Where, Limit: req.Limit, After: req.After})
 	if err != nil {
 		return List{}, vocabProblem(err)

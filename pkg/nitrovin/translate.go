@@ -40,6 +40,13 @@ func (t *Translator) List(req contract.ListRequest) (contract.List, error) {
 	return t.core.List(req)
 }
 
+// ListAll is List over the vocabularies, extension sets and spines
+// without the server-only rule (#440, contract.Translator.ListAll): what
+// the server's own pages read for the names their answers carry.
+func (t *Translator) ListAll(req contract.ListRequest) (contract.List, error) {
+	return t.core.ListAll(req)
+}
+
 // Fit answers one fit request (ADR 0018) from the loaded catalog
 // (contract.Fitter): from a vehicle, its part types with counts, with a
 // part its candidates, with related the vehicles that share its
