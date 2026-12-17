@@ -165,7 +165,7 @@ func TestPagePartMode(t *testing.T) {
 		t.Errorf("the dialog's last group, %q, lists %q; want \"Not in demo-catalog\" with the spine's other part types %q", last[1], got, wantRest)
 	}
 	if !strings.Contains(s, `<dialog id="part-types" class="ptdialog" popover aria-labelledby="part-types-h" data-spine="demo-part-types">`) ||
-		!strings.Contains(s, `<p class="hint">Every part type in demo-part-types, demo-catalog&#39;s first · grouped by demo-part-codes</p>`) {
+		!strings.Contains(s, `<p class="hint">Every part type in demo-part-types · demo-catalog&#39;s grouped by demo-part-codes, then the rest</p>`) {
 		t.Errorf("the part types dialog in part-number mode:\n%s", s)
 	}
 
@@ -364,6 +364,71 @@ var partModeTargets = []string{
 	"/?from.fitment.type=alternator&from.fitment.number=DEMO-9999",
 	"/?from.fitment.type=headlamp&from.fitment.number=DEMO-1501",
 	"/?from.fitment.type=headlamp&from.fitment.number=DEMO-1501&from.fitment.side=right",
+}
+
+// TestLibraryPartTypesAsked: in the browser, while the server holds the
+// catalog, part-number mode's dialog splits the spine's part types as
+// the server's page does, the catalog's first; it asks the server about
+// each type once, so a second page asks nothing. A server that does not
+// answer leaves them unsplit, never refuses the page, and is asked again
+// on the next.
+func TestLibraryPartTypesAsked(t *testing.T) {
+	d := embedded(t)
+	srv := New(served{demoTranslator(t, d, true)}, log.New(io.Discard, "", 0))
+	spine, err := vocab.Read("demo-part-types.jsonl", bytes.NewReader(theDemo().file("demo-part-types").data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := func() (*decoderServer, *Handler) {
+		s := newDecoderServer(t, d)
+		for _, f := range theDemo().files {
+			s.serve(t, f.Name, f.data)
+		}
+		s.fits = demoTranslator(t, d, true)
+		return s, NewInBrowser(openWith(t, s, newDisk()), BrowserConfig{}, log.New(io.Discard, "", 0))
+	}
+	asked := func(s *decoderServer) int {
+		n := 0
+		for _, g := range s.gets {
+			if strings.HasPrefix(g, "/v1/vocabularies/demo-catalog/entries?") {
+				n++
+			}
+		}
+		s.gets = nil
+		return n
+	}
+	const empty = "/?from.fitment.number="
+	const chosen = "/?from.fitment.type=alternator&from.fitment.number=DEMO-4001"
+
+	s, browser := server()
+	want := partSection(t, srv, empty)
+	if got := partSection(t, browser, empty); got != want || !strings.Contains(got, ">Not in demo-catalog</h3>") {
+		t.Errorf("the empty plate in the browser, the server's catalog:\n%s\nwant the server's, split\n%s", got, want)
+	}
+	if n := asked(s); n != len(spine.SpineEntries) {
+		t.Errorf("the first page asked the server about %d part types; want each of the spine's %d once", n, len(spine.SpineEntries))
+	}
+	if got, want := partSection(t, browser, chosen), partSection(t, srv, chosen); got != want {
+		t.Errorf("%s in the browser:\n%s\nwant the server's\n%s", chosen, got, want)
+	}
+	if n := asked(s); n != 0 {
+		t.Errorf("the second page asked the server about %d part types; want none", n)
+	}
+
+	s, browser = server()
+	s.entriesDown.Store(true)
+	got := partSection(t, browser, empty)
+	if strings.Contains(got, "Not in demo-catalog") || !strings.Contains(got, `<p class="hint">Every part type in demo-part-types · grouped by demo-part-codes</p>`) || !strings.Contains(got, `data-part="engine"`) {
+		t.Errorf("with the server's list out of reach, the dialog:\n%s\nwant every part type unsplit", got)
+	}
+	asked(s)
+	s.entriesDown.Store(false)
+	if got := partSection(t, browser, empty); got != want {
+		t.Errorf("with the server back, the dialog:\n%s\nwant the server's\n%s", got, want)
+	}
+	if n := asked(s); n != len(spine.SpineEntries) {
+		t.Errorf("with the server back, the page asked about %d part types; want the spine's %d again", n, len(spine.SpineEntries))
+	}
 }
 
 // TestLibraryPartMode: the browser's library draws part-number mode as

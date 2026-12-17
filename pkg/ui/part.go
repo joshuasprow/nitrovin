@@ -71,10 +71,12 @@ type partPage struct {
 	// then, under "Not in <catalog>", the rest. GroupedBy is the part
 	// vocabulary the first groups' headings come from and Spine the
 	// catalog's spine, which plate.js keeps recent part types by. Split
-	// says the dialog lists types the catalog has no number for.
+	// says the dialog lists types the catalog has no number for, and
+	// Unknown that it could not tell which (in the browser, a server that
+	// did not answer), so it lists them all as one.
 	Groups           []partGroup
 	GroupedBy, Spine string
-	Split            bool
+	Split, Unknown   bool
 	// Tag is the part, nil when the place says something else; Vehicles
 	// its vehicles, a page of them of Total, named in the vehicle
 	// vocabularies loaded when Named; Next the next page, "" on the last.
@@ -101,12 +103,20 @@ type partPage struct {
 // Dialog is p's part types dialog: every part type of the catalog's
 // spine, the catalog's first.
 func (p *partPage) Dialog() ptDialog {
-	hint := "Every part type in " + p.Catalog
-	if p.Split {
-		hint = "Every part type in " + p.Spine + ", " + p.Catalog + "'s first"
-	}
-	if p.GroupedBy != "" {
-		hint += " · grouped by " + p.GroupedBy
+	var hint string
+	switch {
+	case p.Split && p.GroupedBy != "":
+		hint = "Every part type in " + p.Spine + " · " + p.Catalog + "'s grouped by " + p.GroupedBy + ", then the rest"
+	case p.Split:
+		hint = "Every part type in " + p.Spine + " · " + p.Catalog + "'s first, then the rest"
+	default:
+		hint = "Every part type in " + p.Catalog
+		if p.Unknown {
+			hint = "Every part type in " + p.Spine
+		}
+		if p.GroupedBy != "" {
+			hint += " · grouped by " + p.GroupedBy
+		}
 	}
 	return ptDialog{Hint: hint, Spine: p.Spine, Groups: p.Groups}
 }
@@ -264,10 +274,11 @@ func (h *Handler) partHome(r *http.Request, q url.Values, info contract.Info, pa
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	voc := headingVocabulary(cat, loaded.Spine, loaded.FiledUnder)
-	listed, rest, err := h.catalogTypes(loaded.Name, types)
+	listed, rest, known, err := h.catalogTypes(loaded.Name, types)
 	if err != nil {
 		return view{}, err
 	}
+	p.Unknown = !known
 	if len(listed) > 0 {
 		if p.Groups, err = h.partGroups(listed, voc); err != nil {
 			return view{}, err
@@ -453,29 +464,37 @@ func (h *Handler) spineNames(spine string) (map[string]string, error) {
 // catalogTypes splits types into those catalog, the loaded catalog, has a
 // number for and the rest: each a one-line page of the catalog's lines of
 // the type; in the browser, while the server holds the catalog, the
-// server's (Library.ServerCatalogHas).
-func (h *Handler) catalogTypes(catalog string, types []partTypeLink) (listed, rest []partTypeLink, err error) {
-	server := h.lib != nil && h.lib.ServerCatalog().Name != ""
-	for _, t := range types {
-		var has bool
-		if server {
-			if has, err = h.lib.ServerCatalogHas(t.ID); err != nil {
-				return nil, nil, err
-			}
-		} else {
+// server's (Library.ServerCatalogTypes). Known is false when the server
+// did not answer: listed is then every type, unsplit, rather than no
+// page at all.
+func (h *Handler) catalogTypes(catalog string, types []partTypeLink) (listed, rest []partTypeLink, known bool, err error) {
+	var has map[string]bool
+	if h.lib != nil && h.lib.ServerCatalog().Name != "" {
+		ids := make([]string, len(types))
+		for i, t := range types {
+			ids[i] = t.ID
+		}
+		if has, known = h.lib.ServerCatalogTypes(ids); !known {
+			return types, nil, false, nil
+		}
+	} else {
+		has = make(map[string]bool, len(types))
+		for _, t := range types {
 			l, err := h.p.List(contract.ListRequest{Of: catalog, Where: map[string]string{"type": t.ID}, Limit: 1})
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
-			has = len(l.Entries) > 0
+			has[t.ID] = len(l.Entries) > 0
 		}
-		if has {
+	}
+	for _, t := range types {
+		if has[t.ID] {
 			listed = append(listed, t)
 		} else {
 			rest = append(rest, t)
 		}
 	}
-	return listed, rest, nil
+	return listed, rest, true, nil
 }
 
 // typeName is part type id's name in names, its id when it has none.

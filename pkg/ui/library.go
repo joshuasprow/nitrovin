@@ -66,9 +66,10 @@ type Library struct {
 	// names them, never published: the page's fit asks the server for
 	// their stock while the server holds the catalog (ADR 0019).
 	serverStock []contract.VocabularyFile
-	// serverTypes are the part types the server's catalog has a fitment
-	// of, by id, each asked of the server once (ServerCatalogHas): the
-	// server's catalog does not change while the worker runs.
+	// serverTypes are whether the server's catalog has a fitment of each
+	// part type asked about, by id, each asked of the server once
+	// (ServerCatalogTypes): the server's catalog does not change while
+	// the worker runs.
 	serverTypes sync.Map
 	now         func() time.Time
 	// opened is how long each step of opening took, as Server-Timing
@@ -520,36 +521,64 @@ func (l *Library) infoWith(drift bool) contract.Info {
 // vocabulary; a zero Name when it has none.
 func (l *Library) ServerCatalog() contract.VocabularyFile { return l.serverCatalog }
 
-// ServerCatalogHas reports whether the server's catalog has a fitment of
-// part type id: a one-line page of its lines of the type, asked of the
-// server once per type.
-func (l *Library) ServerCatalogHas(id string) (bool, error) {
-	if has, ok := l.serverTypes.Load(id); ok {
-		return has.(bool), nil
+// serverTypeAsks is how many part types ServerCatalogTypes asks the
+// server about at once.
+const serverTypeAsks = 8
+
+// ServerCatalogTypes reports, for each part type in ids, whether the
+// server's catalog has a fitment of it: a one-line page of the catalog's
+// lines of the type, asked of the server once per type and at most
+// serverTypeAsks at a time. Known is false when any ask failed; a failed
+// ask is not kept, so a later page asks again.
+func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
+	var (
+		wg     sync.WaitGroup
+		failed atomic.Bool
+		slots  = make(chan struct{}, serverTypeAsks)
+	)
+	for _, id := range ids {
+		if _, ok := l.serverTypes.Load(id); ok {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			has, ok := l.askServerType(id)
+			if !ok {
+				failed.Store(true)
+				return
+			}
+			l.serverTypes.Store(id, has)
+		}()
 	}
-	what := "the part types of " + l.serverCatalog.Name
+	wg.Wait()
+	if failed.Load() {
+		return nil, false
+	}
+	has = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		v, _ := l.serverTypes.Load(id)
+		has[id] = v.(bool)
+	}
+	return has, true
+}
+
+// askServerType asks the server whether its catalog has a fitment of
+// part type id; ok is false when it gave no answer.
+func (l *Library) askServerType(id string) (has, ok bool) {
 	q := url.Values{"where.type": {id}, "limit": {"1"}}
 	status, body, err := l.remote.Get("/v1/vocabularies/" + url.PathEscape(l.serverCatalog.Name) + "/entries?" + q.Encode())
-	if err != nil {
-		return false, &pageError{Status: http.StatusServiceUnavailable, Message: "Listing " + what +
-			" needs this nitrovin's server, whose catalog it is, and the server could not be reached: this browser may be offline."}
-	}
-	if status != http.StatusOK {
-		var p contract.Problem
-		if json.Unmarshal(body, &p) == nil && p.Status != 0 && p.Type != contract.Internal {
-			return false, &p
-		}
-		return false, &pageError{Status: http.StatusBadGateway, Message: fmt.Sprintf("The server answered HTTP %d to %s: %s", status, what, p.Detail)}
+	if err != nil || status != http.StatusOK {
+		return false, false
 	}
 	var page struct {
 		Entries []json.RawMessage `json:"entries"`
 	}
-	if err := json.Unmarshal(body, &page); err != nil {
-		return false, fmt.Errorf("reading the server's answer to %s: %w", what, err)
+	if json.Unmarshal(body, &page) != nil {
+		return false, false
 	}
-	has := len(page.Entries) > 0
-	l.serverTypes.Store(id, has)
-	return has, nil
+	return len(page.Entries) > 0, true
 }
 
 // ServerStock are the server's stock sources, each its name and kind.
