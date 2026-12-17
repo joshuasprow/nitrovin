@@ -568,13 +568,25 @@ _Avoid_: feed, upload (nothing is uploaded), stock list (a fit answer's)
 
 **Column map**:
 What each column of a visitor's **inventory** file holds: one row field
-(stock number, VIN, part code, interchange number, OE number, grade, price,
-location, side) or none, guessed from the column's header or its values
-and corrected by the visitor, with the part vocabularies its part codes
-and interchange numbers are entries of. The browser keeps it by the
-file's header, so a later export with the same header reuses it.
+(stock number, VIN, vehicle, model year, part code, interchange number,
+OE number, grade, price, location, side), one field of the **row
+vehicle**'s vocabulary (a `Make` column, a `Model` column), or none,
+guessed from the column's header or its values and corrected by the
+visitor, with the part vocabularies its part codes and interchange
+numbers are entries of and the vehicle vocabulary its vehicles are. The
+browser keeps it by the file's header, so a later export with the same
+header reuses it.
 _Avoid_: mapping (an entry's correspondence onto a spine), schema, field
 mapping
+
+**Row vehicle**:
+The vehicle an **inventory** row names without a VIN (#452): one entry of
+the vehicle vocabulary the request names, in the yard's or a partner's
+own words, as one string (`make=Jeep&model=Grand+Cherokee`, a base
+vehicle id), with an optional model year. A VIN wins over it; without
+its year it reaches every year the entry maps to; with no decode it
+confirms no qualifier.
+_Avoid_: YMM, vehicle text, vehicle key
 
 **Partner**:
 A business an owner sells parts through or sends its inventory to (a
@@ -616,9 +628,11 @@ _Avoid_: validation, eligibility, compliance check
 
 **Undecided**:
 A **profile**'s rule that cannot be decided for a row: the row names no
-VIN or part for an unmapped rule to read, the field is in no vocabulary
-the request names, or the rule is scoped to part types, the row's are
-unknown, and the rule would drop it. A row no rule drops and one rule leaves undecided is unknown,
+VIN, **row vehicle** or part for an unmapped rule to read, the field is
+in no vocabulary the request names, the rule is scoped to part types,
+the row's are unknown, and the rule would drop it, or the row's vehicle
+reaches the partner's vocabulary only through qualifiers no decode
+checked. A row no rule drops and one rule leaves undecided is unknown,
 never accepted or dropped.
 _Avoid_: skipped, not applicable, error
 

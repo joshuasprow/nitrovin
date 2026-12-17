@@ -839,6 +839,9 @@ func vocabCases(t *testing.T, svc decodeService) []apiCase {
 		if len(a.Profiles) == 0 || a.Total == 0 {
 			t.Fatalf("acceptance %s scores nothing: the fixture loads two profiles", body)
 		}
+		if body == vehicleRequest() {
+			checkVehicleRows(t, "/v1", a)
+		}
 		c.want = wantBody(t, a, nil)
 		return c
 	}
@@ -846,6 +849,7 @@ func vocabCases(t *testing.T, svc decodeService) []apiCase {
 		acceptance(`{"rows":[{"vin":"`+vin+`","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":12}],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"`+now+`"}`),
 		acceptance(`{"rows":[{"interchange":"IC-900","price":"99999"}],"profiles":["receiver"],"vocabularies":{"interchange":"interchange"},"limit":0,"now":"`+now+`"}`),
 		acceptance(`{"rows":[],"profiles":["nobody"]}`),
+		acceptance(vehicleRequest()),
 		stocked("/v1/stocked", contract.StockedRequest{}),
 		stocked("/v1/stocked?limit=1&location=north&location=south", contract.StockedRequest{Limit: 1, Location: []string{"north", "south"}}),
 		list(opCatalog, "/v1/vocabularies", contract.ListRequest{}),

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -60,6 +61,11 @@ const (
 	// UndecidedNoRoute: an unmapped rule's field is in no vocabulary the
 	// request names, or in one on another spine than the profile's.
 	UndecidedNoRoute = "no-route"
+	// UndecidedNoDecode: an unmapped-vehicle rule's row names its vehicle
+	// without a VIN, and reaches the profile's vehicle vocabulary only
+	// through mappings, its entry's own or the profile's, whose
+	// qualifiers only a decode checks (#452).
+	UndecidedNoDecode = "no-decode"
 )
 
 // The kinds of an acceptance's source: the request's own rows, or a
@@ -87,9 +93,9 @@ type AcceptanceRequest struct {
 	// Profiles name the profiles to score against; nil scores every
 	// loaded profile, by name.
 	Profiles []string
-	// Vocabularies name, by row field (part_code or interchange), the
-	// loaded part vocabulary of one field whose entries the rows' values
-	// of that field are.
+	// Vocabularies name, by row field, the loaded file whose entries the
+	// rows' values of that field are: for part_code and interchange a
+	// part vocabulary of one field, for vehicle a vehicle vocabulary.
 	Vocabularies map[string]string
 	// Unpriced declares that Rows carry no price: their dollars are
 	// absent, and no rule on price is scored for them.
@@ -128,7 +134,7 @@ var acceptanceFields = []string{"rows", "stock", "profiles", "vocabularies", "un
 
 // AcceptanceVocabularyFields are the row fields a request may name the
 // vocabulary of.
-var AcceptanceVocabularyFields = []string{"part_code", "interchange"}
+var AcceptanceVocabularyFields = []string{"part_code", "interchange", "vehicle"}
 
 // Validate checks r against the request rules a Go caller can break. The
 // error is a *Problem.
@@ -166,7 +172,7 @@ func (r AcceptanceRequest) validate() *Problem {
 		ptr := "/vocabularies/" + pointerToken(k)
 		switch {
 		case !slices.Contains(AcceptanceVocabularyFields, k):
-			return NewProblem(InvalidRequest, ptr, fmt.Sprintf("a vocabulary is named for %s alone", strings.Join(AcceptanceVocabularyFields, " or ")))
+			return NewProblem(InvalidRequest, ptr, "a vocabulary is named for part_code, interchange or vehicle alone")
 		case r.Vocabularies[k] == "":
 			return NewProblem(InvalidRequest, ptr, "a vocabulary's name is not empty")
 		}
@@ -677,8 +683,11 @@ type acceptor struct {
 	ctx        context.Context
 	now        time.Time
 	catalog    *vocab.CatalogInfo
-	fieldVocab map[string]*vocab.File
-	profiles   []*scoredProfile
+	fieldVocab map[string]*vocab.File // a part field's vocabulary
+	// vehicleVocab is the vehicle vocabulary rows' vehicles are entries
+	// of, nil for none.
+	vehicleVocab *vocab.File
+	profiles     []*scoredProfile
 	// decoded are the chunk at hand's VINs' decodes; nil for a VIN that
 	// is malformed.
 	decoded map[string]*vocab.Decoded
@@ -770,6 +779,17 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 	for _, field := range slices.Sorted(maps.Keys(req.Vocabularies)) {
 		name, ptr := req.Vocabularies[field], "/vocabularies/"+field
 		f := set.File(name)
+		if field == "vehicle" {
+			switch {
+			case f == nil:
+				return NewProblem(InvalidRequest, ptr, fmt.Sprintf("no vehicle vocabulary %q is loaded", name))
+			case f.Kind != vocab.KindVocabulary || f.Subject != vocab.SubjectVehicle:
+				return NewProblem(InvalidRequest, ptr, fmt.Sprintf("%q is %s, not a vehicle vocabulary", name, fileKind(f)))
+			}
+			a.vehicleVocab = f
+			used[f] = true
+			continue
+		}
 		switch {
 		case f == nil:
 			return NewProblem(InvalidRequest, ptr, fmt.Sprintf("no part vocabulary %q is loaded", name))
@@ -977,14 +997,20 @@ type scoringRow struct {
 	partSpine string
 	// decoded is the row's vehicle by its source's decode or its VIN,
 	// nil for none; noModel is true for a VIN that decodes to no
-	// vehicle. vehicle and year are a stock row's catalog vehicle.
+	// vehicle. vehicle is a stock row's catalog vehicle; year is its
+	// catalog year, else, for a row without a VIN, its year field.
 	decoded *vocab.Decoded
 	stockDecoded,
 	noModel bool
 	vehicle *vocab.Vehicle
 	year    *int
-	cache   map[string]*reach
-	types   map[string][]string // part types by spine
+	// entry is the row's vehicle field as an entry of the request's
+	// vehicle vocabulary, nil for none; held is that entry, nil when the
+	// vocabulary does not hold it.
+	entry map[string]string
+	held  *vocab.Entry
+	cache map[string]*reach
+	types map[string][]string // part types by spine
 }
 
 // reach is a row reached in one file: its names there, whether it is
@@ -1070,22 +1096,111 @@ func parsePrice(s string) (Dollars, *big.Rat, string) {
 	return Dollars(c.Num().Int64()), x, ""
 }
 
-// readPrice reads r's price, a whole number of cents; one that is not is
-// r's problem, and absent.
-func (r *scoringRow) readPrice() {
+// yearPattern is a row's year: a model year of four digits.
+var yearPattern = regexp.MustCompile(`^[0-9]{4}$`)
+
+// read reads r's fields as scored. A price that is no whole number of
+// cents, a year that is no model year, and a vehicle that is no entry of
+// the request's vehicle vocabulary (vehicleEntry) are r's problems, and
+// absent; a vehicle that names an entry the vocabulary does not hold is
+// r's problem, and reaches nothing.
+func (a *acceptor) read(r *scoringRow) {
 	r.fields = r.echo
-	s, ok := r.echo["price"]
-	if !ok {
-		return
+	var absent []string
+	problem := func(field, detail string) {
+		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/" + field, Detail: detail})
 	}
-	cents, x, problem := parsePrice(s)
-	if problem != "" {
-		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/price", Detail: problem})
+	if s, ok := r.echo["price"]; ok {
+		if cents, x, p := parsePrice(s); p != "" {
+			problem("price", p)
+			absent = append(absent, "price")
+		} else {
+			r.price, r.cents = x, cents
+		}
+	}
+	if s, ok := r.echo["year"]; ok {
+		if !yearPattern.MatchString(s) {
+			problem("year", fmt.Sprintf("year %q is not a model year of four digits, such as 2015", s))
+			absent = append(absent, "year")
+		} else if r.year == nil && r.echo["vin"] == "" {
+			y, _ := strconv.Atoi(s) // four digits
+			r.year = &y
+		}
+	}
+	if s, ok := r.echo["vehicle"]; ok && a.vehicleVocab != nil {
+		v := a.vehicleVocab
+		entry, p := vehicleEntry(v, s)
+		if p != "" {
+			problem("vehicle", p)
+			absent = append(absent, "vehicle")
+		} else {
+			var ok bool
+			r.entry = entry
+			if r.held, ok = v.Entry(entry); !ok {
+				problem("vehicle", fmt.Sprintf("vehicle vocabulary %q has no entry %q", v.Name, s))
+			}
+		}
+	}
+	if len(absent) > 0 {
 		r.fields = maps.Clone(r.echo)
-		delete(r.fields, "price")
-		return
+		for _, k := range absent {
+			delete(r.fields, k)
+		}
 	}
-	r.price, r.cents = x, cents
+}
+
+// vehicleEntry reads s, a row's vehicle, as an entry of vehicle
+// vocabulary f (#452): of a vocabulary of one field, that field's value;
+// of several, every field by name as a URL query encodes it, each once,
+// in any order, none empty. Else problem says why it is none.
+func vehicleEntry(f *vocab.File, s string) (entry map[string]string, problem string) {
+	if len(f.Fields) == 1 {
+		return map[string]string{f.Fields[0]: s}, ""
+	}
+	form := make([]string, len(f.Fields))
+	for i, k := range f.Fields {
+		form[i] = url.QueryEscape(k) + "=…"
+	}
+	shape := fmt.Sprintf("vehicle vocabulary %q's entries are named %s", f.Name, strings.Join(form, "&"))
+	if !strings.Contains(s, "=") {
+		return nil, fmt.Sprintf("vehicle %q names no field: %s", s, shape)
+	}
+	q, err := url.ParseQuery(s)
+	if err != nil {
+		return nil, fmt.Sprintf("vehicle %q is not a URL query: %s, a value's own &, =, + or %% percent-encoded", s, shape)
+	}
+	entry = make(map[string]string, len(f.Fields))
+	for _, k := range slices.Sorted(maps.Keys(q)) {
+		switch {
+		case !slices.Contains(f.Fields, k):
+			return nil, fmt.Sprintf("vehicle %q names %q, no field of vehicle vocabulary %q: its entries are named %s", s, k, f.Name, strings.Join(form, "&"))
+		case len(q[k]) > 1:
+			return nil, fmt.Sprintf("vehicle %q names %s twice: %s", s, k, shape)
+		}
+		entry[k] = strings.TrimSpace(q[k][0])
+	}
+	for _, k := range f.Fields {
+		if entry[k] == "" {
+			return nil, fmt.Sprintf("vehicle %q names no %s: %s", s, k, shape)
+		}
+	}
+	return entry, ""
+}
+
+// AcceptanceVehicleText is entry, an entry of a vehicle vocabulary of
+// fields, as a row's vehicle names it (#452): of one field, its value; of
+// several, every field by name, as a URL query encodes it. A page that
+// maps a vehicle's columns builds the row's vehicle with it, so it never
+// states the form twice.
+func AcceptanceVehicleText(fields []string, entry map[string]string) string {
+	if len(fields) == 1 {
+		return entry[fields[0]]
+	}
+	q := make(url.Values, len(fields))
+	for _, k := range fields {
+		q.Set(k, entry[k])
+	}
+	return q.Encode()
 }
 
 // score decodes a chunk's VINs, then scores its rows.
@@ -1096,7 +1211,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 	srcIndex := len(a.out.Sources) - 1
 	priced := a.out.Sources[srcIndex].Priced
 	for _, r := range chunk {
-		r.readPrice()
+		a.read(r)
 		page := a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
 		if page {
@@ -1381,10 +1496,13 @@ func (a *acceptor) translate(r *scoringRow, from vocab.From, to []string) (*voca
 	return tr, nil
 }
 
-// vehicle is row r's vehicle in profile sp's vehicle vocabulary (or vPIC):
-// reached from its source's decode or its VIN, else a stock row's catalog
-// vehicle and year. A row with none of them is undecided; a VIN that
-// decodes to no vehicle reaches nothing.
+// vehicle is row r's vehicle in profile sp's vehicle vocabulary (or vPIC),
+// reached by the first of (#452): its source's decode or its VIN, which
+// wins over the rest; a stock row's catalog vehicle and year; its vehicle
+// field, an entry of the request's vehicle vocabulary (byEntry). A row
+// with none of them is undecided, and so is a vehicle field with no
+// vehicle vocabulary named; a VIN that decodes to no vehicle, or a
+// vehicle field the vocabulary does not hold, reaches nothing.
 func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 	target := vocab.Reserved
 	if sp.vehicles != nil {
@@ -1406,8 +1524,14 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 			from.Vocabulary, from.Entry = a.catalog.Vehicles, r.vehicle.Entry
 		}
 	case r.noModel:
-	default:
+	case r.fields["vehicle"] == "":
 		got.why = UndecidedNoField
+	case a.vehicleVocab == nil:
+		got.why = UndecidedNoRoute
+	case r.held != nil:
+		if err := a.byEntry(r, sp, got); err != nil {
+			return nil, err
+		}
 	}
 	if from.VIN || from.Vocabulary != "" || from.Ref != (vocab.Ref{}) {
 		var to []string
@@ -1422,6 +1546,112 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 	}
 	r.remember(key, got)
 	return got, nil
+}
+
+// span is a range of model years, each end nil for unbounded.
+type span struct{ first, last *int }
+
+// byEntry reaches row r's vehicle, its entry r.held of the request's
+// vehicle vocabulary, in profile sp's vehicle vocabulary (or vPIC), into
+// got: the entry itself when that is the profile's vocabulary, reached
+// when one of its mappings holds; else through vPIC, as a translation
+// from it. The mappings are checked against the row's year; without one,
+// against each of the entry's year pieces in turn (yearPieces), so that
+// it reaches every year it maps to and no target entry of a year it does
+// not. With no decode no qualifier is checked: a route is decided only
+// when the entry's mapping on it and the target's mapping (none for vPIC,
+// or for the profile's own vocabulary) have no qualifier, and a vehicle
+// reached by no decided route is undecided (no-decode), never accepted on
+// a guess.
+func (a *acceptor) byEntry(r *scoringRow, sp *scoredProfile, got *reach) error {
+	v := a.vehicleVocab
+	spans := []span{{}}
+	if r.year == nil {
+		spans = yearPieces(r.held.Mappings)
+	}
+	same := sp.vehicles == v
+	var to []string
+	if sp.vehicles != nil && !same {
+		to = []string{sp.vehicles.Name}
+	}
+	decided := false
+	for _, s := range spans {
+		tr, err := a.f.Set.Translate(vocab.Query{From: vocab.From{Vocabulary: v.Name, Entry: r.entry}, To: to, ModelYear: r.year, First: s.first, Last: s.last})
+		if err != nil {
+			return vocabProblem(err)
+		}
+		switch {
+		case same:
+			got.mapped = got.mapped || len(tr.Spine) > 0
+			decided = decided || slices.ContainsFunc(tr.Spine, func(it vocab.Reached) bool { return rowUnqualified(tr, it.Ref) })
+		case sp.vehicles == nil:
+			n, mapped := names(tr, nil, "")
+			got.names.merge(n)
+			got.mapped = got.mapped || mapped
+			decided = decided || slices.ContainsFunc(tr.Spine, func(it vocab.Reached) bool { return it.Ref.Model != 0 && rowUnqualified(tr, it.Ref) })
+		default:
+			n, mapped := names(tr, sp.vehicles, "")
+			got.names.merge(n)
+			got.mapped = got.mapped || mapped
+			decided = decided || slices.ContainsFunc(tr.To[0].Matches, func(m vocab.Match) bool {
+				return slices.ContainsFunc(m.Via, func(via vocab.Via) bool { return len(via.Mapping.Qualifiers) == 0 && rowUnqualified(tr, via.Ref) })
+			})
+		}
+	}
+	if same && got.mapped {
+		got.names.Entries = []map[string]string{v.FieldsOf(r.held)}
+	}
+	if got.mapped && !decided {
+		got.why = UndecidedNoDecode
+	}
+	return nil
+}
+
+// yearPieces are the model years an entry of mappings mps maps to, cut at
+// every mapping's first and last year, in order: within a piece each
+// mapping holds for every year or for none, so a translation over it
+// reaches a model only in years the entry maps to it. A piece no mapping
+// holds for is left out; with no mapping of years, every year is one
+// piece.
+func yearPieces(mps []vocab.Mapping) []span {
+	var cuts []int // the first year of each piece after the first
+	for _, mp := range mps {
+		if mp.First != nil {
+			cuts = append(cuts, *mp.First)
+		}
+		if mp.Last != nil {
+			cuts = append(cuts, *mp.Last+1)
+		}
+	}
+	slices.Sort(cuts)
+	cuts = slices.Compact(cuts)
+	pieces := make([]span, 0, len(cuts)+1)
+	for i := 0; i <= len(cuts); i++ {
+		var p span
+		if i > 0 {
+			p.first = &cuts[i-1]
+		}
+		if i < len(cuts) {
+			p.last = new(cuts[i] - 1)
+		}
+		if slices.ContainsFunc(mps, func(mp vocab.Mapping) bool {
+			return (mp.First == nil || p.first != nil && *p.first >= *mp.First) && (mp.Last == nil || p.last != nil && *p.last <= *mp.Last)
+		}) {
+			pieces = append(pieces, p)
+		}
+	}
+	if len(pieces) == 0 {
+		return []span{{}}
+	}
+	return pieces
+}
+
+// rowUnqualified reports whether translation tr reaches spine entry ref by
+// a mapping of its from entry with no qualifier, which holds without a
+// decode.
+func rowUnqualified(tr *vocab.Translation, ref vocab.Ref) bool {
+	i := slices.IndexFunc(tr.Spine, func(it vocab.Reached) bool { return it.Ref == ref })
+	return i >= 0 && slices.ContainsFunc(tr.Spine[i].Via, func(via vocab.Via) bool { return len(via.Mapping.Qualifiers) == 0 })
 }
 
 // part is row r's part in profile sp's part vocabulary (or spine), reached

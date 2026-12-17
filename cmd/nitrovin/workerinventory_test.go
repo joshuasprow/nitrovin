@@ -22,10 +22,11 @@ import (
 
 // The Demo Yard's columns and the row field each holds, as
 // docs/vocabularies.md maps them (demoYardColumns, acceptance_test.go),
-// and the part vocabularies its codes and numbers are entries of.
+// and the vocabularies its codes, numbers and vehicles are entries of.
 const (
 	yardCodes       = "demo-yard-codes"
 	yardInterchange = "demo-interchange-parts"
+	yardVehicles    = "demo-yard-vehicles"
 )
 
 // pageAnswer is the acceptance a page's HTML shows, its last JSON
@@ -153,8 +154,8 @@ func TestWorkerInventory(t *testing.T) {
 			t.Errorf("column %s placed as %q; want %q", hdr, got[i], demoYardColumns[hdr])
 		}
 	}
-	if pc, ic := eval[string](tb, `document.getElementById("vocab-part-code").value`), eval[string](tb, `document.getElementById("vocab-interchange").value`); pc != yardCodes || ic != yardInterchange {
-		t.Errorf("part codes of %q, interchange numbers of %q; want %s and %s", pc, ic, yardCodes, yardInterchange)
+	if pc, ic, vv := eval[string](tb, `document.getElementById("vocab-part-code").value`), eval[string](tb, `document.getElementById("vocab-interchange").value`), eval[string](tb, `document.getElementById("vocab-vehicle").value`); pc != yardCodes || ic != yardInterchange || vv != yardVehicles {
+		t.Errorf("part codes of %q, interchange numbers of %q, vehicles of %q; want %s, %s and %s", pc, ic, vv, yardCodes, yardInterchange, yardVehicles)
 	}
 	answer := func(step string) contract.Acceptance {
 		t.Helper()

@@ -455,7 +455,7 @@ no argument: one is a usage error, exit 2, as is a malformed flag.
 | `rows.csv` | `rows`: a CSV whose header names a row field per column (`stock_number`, `vin`, …); a line with more cells than the header is that row's problem |
 | `--stock <name>` | `stock`, repeatable |
 | `--profile <name>` | `profiles`, repeatable |
-| `--part-code-vocabulary <name>`, `--interchange-vocabulary <name>` | `vocabularies` |
+| `--part-code-vocabulary <name>`, `--interchange-vocabulary <name>`, `--vehicle-vocabulary <name>` | `vocabularies` |
 | `--unpriced` | `unpriced` |
 | `--limit N` | `limit`, 0 to 1,000 |
 | `--after <cursor>` | `after` |
@@ -604,8 +604,8 @@ and nothing answers from it yet.
   vehicle vocabulary (`vpic` is always loaded); its part vocabulary or
   spine not loaded or neither; a rule of an unknown kind; a `field` or
   one of `fields` that is not a row field (`stock_number`, `vin`,
-  `part_code`, `interchange`, `oe_number`, `grade`, `price`, `location`,
-  `side`); `fields` on a rule other than `one-of`, or fewer than two, or
+  `vehicle`, `year`, `part_code`, `interchange`, `oe_number`, `grade`,
+  `price`, `location`, `side`); `fields` on a rule other than `one-of`, or fewer than two, or
   a `field` not among them; `values` on a rule other than `placeholder`,
   or none on one, or a placeholder price that is no decimal number, or a
   placeholder with white space around it; a reason code that is not
@@ -1404,7 +1404,7 @@ it, and in a browser for a visitor's own file, whose rows never leave it
 | `rows` | object[] | none | The request's own rows, at most 100,000, each an object of the row fields below; `[]` is an empty batch |
 | `stock` | string[] | none | Loaded stock sources whose rows are scored after `rows`, in order; distinct |
 | `profiles` | string[] | every loaded profile, by name | The profiles to score against; distinct |
-| `vocabularies` | object | none | `part_code` and `interchange`, each the loaded part vocabulary of one field whose entries the rows' values of that field are |
+| `vocabularies` | object | none | `part_code` and `interchange`, each the loaded part vocabulary of one field whose entries the rows' values of that field are; `vehicle`, the loaded vehicle vocabulary whose entries the rows' `vehicle` values are |
 | `unpriced` | bool | `false` | `rows` carry no price (below) |
 | `limit` | int | 100 | 0 to 1,000 rows of the answer; 0 answers the scoreboards alone |
 | `after` | string | none | The previous page's `next` |
@@ -1413,27 +1413,60 @@ it, and in a browser for a visitor's own file, whose rows never leave it
 `rows`, `stock` or both must name rows; a request naming neither is
 `#invalid-request`, and so is a profile, stock source or vocabulary
 nothing loaded has, at its pointer (`/profiles/1`, `/stock/0`,
-`/vocabularies/part_code`), and a vocabulary that is no part vocabulary
-of one field.
+`/vocabularies/part_code`), a `part_code` or `interchange` vocabulary
+that is no part vocabulary of one field, and a `vehicle` vocabulary that
+is no vehicle vocabulary.
 
 **A row** is the fixed field set a yard's columns map onto, the
-profile format's: `stock_number`, `vin`, `part_code`, `interchange`,
-`oe_number`, `grade`, `price`, `location` and `side`. Each is a string,
+profile format's: `stock_number`, `vin`, `vehicle`, `year`,
+`part_code`, `interchange`, `oe_number`, `grade`, `price`, `location`
+and `side`. Each is a string,
 trimmed of white space, or a number, kept as its literal; null and white
 space alone are absent. Any other member refuses the request at
 `/rows/<i>/<name>`, as an unknown field does everywhere. Anything else
 wrong with a row is reported with it, never a refusal: a row that is no
 object (`problems` pointer `""`), a field that is neither a string nor a
-number, and a `price` that is no non-negative decimal of whole cents or
+number, a `price` that is no non-negative decimal of whole cents or
 is over `10000000.00`, the highest a row may give, far above any part's
-list price, which keeps every sum exact over any inventory (`/price`). A
-field reported there is absent when the row is scored.
+list price, which keeps every sum exact over any inventory (`/price`),
+a `year` that is no model year of four digits (`/year`), and a
+`vehicle` that names no entry of `vocabularies.vehicle` (`/vehicle`,
+below). A `price`, `year` or malformed `vehicle` reported there is
+absent when the row is scored.
+
+**A row's vehicle** (#452) names the vehicle in a vehicle vocabulary's
+own words, such as a yard's make and model or a partner's base vehicle
+id: one entry of the vocabulary `vocabularies.vehicle` names, written as
+one string, so that a row stays a set of strings on every surface, a CSV
+cell among them:
+
+- of a vocabulary of **one field**, that field's value, as `part_code`
+  names its entry: `DEMO-BV-1001`;
+- of a vocabulary of **several fields**, every field by name, encoded as
+  a URL query (`application/x-www-form-urlencoded`), each once, in any
+  order: `make=Jeep&model=Grand+Cherokee`. A `+` or `%20` is a space,
+  and a value's own `&`, `=`, `+` or `%` is percent-encoded (`%26`,
+  `%3D`, `%2B`, `%25`).
+
+A `vehicle` whose query is malformed, or names a field the vocabulary
+lacks, a field twice, or leaves one out or empty, is the row's problem,
+and absent. One that names an entry the vocabulary does not hold, after
+its matching (trimmed, white space collapsed, case as the vocabulary
+says), is the row's problem too, and reaches nothing. Without
+`vocabularies.vehicle` a `vehicle` is read as given and checked against
+nothing. `year` is the vehicle's model year, four digits (`2015`), and
+optional.
 A **stock row** reads each field from its source's row: `vin`,
 `location` and `side` (a shelf's fitment key) from the row itself, the
 others from its `fields`, by name. A shelf row's part types are its
 fitment's type, or what its part reaches, on its catalog's spine; a yard
 row's vehicle is its decode, else its VIN, else its catalog vehicle and
-year, as a yard reads one ([Stock](#stock)). A connector's rows are
+year, as a yard reads one ([Stock](#stock)), else its `vehicle` field.
+A stock row's `vehicle` and `year` are read from its `fields` as any
+other field is, against the request's `vocabularies.vehicle`, so a
+source whose rows carry members of those names shows them in each row's
+`fields`, and reports a malformed one in its `problems`; a row with a VIN
+gets the verdicts it did before they were read. A connector's rows are
 read whole too, as of the moment the reading opened, in the order its
 relation's plan reads them, the same order each time while the
 relation's plan and physical layout are unchanged (an `ANALYZE` that
@@ -1457,9 +1490,46 @@ be decided for it:
   its `fields`; `placeholder` one whose `field` holds one of its
   `values` (a price compared as a number, so `99999.00` is `99999`).
 - `unmapped-vehicle` finds a row whose vehicle reaches no entry of the
-  profile's vehicle vocabulary, or no vPIC model for `vpic`, through the
-  translation a VIN's `translate` makes (years and qualifiers checked
-  against its decode). A VIN that decodes to no vehicle reaches nothing.
+  profile's vehicle vocabulary, or no vPIC model for `vpic`, whatever
+  field the rule names. A row reaches its vehicle by the first of these
+  it has:
+  1. its **VIN**, decoded, through the translation a VIN's `translate`
+     makes (years and qualifiers checked against its decode). **The VIN
+     wins** when a row has a `vehicle` too, so a row with a VIN scores
+     as it would without one; a VIN that decodes to no vehicle reaches
+     nothing.
+  2. a **stock row's catalog vehicle and year**, as a yard reads one.
+  3. its **`vehicle`**, translated from `vocabularies.vehicle` into the
+     profile's vehicle vocabulary (or onto vPIC), as `translate` does
+     from that entry; when the two are one vocabulary, the entry itself,
+     reached when it is listed with a mapping that holds. With `year`,
+     each mapping on the route is checked against it, as a decoded year
+     is. Without one, the entry reaches **every year it maps to**: its
+     years are cut at every one of its mappings' first and last years,
+     and each piece is translated in turn, so within a piece each of its
+     mappings holds for every year or for none, and a target entry is
+     reached when its years overlap a piece that reaches its model. A
+     row without a VIN has no decode, so no qualifier (engine, trim…) is
+     checked: a route through vPIC is decided only when the entry's own
+     mapping on it and the profile's vocabulary's mapping (none for
+     `vpic`) both have no qualifier, and when the two are one
+     vocabulary, only when the entry has a mapping with none that holds.
+     A row whose vehicle the profile's vocabulary reaches by no decided
+     route is undecided (`no-decode`), never accepted on a guess. A
+     `vehicle` that names an entry the vocabulary does not hold reaches
+     nothing.
+  4. none of them: undecided (`no-field`).
+- **Without `year`**, a verdict reads over every year the vehicle maps
+  to: `unmapped-vehicle` accepts the row when its vehicle reaches the
+  profile's vocabulary in any of them, and the verdict's `vehicle` lists
+  every entry it reaches in all of them. A partner that lists the
+  vehicle for some years only accepts it so; give `year` to judge one
+  year, and a year the partner lacks drops the row. A row with neither a
+  VIN nor a catalog year reads its `year`, when given, as its vehicle's
+  model year for its part's translation too, as a decoded year is read.
+- Every other rule reads `vehicle` and `year` as it reads any field:
+  `required` finds a row without the field itself, and a `one-of` on
+  `vin`, `vehicle` and `interchange` finds a row with none of the three.
 - `unmapped-part` reads the row by its own `field`, `part_code` or
   `interchange`: when that field's vocabulary is the profile's part
   vocabulary, the row's entry there must be listed with a mapping; else
@@ -1479,10 +1549,14 @@ be decided for it:
 
 A rule is **undecided** for a row, with `why`: `no-field`, an unmapped
 rule's row names nothing to reach its vehicle or part by (no VIN, no
-part code); `no-route`, the field is in no vocabulary the request names,
-or in one on another spine than the profile's; `no-part-type`, the rule
+vehicle, no part code); `no-route`, the field is in no vocabulary the
+request names (a `vehicle` without `vocabularies.vehicle`), or in one on
+another spine than the profile's; `no-part-type`, the rule
 is scoped to part types, the row reaches none on the profile's spine,
-and the rule would drop it.
+and the rule would drop it; `no-decode`, an `unmapped-vehicle` rule's
+row names its vehicle without a VIN, and reaches the profile's
+vocabulary only through mappings, its entry's own or the profile's,
+whose qualifiers only a decode checks.
 A rule the profile did not make `required` cannot drop a row for lacking
 its field.
 
@@ -1551,6 +1625,26 @@ nitrovin --vocab testdata/vocab --vocab testdata/vocab/profile --vocab testdata/
 ```json
 {"name":"marketplace","parts":{"total":2,"accepted":1,"dropped":1,"unknown":0},"dollars":{"total":141.50,"accepted":129.50,"dropped":12.00,"unknown":0.00},"reasons":[{"reason":"no-vin-or-interchange","parts":1,"dollars":12.00},{"reason":"unmapped-category","parts":0,"dollars":0.00}]}
 {"name":"receiver","parts":{"total":2,"accepted":1,"dropped":1,"unknown":0},"dollars":{"total":141.50,"accepted":129.50,"dropped":12.00,"unknown":0.00},"reasons":[{"reason":"no-interchange","parts":1,"dollars":12.00}]}
+```
+
+Rows without a VIN, each naming its vehicle in `testdata/vocab/acceptance`'s
+`yard-vehicles`: a 2010 Ram reaches the `fleet` entries its VIN
+`1D7RV1GT5AS123456` reaches; without its year, every year its entry maps
+to, Ram's own make from 2013 among them; a vehicle the vocabulary lacks
+is the row's problem, and reaches nothing:
+
+```sh
+printf 'stock_number,vehicle,year,part_code,interchange,price,side\nB1,make=DODGE&model=RAM+1500,2010,Fenders,IC-100,129.50,left\nB2,make=DODGE&model=RAM+1500,,Fenders,IC-100,129.50,left\nB3,make=FORD&model=MODEL+T,1925,Fenders,IC-100,129.50,left\n' >vehicles.csv
+nitrovin --vocab testdata/vocab --vocab testdata/vocab/profile --vocab testdata/vocab/acceptance \
+  acceptance --profile marketplace --part-code-vocabulary listing --interchange-vocabulary interchange \
+  --vehicle-vocabulary yard-vehicles vehicles.csv |
+  jq -c '.rows[] | {row, verdict: .verdicts[0].verdict, reasons: [.verdicts[0].reasons[].reason], vehicle: [.verdicts[0].vehicle.entries[]? | "\(.make) \(.model)"], problems: [.problems[]?.detail]}'
+```
+
+```json
+{"row":0,"verdict":"accepted","reasons":[],"vehicle":["Dodge Other","Dodge Ram 1500","Dodge Ram 1500 4x4"],"problems":[]}
+{"row":1,"verdict":"accepted","reasons":[],"vehicle":["Dodge Other","Dodge Ram 1500","Dodge Ram 1500 4x4","Ram Other"],"problems":[]}
+{"row":2,"verdict":"dropped","reasons":["unmapped-model"],"vehicle":[],"problems":["vehicle vocabulary \"yard-vehicles\" has no entry \"make=FORD&model=MODEL+T\""]}
 ```
 
 ## C ABI (`libnitrovin`, `nitrovin.h`)

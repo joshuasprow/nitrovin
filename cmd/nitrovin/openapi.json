@@ -709,7 +709,7 @@
       "post": {
         "operationId": "acceptance",
         "summary": "Score an inventory's rows against partner profiles.",
-        "description": "One acceptance request (#428): rows given inline, the rows of\nloaded stock sources, or both, scored against the loaded partner\nprofiles. Each profile's scoreboard counts the parts and list-price\ndollars it accepts, drops and cannot decide, and ranks its drop\nreasons by dollars, each row counted once under its primary\nreason; one page of the rows carries each row's verdict per profile\nand its names in that profile's vocabularies. An empty batch\nanswers zero totals. A malformed row is that row's problem, never a\nrefusal; an unknown profile, stock source or vocabulary is refused.\nThe body is at most 1 MiB; a larger inventory is a stock source.\nIt takes no query parameter.\n",
+        "description": "One acceptance request (#428): rows given inline, the rows of\nloaded stock sources, or both, scored against the loaded partner\nprofiles. Each profile's scoreboard counts the parts and list-price\ndollars it accepts, drops and cannot decide, and ranks its drop\nreasons by dollars, each row counted once under its primary\nreason; one page of the rows carries each row's verdict per profile\nand its names in that profile's vocabularies. A row names its\nvehicle by its VIN or, without one, by an entry of a vehicle\nvocabulary and an optional year. An empty batch\nanswers zero totals. A malformed row is that row's problem, never a\nrefusal; an unknown profile, stock source or vocabulary is refused.\nThe body is at most 1 MiB; a larger inventory is a stock source.\nIt takes no query parameter.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -731,11 +731,19 @@
                     "stock_number": "A2",
                     "part_code": "Mystery Box",
                     "price": "12"
+                  },
+                  {
+                    "stock_number": "A3",
+                    "vehicle": "make=CHEVROLET&model=SILVERADO",
+                    "year": 2014,
+                    "part_code": "Brake Parts",
+                    "price": "45.00"
                   }
                 ],
                 "vocabularies": {
                   "part_code": "listing",
-                  "interchange": "interchange"
+                  "interchange": "interchange",
+                  "vehicle": "yard-vehicles"
                 },
                 "limit": 10
               }
@@ -4505,13 +4513,17 @@
           },
           "vocabularies": {
             "type": "object",
-            "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are.",
+            "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are; the loaded vehicle vocabulary whose entries the rows' vehicles are.",
             "properties": {
               "part_code": {
                 "type": "string",
                 "minLength": 1
               },
               "interchange": {
+                "type": "string",
+                "minLength": 1
+              },
+              "vehicle": {
                 "type": "string",
                 "minLength": 1
               }
@@ -4564,6 +4576,22 @@
               "number",
               "null"
             ]
+          },
+          "vehicle": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "description": "The vehicle, without a VIN: one entry of the vehicle vocabulary vocabularies.vehicle names. Of a vocabulary of one field, its value; of several, every field by name as a URL query encodes it, each once, in any order: make=Jeep&model=Grand+Cherokee. A malformed one is the row's problem, and absent; one naming an entry the vocabulary does not hold is the row's problem, and reaches nothing. A VIN wins over it."
+          },
+          "year": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "description": "The vehicle's model year, four digits (2015); optional. Anything else is the row's problem, and the year absent. Without it, a vehicle reaches every year it maps to."
           },
           "part_code": {
             "type": [
@@ -5157,9 +5185,10 @@
             "enum": [
               "no-field",
               "no-part-type",
-              "no-route"
+              "no-route",
+              "no-decode"
             ],
-            "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine."
+            "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine; no-decode, the row names its vehicle without a VIN and reaches the profile's vehicle vocabulary only through mappings, its entry's own or the profile's, whose qualifiers only a decode checks."
           }
         },
         "additionalProperties": false

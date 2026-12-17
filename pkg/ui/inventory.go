@@ -38,8 +38,8 @@ import (
 // The Demo Yard (?demo=demo-yard) and a stock source (?source=<name>) are
 // the server's, so their links mean the same with JavaScript on or off:
 // worker.js sends them to the server. The Demo Yard is offered where the
-// server loaded the seed: its profiles, and the part vocabularies its
-// part codes and interchange numbers are entries of.
+// server loaded the seed: its profiles, and the vocabularies its part
+// codes, interchange numbers and vehicles are entries of.
 //
 // The scored answer shows here in its plainest form, a table a profile;
 // the scoreboard (#430) replaces it.
@@ -65,10 +65,11 @@ const (
 // demoYard is the Demo Yard's name in a link (?demo=), and its file's.
 const demoYard = "demo-yard"
 
-// demoYardVocabularies are the part vocabularies the Demo Yard's part
-// codes and interchange numbers are entries of (docs/vocabularies.md,
-// "The seed"); a server offers the Demo Yard once it has loaded both.
-var demoYardVocabularies = map[string]string{"part_code": "demo-yard-codes", "interchange": "demo-interchange-parts"}
+// demoYardVocabularies are the vocabularies the Demo Yard's part codes,
+// interchange numbers and vehicles (its Make and Model columns) are
+// entries of (docs/vocabularies.md, "The seed"); a server offers the Demo
+// Yard once it has loaded them all.
+var demoYardVocabularies = map[string]string{"part_code": "demo-yard-codes", "interchange": "demo-interchange-parts", "vehicle": "demo-yard-vehicles"}
 
 // inventoryField is one row field a column can hold (vocab.RowFields),
 // with the words the column map says it in.
@@ -80,6 +81,8 @@ type inventoryField struct {
 var inventoryFields = []inventoryField{
 	{"stock_number", "Stock number"},
 	{"vin", "VIN"},
+	{"vehicle", "Vehicle"},
+	{"year", "Model year"},
 	{"part_code", "Part code"},
 	{"interchange", "Interchange number"},
 	{"oe_number", "OE number"},
@@ -89,8 +92,35 @@ var inventoryFields = []inventoryField{
 	{"side", "Side"},
 }
 
+// vehiclePrefix starts a column's field that holds one field of the
+// vehicle vocabulary's entries, "vehicle.make": a yard's Make and Model
+// columns, which a row's vehicle joins (contract.AcceptanceVehicleText).
+const vehiclePrefix = "vehicle."
+
+// vehicleFieldOf is the vehicle vocabulary's field a column's field
+// holds, and whether it holds one.
+func vehicleFieldOf(field string) (string, bool) {
+	return strings.CutPrefix(field, vehiclePrefix)
+}
+
+// mapFields are the fields a column can hold: the row fields, then, for a
+// vehicle vocabulary of several fields, each of them.
+func mapFields(vehicle []string) []inventoryField {
+	out := inventoryFields
+	if len(vehicle) > 1 {
+		out = slices.Clone(inventoryFields)
+		for _, k := range vehicle {
+			out = append(out, inventoryField{vehiclePrefix + k, "Vehicle " + strings.ReplaceAll(k, "_", " ")})
+		}
+	}
+	return out
+}
+
 // fieldLabel is field's words, "Ignore" for none.
 func fieldLabel(field string) string {
+	if k, ok := vehicleFieldOf(field); ok {
+		return "Vehicle " + strings.ReplaceAll(k, "_", " ")
+	}
 	for _, f := range inventoryFields {
 		if f.Field == field {
 			return f.Label
@@ -107,6 +137,8 @@ var headerFields = func() map[string]string {
 	for field, names := range map[string][]string{
 		"stock_number": {"stock", "stockno", "stocknum", "stocknumber", "stockid", "sku", "tag", "tagno", "tagnumber", "itemnumber", "inventorynumber", "partstock"},
 		"vin":          {"vin", "vinno", "vinnumber", "vehiclevin", "vin17"},
+		"vehicle":      {"vehicle", "vehicleid", "basevehicle", "basevehicleid"},
+		"year":         {"year", "yr", "modelyear", "modelyr", "vehicleyear"},
 		"part_code":    {"partcode", "parttypecode", "ptcode", "code"},
 		"interchange":  {"interchange", "interchangeno", "interchangenumber", "interchangenum", "ic", "icnumber", "icno"},
 		"oe_number":    {"oe", "oeno", "oenumber", "oem", "oemno", "oemnumber", "oepartnumber", "oempartnumber", "partnumber", "partno", "mfrpartnumber"},
@@ -410,13 +442,26 @@ const (
 // each was decided: from its header (headerFields), else, for a field no
 // header gave, from its values, a VIN's shape or money's; a column
 // neither places is ignored, how "". A field is one column's: a second
-// column it would fit is ignored.
-func guessColumns(f *inventoryFile) (fields, how []string) {
+// column it would fit is ignored. With no column of the vehicle, a column
+// headed as a field of vehicle, the vehicle vocabulary's (nil: none), is
+// that field: Make and Model, of a vocabulary of make and model.
+func guessColumns(f *inventoryFile, vehicle []string) (fields, how []string) {
 	fields, how = make([]string, len(f.Header)), make([]string, len(f.Header))
 	taken := map[string]bool{}
 	for i, h := range f.Header {
 		if field := headerFields[foldHeader(h)]; field != "" && !taken[field] {
 			fields[i], how[i], taken[field] = field, byHeader, true
+		}
+	}
+	for _, k := range vehicle {
+		field := vehiclePrefix + k
+		if len(vehicle) == 1 {
+			field = "vehicle"
+		}
+		for i, h := range f.Header {
+			if fields[i] == "" && !taken["vehicle"] && !taken[field] && foldHeader(h) == foldHeader(k) {
+				fields[i], how[i], taken[field] = field, byHeader, true
+			}
 		}
 	}
 	for _, shape := range []struct {
@@ -500,18 +545,36 @@ func (r inventoryRead) Text() string {
 // rows are f's lines as acceptance rows by columns, a field a column: each
 // cell trimmed, a blank one absent, a price as acceptance reads it
 // (priceText), and a line of more or fewer cells than the header names
-// kept with that problem. read counts what the rows hold that acceptance
-// reports with them.
-func (f *inventoryFile) rows(columns []string) ([]contract.AcceptanceRow, inventoryRead) {
+// kept with that problem. The columns of vehicle's fields, the vehicle
+// vocabulary's, join as the row's vehicle (contract.AcceptanceVehicleText)
+// when one of them has a value; a column of a field vehicle lacks is
+// ignored. read counts what the rows hold that acceptance reports with
+// them.
+func (f *inventoryFile) rows(columns, vehicle []string) ([]contract.AcceptanceRow, inventoryRead) {
 	read := inventoryRead{Rows: len(f.Lines), Blank: f.Blank}
 	price := slices.Index(columns, "price")
 	out := make([]contract.AcceptanceRow, len(f.Lines))
 	for n, cells := range f.Lines {
 		row := contract.AcceptanceRow{Fields: map[string]string{}}
+		var entry map[string]string
 		for i, c := range cells[:min(len(cells), len(columns))] {
-			if c = strings.TrimSpace(c); c != "" && columns[i] != "" {
-				row.Fields[columns[i]] = c
+			c = strings.TrimSpace(c)
+			if c == "" || columns[i] == "" {
+				continue
 			}
+			if k, ok := vehicleFieldOf(columns[i]); ok {
+				if len(vehicle) > 1 && slices.Contains(vehicle, k) {
+					if entry == nil {
+						entry = map[string]string{}
+					}
+					entry[k] = c
+				}
+				continue
+			}
+			row.Fields[columns[i]] = c
+		}
+		if entry != nil {
+			row.Fields["vehicle"] = contract.AcceptanceVehicleText(vehicle, entry)
 		}
 		if len(cells) != len(f.Header) {
 			read.Ragged++
@@ -547,6 +610,39 @@ func fieldVocabularies(cat []contract.CatalogEntry) []fieldVocabulary {
 	}
 	slices.SortFunc(out, func(a, b fieldVocabulary) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// vehicleVocabulary is a loaded vehicle vocabulary, which a row's vehicle
+// can be an entry of (#452), with its fields.
+type vehicleVocabulary struct {
+	Name    string
+	Fields  []string
+	Version string
+}
+
+// FieldsText is its fields, as the choice names them: "make, model".
+func (v vehicleVocabulary) FieldsText() string { return strings.Join(v.Fields, ", ") }
+
+// vehicleChoices are the loaded vehicle vocabularies, by name, as the
+// choice of the vocabulary a row's vehicle is an entry of offers them.
+func vehicleChoices(cat []contract.CatalogEntry) []vehicleVocabulary {
+	var out []vehicleVocabulary
+	for _, c := range cat {
+		if c.Kind == string(vocab.KindVocabulary) && c.Subject == string(vocab.SubjectVehicle) {
+			out = append(out, vehicleVocabulary{Name: c.Name, Fields: c.Fields, Version: c.Version})
+		}
+	}
+	slices.SortFunc(out, func(a, b vehicleVocabulary) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// vehicleFields are the fields of the vehicle vocabulary name among
+// offered, nil for none.
+func vehicleFields(name string, offered []vehicleVocabulary) []string {
+	if i := slices.IndexFunc(offered, func(v vehicleVocabulary) bool { return v.Name == name }); i >= 0 {
+		return offered[i].Fields
+	}
+	return nil
 }
 
 // The views.
@@ -635,11 +731,12 @@ func (c mapColumn) HowText() string {
 }
 
 // vocabChoice is the part vocabularies the rows' part codes and
-// interchange numbers are entries of, and the loaded ones to choose
-// among.
+// interchange numbers are entries of, the vehicle vocabulary their
+// vehicles are, and the loaded ones to choose among.
 type vocabChoice struct {
-	PartCode, Interchange string
-	Offered               []fieldVocabulary
+	PartCode, Interchange, Vehicle string
+	Offered                        []fieldVocabulary
+	Vehicles                       []vehicleVocabulary
 	// Source is the stock source the choice is for, "" for a file.
 	Source string
 }
@@ -749,7 +846,7 @@ func (h *Handler) inventoryInputsOf() (inventoryInputs, error) {
 }
 
 // demoYardOffered reports whether the server scores the Demo Yard: it
-// loaded a profile, and both of the Demo Yard's part vocabularies
+// loaded a profile, and each of the Demo Yard's vocabularies
 // (demoYardVocabularies). The browser's files do not count: the Demo
 // Yard is the server's.
 func (h *Handler) demoYardOffered() bool {
@@ -776,7 +873,7 @@ func (h *Handler) inventory(r *http.Request) (view, error) {
 	case q.Has("file"):
 		return h.inventoryFile(r, q.Get("file"), cat, nil)
 	case q.Has("demo"):
-		return h.inventoryDemo(r, q.Get("demo"))
+		return h.inventoryDemo(r, q.Get("demo"), cat)
 	case q.Has("source"):
 		return h.inventorySource(r, q, cat)
 	}
@@ -808,9 +905,9 @@ func (h *Handler) score(r *http.Request, v *inventoryView, req contract.Acceptan
 }
 
 // inventoryDemo is the Demo Yard scored: its columns mapped as their
-// headers say, its part codes and interchange numbers read through the
-// seed's vocabularies, against every profile loaded.
-func (h *Handler) inventoryDemo(r *http.Request, name string) (view, error) {
+// headers say, its part codes, interchange numbers and vehicles read
+// through the seed's vocabularies, against every profile loaded.
+func (h *Handler) inventoryDemo(r *http.Request, name string, cat []contract.CatalogEntry) (view, error) {
 	if name != demoYard || !h.demoYardOffered() || demoYardCSV == nil {
 		msg := "This nitrovin offers no inventory named " + strconv.Quote(name) + "."
 		if name == demoYard {
@@ -822,8 +919,9 @@ func (h *Handler) inventoryDemo(r *http.Request, name string) (view, error) {
 	if err != nil { // the seed is the build's own
 		return view{}, err
 	}
-	columns, _ := guessColumns(f)
-	rows, read := f.rows(columns)
+	vehicle := vehicleFields(demoYardVocabularies["vehicle"], vehicleChoices(cat))
+	columns, _ := guessColumns(f, vehicle)
+	rows, read := f.rows(columns, vehicle)
 	v := &inventoryView{Title: "The Demo Yard", What: fmt.Sprintf("The Demo Yard, %s.csv: an invented yard's export of %s parts.", demoYard, count(len(rows))), Invented: true, Read: &read}
 	if err := h.score(r, v, contract.AcceptanceRequest{Rows: rows, Vocabularies: demoYardVocabularies, Limit: contract.Value(int32(0))}); err != nil {
 		return view{}, err
@@ -832,8 +930,8 @@ func (h *Handler) inventoryDemo(r *http.Request, name string) (view, error) {
 }
 
 // inventorySource is a stock source of the server's scored, its part
-// codes and interchange numbers read through the part vocabularies the
-// query names.
+// codes, interchange numbers and vehicles read through the vocabularies
+// the query names.
 func (h *Handler) inventorySource(r *http.Request, q url.Values, cat []contract.CatalogEntry) (view, error) {
 	name := q.Get("source")
 	in, err := h.inventoryInputsOf()
@@ -844,7 +942,7 @@ func (h *Handler) inventorySource(r *http.Request, q url.Values, cat []contract.
 	if i < 0 {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin has no stock source named " + strconv.Quote(name) + "."}
 	}
-	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Offered: fieldVocabularies(cat), Source: name}
+	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Vehicle: q.Get("vehicle"), Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: name}
 	v := &inventoryView{Title: "Stock source " + name, What: "Stock source " + name + ", scored where it is loaded, on this nitrovin's server.", Vocab: &choice}
 	req := contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))}
 	if err := h.score(r, v, req); err != nil {
@@ -857,7 +955,7 @@ func (h *Handler) inventorySource(r *http.Request, q url.Values, cat []contract.
 // none.
 func (c vocabChoice) vocabularies() map[string]string {
 	var out map[string]string
-	for field, name := range map[string]string{"part_code": c.PartCode, "interchange": c.Interchange} {
+	for field, name := range map[string]string{"part_code": c.PartCode, "interchange": c.Interchange, "vehicle": c.Vehicle} {
 		if name == "" {
 			continue
 		}
@@ -880,20 +978,22 @@ func (h *Handler) inventoryFile(r *http.Request, name string, cat []contract.Cat
 	if err != nil {
 		return view{}, err
 	}
-	offered := fieldVocabularies(cat)
+	offered, vehicles := fieldVocabularies(cat), vehicleChoices(cat)
 	m, err := h.lib.columnMapOf(rec.Key)
 	if err != nil {
 		return view{}, err
 	}
-	mv := &mapView{File: name, Vocab: vocabChoice{Offered: offered}}
-	columns, how := guessColumns(f)
+	mv := &mapView{File: name, Vocab: vocabChoice{Offered: offered, Vehicles: vehicles}}
+	var columns, how []string
 	if m != nil && len(m.Columns) == len(f.Header) {
-		columns, mv.Saved, mv.Unpriced = m.Columns, m.Saved, m.Unpriced
+		columns, how, mv.Saved, mv.Unpriced = m.Columns, make([]string, len(f.Header)), m.Saved, m.Unpriced
 		for i := range how {
 			how[i] = bySaved
 		}
-		mv.Vocab.PartCode, mv.Vocab.Interchange = m.Vocabularies["part_code"], m.Vocabularies["interchange"]
+		mv.Vocab.PartCode, mv.Vocab.Interchange, mv.Vocab.Vehicle = m.Vocabularies["part_code"], m.Vocabularies["interchange"], m.Vocabularies["vehicle"]
 	} else {
+		mv.Vocab.Vehicle = h.lib.guessVehicleVocabulary(f, vehicles)
+		columns, how = guessColumns(f, vehicleFields(mv.Vocab.Vehicle, vehicles))
 		mv.Vocab.PartCode = h.lib.guessVocabulary(f, columns, "part_code", offered)
 		mv.Vocab.Interchange = h.lib.guessVocabulary(f, columns, "interchange", offered)
 	}
@@ -903,22 +1003,31 @@ func (h *Handler) inventoryFile(r *http.Request, name string, cat []contract.Cat
 			*c = ""
 		}
 	}
+	if vehicleFields(mv.Vocab.Vehicle, vehicles) == nil {
+		mv.Vocab.Vehicle = ""
+	}
 	if sent != nil {
-		columns, mv.Vocab.PartCode, mv.Vocab.Interchange, mv.Unpriced, mv.Problem = sent.columns(), sent.Vocab.PartCode, sent.Vocab.Interchange, sent.Unpriced, sent.Problem
+		columns, mv.Vocab.PartCode, mv.Vocab.Interchange, mv.Vocab.Vehicle, mv.Unpriced, mv.Problem = sent.columns(), sent.Vocab.PartCode, sent.Vocab.Interchange, sent.Vocab.Vehicle, sent.Unpriced, sent.Problem
 		mv.Saved = time.Time{}
 		for i := range how {
 			how[i] = ""
 		}
 	}
+	vehicle := vehicleFields(mv.Vocab.Vehicle, vehicles)
+	fields := mapFields(vehicle)
 	for i, hdr := range f.Header {
-		mv.Columns = append(mv.Columns, mapColumn{Index: i, Header: hdr, Values: f.values(i, previewValues), Field: columns[i], How: how[i], FieldsOffered: inventoryFields})
+		mv.Columns = append(mv.Columns, mapColumn{Index: i, Header: hdr, Values: f.values(i, previewValues), Field: columns[i], How: how[i], FieldsOffered: fields})
 	}
 	for _, fl := range inventoryFields {
-		if !slices.Contains(columns, fl.Field) {
+		held := slices.Contains(columns, fl.Field)
+		if fl.Field == "vehicle" && !held {
+			held = slices.ContainsFunc(columns, func(c string) bool { _, ok := vehicleFieldOf(c); return ok })
+		}
+		if !held {
 			mv.Unfilled = append(mv.Unfilled, fl.Label)
 		}
 	}
-	rows, read := f.rows(columns)
+	rows, read := f.rows(columns, vehicle)
 	v := &inventoryView{Title: name, What: fmt.Sprintf("%s, %s, kept in this browser.", name, sizeText(rec.Size)), Read: &read, Map: mv, File: name}
 	vw := view{title: v.Title, template: "inventory", data: v, vocabDialog: true}
 	if sent != nil {
@@ -965,19 +1074,32 @@ func (h *Handler) inventoryMap(r *http.Request) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	sent := &mapView{Vocab: vocabChoice{PartCode: r.PostForm.Get("part_code"), Interchange: r.PostForm.Get("interchange")}, Unpriced: r.PostForm.Get("unpriced") == "true"}
+	sent := &mapView{Vocab: vocabChoice{PartCode: r.PostForm.Get("part_code"), Interchange: r.PostForm.Get("interchange"), Vehicle: r.PostForm.Get("vehicle")}, Unpriced: r.PostForm.Get("unpriced") == "true"}
 	var problems []string
+	vehicles := vehicleChoices(cat)
+	vehicle := vehicleFields(sent.Vocab.Vehicle, vehicles)
+	if sent.Vocab.Vehicle != "" && vehicle == nil {
+		problems = append(problems, fmt.Sprintf("No vehicle vocabulary named %q is loaded.", sent.Vocab.Vehicle))
+	}
 	seen := map[string]string{}
 	for i, field := range cols {
 		sent.Columns = append(sent.Columns, mapColumn{Field: field})
+		k, ofVehicle := vehicleFieldOf(field)
 		switch {
 		case field == "":
-		case !slices.Contains(vocab.RowFields, field):
+		case ofVehicle && (len(vehicle) < 2 || !slices.Contains(vehicle, k)):
+			problems = append(problems, fmt.Sprintf("%s is mapped to %s, which is no field of the vehicle vocabulary chosen.", f.Header[i], fieldLabel(field)))
+		case !ofVehicle && !slices.Contains(vocab.RowFields, field):
 			problems = append(problems, fmt.Sprintf("%s is mapped to %q, which is no row field.", f.Header[i], field))
 		case seen[field] != "":
 			problems = append(problems, fmt.Sprintf("%s is chosen for two columns, %s and %s: choose it for one.", fieldLabel(field), seen[field], f.Header[i]))
 		default:
 			seen[field] = f.Header[i]
+		}
+	}
+	if whole := seen["vehicle"]; whole != "" {
+		if i := slices.IndexFunc(cols, func(c string) bool { _, ok := vehicleFieldOf(c); return ok }); i >= 0 {
+			problems = append(problems, fmt.Sprintf("Vehicle is chosen for %s, and %s for %s: choose the vehicle whole, or its fields.", whole, fieldLabel(cols[i]), f.Header[i]))
 		}
 	}
 	offered := fieldVocabularies(cat)

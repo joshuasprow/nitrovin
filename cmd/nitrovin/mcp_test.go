@@ -469,6 +469,7 @@ func TestMCPVocabSession(t *testing.T) {
 		{tool: "acceptance", args: `{"rows":[{"vin":"` + ram2010 + `","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":12}],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"` + now + `"}`},
 		{tool: "acceptance", args: `{"rows":[],"now":"` + now + `"}`},
 		{tool: "acceptance", args: `{"stock":["nowhere"]}`, pointer: "/stock/0"},
+		{tool: "acceptance", args: vehicleRequest()},
 		{tool: "fit", args: `{"from":{"model":1938},"part":{"vocabulary":"listing","entry":{"category":"Brake Pads"}}}`, pointer: "/part/vocabulary"},
 	}
 	for _, c := range fitConditions {

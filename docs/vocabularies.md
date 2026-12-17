@@ -1052,8 +1052,11 @@ speaks the fixture's `fleet` and `listing`:
   passed through, never interpreted; a synthetic profile says so there.
   A location vocabulary is not part of the format yet.
 - **A row's fields.** A rule names the fields of a row, a stock row or a
-  line of a yard's export, by one fixed set: `stock_number`, `vin`, `part_code`, `interchange`,
-  `oe_number`, `grade`, `price`, `location` and `side`.
+  line of a yard's export, by one fixed set: `stock_number`, `vin`,
+  `vehicle`, `year`, `part_code`, `interchange`, `oe_number`, `grade`,
+  `price`, `location` and `side`. `vehicle` names the vehicle without a
+  VIN, as an entry of a vehicle vocabulary, and `year` its model year
+  ([#452](https://github.com/joshuasprow/nitrovin/issues/452)).
 - **A rule** is one line: `rule`, its kind; `reason`, its reason code,
   lower-case letters, digits, `.`, `_` and `-`, unique in the profile and
   kept across its versions, so a system can key on it; `field`, the field
@@ -1082,7 +1085,11 @@ row's verdict per profile, and each profile's parts and list-price
 dollars accepted and dropped, with its drop reasons ranked by dollars. A
 row's part code and interchange number reach a profile's part
 vocabulary through the part vocabularies the request names for them; an
-unmapped rule reads the row by its own `field`.
+`unmapped-part` rule reads the row by its own `field`. An
+`unmapped-vehicle` rule reads the row's vehicle whatever field it names:
+its VIN, else a stock row's catalog vehicle, else its `vehicle`, an
+entry of the vehicle vocabulary the request names, at its `year` or,
+without one, at every year the entry maps to.
 
 **Faults** refuse a profile as they do any file, at its file and line: a
 malformed line or unknown field (`locations` among them, for now); a
@@ -1679,6 +1686,7 @@ fault does.
 | --- | --- | --- |
 | `demo-yard.csv` | a yard system's export (CSV) | 2,000 parts off about 400 vehicles of 30 popular vPIC models, at four locations (`demo-north`, `demo-south`, `demo-east`, `demo-west`) |
 | `demo-yard-codes` | `vocabulary` (part), field `code` | the yard system's own part codes, one per part type on `demo-part-types` (`DEMO-ROF` the front rotor); `DEMO-SEAT` is placed on none |
+| `demo-yard-vehicles` | `vocabulary` (vehicle), fields `make` and `model` | the yard system's own makes and models, as its `Make` and `Model` columns write them, each on its vPIC model ([#452](https://github.com/joshuasprow/nitrovin/issues/452)) |
 | `demo-interchange` | `profile` | an interchange receiver |
 | `demo-interchange-vehicles` | `vocabulary` (vehicle) | its makes and models, in its own spellings (`F150 PICKUP`); it lacks the Model 3, the C-HR and the GLE-Class |
 | `demo-interchange-parts` | `vocabulary` (part), field `interchange` | the interchange numbers it maps, each to its part type; it lacks the numbers for model years from 2021, which a newer interchange release brought |
@@ -1690,13 +1698,15 @@ fault does.
 | `demo-ymm-categories` | `vocabulary` (part), field `category` | its twelve categories, each filing one part type or more; none files the transfer case or the rear axle |
 
 **The Demo Yard's columns** are a yard system's, one row per part. A
-column mapper maps them onto the fixed fields; `Year`, `Make`, `Model`,
-`Part` and `Date In` are the yard's own and map to none:
+column mapper maps them onto the fixed fields; `Part` and `Date In` are
+the yard's own and map to none:
 
 | Column | Field | Values |
 | --- | --- | --- |
 | `Stock #` | `stock_number` | the vehicle's stock number and the part's (`DEMO-24001-01`) |
 | `VIN` | `vin` | the vehicle's; the parts of one vehicle share it |
+| `Year` | `year` | the vehicle's model year (`2015`) |
+| `Make`, `Model` | `vehicle` | the vehicle as an entry of `demo-yard-vehicles`, its `make` and `model`: `make=Chevrolet&model=Tahoe` |
 | `Part Code` | `part_code` | an entry of `demo-yard-codes` |
 | `Interchange` | `interchange` | `demo-catalog`'s number where the catalog lists the vehicle and part (`DEMO-1001`), else an invented one (`DEMO-10001`) |
 | `OE #` | `oe_number` | invented (`DEMO-OE-063919`) |
@@ -1709,8 +1719,9 @@ column mapper maps them onto the fixed fields; `Year`, `Make`, `Model`,
 files on `--vocab`) offers **Score the Demo
 Yard** in the Vocabularies dialog's Inventory section: it scores the
 2,000 rows on the server against every profile loaded, its columns
-placed as above and its part codes and interchange numbers read through
-`demo-yard-codes` and `demo-interchange-parts`
+placed as above, its part codes and interchange numbers read through
+`demo-yard-codes` and `demo-interchange-parts`, and its vehicles
+through `demo-yard-vehicles`
 (`/ui/inventory?demo=demo-yard`), with JavaScript or without. The page
 embeds the export; the profiles and vocabularies are the server's, so
 `/v1/acceptance` answers the same for the same rows. A visitor's own CSV
@@ -1726,7 +1737,10 @@ missing (3.5%, a few of them with no interchange either), partial (2%, its
 last eight characters) or mistyped (2%, its check digit fails) for every
 part off it. Every whole VIN whose check digit holds decodes on the
 pinned data month to its row's year, make and model
-(`TestDemoYardVINs`). With each partner's gaps (above), the yard gives
+(`TestDemoYardVINs`). A row whose VIN is missing still names its
+vehicle by its make, model and year, which each partner's
+`unmapped-vehicle` rule reads; a VIN that is there, whole or not, wins.
+With each partner's gaps (above), the yard gives
 each profile four reasons or more to drop a part.
 
 **It is generated, never edited by hand.** `pkg/ui`'s `TestDemoYard`

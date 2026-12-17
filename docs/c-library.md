@@ -120,6 +120,18 @@ database: a connector's file ([Connectors](vocabularies.md#connectors))
 loads, and answers each of its lists `unavailable`, `this build reads
 stock files only: a connector needs the nitrovin binary`.
 
+Profiles load the same way too (the synthetic partners are
+`testdata/vocab/profile`, and `testdata/vocab/acceptance` holds the part
+and vehicle vocabularies a yard's rows name): `{"op": "acceptance",
+"rows": […], "vocabularies": {…}}` scores the rows against them. A row
+without a VIN names its vehicle as an entry of the vehicle vocabulary
+`vocabularies.vehicle` names, with an optional model year (#452):
+`{"vehicle": "make=DODGE&model=RAM+1500", "year": 2010}` with
+`"vocabularies": {"vehicle": "yard-vehicles"}` reaches the partners'
+entries a 2010 Ram's VIN does. A vocabulary of one field takes the
+value alone; one of several takes every field as a URL query encodes
+it ([Acceptance](api/README.md#acceptance-acceptance)).
+
 ## The rules
 
 - **Requests and replies** are one JSON object each, UTF-8 and
@@ -166,13 +178,18 @@ arm64. On each, 42 requests (decodes, and a fit with no catalog) must give byte 
 handle must not disturb the first
 ([#44](https://github.com/joshuasprow/nitrovin/issues/44)). Then a handle
 from `nitrovin_open_vocab` with `testdata/vocab`, the synthetic catalog
-in `testdata/vocab/fitment` and its stock in `testdata/vocab/stock` and
-`testdata/vocab/stock/order` must give the replies `nitrovin --vocab
+in `testdata/vocab/fitment`, its stock in `testdata/vocab/stock` and
+`testdata/vocab/stock/order`, and the partners in `testdata/vocab/profile`
+and `testdata/vocab/acceptance` must give the replies `nitrovin --vocab
 testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock
---vocab testdata/vocab/stock/order stdio` gives to decodes, translations,
-lists, fits (with stock among them) and refused lines, in order and from 8
+--vocab testdata/vocab/stock/order --vocab testdata/vocab/profile --vocab
+testdata/vocab/acceptance stdio` gives to decodes, translations,
+lists, fits (with stock among them), acceptances (rows naming their
+vehicle by VIN, and by make, model and year, among them) and refused
+lines, in order and from 8
 threads, and a stock row's `fields` in the order its header declares
 ([#138](https://github.com/joshuasprow/nitrovin/issues/138),
 [#241](https://github.com/joshuasprow/nitrovin/issues/241),
 [#243](https://github.com/joshuasprow/nitrovin/issues/243),
-[#390](https://github.com/joshuasprow/nitrovin/issues/390)).
+[#390](https://github.com/joshuasprow/nitrovin/issues/390),
+[#452](https://github.com/joshuasprow/nitrovin/issues/452)).

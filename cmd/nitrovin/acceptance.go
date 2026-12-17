@@ -45,7 +45,11 @@ func acceptanceSetup(fs *flag.FlagSet) func(*env, []string) error {
 	fs.Func("profile", "score against profile `name`; repeatable (default: every loaded profile)", nonEmpty(&req.Profiles))
 	fs.Func("stock", "score the rows of stock source `name` too; repeatable", nonEmpty(&req.Stock))
 	for _, field := range contract.AcceptanceVocabularyFields {
-		fs.Func(strings.ReplaceAll(field, "_", "-")+"-vocabulary", "the rows' "+field+"s are entries of part vocabulary `name`", func(s string) error {
+		usage := "the rows' " + field + "s are entries of part vocabulary `name`"
+		if field == "vehicle" {
+			usage = "the rows' vehicles are entries of vehicle vocabulary `name`: one field's value, or make=…&model=… for several"
+		}
+		fs.Func(strings.ReplaceAll(field, "_", "-")+"-vocabulary", usage, func(s string) error {
 			if s == "" {
 				return errors.New("must not be empty")
 			}

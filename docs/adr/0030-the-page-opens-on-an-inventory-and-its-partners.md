@@ -172,3 +172,56 @@ feature out of it, is a new ADR, not a breach of this one.
 - Until the scoreboard is built the page opens on the plate, as ADR 0027
   drew it. README.md, CONTRIBUTING.md and docs/design/page.md describe the
   page that exists, and change with the pull requests that change it.
+
+## Amendment (2026-12-17): a row names its vehicle without a VIN
+
+"A row of it opens the plate with its VIN" assumed every row has one. A
+yard's export often has none for a vehicle, only its year, make and model,
+and a partner's file may name it by a base vehicle id. Acceptance could not
+judge such a row: a partner's vehicle rule was undecided for it, and a
+partner that accepts "a VIN or an interchange number" dropped it
+([#452](https://github.com/joshuasprow/nitrovin/issues/452)).
+
+- **A row names its vehicle** by an entry of a loaded vehicle vocabulary,
+  the request's `vocabularies.vehicle`, with an optional `year`: two row
+  fields, `vehicle` and `year`, beside `vin`. The entry is one string, so a
+  row stays a set of strings on every surface and in a CSV cell: a
+  vocabulary of one field takes its value, as `part_code` does; one of
+  several takes every field as a URL query encodes it
+  (`make=Jeep&model=Grand+Cherokee`), which needs no separator a value
+  could hold, and names each field, so a field left out or misspelled is a
+  problem said, never a guess.
+- **The VIN wins.** A row reaches its vehicle by its VIN, else a stock
+  row's catalog vehicle, else its `vehicle`, so a row with a VIN scores as
+  it did, whatever else it says.
+- **Year is optional.** Given, it narrows the translation, as a decoded
+  year does; left out, the vehicle reaches every year its entry maps to,
+  translated a piece of years at a time, cut at its mappings' first and
+  last years so that no mapping reaches a model in a year it does not
+  hold for, and a partner's rule accepts it when any of them maps.
+- **Nothing is accepted on a guess.** A vehicle reached without a VIN has
+  no decode: a partner whose vocabulary it reaches only through
+  qualifiers (engine, trim…), on the row's entry or on the partner's,
+  leaves the rule undecided, `no-decode`.
+- **The page's column map** places a yard's `Year` column as `year`, and
+  its `Make` and `Model` columns as the fields of the vehicle vocabulary
+  chosen, which join as the row's vehicle. The seed's Demo Yard names its
+  vehicles in its own vocabulary, `demo-yard-vehicles`, and the seed's
+  profiles read "the vehicle" where they read "the VIN", each fix an
+  action.
+
+A view of one vocabulary entry, for a row with no VIN to open the plate
+with, is still to be built ("What the page reads", above).
+
+### Considered options
+
+- **An object of the entry's fields**, `{"make": …, "model": …}`, as
+  `translate`'s `from.entry` takes it. It is the cleanest JSON, but every
+  other row field is a string: a CSV cell, a stock file's `fields`, the Go
+  module's `map[string]string` and a placeholder rule's values could not
+  hold it without a second form.
+- **The fields joined by a separator**, `Jeep|Grand Cherokee`. Shorter, and
+  ambiguous for a value that holds the separator, with nothing to say which
+  field is which.
+- **A row field per vehicle field**, `vehicle.make` and `vehicle.model`.
+  The row's fields would no longer be a fixed set a profile names.

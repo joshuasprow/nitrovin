@@ -660,6 +660,15 @@ func demoYardGen(t testing.TB) map[string][]byte {
 	}
 	jsonl("demo-yard-codes", lines...)
 
+	// The yard's own makes and models, as its Make and Model columns
+	// write them, each on its vPIC model: what a row without a VIN names
+	// its vehicle by (#452).
+	lines = []any{header("demo-yard-vehicles", "vehicle", []string{"make", "model"})}
+	for _, m := range byName {
+		lines = append(lines, entry{Entry: map[string]string{"make": m.make, "model": m.model}, Mappings: []mapping{{Model: m.vpic}}})
+	}
+	jsonl("demo-yard-vehicles", lines...)
+
 	// The interchange receiver.
 	lines = []any{header("demo-interchange-vehicles", "vehicle", []string{"make", "model"})}
 	for _, m := range byName {

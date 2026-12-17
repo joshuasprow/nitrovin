@@ -63,8 +63,9 @@ func (k RuleKind) Drops() bool { return k != RuleNotCarried }
 
 // RowFields are the fields of a row a rule names, a stock row's or a
 // yard export's line's: the fixed set a yard's columns are mapped onto
-// (#427).
-var RowFields = []string{"stock_number", "vin", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"}
+// (#427). vehicle names the vehicle without a VIN, as an entry of a
+// vehicle vocabulary, and year its model year (#452).
+var RowFields = []string{"stock_number", "vin", "vehicle", "year", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"}
 
 // Rule is one line of a profile: what it tests, the reason code a row it
 // finds is reported under, the row field to fix and the fix in plain

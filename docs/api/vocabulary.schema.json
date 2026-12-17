@@ -375,8 +375,8 @@
       }
     },
     "RowField": {
-      "enum": ["stock_number", "vin", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"],
-      "description": "A field of an inventory row, the fixed set a rule names."
+      "enum": ["stock_number", "vin", "vehicle", "year", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"],
+      "description": "A field of an inventory row, the fixed set a rule names. An unmapped-vehicle rule reads the row's vehicle by its VIN, else a stock row's catalog vehicle, else its vehicle, whatever field it names."
     },
     "Rule": {
       "type": "object",

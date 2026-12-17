@@ -1412,10 +1412,13 @@ four materials of its own.
   and those whose price cannot be read.
 - **The column map** (a visitor's file only): a page's own table in a
   panel, a row a column: its header, its first three values in the data
-  face, and a select of the row fields, with a hint of how it was placed
+  face, and a select of the row fields, then each field of the vehicle
+  vocabulary chosen when it has several (Vehicle make, Vehicle model),
+  with a hint of how it was placed
   (from its header, from its values, kept for this header, not placed).
   Under it the fields no column holds, then a filter's row: the part
-  vocabularies the part codes and interchange numbers are entries of, a
+  vocabularies the part codes and interchange numbers are entries of, the
+  vehicle vocabulary the vehicles are entries of, a
   checkbox for a file that carries no prices, and Score.
 - **The score:** an `h2` naming what was scored, then per profile an
   `h3`, and tables in panels: its dollars and parts by verdict, its drop

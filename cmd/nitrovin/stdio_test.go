@@ -234,6 +234,7 @@ func TestStdioOps(t *testing.T) {
 		{in: `{"op":"acceptance","rows":[],"profiles":["receiver"],"limit":0,"now":"` + now + `"}`, kind: "acceptance"},
 		{in: `{"id":22,"op":"acceptance","rows":[],"profiles":["nobody"]}`, id: "22", kind: string(contract.InvalidRequest), pointer: "/profiles/0"},
 		{in: `{"id":23,"op":"acceptance"}`, id: "23", kind: string(contract.InvalidRequest)},
+		{in: `{"id":24,"op":"acceptance",` + vehicleRequest()[1:], id: "24", kind: "acceptance"},
 	}
 
 	for _, c := range fitConditions {

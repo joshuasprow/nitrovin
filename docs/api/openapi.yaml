@@ -417,7 +417,9 @@ paths:
         dollars it accepts, drops and cannot decide, and ranks its drop
         reasons by dollars, each row counted once under its primary
         reason; one page of the rows carries each row's verdict per profile
-        and its names in that profile's vocabularies. An empty batch
+        and its names in that profile's vocabularies. A row names its
+        vehicle by its VIN or, without one, by an entry of a vehicle
+        vocabulary and an optional year. An empty batch
         answers zero totals. A malformed row is that row's problem, never a
         refusal; an unknown profile, stock source or vocabulary is refused.
         The body is at most 1 MiB; a larger inventory is a stock source.
@@ -431,7 +433,8 @@ paths:
               rows:
                 - { stock_number: A1, vin: 1D7RV1GT5AS123456, part_code: Fenders, interchange: IC-100, price: '129.50', side: left }
                 - { stock_number: A2, part_code: Mystery Box, price: '12' }
-              vocabularies: { part_code: listing, interchange: interchange }
+                - { stock_number: A3, vehicle: make=CHEVROLET&model=SILVERADO, year: 2014, part_code: Brake Parts, price: '45.00' }
+              vocabularies: { part_code: listing, interchange: interchange, vehicle: yard-vehicles }
               limit: 10
       responses:
         '200':
