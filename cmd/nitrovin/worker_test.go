@@ -41,7 +41,7 @@ import (
 // paused.
 
 // wireLog serves h and records every request the server gets: method,
-// path and query, and the body it carried.
+// path and query, the body it carried, its Referer and every header.
 type wireLog struct {
 	h    http.Handler
 	mu   sync.Mutex
@@ -58,13 +58,15 @@ type wireRequest struct {
 	method, target string
 	body           int
 	data           string
+	referer        string
+	header         http.Header
 }
 
 func (l *wireLog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	l.mu.Lock()
-	l.seen = append(l.seen, wireRequest{r.Method, r.URL.RequestURI(), len(body), string(body)})
+	l.seen = append(l.seen, wireRequest{r.Method, r.URL.RequestURI(), len(body), string(body), r.Referer(), r.Header.Clone()})
 	tail, cut := l.swTail, l.cutDecodes
 	l.mu.Unlock()
 	if cut && strings.HasPrefix(r.URL.Path, "/v1/decode/") {

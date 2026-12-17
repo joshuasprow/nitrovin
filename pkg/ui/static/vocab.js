@@ -3,7 +3,10 @@
 // swaps the worker's panel (the merged catalog, with the browser's files)
 // over the server's catalog in the dialog, and hands the files the visitor
 // picks or drops, EPA's vocabulary on a click and the demo set on another,
-// to the worker by postMessage. A catalog picked on its own, and the demo
+// to the worker by postMessage. An inventory CSV (#429), picked in the
+// dialog's inventory loader or dropped on the page, goes to the worker
+// the same way, alone, and the page then opens its column map. A catalog
+// picked on its own, and the demo
 // set's, is compiled in a dedicated worker it starts (compile.js, ADR
 // 0023), the File handed over and read in place. Without this script the
 // dialog says that loading files needs JavaScript; everything else works.
@@ -411,10 +414,47 @@
     return done;
   };
 
+  // isInventory reports whether f, a picked or dropped file, is an
+  // inventory: a CSV, or tab-separated or plain text, by its name or type.
+  const isInventory = (f) => /\.(csv|tsv|txt)$/i.test(f.name) || /^text\/(csv|tab-separated-values|plain)$/.test(f.type);
+
+  // keepInventory hands f, an inventory file, to the worker, which reads
+  // it and keeps it in this browser, then opens its page: its column map
+  // and its score. A file over the limit the loader states
+  // (data-max-bytes) is refused before it is read. It resolves with how
+  // it went, {ok, message}.
+  const keepInventory = async (f) => {
+    const input = document.getElementById('inventory-file');
+    const max = Number(input && input.dataset.maxBytes) || 0;
+    const mb = (n) => (n / 1e6).toFixed(1) + ' MB';
+    if (max && f.size > max) {
+      const message = f.name + ' is ' + mb(f.size) + '; an inventory file here may be ' + mb(max) + ' at most. Score a larger inventory as a stock source on a server.';
+      tell('Nothing was loaded: ' + message);
+      return { ok: false, message };
+    }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    tell('Reading ' + f.name + '…');
+    const data = await f.arrayBuffer().catch((err) => { throw new Error(f.name + ' could not be read (' + err.message + ').'); });
+    const done = await new Promise((resolve) => {
+      const ch = new MessageChannel();
+      const timer = setTimeout(() => resolve({ ok: false, message: 'no word from the translator in ' + stall() / 1000 + ' s. Nothing was stored; try again.' }), stall());
+      ch.port1.onmessage = (e) => {
+        clearTimeout(timer);
+        resolve(e.data);
+      };
+      sw.controller.postMessage({ op: 'inventory', name: f.name, data }, [ch.port2, data]);
+    });
+    tell(done.ok ? done.message : 'Nothing was loaded: ' + done.message);
+    if (done.ok) location.assign(done.href);
+    return done;
+  };
+
   // loadFiles loads the files of list in the dialog, where a load is
   // told, once the worker is ready. A catalog picked on its own is
-  // compiled instead.
-  const loadFiles = async (list) => {
+  // compiled instead, and an inventory picked on its own is kept, which
+  // inventory, the inventory loader's pick, says list is whatever its
+  // name.
+  const loadFiles = async (list, inventory = false) => {
     const picked = [...list];
     if (picked.length === 0) return;
     if (!dialog.matches(':popover-open')) dialog.showPopover();
@@ -425,6 +465,14 @@
     }
     if (compiling) {
       tell('Nothing was loaded: a catalog is compiling in this tab. Wait until it is done, then load them again.');
+      return;
+    }
+    if (inventory || picked.some(isInventory)) {
+      if (picked.length > 1) {
+        tell('Nothing was loaded: ' + (picked.find(isInventory) || picked[0]).name + ' is an inventory. Drop it on its own: an inventory is scored, one file at a time, not loaded with other files.');
+        return;
+      }
+      await keepInventory(picked[0]);
       return;
     }
     const what = picked.map((f) => f.name).join(', ');
@@ -443,6 +491,7 @@
 
   document.addEventListener('change', (e) => {
     if (e.target.id === 'vocab-files') loadFiles(e.target.files).catch(failed);
+    if (e.target.id === 'inventory-file') loadFiles(e.target.files, true).catch(failed);
   });
 
   // Files dropped anywhere on the page load as if picked: some browsers

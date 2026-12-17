@@ -1354,8 +1354,16 @@ Every other control is plain and small.
 - **File loader** (the Vocabularies dialog): a 2 px dashed `--steel` box
   holding a native file input, its label and a hint. While files are dragged
   over the dialog the dashes turn `--link`.
-- **Offer** (Load demo, Load EPA): a 2 px `--line` box holding one button and
-  a hint.
+- **Offer** (Load demo, Load EPA, Score the Demo Yard, Score a stock
+  source): a 2 px `--line` box holding one button and a hint.
+- **Inventory** (the Vocabularies dialog, under its `h3`): with the worker,
+  a file loader for one CSV beside the offers that score the Demo Yard and
+  each of the server's stock sources, each a GET form; without JavaScript, a
+  note that a visitor's own file needs it. The browser's own
+  inventory files follow, in a table like the catalog's, each with its
+  rows, size and Remove.
+- **Select** (a column map's fields, a stock source's part vocabularies):
+  the text field's recess, in the body face.
 - **Filter** (a file's entries, a catalog's lines): each field a label over a
   search field, then a Filter button and a "Show all" link, in a wrapping
   row. A catalog's lines filter on the part type and the vehicle's fields.
@@ -1389,6 +1397,32 @@ Every other control is plain and small.
   plate, and two targets that are not joined are 8 px apart. The mode
   switch's two keys are joined, by design. The header's and the foot's
   keys are 26 to 28 px high at every width.
+
+## Good enough: the inventory page
+
+`/ui/inventory` is an inventory's input scored (#429), drawn as a
+vocabulary's entries are: plain, on the ground, until the scoreboard is
+built (ADR 0030). It is not the page's front view, and takes none of the
+four materials of its own.
+
+- **What is scored:** the `h1` names the file, the Demo Yard or the stock
+  source; a sentence says what it is (the Demo Yard's says every value in
+  it is invented), and a second what reading found: the rows read, the
+  blank lines skipped, the rows kept whose cells are too many or too few,
+  and those whose price cannot be read.
+- **The column map** (a visitor's file only): a page's own table in a
+  panel, a row a column: its header, its first three values in the data
+  face, and a select of the row fields, with a hint of how it was placed
+  (from its header, from its values, kept for this header, not placed).
+  Under it the fields no column holds, then a filter's row: the part
+  vocabularies the part codes and interchange numbers are entries of, a
+  checkbox for a file that carries no prices, and Score.
+- **The score:** an `h2` naming what was scored, then per profile an
+  `h3`, and tables in panels: its dollars and parts by verdict, its drop
+  reasons ranked by dollars with each fix, the rules it could not decide,
+  and the fields it does not carry. The request and its answer's JSON are
+  in a disclosure after them. A refusal is the error's rule and words.
+- A visitor's file ends with its Remove key.
 
 ## Building something new
 

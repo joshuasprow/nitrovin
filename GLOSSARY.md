@@ -559,6 +559,16 @@ scores: the owner's own export from its yard system, or several merged, or a
 deployer's stock sources. One line of it is a stock row.
 _Avoid_: feed, upload (nothing is uploaded), stock list (a fit answer's)
 
+**Column map**:
+What each column of a visitor's **inventory** file holds: one row field
+(stock number, VIN, part code, interchange number, OE number, grade, price,
+location, side) or none, guessed from the column's header or its values
+and corrected by the visitor, with the part vocabularies its part codes
+and interchange numbers are entries of. The browser keeps it by the
+file's header, so a later export with the same header reuses it.
+_Avoid_: mapping (an entry's correspondence onto a spine), schema, field
+mapping
+
 **Partner**:
 A business an owner sells parts through or sends its inventory to (a
 marketplace, an interchange receiver, a network's hub), known to nitrovin

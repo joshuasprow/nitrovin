@@ -127,14 +127,16 @@ var static = func() map[string]asset {
 
 // Pages is what the pages answer from, on the server and in the browser's
 // Service Worker alike. Info is GET /v1/info's answer, whose release
-// names the assets' URLs; Translate, List, Fit and Stocked answer as
-// /v1/translate, /v1/vocabularies, /v1/fit and /v1/stocked do.
+// names the assets' URLs; Translate, List, Fit, Stocked and Acceptance
+// answer as /v1/translate, /v1/vocabularies, /v1/fit, /v1/stocked and
+// /v1/acceptance do.
 type Pages interface {
 	Info() contract.Info
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
 	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
 	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
+	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
 }
 
 // loadInfoer is a Pages whose Info measures drift on its first call, which
@@ -345,6 +347,11 @@ func fragment(r *http.Request) bool {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", CSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// A page's URL can name what only this browser holds (an inventory
+	// file, a vocabulary's entry): no request the page makes says it
+	// (#429). The worker's answers are these too; the layout's meta
+	// says the same.
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	frag := fragment(r)
 	var known *contract.Info // the release answering, nil until it is known: the page then links no assets
 	defer func() {

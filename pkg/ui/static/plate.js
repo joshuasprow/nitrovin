@@ -29,9 +29,16 @@
 //   a VIN, keeps the part type chosen in the dialog, and puts the caret
 //   back in the number, ready for the next.
 //
+// Every page loads it, so it also keeps the page's URL out of htmx's
+// requests: htmx names it in HX-Current-URL, the URL can name a file only
+// this browser holds (an inventory file, #429), and nothing on the server
+// reads it.
+//
 // The listeners are the document's, so a page htmx swaps in needs no more
 // than init.
 'use strict';
+
+document.addEventListener('htmx:configRequest', (e) => { delete e.detail.headers['HX-Current-URL']; });
 
 (() => {
   const LENGTH = 17;

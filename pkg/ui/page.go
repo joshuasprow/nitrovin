@@ -345,6 +345,8 @@ type vocabDialog struct {
 	// JavaScript too.
 	Demo    bool
 	Release string
+	// Inventory is the inventory's inputs (#429).
+	Inventory inventoryInputs
 }
 
 // newVocabDialog is the Vocabularies dialog of a page that shows it,
@@ -354,5 +356,12 @@ func (h *Handler) newVocabDialog(info contract.Info) (vocabDialog, error) {
 	if err != nil {
 		return vocabDialog{}, err
 	}
-	return vocabDialog{Catalog: catalogTable{Rows: h.rows(cat)}, Worker: h.worker != nil || h.lib != nil, Demo: h.demoLoadable(), Release: Release(info)}, nil
+	in, err := h.inventoryInputsOf()
+	if err != nil {
+		return vocabDialog{}, err
+	}
+	// The dialog's own inputs are the server's: the worker's panel
+	// replaces them with the loader and the browser's files.
+	in.Browser, in.Files = false, nil
+	return vocabDialog{Catalog: catalogTable{Rows: h.rows(cat)}, Worker: h.worker != nil || h.lib != nil, Demo: h.demoLoadable(), Release: Release(info), Inventory: in}, nil
 }

@@ -6,13 +6,16 @@ in the page's own fragment (decode.html's developers), and the release
 and the data month. The VINs button is the plate's, beside its mode
 switch (page.html's modes). The main is what htmx fills and restores
 (hx-history-elt, never from a snapshot); its error slot (#ui-error) takes
-a 4xx or 5xx fragment. No inline script or style: CSP refuses both. */}}
+a 4xx or 5xx fragment. No inline script or style: CSP refuses both. The
+referrer meta keeps a page's URL, which can name a file only this browser
+holds, out of every request it makes (#429). */}}
 {{define "page" -}}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>{{.Title}} · nitrovin</title>
 {{- if .Assets}}
 <meta name="htmx-config" content="{{.HTMXConfig}}">

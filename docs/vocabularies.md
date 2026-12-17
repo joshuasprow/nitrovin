@@ -1668,6 +1668,17 @@ column mapper maps them onto the fixed fields; `Year`, `Make`, `Model`,
 | `Location` | `location` | one of the four locations |
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
+**On the page**, a server that loaded the seed offers **Score the Demo
+Yard** in the Vocabularies dialog's Inventory section: it scores the
+2,000 rows on the server against every profile loaded, its columns
+placed as above and its part codes and interchange numbers read through
+`demo-yard-codes` and `demo-interchange-parts`
+(`/ui/inventory?demo=demo-yard`), with JavaScript or without. The page
+embeds the export; the profiles and vocabularies are the server's, so
+`/v1/acceptance` answers the same for the same rows. A visitor's own CSV
+scores in the browser beside it, its column map guessed from these same
+header spellings.
+
 **Its built-in drops** are what a real export lacks, in fixed proportions:
 of the 2,000 rows, about 14% have no interchange (the seats among them),
 2% only an interchange and no part code, 5% no price and

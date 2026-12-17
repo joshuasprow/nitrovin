@@ -184,6 +184,7 @@ A change to how the page looks follows the ["Composition rules"](docs/design/pag
   | `NITROVIN_STOCK_PG_DSN` | `pkg/stock/pg`. **Only ever point it at a throwaway server.** The tests create and drop schema `stock` and role `nitrovin_stock`, the names [docs/vocabularies.md](docs/vocabularies.md) tells deployers to use. |
   | `NITROVIN_EPA_VOCAB` | the EPA benchmark set |
   | Chrome present | `TestForm`, `TestWorker*`, `TestVocabPage`, `TestVocabTranslate`, `TestFitCard`, `TestStockStrip`, `TestPartTypePicker`, `TestPartMode`, `TestReveal`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
+  | `NITROVIN_INVENTORY_BUDGET` (say `5s`) + Chrome | `TestWorkerInventoryScale`: a 10,000-row inventory picked, mapped and scored in the browser, within the budget |
 
 - **CI requires PASS, not skip.** Several workflows grep `--- PASS: <Test> ` for hard-coded lists:
   - `contract.yml`

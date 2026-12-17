@@ -107,10 +107,82 @@ type memDisk struct {
 	spanning  int
 	// catalogReads counts the reads of the stored catalog.
 	catalogReads int
+	// inventories and inventoryTexts are the inventory files kept, by
+	// name, and columnMaps the column maps, by key.
+	inventories    map[string]InventoryRecord
+	inventoryTexts map[string][]byte
+	columnMaps     map[string][]byte
 }
 
 func newDisk() *memDisk {
-	return &memDisk{records: map[string]Record{}, texts: map[string][]byte{}, indexes: map[string][]byte{}}
+	return &memDisk{records: map[string]Record{}, texts: map[string][]byte{}, indexes: map[string][]byte{},
+		inventories: map[string]InventoryRecord{}, inventoryTexts: map[string][]byte{}, columnMaps: map[string][]byte{}}
+}
+
+func (d *memDisk) Inventories() ([]InventoryRecord, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Collect(maps.Values(d.inventories)), nil
+}
+
+func (d *memDisk) InventoryText(name string) ([]byte, bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t, ok := d.inventoryTexts[name]
+	return t, ok, nil
+}
+
+// PutInventory does what disk.js's putInventory does: the file, and the
+// column map of the one it replaces dropped when no file kept has its
+// key.
+func (d *memDisk) PutInventory(rec InventoryRecord, text []byte) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	before, ok := d.inventories[rec.Name]
+	d.inventories[rec.Name], d.inventoryTexts[rec.Name] = rec, text
+	if ok {
+		d.dropMap(before.Key)
+	}
+	return nil
+}
+
+// RemoveInventory does what disk.js's removeInventory does: the file,
+// and its column map when no other file kept has its key.
+func (d *memDisk) RemoveInventory(name string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rec, ok := d.inventories[name]
+	if !ok {
+		return nil
+	}
+	delete(d.inventories, name)
+	delete(d.inventoryTexts, name)
+	d.dropMap(rec.Key)
+	return nil
+}
+
+// dropMap drops the column map of key when no file kept has it; d.mu is
+// held.
+func (d *memDisk) dropMap(key string) {
+	for _, r := range d.inventories {
+		if r.Key == key {
+			return
+		}
+	}
+	delete(d.columnMaps, key)
+}
+
+func (d *memDisk) ColumnMap(key string) ([]byte, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.columnMaps[key], nil
+}
+
+func (d *memDisk) PutColumnMap(key string, m []byte) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.columnMaps[key] = m
+	return nil
 }
 
 func (d *memDisk) Records() ([]Record, error) {

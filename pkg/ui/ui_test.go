@@ -71,6 +71,10 @@ func (backend) Stocked(context.Context, contract.StockedRequest) (contract.Stock
 	return contract.Stocked{}, nil
 }
 
+func (backend) Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error) {
+	return contract.Acceptance{}, contract.NewProblem(contract.InvalidRequest, "/profiles", "no profile is loaded in the stub")
+}
+
 func (b backend) SpineBundle() ([]byte, error) {
 	if b.spines != nil {
 		b.spines.Add(1)

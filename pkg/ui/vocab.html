@@ -84,6 +84,7 @@ panel, which a swap never replaces. */}}
 <p id="load-epa-hint" class="hint">{{.Name}} {{.Version}} · {{.SizeText}}{{with .Replaces}} · replaces {{.}}{{end}}</p>
 {{end}}</div>{{end}}
 </div>
+{{template "inventory-inputs" .Inventory}}
 {{template "catalog" .Catalog}}
 <details class="more"><summary>Details</summary>
 <p id="storage-usage" class="hint"></p>

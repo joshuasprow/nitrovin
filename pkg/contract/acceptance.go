@@ -1040,6 +1040,36 @@ func (a *acceptor) stockRow(name string, index int, row *stock.Row, spine string
 // Its exponent is short, so a price is never a huge number to compute.
 var pricePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
 
+// AcceptancePrice reads s as a row's price reads (#428): a non-negative
+// decimal of whole cents, at most MaxAcceptancePrice, given as cents. A
+// price that is not one is the row's problem, in the words acceptance
+// reports it with, and the field is absent when the row is scored; a page
+// that reads a file counts such rows with this, so it never states the
+// rule twice.
+func AcceptancePrice(s string) (Dollars, error) {
+	cents, _, problem := parsePrice(s)
+	if problem != "" {
+		return 0, errors.New(problem)
+	}
+	return cents, nil
+}
+
+// parsePrice reads s as a price: its cents and its value, or the problem.
+func parsePrice(s string) (Dollars, *big.Rat, string) {
+	x, ok := new(big.Rat).SetString(s)
+	c := new(big.Rat)
+	if ok && pricePattern.MatchString(s) {
+		c.Mul(x, big.NewRat(100, 1))
+	}
+	switch {
+	case !ok || !pricePattern.MatchString(s) || !c.IsInt():
+		return 0, nil, fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
+	case c.Cmp(new(big.Rat).SetInt64(int64(MaxAcceptancePrice))) > 0:
+		return 0, nil, fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
+	}
+	return Dollars(c.Num().Int64()), x, ""
+}
+
 // readPrice reads r's price, a whole number of cents; one that is not is
 // r's problem, and absent.
 func (r *scoringRow) readPrice() {
@@ -1048,25 +1078,14 @@ func (r *scoringRow) readPrice() {
 	if !ok {
 		return
 	}
-	x, ok := new(big.Rat).SetString(s)
-	c := new(big.Rat)
-	if ok && pricePattern.MatchString(s) {
-		c.Mul(x, big.NewRat(100, 1))
-	}
-	var problem string
-	switch {
-	case !ok || !pricePattern.MatchString(s) || !c.IsInt():
-		problem = fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
-	case c.Cmp(new(big.Rat).SetInt64(int64(MaxAcceptancePrice))) > 0:
-		problem = fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
-	}
+	cents, x, problem := parsePrice(s)
 	if problem != "" {
 		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/price", Detail: problem})
 		r.fields = maps.Clone(r.echo)
 		delete(r.fields, "price")
 		return
 	}
-	r.price, r.cents = x, Dollars(c.Num().Int64())
+	r.price, r.cents = x, cents
 }
 
 // score decodes a chunk's VINs, then scores its rows.

@@ -17,6 +17,14 @@
 // - A file reaches it by postMessage from the page, never by a request: no
 //   file's bytes are ever sent to the server. A yard stock file's VINs
 //   alone go to the server's POST /v1/decode, once, as it loads.
+// - A visitor's inventory file (#429) reaches it the same way, and stays
+//   in IndexedDB. Its page (/ui/inventory?file=<name>), its column map's
+//   form and its removal are the module's alone, with a server-only file
+//   on the server too, and an outdated worker never sends them to the
+//   server either (kept): they name a file only this browser holds.
+//   Scoring it sends the server its VINs, to POST /v1/decode, and no
+//   row. The Demo Yard and a stock source are the server's, so their
+//   pages are the server's answers, with JavaScript on or off.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -28,9 +36,10 @@
 //   HEAD, while the module draws the answer); a 404 for one of its
 //   release's assets that names none says the same. Once the server runs
 //   another release the worker is outdated and answers nothing: every
-//   request goes to the server unchanged, it fetches none of its
-//   release's assets, it refuses a load in words, and the pages it
-//   controls hear {op: "outdated"}, so they say so and offer Update now,
+//   request but an inventory file's goes to the server unchanged, it
+//   fetches none of its release's assets, it refuses a load, and an
+//   inventory file's request (kept), in words, and the pages it controls
+//   hear {op: "outdated"}, so they say so and offer Update now,
 //   until a newer worker replaces it, or the server names the worker's
 //   release again: a rollout's old container goes on answering for a
 //   minute beside the new one, so one answer of another release is not
@@ -73,8 +82,22 @@ function heard(res, path) {
   return res;
 }
 
+// CURRENT_URL is the header htmx names the page's URL in, on every request
+// it sends. The URL can name a file only this browser holds, and nothing
+// on the server reads it: plate.js leaves it out, and the worker drops it
+// from what it passes to the server as well (sent).
+const CURRENT_URL = 'HX-Current-URL';
+
+// sent is req as it goes to the server: without CURRENT_URL.
+function sent(req) {
+  if (!req.headers.has(CURRENT_URL)) return req;
+  const headers = new Headers(req.headers);
+  headers.delete(CURRENT_URL);
+  return new Request(req, { headers });
+}
+
 // network is the server's answer to req.
-const network = (req) => fetch(req).then((res) => heard(res, new URL(req.url).pathname));
+const network = (req) => fetch(sent(req)).then((res) => heard(res, new URL(req.url).pathname));
 
 // current resolves whether the server runs this worker's release, asking
 // its /sw.js (a HEAD, whose answer names it), one question at a time. A
@@ -136,14 +159,29 @@ async function own(req, make) {
   return outdated ? network(again) : res;
 }
 
-// stale says in words that the server runs another release than this
-// worker's, and what to do.
-function stale() {
+// kept answers req, which names a file only this browser holds, with
+// make() while the server runs this worker's release, as own does; once
+// it runs another, the worker refuses req itself, in words: the request
+// never reaches the server.
+async function kept(req, make) {
+  const making = req.method === 'GET' ? make() : null;
+  if (await current()) {
+    const res = await (making || make());
+    if (!outdated) return res;
+  } else if (making) making.catch(() => {});
+  return new Response('This inventory file is read in this browser alone: ' + skew() +
+    '. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again.',
+    { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Referrer-Policy': 'no-referrer' } });
+}
+
+// skew says in words that the server runs another release than this
+// worker's; stale says what to do too, on a page that offers Update now.
+function skew() {
   const mine = config.release.split('/')[0], theirs = outdated.split('/')[0];
   const now = outdated.includes('/') && theirs !== mine ? 'nitrovin ' + theirs : 'another release of nitrovin';
-  return 'the translator in this browser is nitrovin ' + mine + ', and this server now runs ' + now +
-    '. Update it (Update now, or close every nitrovin tab), then try again.';
+  return 'the translator in this browser is nitrovin ' + mine + ', and this server now runs ' + now;
 }
+const stale = () => skew() + '. Update it (Update now, or close every nitrovin tab), then try again.';
 
 self.addEventListener('install', (e) => {
   // Every page's request goes to the fetch handler, never to the network
@@ -240,6 +278,10 @@ const PAGE = '/';
 const serverOnly = (config.server_only || []).length > 0;
 const MOVED = '/ui/translate';
 const DOWNLOAD = '/ui/files/catalog';
+// INVENTORY is the inventory's page, and INVENTORY_POSTS the forms that
+// change the browser's inventory files.
+const INVENTORY = '/ui/inventory';
+const INVENTORY_POSTS = ['/ui/inventory/map', '/ui/inventory/remove'];
 
 // fileName is the name a downloaded catalog is saved as.
 const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
@@ -263,14 +305,20 @@ async function download() {
 }
 
 // The worker answers a request only while it is not outdated, and what it
-// draws itself (own) only while the server runs its release.
+// draws itself (own) only while the server runs its release; a request
+// naming an inventory file it answers whatever the server runs (kept).
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  if (INVENTORY_POSTS.includes(url.pathname) || (url.pathname === INVENTORY && url.searchParams.has('file'))) {
+    e.respondWith(kept(e.request, () => serve(e.request)));
+    return;
+  }
   if (outdated) {
-    // The server answers this one; whether it still runs another release
-    // is asked beside it.
+    // The server answers this one, without CURRENT_URL; whether it still
+    // runs another release is asked beside it.
     e.waitUntil(again());
+    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
     return;
   }
   if (url.pathname.startsWith(config.assets + '/')) {
@@ -279,6 +327,10 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove') {
     e.respondWith(own(e.request, () => serve(e.request)));
+    return;
+  }
+  if (url.pathname === INVENTORY) {
+    e.respondWith(network(e.request));
     return;
   }
   if (url.pathname === DOWNLOAD) {
@@ -308,7 +360,10 @@ self.addEventListener('fetch', (e) => {
   }
   // An entry list is the module's when the file is this browser's.
   const list = '/ui/vocabularies/';
-  if (!url.pathname.startsWith(list)) return;
+  if (!url.pathname.startsWith(list)) {
+    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
+    return;
+  }
   const name = decodeURIComponent(url.pathname.slice(list.length));
   e.respondWith(storedNames().then((stored) => (stored.has(name) ? own(e.request, () => serve(e.request)) : network(e.request))));
 });
@@ -378,6 +433,24 @@ self.addEventListener('message', (e) => {
     return;
   }
   const port = e.ports[0];
+  if (port && op === 'inventory') {
+    // {op: "inventory", name, data: ArrayBuffer}: a visitor's inventory
+    // file, kept in this browser; answered {done, ok, message, href}.
+    e.waitUntil((async () => {
+      try {
+        if (!(await current())) {
+          port.postMessage({ done: true, ok: false, message: stale() });
+          return;
+        }
+        await boot();
+        const r = await self.nitrovin.inventory(e.data.name, new Uint8Array(e.data.data));
+        port.postMessage({ done: true, ok: r.ok, message: !r.ok && outdated ? stale() : r.message, href: r.href || '' });
+      } catch (err) {
+        port.postMessage({ done: true, ok: false, message: outdated ? stale() : String(err) });
+      }
+    })());
+    return;
+  }
   if (port && op === 'release') {
     e.waitUntil(again().then(() => port.postMessage({ release: config.release, server: outdated })));
     return;

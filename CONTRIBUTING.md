@@ -944,6 +944,19 @@ reload, Remove demo removes every file of it, and the only bodies the
 server ever gets are the yard's VINs, in decode batches. It logs the
 module's retained memory with the demo loaded.
 
+`TestWorkerInventory` (`workerinventory_test.go`) picks the Demo Yard's
+export under another name against a server that loaded the demo set and
+the seed (#429): the browser keeps it, its column map places each column
+as docs/vocabularies.md does and guesses its part vocabularies from its
+values, and its scoreboards are the server's for the Demo Yard, byte for
+byte. A changed column map changes the score and survives a reload, a
+later export with the same header reuses it, malformed and oversized
+files are refused in words, and the server gets VINs to decode and no
+request naming the file. Without JavaScript the Demo Yard scores on the
+server. axe audits each. `TestWorkerInventoryScale` holds a 10,000-row
+file, from the pick to its score drawn, to `NITROVIN_INVENTORY_BUDGET`
+(`5s` on a mid-range laptop); it skips unless that is set.
+
 `cmd/libnitrovin` is the C library (`-buildmode=c-shared`, no data).
 `scripts/libnitrovin.sh <dir> [<goos>/<goarch>…]` builds it for all six
 targets, or the ones named, from any host with `mise.toml`'s `zig` as the C
