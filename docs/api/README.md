@@ -644,9 +644,15 @@ and nothing answers from it yet.
   under `/ui/r/` (a `404`) nor gives it to the Service Worker; `list`
   refuses it ([Listing](#listing-list)); `/v1/info` lists it with
   `"server_only": true`.
+- **Server-only catalogs** (#443). A catalog's header may say
+  `"server_only": true` too, and a compiled catalog records it. A catalog
+  is also server-only when its spine, vehicle vocabulary or `filed_under`
+  vocabulary is. It answers fit, stocked and acceptance as any other;
+  `list` refuses its fitment lines ([Listing](#listing-list)), and
+  `/v1/info` lists it with `"server_only": true`.
 - **`/v1/info`** (and `nitrovin info`, `nitrovin_info`) lists every loaded
   file in `vocabularies`, in load order: `name`, `kind`, `version`,
-  `server_only` (`true`, only for a server-only file), `blake3`
+  `server_only` (`true`, only for a server-only file or catalog), `blake3`
   (hex, of the file's bytes; a compiled catalog's is the hash its header
   records, of its bytes with the hash's own 32 bytes zero), `path`
   (absolute) and `drift`, a count per kind of drift the file has (`make`,
@@ -834,6 +840,9 @@ MCP and C surfaces carry the same object.
 - **A server-only file** (#440) is never paged: `of` naming one is
   `#invalid-request` at `/of` (`"codes" is server-only: …`), whatever
   `where`, `limit` or `after` say. It still answers translate and fit.
+  A server-only catalog (#443), marked or on a server-only spine, vehicle
+  vocabulary or `filed_under` vocabulary, is refused the same way, and
+  still answers fit, stocked and acceptance.
 - **A catalog's fitments** (ADR 0018): `of` naming the loaded catalog
   pages through its fitments in key order (part type, side, number), each a
   `FitmentLine`, the fitment line as the file has it (`fitment`, `note`,

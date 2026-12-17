@@ -737,7 +737,7 @@
       "get": {
         "operationId": "listEntries",
         "summary": "Page through vPIC or one loaded file.",
-        "description": "One page of what `name` lists: vPIC's makes (`vpic`), one make's\nmodels (`vpic` with `where.make`), or one model's values for an\nelement (`vpic` with `where.model` and `where.element` together, as\n`ModelValueEntry` values; ADR 0015); a vocabulary's entries with\ntheir mappings; a declared spine's entries; an extension set's\nextensions. `where.<field>` matches a field exactly after the fixed\nnormalization, once per field (`where.make=Dodge`). For `vpic`,\n`where.year` (only with `where.make`) keeps the models whose\n`years` include that model year, or are unknown (ADR 0022). With the\nloaded catalog's name, its fitment lines in key order, by `where.type`\n(a part type) and the catalog's vehicle fields (its vehicle\nvocabulary's fields; for vPIC vehicles one of `make`, `model` and\n`ext`, a second refused), each line then holding only the matching\nvehicles' applications; no other field. Every parameter\nis given at most once, and an unknown one is refused. A\nserver-only file (#440) is refused, `#invalid-request` at `/of`.\n",
+        "description": "One page of what `name` lists: vPIC's makes (`vpic`), one make's\nmodels (`vpic` with `where.make`), or one model's values for an\nelement (`vpic` with `where.model` and `where.element` together, as\n`ModelValueEntry` values; ADR 0015); a vocabulary's entries with\ntheir mappings; a declared spine's entries; an extension set's\nextensions. `where.<field>` matches a field exactly after the fixed\nnormalization, once per field (`where.make=Dodge`). For `vpic`,\n`where.year` (only with `where.make`) keeps the models whose\n`years` include that model year, or are unknown (ADR 0022). With the\nloaded catalog's name, its fitment lines in key order, by `where.type`\n(a part type) and the catalog's vehicle fields (its vehicle\nvocabulary's fields; for vPIC vehicles one of `make`, `model` and\n`ext`, a second refused), each line then holding only the matching\nvehicles' applications; no other field. Every parameter\nis given at most once, and an unknown one is refused. A\nserver-only file (#440) or catalog (#443) is refused,\n`#invalid-request` at `/of`.\n",
         "parameters": [
           {
             "name": "name",
@@ -1780,7 +1780,7 @@
                 },
                 "server_only": {
                   "const": true,
-                  "description": "Present, and true, for a vocabulary, extension set, spine or profile whose header marks it server-only (#440): it answers translate and fit here, and is never served by the file route, sent to a browser or paged by list. Absent for every other file."
+                  "description": "Present, and true, for a vocabulary, extension set, spine or profile whose header marks it server-only (#440): it answers translate and fit here, and is never served by the file route, sent to a browser or paged by list. Present, and true, for a catalog (#443) its header marks server-only or whose spine, vehicle vocabulary or filed-under vocabulary is server-only: it answers fit, and list refuses its lines. Absent for every other file."
                 },
                 "release": {
                   "type": "string",

@@ -43,7 +43,7 @@
     },
     "ServerOnly": {
       "type": "boolean",
-      "description": "true keeps the file on the server that loads it (#440): it answers translate and fit there, and serve never publishes it on the file route, sends it to a browser or pages it with list; /v1/info names it, marked server_only. false, or absent, publishes it as before. A vocabulary, extension set, spine or profile may give it; a catalog and stock are never published anyway."
+      "description": "true keeps the file on the server that loads it (#440): it answers translate and fit there, and serve never publishes it on the file route, sends it to a browser or pages it with list; /v1/info names it, marked server_only. false, or absent, publishes it as before. A vocabulary, extension set, spine, profile or catalog may give it; a catalog so marked (#443) answers fit and refuses list. Stock is never published anyway."
     },
     "VocabularyHeader": {
       "type": "object",
@@ -213,7 +213,8 @@
           "description": "The vehicle vocabulary whose entries the catalog's vehicles are, which must be loaded; or vpic, when its vehicles are vPIC makes and models and extensions."
         },
         "release": { "type": "string", "minLength": 1, "description": "The catalog publisher's own release identifier, separate from version. A stock source numbered under a release compares its release with this one." },
-        "filed_under": { "$ref": "#/$defs/Name", "description": "The part vocabulary whose entries the catalog's fitments are filed under (ADR 0024): a system's own part codes. It must be loaded, and be a part vocabulary on the catalog's spine. Absent: no fitment line may name filed_under." }
+        "filed_under": { "$ref": "#/$defs/Name", "description": "The part vocabulary whose entries the catalog's fitments are filed under (ADR 0024): a system's own part codes. It must be loaded, and be a part vocabulary on the catalog's spine. Absent: no fitment line may name filed_under." },
+        "server_only": { "$ref": "#/$defs/ServerOnly" }
       }
     },
     "StockHeader": {

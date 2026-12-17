@@ -577,7 +577,9 @@ _Avoid_: partner config, ruleset, adapter, spec, feed rules, integration
 A vocabulary, extension set, spine or profile whose header says
 `"server_only": true` (#440): it answers on the server that loads it, and
 never leaves it as a file, by the file route, the browser or `list`.
-`/v1/info` still names it. A catalog and stock are never published anyway.
+`/v1/info` still names it. A catalog and stock are never published anyway;
+a catalog may still be server-only (#443), marked or on a server-only
+spine, vehicle or filed-under vocabulary, and `list` then refuses its lines.
 _Avoid_: private, hidden, secret, restricted
 
 **Reason code**:

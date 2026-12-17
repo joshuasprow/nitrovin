@@ -443,7 +443,8 @@ paths:
         `ext`, a second refused), each line then holding only the matching
         vehicles' applications; no other field. Every parameter
         is given at most once, and an unknown one is refused. A
-        server-only file (#440) is refused, `#invalid-request` at `/of`.
+        server-only file (#440) or catalog (#443) is refused,
+        `#invalid-request` at `/of`.
       parameters:
         - name: name
           in: path
