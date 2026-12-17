@@ -620,13 +620,30 @@ func decodeAcceptanceCursor(after string) (int, *Problem) {
 // InvalidRequest for a request Validate refuses, or that names a profile,
 // stock source or vocabulary nothing loaded has; a decode's error.
 func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptance, error) {
+	return f.acceptance(ctx, req, nil)
+}
+
+// AcceptanceEach is Acceptance scored once for every row: each gets every
+// row's result in order, its verdicts without the row's names in the
+// profiles' vocabularies, and the answer's Rows, Limit and After are
+// none. A stock source's rows reach each once the source is read whole,
+// so a source that fails part way gives none. An error from each stops
+// the scoring and is returned as it is. It is what a caller that needs
+// every verdict, a fix list say, reads instead of paging Acceptance,
+// which scores the whole request again for each page.
+func (f Fitter) AcceptanceEach(ctx context.Context, req AcceptanceRequest, each func(AcceptanceRowResult) error) (Acceptance, error) {
+	req.Limit, req.After = Value(int32(0)), ""
+	return f.acceptance(ctx, req, each)
+}
+
+func (f Fitter) acceptance(ctx context.Context, req AcceptanceRequest, each func(AcceptanceRowResult) error) (Acceptance, error) {
 	if req.Now.IsZero() {
 		req.Now = time.Now()
 	}
 	if p := req.validate(); p != nil {
 		return Acceptance{}, p
 	}
-	a := &acceptor{f: f, ctx: ctx, now: req.Now.UTC().Truncate(time.Second), fieldVocab: map[string]*vocab.File{}}
+	a := &acceptor{f: f, ctx: ctx, now: req.Now.UTC().Truncate(time.Second), fieldVocab: map[string]*vocab.File{}, each: each}
 	if f.Catalog != nil {
 		info := f.Catalog.Info()
 		a.catalog = &info
@@ -660,6 +677,9 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 			if err := a.score(chunk); err != nil {
 				return Acceptance{}, err
 			}
+			if err := a.flush(); err != nil {
+				return Acceptance{}, err
+			}
 		}
 	}
 	for _, src := range sources {
@@ -685,6 +705,21 @@ type acceptor struct {
 	// start and limit are the page's; pos counts the rows scored.
 	start, limit, pos int
 	out               Acceptance
+	// each, when not nil, gets every row's result (AcceptanceEach), from
+	// pending: the rows scored since the last flush.
+	each    func(AcceptanceRowResult) error
+	pending []AcceptanceRowResult
+}
+
+// flush gives each the rows pending.
+func (a *acceptor) flush() error {
+	for _, r := range a.pending {
+		if err := a.each(r); err != nil {
+			return err
+		}
+	}
+	a.pending = a.pending[:0]
+	return nil
 }
 
 // scoredProfile is one profile and its tallies.
@@ -896,7 +931,7 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 		}
 		rows := rs[0].Rows
 		if len(rows) == 0 {
-			return nil
+			return a.flush()
 		}
 		chunk := make([]*scoringRow, len(rows))
 		for i := range rows {
@@ -946,7 +981,7 @@ func (a *acceptor) mark() mark {
 // emptied.
 func (a *acceptor) undo(m mark) {
 	src := len(a.out.Sources) - 1
-	a.pos, a.out.Rows = m.pos, a.out.Rows[:m.rows]
+	a.pos, a.out.Rows, a.pending = m.pos, a.out.Rows[:m.rows], a.pending[:0]
 	a.out.Sources[src].Rows, a.out.Sources[src].AsOf = 0, ""
 	for i, sp := range a.profiles {
 		pm := m.profiles[i]
@@ -1099,7 +1134,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		r.readPrice()
 		page := a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
-		if page {
+		if page || a.each != nil {
 			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles))}
 		}
 		for _, sp := range a.profiles {
@@ -1108,11 +1143,14 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 				return err
 			}
 			sp.count(v, srcIndex)
-			if page {
+			if res != nil {
 				res.Verdicts = append(res.Verdicts, v.AcceptanceVerdict)
 			}
 		}
-		if page {
+		switch {
+		case a.each != nil:
+			a.pending = append(a.pending, *res)
+		case page:
 			a.out.Rows = append(a.out.Rows, *res)
 		}
 		a.out.Sources[srcIndex].Rows++

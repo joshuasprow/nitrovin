@@ -134,6 +134,65 @@ func TestAcceptanceLivePages(t *testing.T) {
 	}
 }
 
+// TestAcceptanceEach: scored once, each gets every row's verdicts in
+// order, the request's own rows then a live source's, as Acceptance
+// pages them, without their names; the scoreboards are Acceptance's. A
+// source that fails part way gives each none of its rows.
+func TestAcceptanceEach(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var file stock.Source
+	for _, src := range tr.stock.Load().sources {
+		if src.Info().Name == "shelf-stock" {
+			file = src
+		}
+	}
+	all, err := file.(stock.Lister).List(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := all.Next(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addStock(tr,
+		paged{failing: failing{name: "live-whole", holds: stock.Shelf}, pages: [][]stock.Row{rows[:2], rows[2:]}},
+		paged{failing: failing{name: "live-partway", holds: stock.Shelf}, pages: [][]stock.Row{rows[:2]}, fail: &stock.Unavailable{Reason: "timed out"}})
+	req := contract.AcceptanceRequest{Rows: acceptanceRows(), Stock: []string{"live-whole", "live-partway"}, Profiles: []string{"marketplace", "receiver"}, Now: now, Limit: contract.Value(int32(contract.MaxAcceptanceLimit))}
+	byPage, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []contract.AcceptanceRowResult
+	each, err := tr.AcceptanceEach(ctx, req, func(r contract.AcceptanceRowResult) error {
+		got = append(got, r)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(each.Rows) != 0 || !reflect.DeepEqual(each.Profiles, byPage.Profiles) || each.Total != byPage.Total {
+		t.Errorf("AcceptanceEach's answer: %d rows, total %d; want none, Acceptance's scoreboards and total %d", len(each.Rows), each.Total, byPage.Total)
+	}
+	if len(got) != len(byPage.Rows) || len(got) != len(acceptanceRows())+len(rows) {
+		t.Fatalf("each got %d rows; want %d, the request's and live-whole's", len(got), len(byPage.Rows))
+	}
+	for i, r := range got {
+		want := byPage.Rows[i]
+		for j := range want.Verdicts {
+			want.Verdicts[j].Vehicle, want.Verdicts[j].Part = contract.AcceptanceNames{}, contract.AcceptanceNames{}
+		}
+		if !reflect.DeepEqual(r, want) {
+			t.Errorf("row %d: each got\n%+v\nwant\n%+v", i, r, want)
+		}
+	}
+	stop := fmt.Errorf("stop")
+	if _, err := tr.AcceptanceEach(ctx, req, func(contract.AcceptanceRowResult) error { return stop }); err != stop {
+		t.Errorf("each's error: %v; want it returned as it is", err)
+	}
+}
+
 // acceptanceTranslator loads testdata/vocab with its two profiles, the
 // interchange vocabulary, the catalog and the stock fixtures: shelf-stock
 // is priced, yard-order declares fields without price.

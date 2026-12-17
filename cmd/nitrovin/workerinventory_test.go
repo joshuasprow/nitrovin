@@ -372,9 +372,21 @@ func TestWorkerInventory(t *testing.T) {
 	// server's /.
 	off.do(chromedp.Navigate(srv.URL + "/"))
 	off.wait("#board + h2 + #lookup")
-	tb.vocabularies()
+	// A vocabulary loaded from / through the board's Load your own: the
+	// dialog's redraw of the main, now the worker's, keeps the board, in
+	// the same document.
+	tb.left()
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.wait("html:not([data-left]) #board")
+	eval[bool](tb, `(window.kept = true, document.getElementById("board").dataset.old = "1", true)`)
+	tb.do(chromedp.Click(chromedp.CSS(`#board .ikeys button[popovertarget="vocabularies"]`)))
+	tb.wait("#vocabularies:popover-open #vocab-files")
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#vocab-files"), []string{filepath.Join(fixture, "classics.jsonl")}))
 	tb.waitPrefix("#load-status", "Loaded ")
+	tb.wait("#board:not([data-old]) + h2 + #lookup")
+	if !eval[bool](tb, `window.kept === true`) {
+		t.Error("loading a vocabulary from / loaded another document")
+	}
 	tb.closeVocabularies()
 	tb.left()
 	tb.do(chromedp.Navigate(srv.URL + "/"))

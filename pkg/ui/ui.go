@@ -129,7 +129,8 @@ var static = func() map[string]asset {
 // Service Worker alike. Info is GET /v1/info's answer, whose release
 // names the assets' URLs; Translate, List, Fit, Stocked and Acceptance
 // answer as /v1/translate, /v1/vocabularies, /v1/fit, /v1/stocked and
-// /v1/acceptance do.
+// /v1/acceptance do, and AcceptanceEach is Acceptance scored once with
+// every row's result (contract.Fitter.AcceptanceEach), for a fix list.
 type Pages interface {
 	Info() contract.Info
 	Translate(contract.TranslateRequest) (contract.Translation, error)
@@ -137,6 +138,7 @@ type Pages interface {
 	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
 	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
 	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
+	AcceptanceEach(context.Context, contract.AcceptanceRequest, func(contract.AcceptanceRowResult) error) (contract.Acceptance, error)
 }
 
 // loadInfoer is a Pages whose Info measures drift on its first call, which

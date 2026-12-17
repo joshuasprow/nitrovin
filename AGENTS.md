@@ -185,6 +185,7 @@ A change to how the page looks follows the ["Composition rules"](docs/design/pag
   | `NITROVIN_EPA_VOCAB` | the EPA benchmark set |
   | Chrome present | `TestForm`, `TestWorker*`, `TestVocabPage`, `TestVocabTranslate`, `TestFitCard`, `TestStockStrip`, `TestPartTypePicker`, `TestPartMode`, `TestReveal`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
   | `NITROVIN_INVENTORY_BUDGET` (say `5s`) + Chrome | `TestWorkerInventoryScale`: a 10,000-row inventory picked, mapped and scored in the browser, within the budget |
+  | `NITROVIN_INVENTORY_BUDGET` | `TestFixListScale` (`pkg/ui`): a 50,000-row file's fix list written, within the budget |
 
 - **CI requires PASS, not skip.** Several workflows grep `--- PASS: <Test> ` for hard-coded lists:
   - `contract.yml`

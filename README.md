@@ -562,7 +562,9 @@ reason and its fix, then the row in the inventory's own columns:
 `/ui/fixes.csv` takes the inventory page's own query (`demo=demo-yard`,
 `source=<name>` with its `part_code` and `interchange`, or
 `file=<name>`, which only the browser holding the file answers), and
-`profile=<name>` for one partner's alone.
+`profile=<name>` for one partner's alone. A cell that would open in a
+spreadsheet as a formula (it starts with `=`, `+`, `-`, `@`, a tab or a
+carriage return) starts with a quote, `'`, so it opens as text.
 
 Each data release also carries `epa-vehicles.jsonl`, a vocabulary of the
 names EPA's fuel-economy data

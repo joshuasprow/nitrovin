@@ -315,6 +315,7 @@ type decodeService interface {
 	FitBatchRows(context.Context, []contract.FitRequest) (contract.FitBatchRows, error)
 	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
 	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
+	AcceptanceEach(context.Context, contract.AcceptanceRequest, func(contract.AcceptanceRowResult) error) (contract.Acceptance, error)
 	SpineBundle() ([]byte, error)
 	File(name string) ([]byte, error)
 }

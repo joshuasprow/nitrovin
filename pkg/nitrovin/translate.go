@@ -86,6 +86,13 @@ func (t *Translator) Acceptance(ctx context.Context, req contract.AcceptanceRequ
 	return t.fitter().Acceptance(ctx, req)
 }
 
+// AcceptanceEach is Acceptance scored once, each getting every row's
+// result in order (contract.Fitter.AcceptanceEach): what a caller that
+// needs every verdict reads instead of paging Acceptance.
+func (t *Translator) AcceptanceEach(ctx context.Context, req contract.AcceptanceRequest, each func(contract.AcceptanceRowResult) error) (contract.Acceptance, error) {
+	return t.fitter().AcceptanceEach(ctx, req, each)
+}
+
 // FitBatch fits requests in order, reading the wall clock once for every
 // request whose Now is zero, as the contract fixes for one HTTP request.
 // It stops at the first error, a *contract.Problem whose pointer names the

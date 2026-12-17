@@ -165,10 +165,13 @@ Where the maintainer later changed a rule knowingly, the rule says so after
    opens in place, without a script: a knowing, narrow
    exception to "nothing is kept behind a 'more' switch".*
    *Ruled, 2026-12-17: the scoreboard's partners are rows stacked down
-   the page, and each partner's reason tags wrap into as many rows as
-   they need, rather than scroll sideways (#430). A sideways row left
-   the low-dollar reasons past the fourth out of sight at 1280 px; every
-   reason is in view at every width.*
+   the page, and each partner's first four reason tags are in view, in
+   a row that wraps rather than scrolls sideways (#430). The rest are
+   behind an "N more" tag that opens them in place, a disclosure, without
+   a script: a knowing exception to "nothing is kept behind a 'more'
+   switch". A sideways row left the low-dollar reasons past the fourth
+   out of sight at 1280 px; every reason wrapped in view made the board
+   a wall of tags on a phone.*
 7. **What belongs together is joined, and a line crosses nothing.** A line
    runs from a card to its word, and from what was asked to what answers
    it; a tag hangs from what it names; a control's tape touches the
@@ -1449,10 +1452,27 @@ autofocus under it; the worker's `/` asks the server for it
   short line into its eyelet, in rows that wrap: as many columns of
   12 rem as fit, 8.5 rem under 46 rem. Its code is on label tape, then
   its dollars displayed, its parts and the parts it drops after another
-  reason, and its fix. The drop reasons come first, in the answer's
-  ranking by dollars; then the rules the partner could not decide,
-  ringed dashed and said undecided, not dropped; then the fields it does
-  not carry, ringed dotted.
+  reason, and its fix. The drop reasons come first, then the rules the
+  partner could not decide, ringed dashed and said undecided, not
+  dropped, then the fields it does not carry, ringed dotted.
+- **The ranking.** Drop reasons, and undecided rules among themselves,
+  run by dollars, the most first. A reason whose dollars are $0 (no
+  price, a placeholder price) ranks as if each of its parts were worth
+  the inventory's mean list price per part, its list-price dollars over
+  its parts, so 68 parts with no price rank above $10,295 of parts with
+  no grade where the mean is $173. A tie keeps the answer's order. An
+  inventory without prices keeps the answer's ranking, by parts. The
+  ranking is the board's alone: the tags show each reason's own dollars,
+  $0 included, and `/v1/acceptance` keeps its own order.
+- **Four in view.** A partner's first four tags, in that order, are in
+  view; the rest are behind one more tag, "N more" on its label tape,
+  a `details` disclosure that opens them in place, the tag spanning the
+  row and the rest wrapping under it, with or without a script.
+- **The empty states.** A partner that accepts every part says so in
+  its ink, "Accepts every part: $… · N parts", with no drops and no
+  reasons. An inventory with no row scored (a stock source with none, or
+  one that could not be read) says so on a blank strip under the plate,
+  and draws no partner.
 - **The calls** are a dialog each, as the Developers dialog's snippets
   are: the link, the `/v1/acceptance` request (an inventory's rows
   shown by its first, said so), the MCP call and the CLI command; the
@@ -1460,9 +1480,17 @@ autofocus under it; the worker's `/` asks the server for it
 - **The fix list** is `/ui/fixes.csv`, by the inventory page's query and
   `profile` for one partner's: every dropped row, grouped by partner in
   the board's order, then by the reason that drops it first, in the
-  partner's ranking; a line is the partner, the reason and its fix, then
+  board's ranking; a line is the partner, the reason and its fix, then
   the row in the inventory's own columns (a stock source's: its source,
-  its id and the row fields). A file's is the worker's alone.
+  its id and the row fields). A cell a spreadsheet would read as a
+  formula (one that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+  return) starts with a quote, `'`. The inventory is scored once for it,
+  every row's verdict taken as it is scored. A file's is the worker's
+  alone.
+- **The board on `/`** is drawn on the whole page and on a fragment
+  that fills the main (`HX-Target: ui-main`, the Vocabularies dialog's
+  redraw after a load), never on the fragments plate.js swaps the plate
+  and its answer from.
 
 ## Good enough: the inventory page
 

@@ -132,10 +132,17 @@ type boardView struct {
 	FixList string
 	// Unpriced is an inventory whose dollars are absent.
 	Unpriced bool
+	// Empty says, in words, that no row was scored: the board draws it
+	// on a blank strip instead of partners with nothing on them.
+	Empty    string
 	Partners []*boardPartner
 	// Calls are every partner's, with the answer's JSON.
 	Calls boardCalls
 }
+
+// shownReasons is how many of a partner's reason tags are in view; the
+// rest are behind its "N more" tag.
+const shownReasons = 4
 
 // boardPartner is one partner's tag and the reasons hung under it.
 type boardPartner struct {
@@ -144,15 +151,25 @@ type boardPartner struct {
 	// Accepted and Dropped are the money in words: dollars of the total,
 	// or parts of the total for an unpriced inventory.
 	Accepted, Total, Dropped, Undecided string
-	Parts                               contract.AcceptanceCounts
-	Reasons                             []boardReason
-	FixList                             string
-	Calls                               boardCalls
-	dropped                             int64
+	// Clean is a partner that accepts every part, said in words.
+	Clean string
+	Parts contract.AcceptanceCounts
+	// Top are the reason tags in view, the first shownReasons; More the
+	// rest, behind the "N more" tag.
+	Top, More []boardReason
+	FixList   string
+	Calls     boardCalls
+	dropped   int64
 }
 
 // PartsText is n parts, thousands separated.
 func (boardPartner) PartsText(n int) string { return count(n) }
+
+// MoreText is the "N more" tag's words.
+func (p boardPartner) MoreText() string { return count(len(p.More)) + " more" }
+
+// all are the partner's reason tags, in order.
+func (p *boardPartner) all() []boardReason { return append(slices.Clip(p.Top), p.More...) }
 
 // Kinds of a reason tag.
 const (
@@ -171,6 +188,23 @@ type boardReason struct {
 	// Also are the parts dropped first for another reason that this one
 	// drops too.
 	Also string
+}
+
+// ranked are rs in the board's order, by worth, the most first: a
+// reason's dollars, or, for a reason whose dollars are $0 (no price, a
+// placeholder price), its parts at the inventory's mean list price per
+// part, its list-price dollars over its parts; a tie keeps the answer's
+// order. An unpriced inventory keeps the answer's ranking, by parts.
+func ranked(rs []contract.AcceptanceReason, mean float64) []contract.AcceptanceReason {
+	worth := func(r contract.AcceptanceReason) float64 {
+		if r.Dollars != nil && *r.Dollars > 0 {
+			return float64(*r.Dollars)
+		}
+		return float64(r.Parts) * mean
+	}
+	out := slices.Clone(rs)
+	slices.SortStableFunc(out, func(x, y contract.AcceptanceReason) int { return cmp.Compare(worth(y), worth(x)) })
+	return out
 }
 
 // boardCalls are the calls behind a board or a partner: its link, its
@@ -207,6 +241,9 @@ func newBoard(origin string, in *inventoryInput, a contract.Acceptance) (*boardV
 	if in.invented {
 		b.Facts = append(b.Facts, "every value invented")
 	}
+	if !slices.ContainsFunc(a.Profiles, func(p contract.AcceptanceProfile) bool { return p.Parts.Total > 0 }) {
+		b.Empty = "No row was scored: " + in.Name + " has no rows to read, so no partner has anything to accept or drop."
+	}
 	answer, err := jsonText(a)
 	if err != nil {
 		return nil, err
@@ -217,18 +254,27 @@ func newBoard(origin string, in *inventoryInput, a contract.Acceptance) (*boardV
 		bp := &boardPartner{ID: "partner-" + p.Name, Name: p.Name, Version: p.Version, Speaks: p.Vocabularies, Parts: p.Parts, FixList: in.fixesHref(p.Name)}
 		bp.Calls = in.calls(origin, p.Name, "#"+bp.ID)
 		bp.Calls.ID, bp.Calls.Title = "calls-"+bp.ID, p.Name
+		var mean float64
 		if d := p.Dollars; d != nil && !b.Unpriced {
 			bp.Accepted, bp.Total, bp.Dropped, bp.Undecided = money(d.Accepted), money(d.Total), money(d.Dropped), money(d.Unknown)
 			bp.dropped = int64(d.Dropped)
+			if p.Parts.Total > 0 {
+				mean = float64(d.Total) / float64(p.Parts.Total)
+			}
 		} else {
 			bp.Accepted, bp.Total, bp.Dropped, bp.Undecided = count(p.Parts.Accepted), count(p.Parts.Total), counted(p.Parts.Dropped, "part", "parts"), counted(p.Parts.Unknown, "part", "parts")
 			bp.dropped = int64(p.Parts.Dropped)
 		}
-		tag := func(kind string, r contract.AcceptanceReason) boardReason {
-			t := boardReason{Kind: kind, Reason: r.Reason, Fix: r.Fix, Parts: count(r.Parts) + " parts"}
-			if r.Parts == 1 {
-				t.Parts = "1 part"
+		if p.Parts.Total > 0 && p.Parts.Dropped == 0 && p.Parts.Unknown == 0 {
+			bp.Clean = "Accepts every part: " + bp.Total
+			if !b.Unpriced {
+				bp.Clean += " · " + counted(p.Parts.Total, "part", "parts")
+			} else {
+				bp.Clean += " " + plural(p.Parts.Total, "part", "parts")
 			}
+		}
+		tag := func(kind string, r contract.AcceptanceReason) boardReason {
+			t := boardReason{Kind: kind, Reason: r.Reason, Fix: r.Fix, Parts: counted(r.Parts, "part", "parts")}
 			if r.Dollars != nil && !b.Unpriced {
 				t.Money = money(*r.Dollars)
 			}
@@ -237,19 +283,21 @@ func newBoard(origin string, in *inventoryInput, a contract.Acceptance) (*boardV
 			}
 			return t
 		}
-		for _, r := range p.Reasons {
-			bp.Reasons = append(bp.Reasons, tag(reasonDropped, r))
+		var tags []boardReason
+		for _, r := range ranked(p.Reasons, mean) {
+			tags = append(tags, tag(reasonDropped, r))
 		}
-		for _, r := range p.Undecided {
+		for _, r := range ranked(p.Undecided, mean) {
 			if r.Parts > 0 {
-				bp.Reasons = append(bp.Reasons, tag(reasonUndecided, r))
+				tags = append(tags, tag(reasonUndecided, r))
 			}
 		}
 		for _, n := range p.NotCarried {
 			if n.Parts > 0 {
-				bp.Reasons = append(bp.Reasons, boardReason{Kind: reasonNotCarried, Reason: n.Reason, Fix: n.Fix, Parts: count(n.Parts) + " accepted parts"})
+				tags = append(tags, boardReason{Kind: reasonNotCarried, Reason: n.Reason, Fix: n.Fix, Parts: counted(n.Parts, "accepted part", "accepted parts")})
 			}
 		}
+		bp.Top, bp.More = tags[:min(shownReasons, len(tags))], tags[min(shownReasons, len(tags)):]
 		b.Partners = append(b.Partners, bp)
 	}
 	// The partner that drops the most first; a tie keeps the profiles'
@@ -392,10 +440,13 @@ func (h *Handler) inputOf(q url.Values) (*inventoryInput, error) {
 }
 
 // fixes answers GET /ui/fixes.csv: the inventory's dropped rows, grouped
-// by partner, the partner that drops the most first, then by the reason
-// that drops each first, in the partner's ranking, each line its partner,
-// reason and fix and then the row in the inventory's own columns: a file's
-// as its export has them, a stock source's id and row fields.
+// by partner in the board's order, then by the reason that drops each
+// first, in the board's ranking, each line its partner, reason and fix
+// and then the row in the inventory's own columns: a file's as its
+// export has them, a stock source's id and row fields. The inventory is
+// scored once (AcceptanceEach), a live source read once, and the lines
+// are written as they are taken from their groups, each cell made safe
+// for a spreadsheet (csvCell).
 func (h *Handler) fixes(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	in, err := h.inputOf(q)
@@ -403,79 +454,111 @@ func (h *Handler) fixes(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	req := in.req
-	req.Limit = contract.Value(int32(contract.MaxAcceptanceLimit))
 	if p := q.Get("profile"); p != "" {
 		req.Profiles = []string{p}
 	}
+	// A hit is one dropped row of one partner: its first reason, and the
+	// row in the inventory's own columns, shared by every partner's hit.
 	type hit struct {
 		partner, reason, fix string
-		row                  contract.AcceptanceRowResult
+		own                  []string
 	}
 	var hits []hit
-	var order []string
-	var first contract.Acceptance
-	for {
-		a, err := h.p.Acceptance(r.Context(), req)
-		if err != nil {
-			return err
-		}
-		if req.After == "" {
-			first = a
-		}
-		for _, row := range a.Rows {
-			for _, v := range row.Verdicts {
-				if v.Verdict == contract.VerdictDropped && len(v.Reasons) > 0 {
-					hits = append(hits, hit{v.Profile, v.Reasons[0].Reason, v.Reasons[0].Fix, row})
-				}
+	a, err := h.p.AcceptanceEach(r.Context(), req, func(row contract.AcceptanceRowResult) error {
+		var own []string
+		for _, v := range row.Verdicts {
+			if v.Verdict != contract.VerdictDropped || len(v.Reasons) == 0 {
+				continue
 			}
+			if own == nil {
+				own = in.ownLine(row)
+			}
+			hits = append(hits, hit{v.Profile, v.Reasons[0].Reason, v.Reasons[0].Fix, own})
 		}
-		if a.Next == "" {
-			break
-		}
-		req.After = a.Next
-	}
-	b, err := newBoard("", in, first)
+		return nil
+	})
 	if err != nil {
 		return err
 	}
+	b, err := newBoard("", in, a)
+	if err != nil {
+		return err
+	}
+	// A group a partner's reason, in the board's order.
+	group := map[string]int{}
 	for _, p := range b.Partners {
-		for _, rs := range p.Reasons {
-			order = append(order, p.Name+"\x00"+rs.Reason)
+		for _, rs := range p.all() {
+			if rs.Kind == reasonDropped {
+				group[p.Name+"\x00"+rs.Reason] = len(group)
+			}
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int {
-		return slices.Index(order, a.partner+"\x00"+a.reason) - slices.Index(order, b.partner+"\x00"+b.reason)
-	})
+	groups := make([][]hit, len(group))
+	for _, x := range hits {
+		g, ok := group[x.partner+"\x00"+x.reason]
+		if !ok { // a row's first reason is among its partner's reasons: unreachable
+			panic("fix list: " + x.partner + " drops a row for " + x.reason + ", which it does not rank")
+		}
+		groups[g] = append(groups[g], x)
+	}
 	header := in.header
 	if header == nil {
 		header = append([]string{"Source", "ID"}, vocab.RowFields...)
 	}
 	name := strings.TrimSuffix(cmp.Or(in.File, in.Name), ".csv")
+	if p := q.Get("profile"); p != "" {
+		name += "-" + p
+	}
 	name = strings.Map(func(c rune) rune {
 		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' {
 			return c
 		}
 		return '_'
 	}, name)
-	if p := q.Get("profile"); p != "" {
-		name += "-" + p
-	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`-fix-list.csv"`)
 	cw := csv.NewWriter(w)
-	_ = cw.Write(append([]string{"Partner", "Reason", "Fix"}, header...))
-	for _, x := range hits {
-		line := []string{x.partner, x.reason, x.fix}
-		if in.lines != nil && x.row.Source == "" {
-			line = append(line, in.lines[x.row.Row]...)
-		} else {
-			line = append(line, x.row.Source, x.row.ID)
-			for _, f := range vocab.RowFields {
-				line = append(line, x.row.Fields[f])
+	line := make([]string, 0, 3+len(header))
+	write := func(cells ...[]string) {
+		line = line[:0]
+		for _, cs := range cells {
+			for _, c := range cs {
+				line = append(line, csvCell(c))
 			}
 		}
 		_ = cw.Write(line)
 	}
+	write([]string{"Partner", "Reason", "Fix"}, header)
+	for _, g := range groups {
+		for _, x := range g {
+			write([]string{x.partner, x.reason, x.fix}, x.own)
+		}
+	}
 	cw.Flush()
 	return cw.Error()
+}
+
+// ownLine is row in its inventory's own columns: a file's line as its
+// export has it; a stock row's source, id and row fields.
+func (in *inventoryInput) ownLine(row contract.AcceptanceRowResult) []string {
+	if in.lines != nil && row.Source == "" {
+		return in.lines[row.Row]
+	}
+	out := make([]string, 0, 2+len(vocab.RowFields))
+	out = append(out, row.Source, row.ID)
+	for _, f := range vocab.RowFields {
+		out = append(out, row.Fields[f])
+	}
+	return out
+}
+
+// csvCell is s as a fix list's cell, safe to open in a spreadsheet: a
+// cell a spreadsheet would read as a formula, one that starts with =, +,
+// -, @, a tab or a carriage return, starts with a quote ('), which a
+// spreadsheet shows as text.
+func csvCell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
 }

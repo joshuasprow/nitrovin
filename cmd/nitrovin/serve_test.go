@@ -1019,6 +1019,9 @@ func (faulty) Stocked(context.Context, contract.StockedRequest) (contract.Stocke
 func (faulty) Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error) {
 	return contract.Acceptance{}, errors.New("injected fault")
 }
+func (faulty) AcceptanceEach(context.Context, contract.AcceptanceRequest, func(contract.AcceptanceRowResult) error) (contract.Acceptance, error) {
+	return contract.Acceptance{}, errors.New("injected fault")
+}
 func (faulty) SpineBundle() ([]byte, error) { return nil, errors.New("injected fault") }
 func (faulty) File(string) ([]byte, error)  { return nil, errors.New("injected fault") }
 

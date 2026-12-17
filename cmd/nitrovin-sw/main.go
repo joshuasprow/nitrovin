@@ -9,7 +9,7 @@
 // self.nitrovinDisk (disk.js) and the server through self.nitrovinGet and
 // self.nitrovinPost, and sets self.nitrovin:
 //
-//	serve(method, url, hxRequest, hxHistoryRestore, body) → Promise<{status, headers, body}>
+//	serve(method, url, hxRequest, hxHistoryRestore, body[, hxTarget]) → Promise<{status, headers, body}>
 //	load([{name, data: Uint8Array}], progress(text)) → Promise<{ok, message}>
 //	compile(file: File, progress(text)) → Promise<{ok, message}>
 //	inventory(name, data: Uint8Array) → Promise<{ok, message, href}>
@@ -58,9 +58,15 @@ func main() {
 	js.Global().Set("nitrovin", js.ValueOf(map[string]any{
 		"serve": js.FuncOf(func(_ js.Value, a []js.Value) any {
 			method, url, hx, restore, body := a[0].String(), a[1].String(), a[2].String(), a[3].String(), a[4].String()
+			// hxTarget is the last, and optional: a caller that names none
+			// asks for no fragment by its target.
+			var target string
+			if len(a) > 5 && a[5].Type() == js.TypeString {
+				target = a[5].String()
+			}
 			return promise(func() (any, error) {
 				turn.Lock()
-				return w.serve(method, url, hx, restore, body), nil
+				return w.serve(method, url, hx, restore, body, target), nil
 			}, collectBetween)
 		}),
 		"load": js.FuncOf(func(_ js.Value, a []js.Value) any {
@@ -142,7 +148,7 @@ func (w *worker) open() (*ui.Handler, error) {
 }
 
 // serve answers one request through the pages.
-func (w *worker) serve(method, url, hx, restore, body string) map[string]any {
+func (w *worker) serve(method, url, hx, restore, body, target string) map[string]any {
 	start := time.Now()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
@@ -177,6 +183,9 @@ func (w *worker) serve(method, url, hx, restore, body string) map[string]any {
 		}
 		if restore != "" {
 			req.Header.Set("HX-History-Restore-Request", restore)
+		}
+		if target != "" {
+			req.Header.Set("HX-Target", target)
 		}
 		h.ServeHTTP(rec, req)
 	}

@@ -189,10 +189,21 @@ fix list. B is built. It settles the three questions this ADR left open.
 - **The arrangement.** A trunk of pinstripe tape runs down from the
   plate, and each partner is tied to it by a stub, the partner that drops
   the most dollars first (the most parts, for an inventory without
-  prices). Its reasons hang under it in rows that wrap, so every reason
-  is in view at every width, ranked by dollars, then the rules it could
-  not decide and the fields it does not carry. On a narrow screen the
-  partners stack, as story 27 asks.
+  prices). Its reasons hang under it in a row that wraps: the drop
+  reasons, then the rules it could not decide, then the fields it does
+  not carry. The first four are in view, and an "N more" tag opens the
+  rest in place, without a script. On a narrow screen the partners
+  stack, as story 27 asks.
+- **The ranking.** Drop reasons run by dollars. A reason whose dollars
+  are $0, no price or a placeholder price, ranks as if each of its parts
+  were worth the inventory's mean list price per part (its list-price
+  dollars over its parts), not last: a reason that costs nothing on paper
+  because the price is missing is still parts a partner will not list.
+  The page orders by it and shows each reason's own dollars; the
+  answer's own ranking, by dollars, is unchanged.
+- **The empty states.** A partner that accepts every part says so
+  plainly, and an inventory with no row scored says so on a blank strip
+  instead of partners filled with zeros.
 - **The front view.** `/` opens on the seed's Demo Yard already scored,
   where the server loaded the seed. The VIN plate, part-number mode and
   the cards they fill stay on `/`, under the scoreboard, and the plate
@@ -205,6 +216,10 @@ What it breaks, knowingly:
   tags of their own, not on its material. The reasons are what the owner
   acts on, and a tag each, ranked, is what makes the first tag under the
   first partner the costliest fix.
+- **Composition rule 6's "nothing is kept behind a 'more' switch".** A
+  partner's reasons past the fourth are behind its "N more" tag. A
+  sideways row hid them with nothing to say so, and every reason in view
+  made a phone's board a wall of tags; the tag says how many there are.
 - **A partner's place follows the data.** The order is by dollars
   dropped, so a partner moves between inventories.
 
@@ -214,6 +229,9 @@ list, `/ui/fixes.csv` with the inventory page's own query (`demo`,
 `source` or `file`) and `profile` for one partner's: the dropped rows as
 CSV, grouped by partner in the board's order and then by the reason that
 drops each first, each line the partner, the reason and its fix, then the
-row in the inventory's own columns. A visitor's file's fix list is the
-worker's alone, as its page is. The Demo Yard's board and every server
-input's fix list work without JavaScript.
+row in the inventory's own columns, a cell a spreadsheet would read as a
+formula starting with a quote. It scores the inventory once, through
+`AcceptanceEach` (every row's verdict as it is scored), not once a page
+of `/v1/acceptance`'s rows. A visitor's file's fix list is the worker's
+alone, as its page is. The Demo Yard's board and every server input's
+fix list work without JavaScript.

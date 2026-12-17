@@ -1461,6 +1461,17 @@ button.linkish:active { transform: none; box-shadow: none; }
 .rtag .rn { font: var(--type-micro); letter-spacing: var(--track-micro); text-transform: uppercase; color: var(--manila-muted); }
 .rtag.undecided { outline: 2px dashed var(--manila-muted); outline-offset: -7px; }
 .rtag.not-carried { outline: 2px dotted var(--manila-muted); outline-offset: -7px; }
+/* A partner's reasons past the fourth are behind its "N more" tag, a
+   disclosure drawn as one more reason tag; open, it spans the row and
+   its tags wrap under it as the first four do. */
+.rmore { min-width: 0; }
+.rmore > details { height: 100%; margin: 0; padding: 0; border: 0; }
+.rmore:has(> details[open]) { grid-column: 1 / -1; }
+.rmore summary { list-style: none; cursor: pointer; font-weight: 400; height: 100%; box-sizing: border-box; }
+.rmore summary::-webkit-details-marker { display: none; }
+.rmore details[open] summary { display: inline-flex; width: min(100%, 12rem); height: auto; }
+.rmore .rtags { margin: 0; }
+.board-empty { margin: var(--s4) 0 0 var(--rail); }
 @media (max-width: 46rem) {
   .invplate { grid-template-columns: minmax(0, 1fr); padding-inline: 24px; }
   .invplate > * { grid-column: 1; grid-row: auto; }

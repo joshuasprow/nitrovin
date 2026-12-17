@@ -57,8 +57,9 @@ const (
 // try, and what the Developers dialog shows.
 type homePage struct {
 	// Board is the Demo Yard's scoreboard (board.go), over the plate on
-	// a whole page where the server offers it; "" on a fragment, which
-	// swaps the plate and its answer alone.
+	// a whole page where the server offers it, and on a fragment that fills
+	// the main; "" on a fragment plate.js swaps the plate and its answer
+	// from.
 	Board   template.HTML
 	Diagram *diagram
 	// Part is the page in part-number mode, nil in VIN mode, which then
@@ -223,7 +224,10 @@ func (h *Handler) home(r *http.Request) (view, error) {
 		return view{location: vinHref(surpriseVINs[rand.IntN(len(surpriseVINs))]), status: http.StatusSeeOther}, nil
 	}
 	page := &homePage{Stocked: stocked, DataMonth: info.DataMonth, DecoderVersion: info.DecoderVersion, Links: h.links(info), PartMode: partModeHref}
-	if !fragment(r) {
+	// The board is drawn on a whole page and on a fragment that fills the
+	// main (vocab.js's redraw, after the files change), not on one
+	// plate.js swaps the plate and its answer from.
+	if !fragment(r) || r.Header.Get("HX-Target") == strings.TrimPrefix(mainTarget, "#") {
 		b, err := h.homeBoard(r)
 		if err != nil {
 			return view{}, err

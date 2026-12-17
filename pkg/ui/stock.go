@@ -173,6 +173,18 @@ func (l *Library) decodeBatch(name string, vins []string, now time.Time) ([]cont
 // each page of rows (at most contract.MaxBatch VINs); it refuses in words
 // when the server cannot be reached.
 func (l *Library) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
+	return l.acceptanceFitter().Acceptance(ctx, req)
+}
+
+// AcceptanceEach is Acceptance scored once, each getting every row's
+// result in order (contract.Fitter.AcceptanceEach).
+func (l *Library) AcceptanceEach(ctx context.Context, req contract.AcceptanceRequest, each func(contract.AcceptanceRowResult) error) (contract.Acceptance, error) {
+	return l.acceptanceFitter().AcceptanceEach(ctx, req, each)
+}
+
+// acceptanceFitter is the fitter acceptance scores through, its VINs
+// decoded by the server.
+func (l *Library) acceptanceFitter() contract.Fitter {
 	f := l.fitter(l.state.Load())
 	f.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
 		d, _, err := l.decode(vin, year, now)
@@ -181,7 +193,7 @@ func (l *Library) Acceptance(ctx context.Context, req contract.AcceptanceRequest
 	f.DecodeBatch = func(vins []string, now time.Time) ([]contract.VINDecode, error) {
 		return l.decodeBatch("the inventory", vins, now)
 	}
-	return f.Acceptance(ctx, req)
+	return f
 }
 
 // stockDecode is a yard file's decodes as its stock.Source reads them.

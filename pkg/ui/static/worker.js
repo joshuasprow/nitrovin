@@ -380,7 +380,7 @@ async function serve(req) {
     await boot();
     const body = req.method === 'POST' ? await req.text() : '';
     const r = await self.nitrovin.serve(req.method, req.url, req.headers.get('HX-Request') || '',
-      req.headers.get('HX-History-Restore-Request') || '', body);
+      req.headers.get('HX-History-Restore-Request') || '', body, req.headers.get('HX-Target') || '');
     if (req.url.endsWith('/ui/files/remove')) forget();
     if (r.status >= 300 && r.status < 400 && r.headers.Location) {
       return Response.redirect(new URL(r.headers.Location, location.origin).href, r.status);

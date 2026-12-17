@@ -75,6 +75,10 @@ func (backend) Acceptance(context.Context, contract.AcceptanceRequest) (contract
 	return contract.Acceptance{}, contract.NewProblem(contract.InvalidRequest, "/profiles", "no profile is loaded in the stub")
 }
 
+func (b backend) AcceptanceEach(ctx context.Context, req contract.AcceptanceRequest, _ func(contract.AcceptanceRowResult) error) (contract.Acceptance, error) {
+	return b.Acceptance(ctx, req)
+}
+
 func (b backend) SpineBundle() ([]byte, error) {
 	if b.spines != nil {
 		b.spines.Add(1)
