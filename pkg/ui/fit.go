@@ -140,6 +140,9 @@ type partGroup struct {
 type ptDialog struct {
 	Hint, Spine string
 	Groups      []partGroup
+	// Find is the part type search in place of Groups (#440), nil
+	// otherwise.
+	Find *partFind
 }
 
 // Dialog is c's part types dialog: the vehicle's part types.

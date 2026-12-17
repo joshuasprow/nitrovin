@@ -237,7 +237,7 @@ function boot() {
 const PAGE = '/';
 // serverOnly is whether the server holds a file it keeps to itself
 // (#440): never published, so the page's answers are the server's.
-const serverOnly = config.files.some((f) => f.server_only);
+const serverOnly = (config.server_only || []).length > 0;
 const MOVED = '/ui/translate';
 const DOWNLOAD = '/ui/files/catalog';
 

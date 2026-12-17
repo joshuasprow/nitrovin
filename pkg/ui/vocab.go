@@ -674,7 +674,12 @@ type workerConfig struct {
 	// holds: never published, but the page's fit asks the server for
 	// their stock while the server holds the catalog (ADR 0019).
 	Stock []workerFile `json:"stock,omitempty"`
-	EPA   *Offer       `json:"epa,omitempty"`
+	// ServerOnly are the server's files its headers keep on the server
+	// (#440), each its name, kind and version: never published, so Files
+	// holds only what the worker may fetch, and the browser links no file
+	// that needs one of these.
+	ServerOnly []workerFile `json:"server_only,omitempty"`
+	EPA        *Offer       `json:"epa,omitempty"`
 	// Elements are the data month's public elements, which the worker
 	// lays a VIN's decode out by and names a translation's unchecked
 	// qualifiers by; ErrorTexts its error codes' texts, by code.
@@ -707,17 +712,13 @@ type workerFile struct {
 	Holds      string   `json:"holds,omitempty"`
 	Fields     []string `json:"fields,omitempty"`
 	Pin        []string `json:"pin,omitempty"`
-	// ServerOnly marks a file its header keeps on the server (#440):
-	// never published, so it has no URL, and the browser links no file
-	// that needs it.
-	ServerOnly bool `json:"server_only,omitempty"`
 }
 
 // configFile is f, a file as /v1/info lists it, as the worker's config
 // carries it, without a URL. It and served are one pair: a field the
 // pages read of a server's file is added to both, here.
 func configFile(f contract.VocabularyFile) workerFile {
-	w := workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version, Blake3: f.Blake3, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder, ServerOnly: f.ServerOnly}
+	w := workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version, Blake3: f.Blake3, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder}
 	if f.StockCounts != nil {
 		w.Holds, w.Fields, w.Pin = f.Source, f.Fields, f.Pin
 	}
@@ -727,7 +728,7 @@ func configFile(f contract.VocabularyFile) workerFile {
 // served is w as /v1/info lists the file, of kind kind: configFile's
 // inverse, over the fields the config carries.
 func (w workerFile) served(kind vocab.Kind) contract.VocabularyFile {
-	f := contract.VocabularyFile{Name: w.Name, Kind: string(kind), Version: w.Version, Blake3: w.Blake3, Spine: w.Spine, Vehicles: w.Vehicles, FiledUnder: w.FiledUnder, ServerOnly: w.ServerOnly}
+	f := contract.VocabularyFile{Name: w.Name, Kind: string(kind), Version: w.Version, Blake3: w.Blake3, Spine: w.Spine, Vehicles: w.Vehicles, FiledUnder: w.FiledUnder}
 	if kind == vocab.KindStock {
 		f.StockCounts = &contract.StockCounts{Source: w.Holds, Fields: w.Fields, Pin: w.Pin}
 	}
@@ -767,6 +768,11 @@ func ReadWorkerConfig(config []byte) (BrowserConfig, error) {
 	for _, f := range c.Stock {
 		info.Vocabularies = append(info.Vocabularies, f.served(vocab.KindStock))
 	}
+	for _, f := range c.ServerOnly {
+		v := f.served(vocab.Kind(f.Kind))
+		v.ServerOnly = true
+		info.Vocabularies = append(info.Vocabularies, v)
+	}
 	return BrowserConfig{Info: info, Offer: c.EPA, DataRelease: c.DataRelease, ErrorTexts: c.ErrorTexts}, nil
 }
 
@@ -805,10 +811,14 @@ func (h *Handler) serviceWorker(w http.ResponseWriter, info contract.Info) error
 			}
 			continue
 		}
-		w := configFile(f)
-		if !f.ServerOnly {
-			w.URL = FilePath(info, f)
+		if f.ServerOnly {
+			// Never published (#440): the browser learns only that it
+			// is there, what it is, and so what cannot link without it.
+			c.ServerOnly = append(c.ServerOnly, workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version})
+			continue
 		}
+		w := configFile(f)
+		w.URL = FilePath(info, f)
 		c.Files = append(c.Files, w)
 	}
 	config, err := json.Marshal(c)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -125,4 +126,54 @@ func TestServeServerOnly(t *testing.T) {
 		t.Errorf("translate through the server-only files: %d\n%s", status, body)
 	}
 	s.stop(t)
+
+	// Part-number mode over a catalog whose spine and heading vocabulary
+	// are server-only draws neither whole: its dialog searches, two
+	// characters at least, ten part types at most.
+	s = startServe(t, nil, "--vocab", serverOnlyCatalog(t), "--addr", "127.0.0.1:0")
+	base = "http://127.0.0.1:" + s.port
+	status, body = get("/?from.fitment.number=")
+	if status != 200 || !strings.Contains(body, `name="part.find"`) {
+		t.Fatalf("part mode's first page: %d\n%s", status, body)
+	}
+	for _, name := range []string{"Brake Rotor", "Engine", "Door Mirror", "Extra Part", `class="pthead"`, ">ENG<", ">FRT<", ">MIR<", ">ROT<"} {
+		if strings.Contains(body, name) {
+			t.Errorf("part mode's first page holds %q of the server-only files", name)
+		}
+	}
+	status, body = get("/?from.fitment.number=&part.find=extra")
+	if n := strings.Count(body, `<li data-part="extra-`); status != 200 || n == 0 || n > 10 {
+		t.Errorf("searching part types for \"extra\": %d, %d part types; want 1 to 10\n%s", status, n, body)
+	}
+	if status, body = get("/?from.fitment.number=&part.find=e"); strings.Contains(body, `<li data-part=`) {
+		t.Errorf("a one-character search answered part types: %d\n%s", status, body)
+	}
+	s.stop(t)
+}
+
+// serverOnlyCatalog is testdata/vocab/fitment copied to a directory, its
+// spine part-types given twelve more part types and marked server-only
+// with its heading vocabulary part-codes (#440).
+func serverOnlyCatalog(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"catalog-models", "catalog", "part-codes", "part-types"} {
+		b, err := os.ReadFile(filepath.Join(fitmentFixture, name+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "part-types" || name == "part-codes" {
+			head, rest, _ := strings.Cut(string(b), "\n")
+			b = []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
+		}
+		if name == "part-types" {
+			for i := range 12 {
+				b = append(b, fmt.Sprintf(`{"id":"extra-%02d","name":"Extra Part %02d"}`+"\n", i, i)...)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }

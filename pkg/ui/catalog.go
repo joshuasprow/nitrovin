@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -168,7 +171,13 @@ func (l *Library) Compile(src io.Reader, fileName string, size int64, scratch vo
 // compile compiles src into out, and opens what it wrote: the catalog,
 // not yet linked or committed. Its name must be none of others'.
 func (l *Library) compile(out CatalogWriter, src io.Reader, fileName string, size int64, files []*vocab.File, others []*held, scratch vocab.Scratch, progress func(string)) (*held, error) {
-	r := &readProgress{r: src, size: size, name: fileName, progress: progress}
+	// A catalog on a server-only spine or vocabulary (#440) is refused
+	// before a byte is compiled: the browser never holds that file.
+	br := bufio.NewReaderSize(src, 1<<16)
+	if why := l.serverOnlyAmong(catalogLinks(br), files); why != "" {
+		return nil, &pageError{Status: http.StatusConflict, Message: fileName + " is not compiled here: " + why}
+	}
+	r := &readProgress{r: br, size: size, name: fileName, progress: progress}
 	w := &writeProgress{w: out, name: fileName, progress: progress}
 	progress("Reading " + fileName + "…")
 	if _, err := vocab.Compile(w, l.month, files, r, fileName, scratch, vocab.CompileOptions{Writer: l.info.DecoderVersion}); err != nil {
@@ -195,6 +204,24 @@ func (l *Library) compile(out CatalogWriter, src io.Reader, fileName string, siz
 	return &held{name: f.Name, catalog: true, file: f, rec: Record{
 		Name: f.Name, FileName: fileName, Blake3: hex.EncodeToString(f.Hash[:]), Size: int(w.n), Stored: l.now().UTC().Truncate(time.Second),
 	}}, nil
+}
+
+// catalogLinks are the files a JSON Lines catalog's header names, its
+// spine, vehicle and filed-under vocabularies, peeked from br's first
+// line without reading past it; none when it does not read, which the
+// compile then says.
+func catalogLinks(br *bufio.Reader) []string {
+	b, _ := br.Peek(br.Size())
+	line, _, _ := bytes.Cut(b, []byte("\n"))
+	var head struct {
+		Spine      string `json:"spine"`
+		Vehicles   string `json:"vehicles"`
+		FiledUnder string `json:"filed_under"`
+	}
+	if json.Unmarshal(line, &head) != nil {
+		return nil
+	}
+	return []string{head.Spine, head.Vehicles, head.FiledUnder}
 }
 
 // storageError is err, met compiling or storing fileName, in words: a

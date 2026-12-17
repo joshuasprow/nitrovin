@@ -221,6 +221,8 @@ func TestServerOnlyHeader(t *testing.T) {
 	}{
 		{`{"format":1,"kind":"spine","name":"p","version":"1","server_only":true}`, true, ""},
 		{`{"format":1,"kind":"extension-set","name":"e","version":"1","server_only":true}`, true, ""},
+		{`{"format":1,"kind":"vocabulary","name":"v","version":"1","subject":"vehicle","fields":["make"],"server_only":true}`, true, ""},
+		{`{"format":1,"kind":"profile","name":"pr","version":"1","vehicles":{"name":"vpic"},"parts":{"name":"p"},"server_only":true}`, true, ""},
 		{`{"format":1,"kind":"vocabulary","name":"v","version":"1","subject":"part","fields":["c"],"spine":"p","server_only":false}`, false, ""},
 		{`{"format":1,"kind":"spine","name":"p","version":"1","server_only":"yes"}`, false, "/server_only: must be true or false"},
 		{`{"format":1,"kind":"catalog","name":"c","version":"1","spine":"p","vehicles":"vpic","server_only":true}`, false, `unknown field "server_only"`},

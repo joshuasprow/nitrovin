@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -540,8 +541,13 @@ const serverTypeAsks = 8
 // server's catalog has a fitment of it: a one-line page of the catalog's
 // lines of the type, asked of the server once per type and at most
 // serverTypeAsks at a time. Known is false when any ask failed; a failed
-// ask is not kept, so a later page asks again.
+// ask is not kept, so a later page asks again. It asks nothing, and
+// knows nothing, while the catalog's spine is server-only (#440): one
+// ask per type would page the spine out.
 func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
+	if slices.ContainsFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == l.serverCatalog.Spine }) {
+		return nil, false
+	}
 	var (
 		wg     sync.WaitGroup
 		failed atomic.Bool
@@ -600,15 +606,54 @@ func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock
 func (l *Library) ServerOnly() []contract.VocabularyFile { return l.serverOnly }
 
 // needsServerOnly is why f cannot link in this browser: a file it maps
-// onto or names, its spine or a profile's vocabularies, is one the
-// server keeps to itself (#440) and no file of that name is among files.
+// onto or names is one the server keeps to itself (#440) and no file of
+// that name is among files. Those are its spine; a catalog's vehicle and
+// filed-under vocabularies, compiled or not; a profile's vocabularies;
+// and the extension sets its mappings or extensions name (ext:<set>/…).
 // "" when it needs none. Such a file is withheld, the server's as the
 // browser opens and a picked one refused, rather than linked short.
 func (l *Library) needsServerOnly(f *vocab.File, files []*vocab.File) string {
-	names := []string{f.Spine}
+	if len(l.serverOnly) == 0 {
+		return ""
+	}
+	names := []string{f.Spine, f.Vehicles, f.FiledUnder}
 	if f.Profile != nil {
 		names = append(names, f.Profile.Vehicles.Name, f.Profile.Parts.Name)
 	}
+	sets := map[string]bool{}
+	for i := range f.Entries {
+		for _, m := range f.Entries[i].Mappings {
+			if s := extSet(m.Ext); s != "" {
+				sets[s] = true
+			}
+		}
+	}
+	for _, x := range f.Extensions {
+		if s := extSet(x.MakeExt); s != "" && s != f.Name {
+			sets[s] = true
+		}
+	}
+	for _, s := range slices.Sorted(maps.Keys(sets)) {
+		names = append(names, s)
+	}
+	return l.serverOnlyAmong(names, files)
+}
+
+// extSet is the extension set an extension reference (ext:<set>/<id>)
+// names, "" for none.
+func extSet(ref string) string {
+	rest, ok := strings.CutPrefix(ref, "ext:")
+	if !ok {
+		return ""
+	}
+	set, _, _ := strings.Cut(rest, "/")
+	return set
+}
+
+// serverOnlyAmong is why a file naming names cannot load in this
+// browser: the first of them that is a server-only file of the server's
+// (#440) with no file of its name among files; "" for none.
+func (l *Library) serverOnlyAmong(names []string, files []*vocab.File) string {
 	for _, n := range names {
 		if n == "" || slices.ContainsFunc(files, func(g *vocab.File) bool { return g.Name == n }) {
 			continue

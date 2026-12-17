@@ -1748,9 +1748,14 @@ translation, unless its header says `"server_only": true`
 ([The six kinds](#the-six-kinds)). A server-only file is left out of
 the Service Worker's files and its files panel. A server file that needs
 one, a part vocabulary on a server-only spine or a profile speaking a
-server-only vocabulary, is withheld from the browser too, listed in the
-panel with why; a file a visitor picks that needs one is refused with the
-same words, since the browser would link it short. While the server holds
+server-only vocabulary or extension set, is withheld from the browser
+too; a file a visitor picks that needs one, and a catalog a visitor
+compiles on a server-only spine or vocabulary, is refused, naming the
+server-only file, since the browser would link it short. A catalog whose
+spine or heading vocabulary is server-only gets no part types dialog
+listing every type in part-number mode: the dialog is a search instead,
+at least 2 characters of a part type's name or code, answering at most
+10 types by name, with no headings, with or without JavaScript. While the server holds
 any server-only file, the page at `/` is the server's answer, not the
 browser's, so its "Also known as" and parts that fit still name what those
 files reach. A visitor's own files still load, and their entry lists
