@@ -194,4 +194,29 @@ func TestServeSeed(t *testing.T) {
 	if r := cli(t, []string{"NITROVIN_SEED=maybe"}, "", "serve", "--addr", "127.0.0.1:0"); r.exit != 2 || r.stdout != "" || !strings.Contains(r.stderr, `NITROVIN_SEED="maybe": want true or false`) {
 		t.Errorf("NITROVIN_SEED=maybe: exit %d, stdout %q, stderr %q; want exit 2 and the usage", r.exit, r.stdout, r.stderr)
 	}
+
+	// A file of yours the seed no longer links to stops serve, the fault
+	// naming what loaded the seed: a demo-part-types with one id.
+	spine, err := os.ReadFile(filepath.Join(demoDir, "demo-part-types.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, _, _ := strings.Cut(string(spine), "\n")
+	short := filepath.Join(t.TempDir(), "demo-part-types.jsonl")
+	if err := os.WriteFile(short, []byte(header+"\n"+`{"id":"engine"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		env  []string
+		args []string
+		from string
+	}{
+		{nil, []string{"--seed"}, "--vocab with --seed: "},
+		{[]string{"NITROVIN_SEED=true"}, nil, "--vocab with NITROVIN_SEED: "},
+	} {
+		r := cli(t, c.env, "", append([]string{"serve", "--addr", "127.0.0.1:0", "--vocab", short}, c.args...)...)
+		if r.exit != 1 || !strings.HasPrefix(problem(t, r).Detail, c.from) {
+			t.Errorf("serve %q with %q and a short spine: exit %d, stderr %q; want exit 1 and a problem starting %q", c.args, c.env, r.exit, r.stderr, c.from)
+		}
+	}
 }

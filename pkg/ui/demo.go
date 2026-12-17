@@ -237,7 +237,7 @@ func (h *Handler) demoPanel() *demoView {
 	if v.Refused = demoServerRefusal(h.serverFiles()); v.Refused != "" {
 		return v
 	}
-	held := 0
+	held, doubled := 0, false
 	for _, f := range h.lib.Files() {
 		df := d.file(f.Name)
 		if f.Catalog && df == nil {
@@ -248,6 +248,13 @@ func (h *Handler) demoPanel() *demoView {
 			continue
 		}
 		v.Stale = append(v.Stale, f.Name)
+		// A file the server has held since this browser loaded it (a
+		// demo loaded before the server's --seed) is left out, faulted:
+		// the demo is not held until a refresh removes it.
+		if server[f.Name] {
+			doubled = true
+			continue
+		}
 		hash := f.Blake3
 		if f.Catalog {
 			hash = f.Source
@@ -256,7 +263,7 @@ func (h *Handler) demoPanel() *demoView {
 			held++
 		}
 	}
-	if held == len(d.files)-len(server) {
+	if !doubled && held == len(d.files)-len(server) {
 		v.Held, v.Stale = true, nil
 		return v
 	}

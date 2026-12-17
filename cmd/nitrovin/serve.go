@@ -60,11 +60,11 @@ func init() {
 				if err := checkOrigin(*cors); err != nil {
 					return usageError(err.Error())
 				}
-				on, err := seedOn(fs, *seed, e.getenv)
+				from, err := seedOn(fs, *seed, e.getenv)
 				if err != nil {
 					return usageError(err.Error())
 				}
-				e.seed = on
+				e.seed = from
 				return serve(e, listenAddr(*addr, e.getenv), *cors)
 			}
 		},
@@ -86,25 +86,32 @@ func checkOrigin(origin string) error {
 	return nil
 }
 
-// seedOn is whether serve loads the seed (#448): --seed when given, else
+// seedOn is what has serve load the seed (#448), "--seed" or
+// "NITROVIN_SEED", "" for nothing: --seed when given, else
 // $NITROVIN_SEED, a boolean as strconv.ParseBool reads it, else not. A
 // deploy turns it on with the variable where a release before --seed may
 // run the same command, which an unknown flag stops.
-func seedOn(fs *flag.FlagSet, flagged bool, getenv func(string) string) (bool, error) {
+func seedOn(fs *flag.FlagSet, flagged bool, getenv func(string) string) (string, error) {
 	given := false
 	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "seed" })
 	if given {
-		return flagged, nil
+		if flagged {
+			return "--seed", nil
+		}
+		return "", nil
 	}
 	v := getenv("NITROVIN_SEED")
 	if v == "" {
-		return false, nil
+		return "", nil
 	}
 	on, err := strconv.ParseBool(v)
 	if err != nil {
-		return false, fmt.Errorf("NITROVIN_SEED=%q: want true or false", v)
+		return "", fmt.Errorf("NITROVIN_SEED=%q: want true or false", v)
 	}
-	return on, nil
+	if on {
+		return "NITROVIN_SEED", nil
+	}
+	return "", nil
 }
 
 // listenAddr is the address serve listens on: --addr, then :$PORT, then

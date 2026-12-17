@@ -132,7 +132,7 @@ jobs:
             "pkg/ui "{TestPageDemoVPIC,TestDemoVPICNotOffered,TestPageBadVIN}
             "pkg/nitrovin TestAcceptance" "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
             "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
-            "cmd/nitrovin "{TestServeSeed,TestWorkerDemoSeed} "pkg/ui "{TestSeed,TestDemoPanelSeed}
+            "cmd/nitrovin "{TestServeSeed,TestWorkerDemoSeed} "pkg/ui "{TestSeed,TestDemoPanelSeed} "pkg/vocab TestOpenWith"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

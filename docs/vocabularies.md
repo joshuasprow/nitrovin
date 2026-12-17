@@ -1589,8 +1589,10 @@ demo differs, the dialog offers **Refresh demo**. Beside a server that
 loaded [the seed](#the-seed) (`serve --seed`), which holds the demo's
 spine, vocabularies and extension set with the demo's own bytes, Load
 demo loads the rest, the catalog, the shelf and the yard, and Remove demo
-removes those; a server file named like a demo file but with other bytes
-refuses the offer, in words. **On a server**, it
+removes those; a browser that loaded the whole demo before its server had
+the seed is offered Refresh demo, which removes its copies of the server's
+files. A server file named like a demo file but with other bytes refuses
+the offer, in words. **On a server**, it
 loads like any directory, for `/v1/fit`, stdio and MCP over the same data:
 
 ```sh

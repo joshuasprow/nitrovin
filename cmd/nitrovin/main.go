@@ -90,9 +90,9 @@ type env struct {
 	// vocab is every --vocab, the root's then the command's; none means
 	// $NITROVIN_VOCAB.
 	vocab []string
-	// seed is serve's --seed: load the seed built in (ui.Seed) beside
-	// vocab.
-	seed bool
+	// seed is what had serve load the seed built in (ui.Seed) beside
+	// vocab, "--seed" or "NITROVIN_SEED"; "" loads none.
+	seed string
 	// loaded are the Translators load made, closed when the command ends:
 	// a connector's pool (ADR 0020) is released however the command
 	// stops, serve's shutdown and stdio's and MCP's end of input included.
@@ -307,8 +307,8 @@ func (e *env) load() (*nitrovin.Translator, []byte, error) {
 		}
 	}
 	var files []*vocab.File
-	if e.seed {
-		from += " with --seed"
+	if e.seed != "" {
+		from += " with " + e.seed
 		var seed []*vocab.File
 		if seed, err = ui.Seed(); err == nil {
 			files, err = vocab.OpenWith(seed, paths...)
