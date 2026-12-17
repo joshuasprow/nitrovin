@@ -15,10 +15,17 @@ and the answer is the part's tag and its vehicles (part-answer).
 What developers need is behind the foot's Developers button (developers,
 decode.html), and the VINs to try behind the VINs button over the plate
 (chips). No inline script or style: CSP refuses both, so every position
-is a class on a fixed grid of 17 columns. */}}
+is a class on a fixed grid of 17 columns.
+Over it all, where the server offers the Demo Yard, is its scoreboard
+(board.html), the page's front view (ADR 0030): the plate is its
+drill-down, and takes no autofocus under it, so a phone opens on the
+board. */}}
 {{define "home" -}}
-<h1 class="visually-hidden">{{if .Part}}Part number lookup{{else}}VIN decoder{{end}}</h1>
-<div id="lookup" class="stage lookup">
+{{if .Board}}<h1 class="visually-hidden">Inventory and partners</h1>
+{{.Board}}
+<h2 class="visually-hidden">{{if .Part}}Part number lookup{{else}}VIN decoder{{end}}</h2>
+{{else}}<h1 class="visually-hidden">{{if .Part}}Part number lookup{{else}}VIN decoder{{end}}</h1>
+{{end}}<div id="lookup" class="stage lookup">
 {{template "modes" .}}
 {{if .Part}}{{template "part-plate" .Part}}{{else}}{{template "plate" .}}{{end}}
 </div>
@@ -131,7 +138,7 @@ positions in words. */}}
 {{range .Diagram.Cells}}<span class="cell g-{{.Group}}{{if .Char}} filled{{end}}{{if .Bad}} bad{{end}}"><span class="ch">{{.Char}}</span></span>
 {{end}}</div>
 <label for="from-vin" class="visually-hidden">VIN</label>
-<input type="text" id="from-vin" name="from.vin" value="{{.Diagram.VIN}}" placeholder="Type a VIN" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus aria-describedby="{{if .Diagram.Wrong}}vin-wrong {{end}}answer"{{if .Diagram.Wrong}} aria-invalid="true"{{end}}>
+<input type="text" id="from-vin" name="from.vin" value="{{.Diagram.VIN}}" placeholder="Type a VIN" autocomplete="off" autocapitalize="characters" spellcheck="false"{{if not (and .Board (eq .Diagram.VIN ""))}} autofocus{{end}} aria-describedby="{{if .Diagram.Wrong}}vin-wrong {{end}}answer"{{if .Diagram.Wrong}} aria-invalid="true"{{end}}>
 </div>
 </div>
 <button type="submit" class="decode">Decode</button>

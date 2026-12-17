@@ -89,8 +89,9 @@ Success is:
   slices ([#418](https://github.com/joshuasprow/nitrovin/issues/418)).
   The inventory input is in the Vocabularies dialog: a visitor's own CSV,
   kept in the browser, the seed's Demo Yard and a deployer's stock
-  sources, each scored on `/ui/inventory` in a plain table a partner
-  until the scoreboard lands. Until it does the page opens on the plate.
+  sources, each scored on `/ui/inventory` as the scoreboard, with its fix
+  list as CSV. The page opens on the Demo Yard's scoreboard, over the
+  plate.
 - A visitor loads their own inventory and vocabulary files, EPA's
   vocabulary, or the seed data, each in one press.
 - Every view's state is in the URL, so a deep link reopens it.

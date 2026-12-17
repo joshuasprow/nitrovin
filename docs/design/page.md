@@ -17,7 +17,7 @@ Each part has one of two standings.
 | Standing | Parts | What it means for a change |
 | --- | --- | --- |
 | **Signature** | The VIN input, and the four materials: aluminum plates, vinyl tape, manila tags, thermal paper | These are the page's identity. New UI is built from them, and a change keeps every rule below. |
-| **Good enough** | What a decoded card holds, where the brackets and leader lines run, the dialogs, and the forms and inputs | These work and stay as they are. A change fixes a bug or follows a signature part; it does not rearrange them. |
+| **Good enough** | What a decoded card holds, where the brackets and leader lines run, the dialogs, the forms and inputs, and the scoreboard | These work and stay as they are. A change fixes a bug or follows a signature part; it does not rearrange them. |
 
 ## Ground rules
 
@@ -119,6 +119,11 @@ Where the maintainer later changed a rule knowingly, the rule says so after
    ledger, the picker, then the candidates. On a phone that pushes the
    candidates down by the ledger's height, which is accepted: the page
    reads, draws and takes the Tab key in one order at every width.*
+   *Ruled, 2026-12-17: on the scoreboard (#430) a partner's money is on
+   its tag, and its drop reasons hang under the tag, a small tag each,
+   not on its material. It is a knowing break of this rule: the reasons
+   are what an owner acts on, and a tag each, ranked by dollars, puts the
+   costliest fix of the partner that loses the most first.*
 5. **One shape at every width.** A component is the same thing at 390,
    768 and 1280 px. It wraps or scrolls; it does not turn into another
    kind of control. A control has a largest width and keeps it: it does
@@ -159,6 +164,11 @@ Where the maintainer later changed a rule knowingly, the rule says so after
    print, a folded value past 160 characters is cut to two lines and
    opens in place, without a script: a knowing, narrow
    exception to "nothing is kept behind a 'more' switch".*
+   *Ruled, 2026-12-17: the scoreboard's partners are rows stacked down
+   the page, and each partner's reason tags wrap into as many rows as
+   they need, rather than scroll sideways (#430). A sideways row left
+   the low-dollar reasons past the fourth out of sight at 1280 px; every
+   reason is in view at every width.*
 7. **What belongs together is joined, and a line crosses nothing.** A line
    runs from a card to its word, and from what was asked to what answers
    it; a tag hangs from what it names; a control's tape touches the
@@ -184,6 +194,11 @@ Where the maintainer later changed a rule knowingly, the rule says so after
    word, and in Chrome 158 those drop the section's reading-flow to the
    markup's order, so the Tab key goes to the names before the
    candidates (TestStockStrip, without scripts).*
+   *Ruled, 2026-12-17: the scoreboard (#430) is drawn as the counter is.
+   One trunk leaves the inventory's plate at its bottom edge and goes
+   straight down the rail, each partner's tag tied to it by a stub into
+   its eyelet; each reason tag hangs from what is above it by a short
+   line into its own eyelet.*
 8. **What opens hangs from its control and overlaps the page.** A list or a
    note opened from a control is anchored to it, no wider than it where it
    is a list, and lies over what is beneath. It does not push the page
@@ -1398,18 +1413,66 @@ Every other control is plain and small.
   switch's two keys are joined, by design. The header's and the foot's
   keys are 26 to 28 px high at every width.
 
+## Good enough: the scoreboard
+
+An inventory scored (#430, ADR 0030's amendment of 2026-12-17) is tags on
+a trunk ([board.html](../../pkg/ui/board.html)). The maintainer picked it
+from three variants on the real page (A, a thermal print per partner in a
+row; B, this; C, a plate and one fix list), recorded on
+[#430](https://github.com/joshuasprow/nitrovin/issues/430). The same board
+draws every input: the Demo Yard on `/` and on
+`/ui/inventory?demo=demo-yard`, a stock source, and a visitor's file,
+which the worker scores. `/` opens on the Demo Yard's, where the server
+loaded the seed, over the plate and its cards, and the plate takes no
+autofocus under it; the worker's `/` asks the server for it
+(`/ui/board`).
+
+- **The inventory is a plate**, what was given, as wide as the page's
+  stage: "Inventory" struck at its leading end in the label face, the
+  name large in the data face, and the facts under it (the file, the rows
+  read, what reading skipped, the list-price total, and "every value
+  invented" for the Demo Yard). Its keys of metal sit at its trailing
+  end: **Load your own**, which opens the Vocabularies dialog where a
+  visitor's file loads; **Fix list · CSV**, a link; and **Calls**, every
+  partner's. Under 46 rem the plate stacks, its keys under its facts.
+- **A partner is a tag laid long**, tied by a stub to the trunk that
+  runs down the rail from the plate's bottom edge. The partner that drops
+  the most dollars is first, the most parts for an inventory without
+  prices; a tie keeps the profiles' order. Its name is on label tape; its
+  ink is the money, the dollars accepted of the total, displayed, then
+  the parts, then the drops and the undecided. At its trailing end are
+  two keys of label tape: **Fix list**, its own, and **API · MCP · link**,
+  which opens its calls. The calls are not a stock strip: the second
+  tape means stock, and only stock. Under 46 rem the ink and the keys
+  sit under the name.
+- **A reason is a small manila tag**, hung from what is above it by a
+  short line into its eyelet, in rows that wrap: as many columns of
+  12 rem as fit, 8.5 rem under 46 rem. Its code is on label tape, then
+  its dollars displayed, its parts and the parts it drops after another
+  reason, and its fix. The drop reasons come first, in the answer's
+  ranking by dollars; then the rules the partner could not decide,
+  ringed dashed and said undecided, not dropped; then the fields it does
+  not carry, ringed dotted.
+- **The calls** are a dialog each, as the Developers dialog's snippets
+  are: the link, the `/v1/acceptance` request (an inventory's rows
+  shown by its first, said so), the MCP call and the CLI command; the
+  board's own ends with the answer's JSON.
+- **The fix list** is `/ui/fixes.csv`, by the inventory page's query and
+  `profile` for one partner's: every dropped row, grouped by partner in
+  the board's order, then by the reason that drops it first, in the
+  partner's ranking; a line is the partner, the reason and its fix, then
+  the row in the inventory's own columns (a stock source's: its source,
+  its id and the row fields). A file's is the worker's alone.
+
 ## Good enough: the inventory page
 
-`/ui/inventory` is an inventory's input scored (#429), drawn as a
-vocabulary's entries are: plain, on the ground, until the scoreboard is
-built (ADR 0030). It is not the page's front view, and takes none of the
-four materials of its own.
+`/ui/inventory` is an inventory's input scored (#429): its scoreboard
+(above) over what sets how it is read, drawn as a vocabulary's entries
+are, plainly on the ground. With no input it lists the inputs, as the
+Vocabularies dialog does.
 
-- **What is scored:** the `h1` names the file, the Demo Yard or the stock
-  source; a sentence says what it is (the Demo Yard's says every value in
-  it is invented), and a second what reading found: the rows read, the
-  blank lines skipped, the rows kept whose cells are too many or too few,
-  and those whose price cannot be read.
+- **What is scored** is the scoreboard's plate: the `h1`, hidden, names
+  the file, the Demo Yard or the stock source.
 - **The column map** (a visitor's file only): a page's own table in a
   panel, a row a column: its header, its first three values in the data
   face, and a select of the row fields, with a hint of how it was placed
@@ -1417,11 +1480,7 @@ four materials of its own.
   Under it the fields no column holds, then a filter's row: the part
   vocabularies the part codes and interchange numbers are entries of, a
   checkbox for a file that carries no prices, and Score.
-- **The score:** an `h2` naming what was scored, then per profile an
-  `h3`, and tables in panels: its dollars and parts by verdict, its drop
-  reasons ranked by dollars with each fix, the rules it could not decide,
-  and the fields it does not carry. The request and its answer's JSON are
-  in a disclosure after them. A refusal is the error's rule and words.
+- A refusal is the error's rule and words, in place of the board.
 - A visitor's file ends with its Remove key.
 
 ## Building something new

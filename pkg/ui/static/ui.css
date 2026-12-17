@@ -202,19 +202,18 @@ summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
 .wide, .scroll { overflow-x: auto; }
 /* A page's own table sits in a panel, as a note does: on the metal's edge
    and a soft shadow. */
-main > .wide, .column-map > .wide, .profile-score > .wide { padding: .25rem 1rem 1rem; background: var(--card-bg); border: 2px solid var(--steel); border-radius: 4px; box-shadow: 0 3px 0 var(--steel-dark), 0 8px 16px rgb(0 0 0 / .25); }
+main > .wide, .column-map > .wide { padding: .25rem 1rem 1rem; background: var(--card-bg); border: 2px solid var(--steel); border-radius: 4px; box-shadow: 0 3px 0 var(--steel-dark), 0 8px 16px rgb(0 0 0 / .25); }
 .wide table { font-size: 13px; }
 caption { text-align: left; font-weight: 600; padding: .5rem 0; }
 
 /* The inventory (inventory.html, #429): its column map, a page's own
-   table and a filter's row of fields under it; the score, a table a
-   profile, plainly, until the scoreboard replaces it. */
-.column-map > .wide, .profile-score > .wide { margin: .5rem 0 1rem; }
+   table and a filter's row of fields under it, under its scoreboard
+   (below). */
+.column-map > .wide { margin: .5rem 0 1rem; }
 .column-map td.mono { overflow-wrap: break-word; min-width: 8rem; }
 .column-map .check { align-self: end; padding-bottom: .4rem; }
 .column-map .check label { font-weight: 400; }
-.inventory-read, .inventory-what { margin: .5rem 0; }
-table.counts td, table.reasons td:nth-child(n+3), table.undecided td:nth-child(n+3), table.not-carried td:nth-child(3) { font-family: var(--cell-font); white-space: nowrap; }
+.inventory-read { margin: .5rem 0; }
 
 /* The vocabularies (vocab.html). */
 .scroll { margin: .5rem 0 1rem; }
@@ -1411,4 +1410,67 @@ button.linkish:active { transform: none; box-shadow: none; }
     background: radial-gradient(circle at 50% 9px, var(--ring-pale) 0 8px, transparent 8.5px), linear-gradient(var(--ring-pale), var(--ring-pale)) 50% 0 / 3px 100% no-repeat; }
   .live .cell.he::after { right: -11px; top: 0; bottom: -16px;
     background: radial-gradient(circle at 50% calc(100% - 9px), var(--ring-pale) 0 8px, transparent 8.5px), linear-gradient(var(--ring-pale), var(--ring-pale)) 50% 0 / 3px 100% no-repeat; }
+}
+
+/* The scoreboard (board.html, #430): tags on a trunk. The inventory is a
+   plate of metal, what was given: "Inventory" struck at its leading end,
+   its name large and its facts under it, its keys at its trailing end.
+   From its bottom edge a trunk of pinstripe tape runs down the rail, and
+   each partner is a tag laid long tied to it by a stub into its eyelet,
+   as a candidate is: its name on label tape, its money in ink, and at its
+   trailing end two keys of label tape, its fix list and its calls, which
+   are its own and not a stock strip. Under a partner its reasons hang, a
+   small manila tag each on a short line, in rows that wrap: every reason
+   is in view at every width. An undecided rule's tag is ringed dashed, a
+   field not carried ringed dotted. Under 46rem the plate stacks, and a
+   partner's tag puts its ink and its keys under its name. */
+.board { --rail: 20px; --lead: 28px; --trunk: var(--c-vds); max-width: 62rem; margin: 0 auto var(--s5); }
+.board p { margin: 0; }
+.invplate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s1) var(--s4); align-items: center; padding: var(--s4) 30px; --ring: var(--ring-pale); }
+.board .ilab { grid-column: 1; grid-row: 1 / span 2; margin: 0; padding: 0; border: 0; font: 900 11px var(--label-font); letter-spacing: .1em; text-transform: uppercase; color: var(--on-metal); text-shadow: var(--emboss); }
+.iname { grid-column: 2; font: 700 clamp(18px, 3.4cqw, 30px)/1.1 var(--cell-font); color: var(--on-metal); text-shadow: var(--emboss); overflow-wrap: anywhere; }
+.ifacts { grid-column: 2; font: var(--type-value-b); color: var(--on-metal); }
+.ikeys { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; }
+/* A link that is a key of metal, as a button is. */
+.mkey { display: inline-flex; align-items: center; box-sizing: border-box; padding: .45rem .9rem; font: var(--type-key); letter-spacing: var(--track-key); text-transform: uppercase; text-decoration: none; color: var(--on-metal); text-shadow: 0 1px 0 rgb(255 255 255 / .8);
+  background: var(--metal); border: 1px solid var(--steel); border-radius: 3px; box-shadow: var(--raised); }
+.mkey:active { background: var(--alu-in); transform: translateY(2px); box-shadow: var(--pressed); }
+.prows { list-style: none; margin: 0 0 0 var(--rail); padding: 0; }
+.prow { position: relative; padding-top: var(--s4); }
+.prow::after, .prow::before { content: ""; position: absolute; z-index: 2; background: var(--trunk); pointer-events: none; }
+.prow::after { left: calc(8px - var(--rail)); top: 0; bottom: 0; width: 5px; box-shadow: -1px 0 0 rgb(255 255 255 / .4), 1.5px 0 1px rgb(8 7 15 / .3); }
+.prow:last-child::after { bottom: auto; height: calc(var(--s4) + var(--row) / 2 + 2.5px); border-bottom-left-radius: 2.5px; }
+.prow::before { left: calc(13px - var(--rail)); top: calc(var(--s4) + var(--row) / 2 - 2.5px); width: calc(var(--rail) - 2px); height: 5px; border-radius: 0 2.5px 2.5px 0; box-shadow: 0 -1px 0 rgb(255 255 255 / .4), 0 2px 1px rgb(8 7 15 / .3); }
+.pline { display: grid; grid-template-columns: var(--lead) minmax(9rem, 15rem) minmax(0, 1fr) auto; min-height: var(--row); }
+.board .pline .numtape { grid-column: 2; font: var(--type-head); letter-spacing: var(--track-tape); overflow-wrap: anywhere; }
+.pline .ink { grid-column: 3; font: var(--type-value); }
+.pline .dsp { font: var(--type-display); }
+.pline .tkeys { grid-column: 4; align-self: center; padding: 6px var(--inset); }
+/* A key on a tag: a strip of black label tape, raised as every control;
+   pressed, flush. */
+.tkeys { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.tkey { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 28px; padding: 0 10px; font: var(--type-key); letter-spacing: var(--track-key); text-transform: uppercase; text-decoration: none; color: var(--on-tape); text-shadow: var(--tape-emboss); --ring: var(--ring-pale);
+  background: var(--tape); border: 0; border-top: 1px solid var(--tape-lit); border-bottom: 1px solid var(--tape-edge); border-radius: 2px; box-shadow: var(--lift-raised); }
+.tkey:active { --key: var(--tape-in); transform: translateY(2px); background: var(--tape-in); box-shadow: var(--pressed); }
+.rtags { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--s3); margin: 0 0 0 var(--lead); padding: var(--s3) 0 var(--s2); }
+.rtag { display: flex; flex-direction: column; gap: var(--s1); margin: 0; padding: 28px var(--inset) var(--inset); font: var(--type-value); }
+.rtag::after { content: ""; position: absolute; z-index: 1; left: calc(50% - 2px); top: calc(-1 * var(--s3)); height: calc(var(--s3) + 10px); width: 4px; border-radius: 2px; background: var(--trunk); pointer-events: none; }
+.rtag .rtape { margin: 0 calc(-1 * var(--inset)) var(--s1); padding: 4px var(--inset); font: var(--type-value-b); color: var(--on-tape); text-shadow: var(--tape-emboss); overflow-wrap: anywhere;
+  background: var(--tape); border-top: 1px solid var(--tape-lit); border-bottom: 3px solid var(--tape-edge); }
+.rtag .dsp { font: var(--type-display); }
+.rtag .rn { font: var(--type-micro); letter-spacing: var(--track-micro); text-transform: uppercase; color: var(--manila-muted); }
+.rtag.undecided { outline: 2px dashed var(--manila-muted); outline-offset: -7px; }
+.rtag.not-carried { outline: 2px dotted var(--manila-muted); outline-offset: -7px; }
+@media (max-width: 46rem) {
+  .invplate { grid-template-columns: minmax(0, 1fr); padding-inline: 24px; }
+  .invplate > * { grid-column: 1; grid-row: auto; }
+  .board .ilab { grid-column: 1; grid-row: auto; }
+  .ikeys { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  .pline { grid-template-columns: var(--lead) minmax(0, 1fr); }
+  .pline .ink { grid-column: 2; grid-row: 2; }
+  .pline .tkeys { grid-column: 2; grid-row: 3; padding-top: 0; }
+  .rtags { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--s3) var(--s2); }
+  .rtag { padding-inline: var(--s2); font: var(--type-fine); }
+  .rtag .rtape { margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); }
+  .rtag .dsp { font: var(--type-head); }
 }

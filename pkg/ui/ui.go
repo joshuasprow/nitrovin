@@ -272,6 +272,9 @@ type Handler struct {
 	errorTexts  map[int]string
 	// stock is the VINs menu's stocked vehicles, kept (stocked.go).
 	stock stockedCache
+	// demo is the Demo Yard scored, asked once (board.go); nil in the
+	// browser, where the Demo Yard is the server's.
+	demo func() (*demoScore, error)
 	// candidates is how many candidates the page shows at a time,
 	// candidatesPage when 0, and vehicles how many of a part's vehicles,
 	// vehiclesPage when 0.
@@ -304,6 +307,7 @@ type view struct {
 // route's fault and a panic are logged to log.
 func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, errorTexts: b.ErrorTexts(), log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
+	h.demo = sync.OnceValues(h.scoreDemo)
 	h.pageRoutes()
 	return h
 }
@@ -377,6 +381,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.serviceWorker(w, info); err != nil {
+			h.fail(w, frag, known, h.pageError(err))
+		}
+		return
+	}
+	if r.URL.Path == boardPath || r.URL.Path == fixesPath {
+		if !getOrHead(w, r) {
+			h.fail(w, frag, known, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes GET, not " + r.Method + "."})
+			return
+		}
+		answer := h.fixes
+		if r.URL.Path == boardPath {
+			answer = h.board
+		}
+		if err := answer(w, r); err != nil {
 			h.fail(w, frag, known, h.pageError(err))
 		}
 		return

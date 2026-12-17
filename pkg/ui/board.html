@@ -1,0 +1,67 @@
+{{/* The scoreboard (board.go, #430): tags on a trunk. The inventory is a
+plate, what was given: "Inventory" struck at its leading end, its name
+large, its facts under it, and its keys of metal: Load your own (the
+Vocabularies dialog, where a visitor's file loads), Fix list · CSV and
+Calls. From the plate's bottom edge a trunk of pinstripe tape runs down,
+and each partner is a tag laid long tied to it by a stub, the partner
+that drops the most first. A partner's tag holds its name on label tape,
+its money in ink (accepted of the total, then the drops and the
+undecided), and at its trailing end two keys of label tape: its fix list
+and its calls. Under it its reasons hang, each a small tag on a short
+line, in a row that wraps: the drop reasons ranked by dollars, then the
+rules it could not decide (dashed) and the fields it does not carry.
+Every link and key works without JavaScript: the fix list is a GET, and
+the keys open popovers. */}}
+{{define "board" -}}
+<section class="board" id="board" aria-labelledby="board-h board-name">
+<div class="plate invplate">
+<h2 class="ilab" id="board-h">Inventory</h2>
+<p class="iname" id="board-name">{{.Name}}</p>
+<p class="ifacts" id="inventory-read">{{range $i, $f := .Facts}}{{if $i}} · {{end}}{{$f}}{{end}}</p>
+<p class="ikeys"><button type="button" popovertarget="vocabularies">Load your own</button><a class="mkey" href="{{.FixList}}">Fix list · CSV</a><button type="button" popovertarget="{{.Calls.ID}}">Calls</button></p>
+</div>
+<ol class="prows" aria-label="Partners, the {{if .Unpriced}}most parts{{else}}most dollars{{end}} dropped first">
+{{range $p := .Partners}}<li class="prow" id="{{.ID}}">
+<article aria-labelledby="{{.ID}}-h">
+<div class="ltag pline">
+<h3 class="numtape" id="{{.ID}}-h">{{.Name}}</h3>
+<div class="ink pmoney">
+<p><span class="k">Accepts</span> <b class="dsp">{{.Accepted}}</b> of {{.Total}}{{if not $.Unpriced}} · {{.PartsText .Parts.Accepted}} of {{.PartsText .Parts.Total}} parts{{else}} parts{{end}}</p>
+<p><span class="k">Drops</span> <b>{{.Dropped}}</b>{{if not $.Unpriced}} · {{.PartsText .Parts.Dropped}} parts{{end}} <span class="k">Undecided</span> {{.Undecided}}{{if not $.Unpriced}} · {{.PartsText .Parts.Unknown}} parts{{end}}</p>
+</div>
+<p class="tkeys"><a class="tkey" href="{{.FixList}}">Fix list<span class="visually-hidden"> of {{.Name}}</span></a><button type="button" class="tkey" popovertarget="{{.Calls.ID}}">API · MCP · link<span class="visually-hidden"> of {{.Name}}</span></button></p>
+</div>
+{{with .Reasons}}<ol class="rtags" aria-label="{{$p.Name}}'s reasons">
+{{range .}}<li class="card done rtag {{.Kind}}"><b class="rtape">{{.Reason}}</b>{{if eq .Kind "undecided"}}<span class="rn">undecided, not dropped</span>{{else if eq .Kind "not-carried"}}<span class="rn">not carried</span>{{end}}{{with .Money}}<span class="dsp">{{.}}</span>{{end}}<span class="rn">{{.Parts}}{{with .Also}} · {{.}}{{end}}</span><span class="fix">{{.Fix}}</span></li>
+{{end}}</ol>{{end}}
+</article>
+</li>
+{{end}}</ol>
+{{range .Partners}}{{template "board-calls" .Calls}}{{end}}
+{{template "board-calls" .Calls}}
+</section>
+{{- end}}
+
+{{/* board-calls are a board's or a partner's calls: the link, the /v1
+request, the MCP call and the CLI command; the board's ends with the
+answer's JSON. */}}
+{{define "board-calls" -}}
+<dialog id="{{.ID}}" popover aria-labelledby="{{.ID}}-h">
+<div class="dialog-head">
+<h2 id="{{.ID}}-h">Calls · {{.Title}}</h2>
+<button type="button" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button>
+</div>
+<dl class="snippets">
+<dt>Link</dt>
+<dd><div class="copyable"><pre tabindex="0" class="wrap" data-copy="the link">{{.Link}}</pre></div></dd>
+<dt>/v1</dt>
+<dd>{{with .Rows}}<p class="hint">{{.}}</p>{{end}}<div class="copyable"><pre tabindex="0" class="wrap" data-copy="the curl command">{{.Request}}</pre></div></dd>
+<dt>MCP</dt>
+<dd><div class="copyable"><pre tabindex="0" class="wrap" data-copy="the MCP tool call">{{.MCP}}</pre></div></dd>
+<dt>CLI</dt>
+<dd><div class="copyable"><pre tabindex="0" class="wrap" data-copy="the nitrovin acceptance command">{{.CLI}}</pre></div></dd>
+{{with .Answer}}<dt>Answer</dt>
+<dd><pre tabindex="0" class="wrap" id="board-answer">{{.}}</pre></dd>{{end}}
+</dl>
+</dialog>
+{{- end}}

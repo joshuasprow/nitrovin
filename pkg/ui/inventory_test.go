@@ -87,12 +87,12 @@ func demoYardBytes(t *testing.T) []byte {
 // answerOf is the acceptance a page shows, read back from its JSON.
 func answerOf(t *testing.T, name, body string) contract.Acceptance {
 	t.Helper()
-	pres := regexp.MustCompile(`(?s)<pre class="wrap">(.*?)</pre>`).FindAllStringSubmatch(body, -1)
-	if len(pres) < 2 {
+	pre := regexp.MustCompile(`(?s)<pre tabindex="0" class="wrap" id="board-answer">(.*?)</pre>`).FindStringSubmatch(body)
+	if pre == nil {
 		t.Fatalf("%s: no answer's JSON on the page\n%s", name, body)
 	}
 	var a contract.Acceptance
-	if err := json.Unmarshal([]byte(html.UnescapeString(pres[len(pres)-1][1])), &a); err != nil {
+	if err := json.Unmarshal([]byte(html.UnescapeString(pre[1])), &a); err != nil {
 		t.Fatalf("%s: the answer's JSON: %v", name, err)
 	}
 	return a
@@ -160,7 +160,7 @@ func TestInventoryInputs(t *testing.T) {
 	}
 
 	status, _, body := response(t, h, "GET", inventoryPath+"?source=demo-yard-stock", nil)
-	if status != http.StatusOK || !strings.Contains(body, "Scored: stock source demo-yard-stock") {
+	if status != http.StatusOK || !strings.Contains(body, `<p class="iname" id="board-name">Stock source demo-yard-stock</p>`) {
 		t.Errorf("a stock source: %d\n%s", status, body)
 	}
 	if !strings.Contains(body, `<select id="vocab-part-code" name="part_code">`) {
@@ -195,7 +195,7 @@ func TestInventoryDemoYard(t *testing.T) {
 		t.Fatalf("the Demo Yard: %d\n%s", status, body)
 	}
 	checkHTMLOf(t, "the Demo Yard", hdr, Release(tr.Info()))
-	for _, want := range []string{"<title>The Demo Yard · nitrovin</title>", "Every value in it is invented.", `<p class="inventory-read" id="inventory-read">2,000 rows read`} {
+	for _, want := range []string{"<title>The Demo Yard · nitrovin</title>", `<p class="ifacts" id="inventory-read">demo-yard.csv · 2,000 rows read · `, " · every value invented</p>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the Demo Yard's page lacks %s", want)
 		}
@@ -210,7 +210,7 @@ func TestInventoryDemoYard(t *testing.T) {
 		t.Fatalf("scored against %d profiles; want the seed's 3", len(got.Profiles))
 	}
 	for _, p := range got.Profiles {
-		if !strings.Contains(body, `<td>`+money(p.Dollars.Dropped)+`</td>`) {
+		if !strings.Contains(body, `<b>`+money(p.Dollars.Dropped)+`</b>`) {
 			t.Errorf("%s: the page does not say its dropped dollars, %s", p.Name, money(p.Dollars.Dropped))
 		}
 	}
@@ -448,7 +448,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 			continue
 		}
 		status, _, body := response(t, h, "GET", inventoryFileHref(c.name), nil)
-		if said := regexp.MustCompile(`id="inventory-read">([^<]*)</p>`).FindStringSubmatch(body); status != http.StatusOK || said == nil || html.UnescapeString(said[1]) != c.read {
+		if said := regexp.MustCompile(`id="inventory-read">([^<]*)</p>`).FindStringSubmatch(body); status != http.StatusOK || said == nil || !strings.Contains(html.UnescapeString(said[1]), " · "+c.read+" · ") {
 			t.Errorf("%s: %d, said %q; want %q", c.name, status, said, c.read)
 		}
 		if fields, _, _ := columnsOf(t, body); !slices.Equal(fields, c.fields) {
@@ -478,7 +478,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, body := response(t, h, "GET", inventoryFileHref("dollars.csv"), nil)
-	if !strings.Contains(body, `id="inventory-read">2 rows read</p>`) {
+	if !strings.Contains(body, " · 2 rows read · $1,364.00 list price</p>") {
 		t.Error("dollars.csv: a price formatted as money is not read")
 	}
 	for _, p := range answerOf(t, "dollars.csv", body).Profiles {

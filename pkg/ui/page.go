@@ -56,6 +56,10 @@ const (
 // part type and a number and the part below it (part.go); the chips to
 // try, and what the Developers dialog shows.
 type homePage struct {
+	// Board is the Demo Yard's scoreboard (board.go), over the plate on
+	// a whole page where the server offers it; "" on a fragment, which
+	// swaps the plate and its answer alone.
+	Board   template.HTML
 	Diagram *diagram
 	// Part is the page in part-number mode, nil in VIN mode, which then
 	// draws no Diagram.
@@ -219,6 +223,13 @@ func (h *Handler) home(r *http.Request) (view, error) {
 		return view{location: vinHref(surpriseVINs[rand.IntN(len(surpriseVINs))]), status: http.StatusSeeOther}, nil
 	}
 	page := &homePage{Stocked: stocked, DataMonth: info.DataMonth, DecoderVersion: info.DecoderVersion, Links: h.links(info), PartMode: partModeHref}
+	if !fragment(r) {
+		b, err := h.homeBoard(r)
+		if err != nil {
+			return view{}, err
+		}
+		page.Board = b
+	}
 	for _, e := range exampleVINs {
 		page.Examples = append(page.Examples, example{Label: e.vin, Hint: e.hint, Href: vinHref(e.vin)})
 	}

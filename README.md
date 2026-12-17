@@ -548,7 +548,21 @@ the server, to be decoded. It offers the seed's **Demo Yard** on a server
 that loaded the seed (`nitrovin serve --seed`, as the Docker image does),
 and each stock source the server loaded; those
 score on the server, with JavaScript or without
-([The seed](docs/vocabularies.md#the-seed)).
+([The seed](docs/vocabularies.md#the-seed)). On such a server `/` opens
+on the Demo Yard already scored, over the VIN plate.
+
+Every input scored is drawn as one **scoreboard**: the inventory on a
+plate, then each partner, the one that drops the most dollars first, with
+the parts and dollars it accepts and drops and, under it, its drop
+reasons ranked by dollars, each with its fix. A partner's **API · MCP ·
+link** key shows the `/v1/acceptance` request, the MCP call, the CLI
+command and the link behind it. The **fix list** exports the dropped rows
+as CSV, grouped by partner and then by reason, each line the partner, the
+reason and its fix, then the row in the inventory's own columns:
+`/ui/fixes.csv` takes the inventory page's own query (`demo=demo-yard`,
+`source=<name>` with its `part_code` and `interchange`, or
+`file=<name>`, which only the browser holding the file answers), and
+`profile=<name>` for one partner's alone.
 
 Each data release also carries `epa-vehicles.jsonl`, a vocabulary of the
 names EPA's fuel-economy data

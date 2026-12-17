@@ -172,3 +172,48 @@ feature out of it, is a new ADR, not a breach of this one.
 - Until the scoreboard is built the page opens on the plate, as ADR 0027
   drew it. README.md, CONTRIBUTING.md and docs/design/page.md describe the
   page that exists, and change with the pull requests that change it.
+
+## Amendment (2026-12-17): the scoreboard is tags on a trunk, and the Demo Yard is scored on arrival
+
+The maintainer picked from three variants built on the real page, on the
+throwaway branch `prototype/scoreboard-variants`
+([#430](https://github.com/joshuasprow/nitrovin/issues/430)): A, a
+thermal print per partner in a row; B, tags on a trunk; C, a plate and one
+fix list. B is built. It settles the three questions this ADR left open.
+
+- **The materials.** The inventory is a plate of metal, what was given.
+  A partner is a manila tag laid long, as a candidate is. A drop reason is
+  a small manila tag hung under its partner. A partner's calls (its `/v1`
+  request, MCP call, CLI command and link) are a key of label tape on its
+  tag, its own, not a stock strip.
+- **The arrangement.** A trunk of pinstripe tape runs down from the
+  plate, and each partner is tied to it by a stub, the partner that drops
+  the most dollars first (the most parts, for an inventory without
+  prices). Its reasons hang under it in rows that wrap, so every reason
+  is in view at every width, ranked by dollars, then the rules it could
+  not decide and the fields it does not carry. On a narrow screen the
+  partners stack, as story 27 asks.
+- **The front view.** `/` opens on the seed's Demo Yard already scored,
+  where the server loaded the seed. The VIN plate, part-number mode and
+  the cards they fill stay on `/`, under the scoreboard, and the plate
+  takes no autofocus under it.
+
+What it breaks, knowingly:
+
+- **Composition rule 4 ("one thing leads; the rest sit on it").** A
+  partner's money is on its tag, but its reasons hang under the tag, on
+  tags of their own, not on its material. The reasons are what the owner
+  acts on, and a tag each, ranked, is what makes the first tag under the
+  first partner the costliest fix.
+- **A partner's place follows the data.** The order is by dollars
+  dropped, so a partner moves between inventories.
+
+The same board draws every input: the Demo Yard, a stock source and a
+visitor's file, which the worker scores in the browser. Each has a fix
+list, `/ui/fixes.csv` with the inventory page's own query (`demo`,
+`source` or `file`) and `profile` for one partner's: the dropped rows as
+CSV, grouped by partner in the board's order and then by the reason that
+drops each first, each line the partner, the reason and its fix, then the
+row in the inventory's own columns. A visitor's file's fix list is the
+worker's alone, as its page is. The Demo Yard's board and every server
+input's fix list work without JavaScript.

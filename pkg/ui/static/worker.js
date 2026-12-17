@@ -18,13 +18,16 @@
 //   file's bytes are ever sent to the server. A yard stock file's VINs
 //   alone go to the server's POST /v1/decode, once, as it loads.
 // - A visitor's inventory file (#429) reaches it the same way, and stays
-//   in IndexedDB. Its page (/ui/inventory?file=<name>), its column map's
-//   form and its removal are the module's alone, with a server-only file
+//   in IndexedDB. Its page (/ui/inventory?file=<name>), its fix list
+//   (/ui/fixes.csv?file=<name>), its column map's form and its removal
+//   are the module's alone, with a server-only file
 //   on the server too, and an outdated worker never sends them to the
 //   server either (kept): they name a file only this browser holds.
 //   Scoring it sends the server its VINs, to POST /v1/decode, and no
 //   row. The Demo Yard and a stock source are the server's, so their
-//   pages are the server's answers, with JavaScript on or off.
+//   pages and fix lists are the server's answers, with JavaScript on or
+//   off; the page the module draws asks the server for the Demo Yard's
+//   board (/ui/board).
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -282,6 +285,9 @@ const DOWNLOAD = '/ui/files/catalog';
 // change the browser's inventory files.
 const INVENTORY = '/ui/inventory';
 const INVENTORY_POSTS = ['/ui/inventory/map', '/ui/inventory/remove'];
+// FIXES is an inventory's fix list (#430): a file's is the module's, as
+// its page is; the Demo Yard's and a stock source's are the server's.
+const FIXES = '/ui/fixes.csv';
 
 // fileName is the name a downloaded catalog is saved as.
 const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
@@ -310,7 +316,7 @@ async function download() {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
-  if (INVENTORY_POSTS.includes(url.pathname) || (url.pathname === INVENTORY && url.searchParams.has('file'))) {
+  if (INVENTORY_POSTS.includes(url.pathname) || ((url.pathname === INVENTORY || url.pathname === FIXES) && url.searchParams.has('file'))) {
     e.respondWith(kept(e.request, () => serve(e.request)));
     return;
   }

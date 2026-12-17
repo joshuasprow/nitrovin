@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -32,12 +34,12 @@ const (
 // (inventory.html's score).
 func pageAnswer(t *testing.T, name, body string) contract.Acceptance {
 	t.Helper()
-	pres := regexp.MustCompile(`(?s)<pre class="wrap">(.*?)</pre>`).FindAllStringSubmatch(body, -1)
-	if len(pres) < 2 {
+	pre := regexp.MustCompile(`(?s)<pre tabindex="0" class="wrap" id="board-answer">(.*?)</pre>`).FindStringSubmatch(body)
+	if pre == nil {
 		t.Fatalf("%s: no answer's JSON on the page", name)
 	}
 	var a contract.Acceptance
-	if err := json.Unmarshal([]byte(html.UnescapeString(pres[len(pres)-1][1])), &a); err != nil {
+	if err := json.Unmarshal([]byte(html.UnescapeString(pre[1])), &a); err != nil {
 		t.Fatalf("%s: the answer's JSON: %v", name, err)
 	}
 	return a
@@ -91,6 +93,31 @@ func (tb *tab) left() {
 	eval[bool](tb, `(document.documentElement.dataset.left = "1", true)`)
 }
 
+// boardRows are a board's partners as the page reads them, in order:
+// each partner's name and money, then its reasons' tags, by their text.
+func boardRows(tb *tab) []string {
+	tb.t.Helper()
+	return eval[[]string](tb, `[...document.querySelectorAll("#board .prow")].map(p => [
+		p.querySelector(".numtape").textContent, p.querySelector(".pmoney").textContent,
+		...[...p.querySelectorAll(".rtag")].map(r => r.className + ": " + r.textContent),
+	].join(" | "))`)
+}
+
+// serverBody is srv's answer to target, which must be 200.
+func serverBody(t *testing.T, srv *httptest.Server, target string) string {
+	t.Helper()
+	r, err := http.Get(srv.URL + target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(r.Body)
+	if err != nil || r.StatusCode != 200 {
+		t.Fatalf("GET %s: %d %v", target, r.StatusCode, err)
+	}
+	return string(b)
+}
+
 // columns are the fields the page's column map holds, by column.
 func columns(tb *tab) []string {
 	tb.t.Helper()
@@ -134,6 +161,14 @@ func TestWorkerInventory(t *testing.T) {
 	if len(byServer.Profiles) != 3 {
 		t.Fatalf("the server scored the Demo Yard against %d profiles; want the seed's 3", len(byServer.Profiles))
 	}
+	// The Demo Yard's board without JavaScript: the server's alone.
+	off := newTab(t, path, srv.URL, &requestLog{}, false)
+	off.do(chromedp.Navigate(srv.URL + "/ui/inventory?demo=demo-yard"))
+	off.wait("#board")
+	serverRows := boardRows(off)
+	if len(serverRows) != 3 {
+		t.Fatalf("the server's board has %d partners; want 3", len(serverRows))
+	}
 
 	dir := t.TempDir()
 	mine := writeYard(t, dir, "my-yard.csv", 1, nil)
@@ -142,7 +177,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.vocabularies()
 	tb.wait("#inventory-file")
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{mine}))
-	tb.wait("#score-h")
+	tb.wait("#board ~ .column-map")
 	if at := tb.at(); at != "/ui/inventory?file=my-yard.csv" {
 		t.Fatalf("after the pick: at %s", at)
 	}
@@ -164,6 +199,15 @@ func TestWorkerInventory(t *testing.T) {
 	if scoreboards(inBrowser) != scoreboards(byServer) {
 		t.Errorf("the browser's scoreboards\n%.600s\nwant the server's\n%.600s", scoreboards(inBrowser), scoreboards(byServer))
 	}
+	// The worker draws the file's board as the server draws the Demo
+	// Yard's, and writes its fix list byte for byte as the server's.
+	if got := boardRows(tb); !slices.Equal(got, serverRows) {
+		t.Errorf("the worker's board\n%q\nwant the server's\n%q", got, serverRows)
+	}
+	fixes := eval[string](tb, `fetch("/ui/fixes.csv?file=my-yard.csv").then(r => r.text())`)
+	if want := serverBody(t, srv, "/ui/fixes.csv?demo=demo-yard"); fixes != want {
+		t.Errorf("the worker's fix list\n%.400s\nwant the server's\n%.400s", fixes, want)
+	}
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)
 	t.Logf("the Demo Yard scored in the browser: %s", timing)
 	tb.audit("the column map and the score")
@@ -183,7 +227,7 @@ func TestWorkerInventory(t *testing.T) {
 		}
 	}
 	tb.do(chromedp.Reload())
-	tb.wait("#score-h")
+	tb.wait("#board")
 	if got := columns(tb); got[price] != "" {
 		t.Errorf("after a reload: price %q; want the map kept", got[price])
 	}
@@ -200,7 +244,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.left()
 	tb.dropFiles(next)
 	tb.wait(`html:not([data-left]) #inventory-read`)
-	tb.waitText("#inventory-read", "100 rows read")
+	tb.waitText("#inventory-read", "12 kB, kept in this browser · 100 rows read · $0.00 list price")
 	if got := columns(tb); tb.at() != "/ui/inventory?file=next-week.csv" || got[price] != "" {
 		t.Errorf("the same header at %s: price %q; want the map kept", tb.at(), got[price])
 	}
@@ -249,7 +293,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.left()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{vins}))
 	tb.wait(`html:not([data-left]) #inventory-read`)
-	tb.waitText("#inventory-read", "2 rows read")
+	tb.waitText("#inventory-read", "40 bytes, kept in this browser · 2 rows read · $0.00 list price")
 	if got := columns(tb); tb.at() != "/ui/inventory?file=my-yard.csv" || !slices.Equal(got, []string{"vin"}) {
 		t.Errorf("a list of VINs at %s: placed %q; want one column of VINs", tb.at(), got)
 	}
@@ -275,7 +319,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.vocabularies()
 	tb.left()
 	tb.do(chromedp.Click(chromedp.CSS("#score-demo-yard")))
-	tb.wait(`html:not([data-left]) #score-h`)
+	tb.wait(`html:not([data-left]) #board`)
 
 	// Nothing of a row reached the server: only VINs, to be decoded, and
 	// never a page or a form naming a file, nor a file's name anywhere
@@ -315,9 +359,6 @@ func TestWorkerInventory(t *testing.T) {
 
 	// Without JavaScript: the Demo Yard is the server's, and the dialog
 	// says a visitor's file needs JavaScript.
-	off := newTab(t, path, srv.URL, &requestLog{}, false)
-	off.do(chromedp.Navigate(srv.URL + "/ui/inventory?demo=demo-yard"))
-	off.wait("#score-h")
 	if got := pageAnswer(t, "without JavaScript", off.html("#ui-main")); scoreboards(got) != scoreboards(byServer) {
 		t.Error("the Demo Yard without JavaScript is not the server's")
 	}
@@ -325,6 +366,39 @@ func TestWorkerInventory(t *testing.T) {
 	off.do(chromedp.Click(chromedp.CSS("button.open-vocabularies")))
 	off.wait("#vocabularies:popover-open #inventory-needs-js")
 	off.audit("the dialog's inventory without JavaScript")
+
+	// The page the worker draws, once the browser holds a vocabulary,
+	// puts the server's board over its plate: the same board as the
+	// server's /.
+	off.do(chromedp.Navigate(srv.URL + "/"))
+	off.wait("#board + h2 + #lookup")
+	tb.vocabularies()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#vocab-files"), []string{filepath.Join(fixture, "classics.jsonl")}))
+	tb.waitPrefix("#load-status", "Loaded ")
+	tb.closeVocabularies()
+	tb.left()
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.wait("html:not([data-left]) #board")
+	if !slices.ContainsFunc(wire.all(), func(r wireRequest) bool { return r.target == "/ui/board" }) {
+		t.Error("the worker drew / without asking the server for the Demo Yard's board")
+	}
+	if got, want := boardRows(tb), boardRows(off); !slices.Equal(got, want) || len(got) != 3 {
+		t.Errorf("the worker's board on /\n%q\nwant the server's\n%q", got, want)
+	}
+	board := serverBody(t, srv, "/ui/board")
+	if !strings.HasPrefix(board, `<section class="board" id="board"`) || !strings.Contains(serverBody(t, srv, "/"), board) {
+		t.Errorf("the server's / does not hold its board, /ui/board:\n%.400s", board)
+	}
+	if page := eval[string](tb, `fetch("/").then(r => r.text())`); !strings.Contains(page, board) {
+		t.Errorf("the worker's / does not hold the server's board, byte for byte:\n%.600s", page)
+	}
+	tb.audit("/ with the scoreboard, drawn by the worker")
+	tb.window(390, 844)
+	if over := eval[bool](tb, `document.documentElement.scrollWidth > innerWidth`); over {
+		t.Error("at 390 px / with its scoreboard is wider than the window")
+	}
+	tb.audit("/ with the scoreboard at 390 px")
+	tb.window(1280, 900)
 	if len(tb.thrown) > 0 {
 		t.Errorf("thrown: %q", tb.thrown)
 	}
@@ -449,9 +523,9 @@ func TestWorkerInventoryScale(t *testing.T) {
 	tb.wait("#inventory-file")
 	start := time.Now()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{big}))
-	tb.wait("#score-h")
+	tb.wait("#board ~ .column-map")
 	took := time.Since(start)
-	tb.waitText("#inventory-read", "10,000 rows read")
+	tb.waitText("#inventory-read", "1.3 MB, kept in this browser · 10,000 rows read · $1,734,125.00 list price")
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)
 	t.Logf("10,000 rows kept, mapped and scored in the browser in %v (%s)", took.Round(time.Millisecond), timing)
 	if took > limit {
