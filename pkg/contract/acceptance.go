@@ -609,7 +609,7 @@ func decodeAcceptanceCursor(after string) (int, *Problem) {
 
 // Acceptance scores rows against partner profiles (#428): the request's
 // own rows, then each stock source it names, read a page at a time
-// (stock.Lister), so a large source is never held whole, and a source
+// (stock.Lister), so Acceptance never holds a large source whole, and a source
 // that fails part way is not scored at all. Each row gets a
 // verdict per profile: dropped when a rule drops it, else unknown when a
 // rule could not be decided, else accepted. Every number of the answer is
@@ -625,9 +625,11 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 
 // AcceptanceEach is Acceptance scored once for every row: each gets every
 // row's result in order, its verdicts without the row's names in the
-// profiles' vocabularies, and the answer's Rows, Limit and After are
-// none. A stock source's rows reach each once the source is read whole,
-// so a source that fails part way gives none. An error from each stops
+// profiles' vocabularies; the request's Limit and After are ignored, and
+// the answer's Rows and Next are empty. A stock source's rows reach each
+// once the source is read whole, so a source that fails part way gives
+// none. A stock source's results are held until the source is read
+// whole: memory grows with its rows (about 2 KB a row). An error from each stops
 // the scoring and is returned as it is. It is what a caller that needs
 // every verdict, a fix list say, reads instead of paging Acceptance,
 // which scores the whole request again for each page.
