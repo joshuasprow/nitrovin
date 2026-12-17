@@ -196,10 +196,13 @@ partner that accepts "a VIN or an interchange number" dropped it
   it did, whatever else it says.
 - **Year is optional.** Given, it narrows the translation, as a decoded
   year does; left out, the vehicle reaches every year its entry maps to,
-  and a partner's rule accepts it when any of them maps.
+  translated a piece of years at a time, cut at its mappings' first and
+  last years so that no mapping reaches a model in a year it does not
+  hold for, and a partner's rule accepts it when any of them maps.
 - **Nothing is accepted on a guess.** A vehicle reached without a VIN has
   no decode: a partner whose vocabulary it reaches only through
-  qualifiers (engine, trim…) leaves the rule undecided, `no-decode`.
+  qualifiers (engine, trim…), on the row's entry or on the partner's,
+  leaves the rule undecided, `no-decode`.
 - **The page's column map** places a yard's `Year` column as `year`, and
   its `Make` and `Model` columns as the fields of the vehicle vocabulary
   chosen, which join as the row's vehicle. The seed's Demo Yard names its

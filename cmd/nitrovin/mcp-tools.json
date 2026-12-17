@@ -4432,7 +4432,7 @@
                   "no-route",
                   "no-decode"
                 ],
-                "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine; no-decode, the row names its vehicle without a VIN and reaches the profile's vehicle vocabulary only through mappings whose qualifiers only a decode checks."
+                "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine; no-decode, the row names its vehicle without a VIN and reaches the profile's vehicle vocabulary only through mappings, its entry's own or the profile's, whose qualifiers only a decode checks."
               }
             },
             "additionalProperties": false

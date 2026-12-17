@@ -1462,7 +1462,11 @@ others from its `fields`, by name. A shelf row's part types are its
 fitment's type, or what its part reaches, on its catalog's spine; a yard
 row's vehicle is its decode, else its VIN, else its catalog vehicle and
 year, as a yard reads one ([Stock](#stock)), else its `vehicle` field.
-A connector's rows are
+A stock row's `vehicle` and `year` are read from its `fields` as any
+other field is, against the request's `vocabularies.vehicle`, so a
+source whose rows carry members of those names shows them in each row's
+`fields`, and reports a malformed one in its `problems`; a row with a VIN
+gets the verdicts it did before they were read. A connector's rows are
 read whole too, as of the moment the reading opened, in the order its
 relation's plan reads them, the same order each time while the
 relation's plan and physical layout are unchanged (an `ANALYZE` that
@@ -1500,14 +1504,20 @@ be decided for it:
      from that entry; when the two are one vocabulary, the entry itself,
      reached when it is listed with a mapping that holds. With `year`,
      each mapping on the route is checked against it, as a decoded year
-     is. Without one, the entry reaches **every year it maps to**: each
-     of its mappings' years in turn, so a target entry is reached when
-     its years overlap those of one of the entry's mappings. A row
-     without a VIN has no decode, so no qualifier (engine, trim…) is
-     checked: a row whose vehicle reaches the profile's vocabulary only
-     through mappings with qualifiers is undecided (`no-decode`), never
-     accepted on a guess. A `vehicle` that names an entry the vocabulary
-     does not hold reaches nothing.
+     is. Without one, the entry reaches **every year it maps to**: its
+     years are cut at every one of its mappings' first and last years,
+     and each piece is translated in turn, so within a piece each of its
+     mappings holds for every year or for none, and a target entry is
+     reached when its years overlap a piece that reaches its model. A
+     row without a VIN has no decode, so no qualifier (engine, trim…) is
+     checked: a route through vPIC is decided only when the entry's own
+     mapping on it and the profile's vocabulary's mapping (none for
+     `vpic`) both have no qualifier, and when the two are one
+     vocabulary, only when the entry has a mapping with none that holds.
+     A row whose vehicle the profile's vocabulary reaches by no decided
+     route is undecided (`no-decode`), never accepted on a guess. A
+     `vehicle` that names an entry the vocabulary does not hold reaches
+     nothing.
   4. none of them: undecided (`no-field`).
 - **Without `year`**, a verdict reads over every year the vehicle maps
   to: `unmapped-vehicle` accepts the row when its vehicle reaches the
@@ -1545,7 +1555,8 @@ another spine than the profile's; `no-part-type`, the rule
 is scoped to part types, the row reaches none on the profile's spine,
 and the rule would drop it; `no-decode`, an `unmapped-vehicle` rule's
 row names its vehicle without a VIN, and reaches the profile's
-vocabulary only through mappings whose qualifiers only a decode checks.
+vocabulary only through mappings, its entry's own or the profile's,
+whose qualifiers only a decode checks.
 A rule the profile did not make `required` cannot drop a row for lacking
 its field.
 

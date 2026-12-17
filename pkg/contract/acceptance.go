@@ -63,7 +63,8 @@ const (
 	UndecidedNoRoute = "no-route"
 	// UndecidedNoDecode: an unmapped-vehicle rule's row names its vehicle
 	// without a VIN, and reaches the profile's vehicle vocabulary only
-	// through mappings whose qualifiers only a decode checks (#452).
+	// through mappings, its entry's own or the profile's, whose
+	// qualifiers only a decode checks (#452).
 	UndecidedNoDecode = "no-decode"
 )
 
@@ -1555,29 +1556,18 @@ type span struct{ first, last *int }
 // got: the entry itself when that is the profile's vocabulary, reached
 // when one of its mappings holds; else through vPIC, as a translation
 // from it. The mappings are checked against the row's year; without one,
-// against each of the entry's mappings' years in turn, so that it reaches
-// every year it maps to and no target entry of a year it does not. With
-// no decode no qualifier is checked: a vehicle that reaches the profile's
-// vocabulary only through target mappings with qualifiers is undecided
-// (no-decode), never accepted on a guess.
+// against each of the entry's year pieces in turn (yearPieces), so that
+// it reaches every year it maps to and no target entry of a year it does
+// not. With no decode no qualifier is checked: a route is decided only
+// when the entry's mapping on it and the target's mapping (none for vPIC,
+// or for the profile's own vocabulary) have no qualifier, and a vehicle
+// reached by no decided route is undecided (no-decode), never accepted on
+// a guess.
 func (a *acceptor) byEntry(r *scoringRow, sp *scoredProfile, got *reach) error {
 	v := a.vehicleVocab
 	spans := []span{{}}
 	if r.year == nil {
-		spans = spans[:0]
-		for _, mp := range r.held.Mappings {
-			s := span{mp.First, mp.Last}
-			if s.first == nil && s.last == nil {
-				spans = []span{{}}
-				break
-			}
-			if !slices.ContainsFunc(spans, func(t span) bool { return sameYear(t.first, s.first) && sameYear(t.last, s.last) }) {
-				spans = append(spans, s)
-			}
-		}
-		if len(spans) == 0 {
-			spans = []span{{}}
-		}
+		spans = yearPieces(r.held.Mappings)
 	}
 	same := sp.vehicles == v
 	var to []string
@@ -1590,17 +1580,26 @@ func (a *acceptor) byEntry(r *scoringRow, sp *scoredProfile, got *reach) error {
 		if err != nil {
 			return vocabProblem(err)
 		}
-		if same {
+		switch {
+		case same:
 			got.mapped = got.mapped || len(tr.Spine) > 0
-			continue
+			decided = decided || slices.ContainsFunc(tr.Spine, func(it vocab.Reached) bool { return rowUnqualified(tr, it.Ref) })
+		case sp.vehicles == nil:
+			n, mapped := names(tr, nil, "")
+			got.names.merge(n)
+			got.mapped = got.mapped || mapped
+			decided = decided || slices.ContainsFunc(tr.Spine, func(it vocab.Reached) bool { return it.Ref.Model != 0 && rowUnqualified(tr, it.Ref) })
+		default:
+			n, mapped := names(tr, sp.vehicles, "")
+			got.names.merge(n)
+			got.mapped = got.mapped || mapped
+			decided = decided || slices.ContainsFunc(tr.To[0].Matches, func(m vocab.Match) bool {
+				return slices.ContainsFunc(m.Via, func(via vocab.Via) bool { return len(via.Mapping.Qualifiers) == 0 && rowUnqualified(tr, via.Ref) })
+			})
 		}
-		n, mapped := names(tr, sp.vehicles, "")
-		got.names.merge(n)
-		got.mapped = got.mapped || mapped
-		decided = decided || mapped && (sp.vehicles == nil || unqualified(tr.To[0]))
 	}
 	if same && got.mapped {
-		got.names.Entries, decided = []map[string]string{v.FieldsOf(r.held)}, true
+		got.names.Entries = []map[string]string{v.FieldsOf(r.held)}
 	}
 	if got.mapped && !decided {
 		got.why = UndecidedNoDecode
@@ -1608,17 +1607,51 @@ func (a *acceptor) byEntry(r *scoringRow, sp *scoredProfile, got *reach) error {
 	return nil
 }
 
-// sameYear reports whether two ends of a span are the same.
-func sameYear(x, y *int) bool {
-	return x == nil && y == nil || x != nil && y != nil && *x == *y
+// yearPieces are the model years an entry of mappings mps maps to, cut at
+// every mapping's first and last year, in order: within a piece each
+// mapping holds for every year or for none, so a translation over it
+// reaches a model only in years the entry maps to it. A piece no mapping
+// holds for is left out; with no mapping of years, every year is one
+// piece.
+func yearPieces(mps []vocab.Mapping) []span {
+	var cuts []int // the first year of each piece after the first
+	for _, mp := range mps {
+		if mp.First != nil {
+			cuts = append(cuts, *mp.First)
+		}
+		if mp.Last != nil {
+			cuts = append(cuts, *mp.Last+1)
+		}
+	}
+	slices.Sort(cuts)
+	cuts = slices.Compact(cuts)
+	pieces := make([]span, 0, len(cuts)+1)
+	for i := 0; i <= len(cuts); i++ {
+		var p span
+		if i > 0 {
+			p.first = &cuts[i-1]
+		}
+		if i < len(cuts) {
+			p.last = new(cuts[i] - 1)
+		}
+		if slices.ContainsFunc(mps, func(mp vocab.Mapping) bool {
+			return (mp.First == nil || p.first != nil && *p.first >= *mp.First) && (mp.Last == nil || p.last != nil && *p.last <= *mp.Last)
+		}) {
+			pieces = append(pieces, p)
+		}
+	}
+	if len(pieces) == 0 {
+		return []span{{}}
+	}
+	return pieces
 }
 
-// unqualified reports whether t reaches an entry by a mapping with no
-// qualifier, which holds without a decode.
-func unqualified(t vocab.Translated) bool {
-	return slices.ContainsFunc(t.Matches, func(m vocab.Match) bool {
-		return slices.ContainsFunc(m.Via, func(v vocab.Via) bool { return len(v.Mapping.Qualifiers) == 0 })
-	})
+// rowUnqualified reports whether translation tr reaches spine entry ref by
+// a mapping of its from entry with no qualifier, which holds without a
+// decode.
+func rowUnqualified(tr *vocab.Translation, ref vocab.Ref) bool {
+	i := slices.IndexFunc(tr.Spine, func(it vocab.Reached) bool { return it.Ref == ref })
+	return i >= 0 && slices.ContainsFunc(tr.Spine[i].Via, func(via vocab.Via) bool { return len(via.Mapping.Qualifiers) == 0 })
 }
 
 // part is row r's part in profile sp's part vocabulary (or spine), reached

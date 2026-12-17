@@ -535,6 +535,35 @@ func TestAcceptanceVehicle(t *testing.T) {
 			`{"format":1,"kind":"profile","name":"probe-yard","version":"1","vehicles":{"name":"yard-vehicles"},"parts":{"name":"listing"}}`,
 			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle in yard-vehicles."}`,
 		},
+		// A second yard's vehicles: one on two models whose years overlap,
+		// one on a model for every year and another for some, and one
+		// whose mapping has a qualifier.
+		"probe-yv": {
+			`{"format":1,"kind":"vocabulary","name":"probe-yv","version":"1","subject":"vehicle","fields":["make","model"]}`,
+			`{"entry":{"make":"DODGE","model":"RAM"},"mappings":[{"model":1801,"first":2005,"last":2012},{"model":1850,"first":2010,"last":2015}]}`,
+			`{"entry":{"make":"DODGE","model":"RAM ALL"},"mappings":[{"model":1801},{"model":1850,"first":2010,"last":2015}]}`,
+			`{"entry":{"make":"DODGE","model":"RAM 4X4"},"mappings":[{"model":1938,"qualifiers":{"15":[2]}}]}`,
+			`{"entry":{"make":"DODGE","model":"RAM 2WD"},"mappings":[{"model":1938}]}`,
+		},
+		// A partner listing a Silverado for 2005 to 2009 alone, and a Ram
+		// for every year, by plain mappings.
+		"probe-tv": {
+			`{"format":1,"kind":"vocabulary","name":"probe-tv","version":"1","subject":"vehicle","fields":["make","model"]}`,
+			`{"entry":{"make":"Chevrolet","model":"Silverado early"},"mappings":[{"model":1850,"first":2005,"last":2009}]}`,
+			`{"entry":{"make":"Dodge","model":"Ram"},"mappings":[{"model":1938}]}`,
+		},
+		"probe-span": {
+			`{"format":1,"kind":"profile","name":"probe-span","version":"1","vehicles":{"name":"probe-tv"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle in probe-tv."}`,
+		},
+		"probe-own": {
+			`{"format":1,"kind":"profile","name":"probe-own","version":"1","vehicles":{"name":"probe-yv"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle in probe-yv."}`,
+		},
+		"probe-vpic": {
+			`{"format":1,"kind":"profile","name":"probe-vpic","version":"1","vehicles":{"name":"vpic"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Correct the vehicle."}`,
+		},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -573,7 +602,7 @@ func TestAcceptanceVehicle(t *testing.T) {
 		row("vin", silverado),                                       // 12: the same by its VIN
 		row("vehicle", dodge, "year", "2011"),                       // 13: a year probe-bv lacks
 	}
-	req := contract.AcceptanceRequest{Rows: rows, Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange", "vehicle": "yard-vehicles"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	req := contract.AcceptanceRequest{Rows: rows, Profiles: []string{"marketplace", "probe-years", "probe-yard", "receiver"}, Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange", "vehicle": "yard-vehicles"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
 	a, err := tr.Acceptance(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -654,6 +683,48 @@ func TestAcceptanceVehicle(t *testing.T) {
 	for _, r := range []int{0, 1, 2, 3, 4, 10, 11, 13} {
 		if p := a.Rows[r].Problems; len(p) != 0 {
 			t.Errorf("row %d's problems %+v; want none", r, p)
+		}
+	}
+
+	// Without a year, an entry reaches a model only in the years it maps
+	// to it, whether another of its mappings has no years or overlaps:
+	// a partner listing the Silverado for 2005 to 2009 alone takes no
+	// RAM, whose Silverado is 2010 to 2015. A route is decided only when
+	// the row's entry and the partner's both map it without a qualifier,
+	// the partner's own vocabulary and vPIC among them.
+	second, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{
+		Rows: []contract.AcceptanceRow{
+			row("vehicle", "make=DODGE&model=RAM"),                 // 0
+			row("vehicle", "make=DODGE&model=RAM+ALL"),             // 1
+			row("vehicle", "make=DODGE&model=RAM+4X4"),             // 2: a qualifier on the row's own entry
+			row("vehicle", "make=DODGE&model=RAM+2WD"),             // 3: none
+			row("vehicle", "make=DODGE&model=RAM", "year", "2007"), // 4
+		},
+		Profiles:     []string{"probe-own", "probe-span", "probe-vpic"},
+		Vocabularies: map[string]string{"part_code": "listing", "vehicle": "probe-yv"},
+		Now:          req.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a = second
+	for _, c := range []struct {
+		row           int
+		profile, want string
+	}{
+		{0, "probe-span", "dropped unmapped-vehicle"},
+		{1, "probe-span", "dropped unmapped-vehicle"},
+		{4, "probe-span", "dropped unmapped-vehicle"},
+		{2, "probe-span", "unknown unmapped-vehicle:no-decode"},
+		{3, "probe-span", "accepted"},
+		{2, "probe-own", "unknown unmapped-vehicle:no-decode"},
+		{3, "probe-own", "accepted"},
+		{2, "probe-vpic", "unknown unmapped-vehicle:no-decode"},
+		{3, "probe-vpic", "accepted"},
+		{0, "probe-vpic", "accepted"},
+	} {
+		if got := verdict(c.row, c.profile); got != c.want {
+			t.Errorf("probe-yv row %d for %s: %s, %s; want %s", c.row, c.profile, got, names(c.row, c.profile), c.want)
 		}
 	}
 
