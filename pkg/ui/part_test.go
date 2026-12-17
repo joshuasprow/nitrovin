@@ -107,22 +107,36 @@ func TestPagePartMode(t *testing.T) {
 		}
 	}
 
-	// The dialog lists every part type of the catalog, by name, each a
-	// link to the mode with it chosen and the number kept; the one
-	// chosen is pressed.
+	// The dialog lists every part type of the catalog's spine, by name,
+	// each a link to the mode with it chosen and the number kept; the one
+	// chosen is pressed. The catalog's come first, under the part
+	// vocabulary's headings; the spine's others last, under "Not in
+	// demo-catalog".
 	s := partSection(t, h, alternator+"DEMO-4001")
-	var listed []string
-	for _, m := range regexp.MustCompile(`<a class="ptype swap" href="([^"]*)"( aria-current="true")?><span class="nm">([^<]*)</span></a>`).FindAllStringSubmatch(s, -1) {
-		name := html.UnescapeString(m[3]) + " " + html.UnescapeString(m[1])
-		if m[2] != "" {
-			name = "*" + name
+	links := func(s string) []string {
+		var out []string
+		for _, m := range regexp.MustCompile(`<a class="ptype swap" href="([^"]*)"( aria-current="true")?><span class="nm">([^<]*)</span></a>`).FindAllStringSubmatch(s, -1) {
+			name := html.UnescapeString(m[3]) + " " + html.UnescapeString(m[1])
+			if m[2] != "" {
+				name = "*" + name
+			}
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
 		}
-		if !slices.Contains(listed, name) {
-			listed = append(listed, name)
-		}
+		slices.Sort(out)
+		return out
 	}
-	slices.Sort(listed)
-	want := []string{
+	groups := regexp.MustCompile(`(?s)<section class="ptgroup"(?: aria-labelledby="[^"]*")?>\s*(?:<div class="pthead"><h3 id="[^"]*">([^<]*)</h3></div>)?(.*?)</section>`).FindAllStringSubmatch(s, -1)
+	if len(groups) < 2 {
+		t.Fatalf("the dialog has %d groups; want the catalog's and the rest\n%s", len(groups), s)
+	}
+	last := groups[len(groups)-1]
+	var first string
+	for _, g := range groups[:len(groups)-1] {
+		first += g[2]
+	}
+	wantCatalog := []string{
 		"*Alternator /?from.fitment.type=alternator&from.fitment.number=DEMO-4001",
 		"Brake Rotor, Front /?from.fitment.type=brake-rotor-front&from.fitment.number=DEMO-4001",
 		"Brake Rotor, Rear /?from.fitment.type=brake-rotor-rear&from.fitment.number=DEMO-4001",
@@ -132,11 +146,26 @@ func TestPagePartMode(t *testing.T) {
 		"Starter Motor /?from.fitment.type=starter&from.fitment.number=DEMO-4001",
 		"Transfer Case /?from.fitment.type=transfer-case&from.fitment.number=DEMO-4001",
 	}
-	if !slices.Equal(listed, want) {
-		t.Errorf("the dialog lists %q; want every part type of demo-catalog %q", listed, want)
+	if got := links(first); !slices.Equal(got, wantCatalog) {
+		t.Errorf("the dialog's first groups list %q; want demo-catalog's part types %q", got, wantCatalog)
+	}
+	spine, err := vocab.Read("demo-part-types.jsonl", bytes.NewReader(theDemo().file("demo-part-types").data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wantRest []string
+	for _, e := range spine.SpineEntries {
+		name := e.Name + " /?from.fitment.type=" + e.ID + "&from.fitment.number=DEMO-4001"
+		if !slices.Contains(wantCatalog, name) && !slices.Contains(wantCatalog, "*"+name) {
+			wantRest = append(wantRest, name)
+		}
+	}
+	slices.Sort(wantRest)
+	if got := links(last[2]); last[1] != "Not in demo-catalog" || !slices.Equal(got, wantRest) || len(wantRest) == 0 {
+		t.Errorf("the dialog's last group, %q, lists %q; want \"Not in demo-catalog\" with the spine's other part types %q", last[1], got, wantRest)
 	}
 	if !strings.Contains(s, `<dialog id="part-types" class="ptdialog" popover aria-labelledby="part-types-h" data-spine="demo-part-types">`) ||
-		!strings.Contains(s, `<p class="hint">Every part type in demo-catalog · grouped by demo-part-codes</p>`) {
+		!strings.Contains(s, `<p class="hint">Every part type in demo-part-types, demo-catalog&#39;s first · grouped by demo-part-codes</p>`) {
 		t.Errorf("the part types dialog in part-number mode:\n%s", s)
 	}
 

@@ -67,11 +67,14 @@ type partPage struct {
 	// Catalog is the loaded catalog's name, "" with none.
 	Catalog string
 	// Groups are the part types dialog's, every part type of the
-	// catalog's spine (partGroups), GroupedBy the part vocabulary their
-	// headings come from and Spine the catalog's spine, which plate.js
-	// keeps recent part types by.
+	// catalog's spine: those the catalog has numbers for (partGroups),
+	// then, under "Not in <catalog>", the rest. GroupedBy is the part
+	// vocabulary the first groups' headings come from and Spine the
+	// catalog's spine, which plate.js keeps recent part types by. Split
+	// says the dialog lists types the catalog has no number for.
 	Groups           []partGroup
 	GroupedBy, Spine string
+	Split            bool
 	// Tag is the part, nil when the place says something else; Vehicles
 	// its vehicles, a page of them of Total, named in the vehicle
 	// vocabularies loaded when Named; Next the next page, "" on the last.
@@ -95,9 +98,13 @@ type partPage struct {
 	Error string
 }
 
-// Dialog is p's part types dialog: every part type of the catalog.
+// Dialog is p's part types dialog: every part type of the catalog's
+// spine, the catalog's first.
 func (p *partPage) Dialog() ptDialog {
 	hint := "Every part type in " + p.Catalog
+	if p.Split {
+		hint = "Every part type in " + p.Spine + ", " + p.Catalog + "'s first"
+	}
 	if p.GroupedBy != "" {
 		hint += " · grouped by " + p.GroupedBy
 	}
@@ -257,8 +264,17 @@ func (h *Handler) partHome(r *http.Request, q url.Values, info contract.Info, pa
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	voc := headingVocabulary(cat, loaded.Spine, loaded.FiledUnder)
-	if p.Groups, err = h.partGroups(types, voc); err != nil {
+	listed, rest, err := h.catalogTypes(loaded.Name, types)
+	if err != nil {
 		return view{}, err
+	}
+	if len(listed) > 0 {
+		if p.Groups, err = h.partGroups(listed, voc); err != nil {
+			return view{}, err
+		}
+	}
+	if len(rest) > 0 {
+		p.Groups, p.Split = append(p.Groups, partGroup{Heading: "Not in " + loaded.Name, Types: rest}), true
 	}
 	if voc != nil {
 		p.GroupedBy = voc.Name
@@ -432,6 +448,34 @@ func (h *Handler) spineNames(spine string) (map[string]string, error) {
 		}
 		req.After = l.Next
 	}
+}
+
+// catalogTypes splits types into those catalog, the loaded catalog, has a
+// number for and the rest: each a one-line page of the catalog's lines of
+// the type; in the browser, while the server holds the catalog, the
+// server's (Library.ServerCatalogHas).
+func (h *Handler) catalogTypes(catalog string, types []partTypeLink) (listed, rest []partTypeLink, err error) {
+	server := h.lib != nil && h.lib.ServerCatalog().Name != ""
+	for _, t := range types {
+		var has bool
+		if server {
+			if has, err = h.lib.ServerCatalogHas(t.ID); err != nil {
+				return nil, nil, err
+			}
+		} else {
+			l, err := h.p.List(contract.ListRequest{Of: catalog, Where: map[string]string{"type": t.ID}, Limit: 1})
+			if err != nil {
+				return nil, nil, err
+			}
+			has = len(l.Entries) > 0
+		}
+		if has {
+			listed = append(listed, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	return listed, rest, nil
 }
 
 // typeName is part type id's name in names, its id when it has none.

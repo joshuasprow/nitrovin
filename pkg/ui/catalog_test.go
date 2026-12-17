@@ -94,6 +94,26 @@ func (s *decoderServer) Get(path string) (int, []byte, error) {
 		b, _ := json.Marshal(p)
 		return p.Status, b, nil
 	}
+	if rest, ok := strings.CutPrefix(path, "/v1/vocabularies/"); ok && s.fits != nil {
+		if name, query, ok := strings.Cut(rest, "/entries?"); ok {
+			s.gets = append(s.gets, path)
+			q, err := url.ParseQuery(query)
+			if err != nil {
+				return 0, nil, err
+			}
+			req, err := contract.ParseListQuery(name, q)
+			if err == nil {
+				var l contract.List
+				if l, err = s.fits.List(req); err == nil {
+					b, err := json.Marshal(l)
+					return http.StatusOK, b, err
+				}
+			}
+			p := contract.AsProblem(err)
+			b, _ := json.Marshal(p)
+			return p.Status, b, nil
+		}
+	}
 	rest, ok := strings.CutPrefix(path, "/v1/decode/")
 	if !ok {
 		return s.fakeServer.Get(path)

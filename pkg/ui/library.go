@@ -66,6 +66,10 @@ type Library struct {
 	// names them, never published: the page's fit asks the server for
 	// their stock while the server holds the catalog (ADR 0019).
 	serverStock []contract.VocabularyFile
+	// serverTypes are the part types the server's catalog has a fitment
+	// of, by id, each asked of the server once (ServerCatalogHas): the
+	// server's catalog does not change while the worker runs.
+	serverTypes sync.Map
 	now         func() time.Time
 	// opened is how long each step of opening took, as Server-Timing
 	// metrics: what a cold start costs.
@@ -515,6 +519,38 @@ func (l *Library) infoWith(drift bool) contract.Info {
 // its name, its spine, its vehicle vocabulary and its filed-under
 // vocabulary; a zero Name when it has none.
 func (l *Library) ServerCatalog() contract.VocabularyFile { return l.serverCatalog }
+
+// ServerCatalogHas reports whether the server's catalog has a fitment of
+// part type id: a one-line page of its lines of the type, asked of the
+// server once per type.
+func (l *Library) ServerCatalogHas(id string) (bool, error) {
+	if has, ok := l.serverTypes.Load(id); ok {
+		return has.(bool), nil
+	}
+	what := "the part types of " + l.serverCatalog.Name
+	q := url.Values{"where.type": {id}, "limit": {"1"}}
+	status, body, err := l.remote.Get("/v1/vocabularies/" + url.PathEscape(l.serverCatalog.Name) + "/entries?" + q.Encode())
+	if err != nil {
+		return false, &pageError{Status: http.StatusServiceUnavailable, Message: "Listing " + what +
+			" needs this nitrovin's server, whose catalog it is, and the server could not be reached: this browser may be offline."}
+	}
+	if status != http.StatusOK {
+		var p contract.Problem
+		if json.Unmarshal(body, &p) == nil && p.Status != 0 && p.Type != contract.Internal {
+			return false, &p
+		}
+		return false, &pageError{Status: http.StatusBadGateway, Message: fmt.Sprintf("The server answered HTTP %d to %s: %s", status, what, p.Detail)}
+	}
+	var page struct {
+		Entries []json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return false, fmt.Errorf("reading the server's answer to %s: %w", what, err)
+	}
+	has := len(page.Entries) > 0
+	l.serverTypes.Store(id, has)
+	return has, nil
+}
 
 // ServerStock are the server's stock sources, each its name and kind.
 func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock }

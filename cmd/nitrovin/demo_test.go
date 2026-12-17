@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,6 +17,10 @@ import (
 // demoDir is the demo set (pkg/ui/demo, #278), which `nitrovin serve
 // --vocab` serves as the browser loads it.
 var demoDir = abs("../../pkg/ui/demo")
+
+// seedDir is the seed (#431): the Demo Yard and the partners' vocabularies
+// and profiles, which load beside the demo set, on its spine.
+var seedDir = filepath.Join(demoDir, "seed")
 
 // vpicDemo is the demo set's second catalog, whose vehicles are vPIC's
 // (#350), and the files of the demo set it loads beside in place of
@@ -73,6 +80,7 @@ func TestDemoCheck(t *testing.T) {
 	}{
 		{"the demo set", []string{demoDir}},
 		{"the vPIC demo catalog", vpicDemo},
+		{"the seed beside the demo set", []string{demoDir, seedDir}},
 	} {
 		if r := cli(t, nil, "", append([]string{"vocab", "check"}, c.paths...)...); r.exit != 0 || r.stdout != "" || r.stderr != "" {
 			t.Errorf("vocab check on %s: exit %d, stdout %q, stderr %q; want exit 0 and nothing", c.name, r.exit, r.stdout, r.stderr)
@@ -115,6 +123,75 @@ func TestDemoCheck(t *testing.T) {
 			t.Errorf("%s decodes to model %d, %s, drive %q, error code %s; the demo needs model %d, %s, drive %q",
 				vin, model, str("Model Year"), str("Drive Type"), str("Error Code"), want.model, want.year, want.drive)
 		}
+	}
+}
+
+// TestDemoYardVINs holds the Demo Yard's VINs (pkg/ui/demo/seed/demo-yard.csv,
+// #431) to the data month go.mod pins: each whole VIN decodes to the
+// year, make and model its row names, with no error when its check digit
+// holds and with only the check digit's (error code 1) when the yard
+// mistyped it; so a decode error in the showcase is one the yard built
+// in, never one the month brought.
+func TestDemoYardVINs(t *testing.T) {
+	fixtureData(t)
+	f, err := os.Open(filepath.Join(seedDir, "demo-yard.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	col := map[string]int{}
+	for i, h := range rows[0] {
+		col[h] = i
+	}
+	type want struct{ year, make, model string }
+	wants := map[string]want{}
+	var vins []string
+	for _, row := range rows[1:] {
+		vin := row[col["VIN"]]
+		if len(vin) != 17 {
+			continue
+		}
+		if _, ok := wants[vin]; !ok {
+			vins = append(vins, vin)
+		}
+		wants[vin] = want{row[col["Year"]], strings.ToUpper(row[col["Make"]]), strings.ToUpper(row[col["Model"]])}
+	}
+	r := cli(t, nil, strings.Join(vins, "\n")+"\n", "decode", "-")
+	if r.exit != 0 {
+		t.Fatalf("decode: exit %d, %s", r.exit, r.stderr)
+	}
+	lines := strings.Split(strings.TrimSuffix(r.stdout, "\n"), "\n")
+	if len(lines) != len(vins) {
+		t.Fatalf("%d decodes of %d VINs", len(lines), len(vins))
+	}
+	mistyped := 0
+	for i, line := range lines {
+		var dec struct {
+			ModelYear       int   `json:"model_year"`
+			ErrorCodes      []int `json:"error_codes"`
+			CheckDigitValid bool  `json:"check_digit_valid"`
+			Attributes      struct {
+				Make, Model string
+			} `json:"attributes"`
+		}
+		if err := json.Unmarshal([]byte(line), &dec); err != nil {
+			t.Fatal(err)
+		}
+		w := wants[vins[i]]
+		code := 0
+		if !dec.CheckDigitValid {
+			mistyped, code = mistyped+1, 1
+		}
+		if got := (want{strconv.Itoa(dec.ModelYear), strings.ToUpper(dec.Attributes.Make), strings.ToUpper(dec.Attributes.Model)}); got != w || len(dec.ErrorCodes) != 1 || dec.ErrorCodes[0] != code {
+			t.Errorf("%s decodes to %+v, error codes %v; its row names %+v, and error code %d", vins[i], got, dec.ErrorCodes, w, code)
+		}
+	}
+	if mistyped == 0 || mistyped == len(vins) {
+		t.Errorf("%d of %d VINs mistyped; the Demo Yard builds some in", mistyped, len(vins))
 	}
 }
 

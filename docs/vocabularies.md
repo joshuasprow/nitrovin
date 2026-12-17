@@ -1497,7 +1497,8 @@ against, reaches every EPA name mapped to vPIC's Silverado for 2004.
 The **demo set** is a small, invented catalog and the files around it, so
 fitment, stock and translation can be seen without files of your own:
 [`pkg/ui/demo/`](../pkg/ui/demo), every file named `demo-*` directly in it
-(17 kB in all), and a second catalog of the same vehicles in `vpic/`.
+(18 kB in all), a second catalog of the same vehicles in `vpic/`, and
+[the seed](#the-seed) in `seed/`.
 It is built around popular vPIC models of the pinned data month (a Ford
 F-150, a Chevrolet Silverado 1500, a Ram 1500, a Honda Civic and CR-V, a
 Toyota Camry and RAV4) and two vehicles vPIC lacks. Every number
@@ -1506,7 +1507,7 @@ value in it is made up, and says so.
 
 | File | Kind | What it shows |
 | --- | --- | --- |
-| `demo-part-types` | `spine` | the part types |
+| `demo-part-types` | `spine` | the part types: 31, the catalog's 8 and those the seed's Demo Yard pulls. Part-number mode's dialog lists the catalog's first, and the others under "Not in demo-catalog" |
 | `demo-part-codes` | `vocabulary` (part) | an invented parts system's codes on that spine (`DEMO-ROT` files every rotor) |
 | `demo-vehicles` | `vocabulary` (vehicle) | the catalog's vehicles, mapped onto vPIC: `F150` is vPIC's `F-150`, `Silverado 1500` its `Silverado` of Series 1500, the Ram 1500 a Dodge to 2012 and a Ram from 2013 |
 | `demo-classics` | `extension-set` | a Studebaker Champion and a Volkswagen Type 2, which vPIC lacks |
@@ -1556,11 +1557,106 @@ directly in `pkg/ui/demo/`, so no server publishes it
 (`TestDemoVPICNotOffered`).
 
 `nitrovin vocab check pkg/ui/demo` finds nothing in it on the pinned month,
-nor does `vocab check` on the vPIC catalog beside the files it names, and
-CI holds both there (`TestDemoCheck`), so a month that drops one of their
-ids fails before a release ships it.
+nor does `vocab check` on the vPIC catalog beside the files it names, nor
+on the seed beside the set, and CI holds all three there
+(`TestDemoCheck`), so a month that drops one of their ids fails before a
+release ships it.
 
-**A walkthrough.** On a server that loaded the set (the `serve` above),
+### The seed
+
+The **seed** ([#431](https://github.com/joshuasprow/nitrovin/issues/431))
+is what the showcase scores: the **Demo Yard**, an invented yard's
+inventory export, and three invented trading partners, each a profile and
+the vocabularies it speaks. It lives in
+[`pkg/ui/demo/seed/`](../pkg/ui/demo/seed) and loads beside the demo set,
+on its spine; it is not in Load demo, so the demo's
+own pages stay as they are:
+
+```sh
+nitrovin --vocab pkg/ui/demo --vocab pkg/ui/demo/seed serve
+nitrovin vocab check pkg/ui/demo pkg/ui/demo/seed
+```
+
+| File | Kind | What it is |
+| --- | --- | --- |
+| `demo-yard.csv` | a yard system's export (CSV) | 2,000 parts off about 400 vehicles of 30 popular vPIC models, at four locations (`demo-north`, `demo-south`, `demo-east`, `demo-west`) |
+| `demo-yard-codes` | `vocabulary` (part), field `code` | the yard system's own part codes, one per part type on `demo-part-types` (`DEMO-ROF` the front rotor); `DEMO-SEAT` is placed on none |
+| `demo-interchange` | `profile` | an interchange receiver |
+| `demo-interchange-vehicles` | `vocabulary` (vehicle) | its makes and models, in its own spellings (`F150 PICKUP`); it lacks the Model 3, the C-HR and the GLE-Class |
+| `demo-interchange-parts` | `vocabulary` (part), field `interchange` | the interchange numbers it maps, each to its part type; it lacks the numbers for model years from 2021, which a newer interchange release brought |
+| `demo-aces-shaped` | `profile` | a receiver shaped like an ACES one, on invented ids that are no licensed ACES data |
+| `demo-aces-vehicles` | `vocabulary` (vehicle), field `base_vehicle_id` | one invented base vehicle (`DEMO-BV-1001`) per model and year; it lacks the Soul and the CR-Z, and every year after 2022 |
+| `demo-aces-parts` | `vocabulary` (part), field `part_terminology_id` | one invented part-terminology id (`DEMO-PT-0101`) per part type; it lacks the radio and the instrument cluster |
+| `demo-ymm-marketplace` | `profile` | a year/make/model marketplace |
+| `demo-ymm-vehicles` | `vocabulary` (vehicle) | its makes and models; it lacks the 328i, the CR-Z and the ILX |
+| `demo-ymm-categories` | `vocabulary` (part), field `category` | its twelve categories, each filing one part type or more; none files the transfer case or the rear axle |
+
+**The Demo Yard's columns** are a yard system's, one row per part. A
+column mapper maps them onto the fixed fields; `Year`, `Make`, `Model`,
+`Part` and `Date In` are the yard's own and map to none:
+
+| Column | Field | Values |
+| --- | --- | --- |
+| `Stock #` | `stock_number` | the vehicle's stock number and the part's (`DEMO-24001-01`) |
+| `VIN` | `vin` | the vehicle's; the parts of one vehicle share it |
+| `Part Code` | `part_code` | an entry of `demo-yard-codes` |
+| `Interchange` | `interchange` | `demo-catalog`'s number where the catalog lists the vehicle and part (`DEMO-1001`), else an invented one (`DEMO-10001`) |
+| `OE #` | `oe_number` | invented (`DEMO-OE-063919`) |
+| `Grade` | `grade` | `A`, `B` or `C` |
+| `Price` | `price` | list price in dollars (`125.00`) |
+| `Location` | `location` | one of the four locations |
+| `Side` | `side` | `left` or `right`, on a part sold by side |
+
+**Its built-in drops** are what a real export lacks, in fixed proportions:
+of the 2,000 rows, about 14% have no interchange (the seats among them),
+2% only an interchange and no part code, 5% no price and
+1% the placeholder price `99999`, 5% no grade, 1% no stock number or no
+location, and 15% of the parts sold by side no side. A vehicle's VIN is
+missing (3.5%, a few of them with no interchange either), partial (2%, its
+last eight characters) or mistyped (2%, its check digit fails) for every
+part off it. Every whole VIN whose check digit holds decodes on the
+pinned data month to its row's year, make and model
+(`TestDemoYardVINs`). With each partner's gaps (above), the yard gives
+each profile four reasons or more to drop a part.
+
+**It is generated, never edited by hand.** `pkg/ui`'s `TestDemoYard`
+writes every file of it but the profiles from its tables with a fixed
+seed, so regenerating gives the same bytes, and fails when a committed
+file differs; it also holds every built-in drop above to at least ten
+rows:
+
+```sh
+go test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard
+```
+
+**Every id and name in it is invented.** `TestDemoSynthetic` (`pkg/ui`),
+the license check, reads every file under `pkg/ui/demo`:
+
+- each identifier (a code, an interchange or catalog number, an invented
+  ACES-shaped id, a stock number, an OE number, a location, a release)
+  starts `DEMO-` or `demo-`; under `id` and `ext` alone, a spine's or
+  extension set's own lower-case id (`alternator`) passes too;
+- no value has the shape of a licensed interchange number: three digits
+  and five, run together or split by a dash or a space;
+- no value holds a denied name anywhere in it, once folded to lower case
+  with its accents and every character but a–z and 0–9 removed, so
+  `AcmeParts`, `DEMO-ACMEYARD` and `Acmé` all hold `acme`.
+
+The deny list built in holds generic names only. A deployer adds its
+own in its private CI: `NITROVIN_DEMO_DENY` names a file of plain names,
+one per line (`#` starts a comment), which the check folds and adds;
+unset, it runs on the built-in list alone:
+
+```sh
+NITROVIN_DEMO_DENY=/path/to/denied-names.txt go test ./pkg/ui -run 'TestDemoSynthetic$'
+```
+
+The vehicles are vPIC's, which is public: each VIN is a vPIC pattern's
+stem with an invented serial.
+
+### A walkthrough of the demo set
+
+On a server that loaded the set (the first `serve` above),
 these requests show one thing each.
 
 From a VIN:

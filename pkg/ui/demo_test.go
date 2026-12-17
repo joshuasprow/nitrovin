@@ -89,7 +89,11 @@ func TestLibraryDemoFit(t *testing.T) {
 		}
 		names = append(names, f.Name)
 	}
-	if want := []string{"demo-catalog", "demo-classics", "demo-part-codes", "demo-part-types", "demo-shelf", "demo-vehicles", "demo-yard-stock", "epa-vehicles"}; !slices.Equal(names, want) {
+	var want []string
+	for _, f := range theDemo().files {
+		want = append(want, f.Name)
+	}
+	if want = append(want, "epa-vehicles"); !slices.Equal(names, want) {
 		t.Fatalf("stored %q; want %q", names, want)
 	}
 
@@ -354,7 +358,7 @@ func TestDemoPanel(t *testing.T) {
 	if err := json.Unmarshal([]byte(htmlUnescape(m[1])), &load); err != nil {
 		t.Fatal(err)
 	}
-	if len(load.Files) != 7 || len(load.Remove) != 0 {
+	if len(load.Files) != len(theDemo().files) || len(load.Remove) != 0 {
 		t.Fatalf("Load the demo loads %+v", load)
 	}
 	for _, f := range load.Files {
@@ -402,7 +406,7 @@ func TestDemoPanel(t *testing.T) {
 	if err := json.Unmarshal([]byte(htmlUnescape(m[1])), &load); err != nil {
 		t.Fatal(err)
 	}
-	if len(load.Remove) != 7 {
+	if len(load.Remove) != len(theDemo().files) {
 		t.Errorf("a refresh removes %q first; want every demo file held", load.Remove)
 	}
 	if err := l.Remove(load.Remove, false); err != nil {

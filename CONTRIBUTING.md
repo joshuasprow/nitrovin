@@ -538,6 +538,19 @@ it is neither published nor in Load demo (`TestDemoVPICNotOffered`).
 `TestPageDemoVPIC` (`pkg/ui`) holds what the fit card, the catalog's
 lines and part-number mode show of its vehicles.
 
+[`pkg/ui/demo/seed/`](pkg/ui/demo/seed) is the seed
+([#431](https://github.com/joshuasprow/nitrovin/issues/431)): the Demo
+Yard, an invented yard's 2,000-row export, and three invented partners'
+profiles and vocabularies, and the yard's own part codes, on the demo
+set's spine. Its own directory keeps it out of Load demo and the demo's
+pages (`TestDemoSeedNotOffered`). Every file but the profiles is
+generated: change the tables in `pkg/ui/demoyard_test.go` and run `go
+test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard`, never edit them
+by hand. `TestDemoSynthetic`, the license check, holds every id under
+`pkg/ui/demo` to the `DEMO-` mark and every value to a deny list of
+generic names, to which a deployer's CI adds its own through
+`NITROVIN_DEMO_DENY` ([The seed](docs/vocabularies.md#the-seed)).
+
 To change it, edit the files and the requests
 [The demo set](docs/vocabularies.md#the-demo-set) walks through together.
 `TestLibraryDemoFit` (`pkg/ui`) loads the set as Load demo does and asks

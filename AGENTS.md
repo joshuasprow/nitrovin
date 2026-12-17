@@ -205,6 +205,7 @@ A change to how the page looks follows the ["Composition rules"](docs/design/pag
   | `cmd/nitrovin/testdata/text.txt` | `go test ./cmd/nitrovin -run 'TestText$' -update` |
   | `pkg/decoder/testdata/*.oracle.jsonl` | `-update-oracle`, against the oracle container |
   | `cmd/nitrovin-epa/testdata/vehicles.jsonl` | `go test ./cmd/nitrovin-epa -update` |
+  | `pkg/ui/demo/seed/` (the Demo Yard, the seed vocabularies) | `go test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard` |
   | `pkg/nitrovin/testdata/fit-batch-stock.json` | `go test ./pkg/nitrovin -run 'TestFitBatchStockGolden$' -update-stock-golden`, only for a change meant to change a stock answer's bytes |
 
 - **Not gated:** `pkg/decoder` coverage is reported only. CI runs no fuzzing (`FuzzPrimitives`, `FuzzOpenCompiled`). Benchmarks (`bench/`) gate nothing. `go test -count=1 ./scripts` tests `release.sh`.
