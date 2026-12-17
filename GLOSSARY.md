@@ -425,7 +425,8 @@ _Avoid_: position filter
 **Stock**:
 What a business has to sell that a catalog's fitments lead to: parts on a shelf
 and whole vehicles in a self-service yard, each from a named stock source.
-_Avoid_: inventory (as the general term), availability
+_Avoid_: inventory (as the general term; an **inventory** is the rows
+**acceptance** scores), availability
 
 **Stock source**:
 A named supply of stock rows, either a file or a database read at request time,
@@ -539,3 +540,55 @@ loads it into a browser in one
 click ("Load demo"), and `serve --vocab pkg/ui/demo` serves it. It is not a
 fixture: no test but its own reads it.
 _Avoid_: sample data, fixture, example catalog
+
+### Partners
+
+**Inventory**:
+The parts an owner has to sell, taken whole, as the rows **acceptance**
+scores: the owner's own export from its yard system, or several merged, or a
+deployer's stock sources. One line of it is a stock row.
+_Avoid_: feed, upload (nothing is uploaded), stock list (a fit answer's)
+
+**Partner**:
+A business an owner sells parts through or sends its inventory to (a
+marketplace, an interchange receiver, a network's hub), known to nitrovin
+only by its **profile**. The partners nitrovin ships are synthetic.
+_Avoid_: channel, trading partner, buyer, customer, receiver (one kind of
+partner)
+
+**Profile**:
+One **partner**'s rules as a data file, loaded and checked like a
+vocabulary: the vocabularies it speaks, the fields it requires, and the
+rules it drops rows by, each with a reason code, the field to fix and its
+**fix**.
+_Avoid_: partner config, ruleset, adapter, spec
+
+**Acceptance**:
+The request that scores an **inventory**'s rows against **profiles**: for
+each row and partner a verdict (accepted, dropped or unknown) with its
+**drop reasons** and the row in that partner's vocabularies, and for each
+partner the parts and list-price dollars accepted out of the total.
+_Avoid_: validation, eligibility, compliance check
+
+**Drop reason**:
+A **profile**'s rule that a row breaks, by its stable reason code, with the
+field to fix and its **fix**. A dropped row's dollars count once, under its
+primary reason: the first rule it breaks in the profile's order.
+_Avoid_: rejection, error (a decode's error codes are about the VIN), fault
+(that refuses a file), failure
+
+**Fix**:
+A **profile**'s plain words for clearing one **drop reason**, naming the
+field to change ("add the interchange number").
+_Avoid_: remedy, suggestion, resolution
+
+**Fix list**:
+An **inventory**'s dropped rows grouped by **fix**, with the inventory's own
+columns, exported for whoever keeps the yard system.
+_Avoid_: work list, error report
+
+**Scoreboard**:
+The page's view of **acceptance** for one **inventory**: a card per
+**partner** with the parts and list-price dollars it accepts out of the
+total, and its **drop reasons** ranked by dollars, each with its fix.
+_Avoid_: dashboard, report, scorecard

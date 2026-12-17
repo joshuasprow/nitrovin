@@ -8,69 +8,121 @@ web
 
 ## Users
 
-Two audiences, in this order.
+Three audiences, in this order (ADR 0030).
 
-- **People in the parts and salvage trade.** Yard staff, and a catalog's
-  author or receiver (ADR 0023). They have one vehicle in front of them and
-  want its decode, its names in their own vocabularies, the part types that
-  fit it, and what is in stock. They value density and speed over looks
+- **Owners of recycler businesses, and of networks of them.** They hold an
+  inventory export, not a VIN, from one yard system or merged from several.
+  Their question is what each partner they sell through would take of it,
+  what that partner drops, and what the drops cost. They want parts and
+  dollars first, and the fix for each drop reason beside it.
+- **Integrators at their partners and vendors.** They decide whether to wire
+  up `/v1`, the CLI, stdio, MCP, the Go module or the C library, and judge
+  the request behind each answer. For them every view is a live
+  demonstration of the contract, with its `/v1` call, its MCP call and its
+  deep link one press away. Developers evaluating nitrovin are integrators.
+- **Counter staff,** through the drill-down. Yard staff, and a catalog's
+  author or receiver (ADR 0023), with one vehicle or one part in front of
+  them. A row of the inventory opens the VIN plate or part-number mode: the
+  decode, the vehicle's names in every vocabulary, the part types that fit,
+  and what is in stock. They value density and speed over looks
   ([docs/research/vin-page.md](docs/research/vin-page.md)).
-- **Developers evaluating nitrovin.** They decide whether to wire up `/v1`,
-  the CLI, stdio, MCP, the Go module or the C library. For them the page is
-  a live demonstration of the contract.
 
 ## Product Purpose
 
-nitrovin is an offline VIN decoder that answers like NHTSA's vPIC. It is a Go
-port of `spVinDecode` and ships as one binary with one data month of vPIC
-inside. Around decode it translates through vocabulary files, fits against a
-fitment catalog, and looks up stock.
+nitrovin is an offline VIN decoder that answers like NHTSA's vPIC, and a
+translator from one inventory into each partner's language. It is a Go port
+of `spVinDecode` and ships as one binary with one data month of vPIC inside.
+Around decode it translates through vocabulary files, fits against a fitment
+catalog, and looks up stock.
+
+**Inventory in, each partner's language out.** An owner's inventory goes in.
+Each partner's profile says what that partner speaks, requires and drops,
+and acceptance scores every row against it. The scoreboard shows, per
+partner, the parts and list-price dollars it would accept and the drop
+reasons ranked by dollars, each with its fix. The decoder and the plates are
+how a row is read.
 
 Its goals are compatibility, answering exactly as vPIC does, and
 interoperability, working with other systems through vPIC's ids, its output
 shapes and standard formats. Speed serves those goals and is not one of them.
 
-Success is a data month that ships only when it matches the oracle, and an
-answer that is the same on every surface.
+Success is:
+
+- a data month that ships only when it matches the oracle;
+- an answer that is the same on every surface;
+- an owner who, shown the scoreboard on the seed data, can say which partner
+  loses them the most money and why.
 
 ## Positioning
 
+- **One inventory, every partner's language.** A partner is a profile, a
+  data file, so a new partner is a file, not an integration. The same
+  translation that names a vehicle in every vocabulary says why a partner
+  drops a part, and what fixes it.
 - **It answers exactly as vPIC does.** Every row of every VIN in the parity
   corpus matches NHTSA's own procedure byte for byte, or the month does not
   ship ([docs/parity.md](docs/parity.md)).
 - **It works offline.** One binary; no network, no database, no API key.
-- **A visitor's files stay in the browser.** Vocabularies and catalogs load
-  into the browser and translate there. They are never uploaded (ADR 0013,
-  ADR 0023).
+- **A visitor's files stay in the browser.** An inventory, vocabularies,
+  catalogs and stock files load into the browser and are read there. They
+  are never uploaded (ADR 0013, ADR 0023).
 - **One contract, six surfaces.** `/v1` is frozen and additive only. The CLI,
   HTTP, stdio, MCP, the Go module and the C library answer through the same
   `Translator`.
-- **It is vendor-neutral.** Public text names no deployer's vendors, products
-  or data. nitrovin is not affiliated with or endorsed by NHTSA.
+- **It is vendor-neutral.** Public text names no deployer's vendors,
+  partners, products or data. nitrovin is not affiliated with or endorsed by
+  NHTSA.
 
 ## Operating Context
 
 - [nitrovin.app](https://nitrovin.app) runs the latest release's server for
-  anyone, rate-limited per IP. It ships no catalog.
-- A deployer runs `nitrovin serve` with its own vocabularies, catalog and
-  stock connector.
-- The browser surface is one page, `GET /` (`pkg/ui`): the VIN's diagram
-  (ADR 0027). It takes a VIN, or a part type and a part number, the
-  plate's second mode.
-- A visitor loads their own vocabulary files, EPA's vocabulary, or the demo
-  set, each in one click.
-- Fitment drills down in place on that page, and the open state is in the URL.
+  anyone, rate-limited per IP, on synthetic seed data. It ships no licensed
+  catalog and no real partner.
+- A deployer runs `nitrovin serve` with its own vocabularies, catalog, stock
+  sources and partner profiles, on its own instance, to the viewers it
+  invites.
+- The browser surface is one page, `GET /` (`pkg/ui`). It opens on an
+  inventory and its partners' scoreboard; a row drills down into the VIN
+  plate, part-number mode, or a view of one vocabulary entry (ADR 0030). The
+  plate is drawn as ADR 0027 has it.
+- The inventory input, the scoreboard and the entry view are built in
+  slices ([#418](https://github.com/joshuasprow/nitrovin/issues/418)).
+  Until they land the page opens on the plate.
+- A visitor loads their own inventory and vocabulary files, EPA's
+  vocabulary, or the seed data, each in one press.
+- Every view's state is in the URL, so a deep link reopens it.
 
 ## Capabilities and Constraints
 
-- **Requests:** decode, translate, list, fit and stocked.
+- **Requests:** decode, translate, list, fit and stocked. Acceptance joins
+  them, additively, on every surface.
 - **A bad VIN is not an error.** Partial and mistyped VINs decode, and their
   error codes go in the decode.
-- **"Nothing to fit" is a status,** not a refusal. Vocabulary drift is
-  reported; faults refuse loading.
+- **"Nothing to fit" is a status,** not a refusal, and so is a partner whose
+  rules cannot be decided for a row. Vocabulary drift is reported; faults
+  refuse loading.
 - **Every refusal is an RFC 9457 Problem.**
-- **The page works without JavaScript.** Its CSP refuses inline style and
-  inline script, and it uses no raster images
+- **Translation, not commerce.** nitrovin owns translation and what a partner
+  can accept: profiles, drop reasons, fixes and acceptance. A commerce
+  service that calls it owns feeds, pricing, orders and status dialects. The
+  line is loose: moving it is a new ADR (ADR 0030).
+- **Where data may appear.** Real data appears only where its license
+  allows; the public site runs on synthetic data and the visitor's own
+  files.
+
+  | Data | This repository | nitrovin.app | A visitor's browser | A deployer's instance |
+  | --- | --- | --- | --- | --- |
+  | vPIC and EPA data | yes | yes | yes | yes |
+  | Synthetic seed data, labelled invented | yes | yes | yes | yes |
+  | A visitor's own files | no | never uploaded | that browser only | that browser only |
+  | Licensed interchange catalogs, part-type lists and yard-system codes | no | no | no | to invited viewers |
+  | A deployer's stock | no | no | no | to invited viewers |
+  | A real partner's name, profile or data | no | no | no | to invited viewers |
+  | Licensed ACES ids | no | no | no | to invited viewers, once a license is held |
+
+- **The page works without JavaScript** for the seed data and a deployer's
+  stock sources; only a visitor's own file needs a script. Its CSP refuses
+  inline style and inline script, and it uses no raster images
   ([docs/design/page.md](docs/design/page.md#ground-rules), "Ground rules").
 - **The data month comes from the `nitrovin-data` pin in `go.mod`.** No text
   hard-codes it as current.
@@ -86,7 +138,8 @@ answer that is the same on every surface.
   roles, never superlatives.
 - **Visual identity:** [docs/design/page.md](docs/design/page.md) is the
   authority, and [DESIGN.md](DESIGN.md) is its map. Its signature parts are
-  the VIN input and the four materials.
+  the VIN input and the four materials, and new screens are built from those
+  materials.
 - **Credit:** NHTSA's vPIC is the source. ultravin is a reference, credited
   in `NOTICE`, and never copied.
 
@@ -98,29 +151,35 @@ answer that is the same on every surface.
   [docs/deviations/README.md](docs/deviations/README.md).
 - Measured benchmarks: [docs/benchmarks.md](docs/benchmarks.md). They gate
   nothing.
-- The demo set and the synthetic fixture in `testdata/vocab/`. These are the
-  only data a public surface shows.
+- The demo set and the synthetic fixture in `testdata/vocab/`. These, and a
+  visitor's own files in their browser, are the only data a public surface
+  shows.
 - Signed releases, verifiable with cosign.
-- **Absent, and never to be invented:** testimonials, named customers or
-  deployers, pricing, and any endorsement by NHTSA.
+- **Absent, and never to be invented:** testimonials, named customers,
+  deployers or partners, pricing, and any endorsement by NHTSA.
 
 ## Product Principles
 
 1. **Parity before everything.** A difference from vPIC is a bug or a
    registered deviation class, never a per-VIN excuse.
 2. **Say what is known, as vPIC says it.** Doubt is written where it applies:
-   a status, a drift finding, a caveat sentence.
+   a status, a drift finding, a caveat sentence. Undecided is never shown as
+   dropped.
 3. **The same answer everywhere.** A new capability reaches every surface
-   through the one contract.
+   through the one contract, and the page computes no totals of its own.
 4. **The visitor's data is the visitor's.** Files are read where they are and
    never uploaded.
-5. **Density and speed serve the parts trade.** The person at the page is
-   mid-task with a vehicle in front of them.
+5. **Money and reasons first.** The page leads with what each partner
+   accepts, in parts and dollars, and the fix for each drop reason. The
+   plates stay dense and fast for the person at the counter, one press from
+   a row.
+6. **Every view shows its request.** Its `/v1` call, its MCP call and its
+   deep link are one press away.
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA. The page also keeps what
-[docs/design/page.md](docs/design/page.md#ground-rules) already
+WCAG 2.2 AA, on every screen, in both colour schemes. The page also keeps
+what [docs/design/page.md](docs/design/page.md#ground-rules) already
 requires: it works without JavaScript, it shows no motion under
 `prefers-reduced-motion`, and the VIN input stays one native field, so paste,
 selection and the phone's keyboard keep working.
