@@ -282,27 +282,30 @@ spine. May be one-to-many in either direction.
 _Avoid_: lookup, aliasing
 
 **Drift**:
-Where a vocabulary, extension set, declared spine, catalog or stock file
-disagrees with the loaded data month or the files loaded with it: a vPIC id the month lacks,
+Where a vocabulary, extension set, declared spine, catalog, stock file or
+profile disagrees with the loaded data month or the files loaded with it: a vPIC id the month lacks,
 a qualifier value its decode cannot
 produce, or one the mapping's own model never decodes to, an extension named like a vPIC entry under the same make,
 a mapping's or a catalog application's years outside its model's model years,
 a catalog's vehicle its vehicle vocabulary lacks or lists unmapped, a redirect
 no application answers, an entry a fitment is filed under that its filed-under
 vocabulary lacks or lists unmapped, a fitment filed under none, an orphan
-shelf row, a personal-looking stock field.
+shelf row, a personal-looking stock field, a file a profile names at
+another version than the one loaded.
 Reported,
 never refused: NHTSA's monthly changes are not the author's mistakes.
 _Avoid_: stale, invalid, broken mapping
 
 **Fault**:
-What refuses a vocabulary, extension set, declared spine, catalog or stock
-file whatever the data month: a malformed line, an unknown field, a duplicate
+What refuses a vocabulary, extension set, declared spine, catalog, stock
+file or profile whatever the data month: a malformed line, an unknown field, a duplicate
 entry, id or fitment key, a reference no loaded file defines, a second
 catalog, a retired number that is live or points at no fitment, a fitment
 filed under an entry its filed-under vocabulary maps to none of the
 fitment's part types, a shelf whose
-catalog is not loaded, a stock row's part or vehicle the catalog's files lack. A fault stops nitrovin from
+catalog is not loaded, a stock row's part or vehicle the catalog's files lack,
+a profile's unknown rule kind or row field, or a reason code two of its rules
+share. A fault stops nitrovin from
 starting; drift never does.
 _Avoid_: error (a decode's error codes are about the VIN), invalid
 
@@ -557,11 +560,16 @@ _Avoid_: channel, trading partner, buyer, customer, receiver (one kind of
 partner)
 
 **Profile**:
-One **partner**'s rules as a data file, loaded and checked like a
-vocabulary: the vocabularies it speaks, the fields it requires, and the
-rules it drops rows by, each with a reason code, the field to fix and its
-**fix**.
-_Avoid_: partner config, ruleset, adapter, spec
+One **partner**'s rules as a data file of `kind: "profile"`, loaded, named,
+versioned and checked like a vocabulary: the vehicle and part vocabularies it
+speaks, and its rules, each dropping a row, or only a row's field, with a
+**reason code**, the field to fix and its **fix**. In Go, `vocab.Profile`.
+_Avoid_: partner config, ruleset, adapter, spec, feed rules, integration
+
+**Reason code**:
+A rule's `reason`, unique in its **profile** and kept across its versions, so
+a caller can key on why a partner drops a row (`no-price`, `unmapped-model`).
+_Avoid_: error code, drop code
 
 **Acceptance**:
 The request that scores an **inventory**'s rows against **profiles**: for

@@ -198,7 +198,7 @@ func (s *Set) pager(q ListQuery, l *Listing) (pager, int, error) {
 	switch {
 	case f == nil:
 		return nil, 0, refuse("/of", "nothing named %q is loaded: list without of names what is", q.Of)
-	case f.Kind == KindCatalog || f.Kind == KindStock:
+	case f.Kind == KindCatalog || f.Kind == KindStock || f.Kind == KindProfile:
 		return nil, 0, refuse("/of", "%q is %s: list pages vocabularies, extension sets, spines and vpic", q.Of, f.Kind.noun())
 	}
 	l.File = f

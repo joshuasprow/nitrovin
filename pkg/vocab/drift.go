@@ -104,6 +104,8 @@ func (d *drifts) walk(files []*File) []Finding {
 				c = g.Catalog()
 			}
 			d.stock(c)
+		case KindProfile:
+			d.profile(byName)
 		}
 	}
 	return d.out

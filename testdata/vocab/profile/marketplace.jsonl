@@ -1,0 +1,8 @@
+{"format":1,"kind":"profile","name":"marketplace","version":"2026.12","note":"synthetic: a marketplace listing parts by its own categories","vehicles":{"name":"fleet","version":"2026.11"},"parts":{"name":"listing","version":"2026.11"}}
+{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}
+{"rule":"placeholder","field":"price","values":["99999","0.01"],"reason":"placeholder-price","fix":"Replace the placeholder price with the part's list price."}
+{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}
+{"rule":"one-of","fields":["vin","interchange"],"field":"vin","reason":"no-vin-or-interchange","fix":"Give the vehicle's VIN, or the part's interchange number."}
+{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-model","fix":"Map the vehicle's model in the fleet vocabulary."}
+{"rule":"unmapped-part","field":"part_code","reason":"unmapped-category","fix":"Map the part code to one of the listing's categories."}
+{"rule":"not-carried","field":"oe_number","reason":"oe-number-dropped","fix":"The marketplace drops OE numbers: put the number in the description to keep it."}

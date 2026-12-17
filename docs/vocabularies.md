@@ -6,7 +6,8 @@ nitrovin loads vocabularies as data, beside the vPIC data month, and
 **translates** between them through a **spine**: vPIC's own makes and
 models for vehicles, a spine you declare for part types. A VIN translates
 too, through its decode. A **catalog** is a fourth kind of file, loaded
-the same way: which parts fit which vehicles. This page is how to write
+the same way: which parts fit which vehicles; a **profile**, another, a
+trading partner's terms. This page is how to write
 the files, load and check them, and translate and list on every surface.
 The rules are the
 [API contract](api/README.md#vocabularies---vocab); the file format is
@@ -37,10 +38,10 @@ EPA's published vocabulary:
 go build -o nitrovin ./cmd/nitrovin && export PATH="$PWD:$PATH"
 ```
 
-## The five kinds
+## The six kinds
 
 Every file is JSON Lines: a header line naming its `kind`, then one line
-per entry. A file is one of five kinds:
+per entry. A file is one of six kinds:
 
 | Kind | What it holds | Lines after the header | Fixture |
 | --- | --- | --- | --- |
@@ -49,8 +50,9 @@ per entry. A file is one of five kinds:
 | `spine` | A declared part-type spine: every id, flat, names optional | `{"id", "name"}` | `parts.jsonl` |
 | `catalog` | Which parts fit which vehicles: fitments with their applications, redirects and retired numbers ([below](#a-catalog)) | `{"fitment", "applications"}`, `{"redirect"}` or `{"retired", "to"}` | `fitment/catalog.jsonl` |
 | `stock` | One stock source: shelf parts or whole yard vehicles ([below](#stock)) | `{"id", "location", …}`, one row each | `stock/shelf-stock.jsonl`, `stock/yard-stock.jsonl` |
+| `profile` | A trading partner's terms: the vocabularies it speaks, and the rules it drops a row or a field by ([below](#a-profile)) | `{"rule", "reason", "field", "fix", …}`, one rule each | `profile/marketplace.jsonl` |
 
-Names (`name` in the header) share one namespace across all five, and
+Names (`name` in the header) share one namespace across all six, and
 `vpic` is reserved for the vehicle spine. Every object is closed: a field
 the schema does not name refuses the file, so a typo never passes
 silently.
@@ -964,6 +966,102 @@ connects them, and `nitrovin.NewTranslator` does not; the Translator's
 when it ends (`serve` on SIGINT or SIGTERM, stdio and MCP at the end of
 their input).
 
+## A profile
+
+A **profile** is one trading partner's terms, written down as data: the
+vocabularies it speaks, and the rules it drops a row of your stock,
+or a row's field, by, each with a reason code, the field to fix and the
+fix in plain words. Adding a partner is a file, not a release. It is
+loaded, named, versioned and checked like a vocabulary; nitrovin reads
+no partner's rules from anywhere else, and ships none but synthetic
+ones. [`testdata/vocab/profile/marketplace.jsonl`](../testdata/vocab/profile/marketplace.jsonl)
+speaks the fixture's `fleet` and `listing`:
+
+```json
+{"format":1,"kind":"profile","name":"marketplace","version":"2026.12","note":"synthetic: a marketplace listing parts by its own categories","vehicles":{"name":"fleet","version":"2026.11"},"parts":{"name":"listing","version":"2026.11"}}
+{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}
+{"rule":"placeholder","field":"price","values":["99999","0.01"],"reason":"placeholder-price","fix":"Replace the placeholder price with the part's list price."}
+{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}
+{"rule":"one-of","fields":["vin","interchange"],"field":"vin","reason":"no-vin-or-interchange","fix":"Give the vehicle's VIN, or the part's interchange number."}
+{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-model","fix":"Map the vehicle's model in the fleet vocabulary."}
+{"rule":"unmapped-part","field":"part_code","reason":"unmapped-category","fix":"Map the part code to one of the listing's categories."}
+{"rule":"not-carried","field":"oe_number","reason":"oe-number-dropped","fix":"The marketplace drops OE numbers: put the number in the description to keep it."}
+```
+
+- **The header.** `vehicles` names the vehicle vocabulary the partner
+  names vehicles in, or `vpic` for vPIC's own makes and models; `parts`
+  the part vocabulary, or the declared spine, it names part types in.
+  Each is `{"name", "version"}`, the version optional: the version the
+  profile was written against. Both must be loaded beside it. `note` is
+  passed through, never interpreted; a synthetic profile says so there.
+  A location vocabulary is not part of the format yet.
+- **A row's fields.** A rule names the fields of a row, a stock row or a
+  line of a yard's export, by one fixed set: `stock_number`, `vin`, `part_code`, `interchange`,
+  `oe_number`, `grade`, `price`, `location` and `side`.
+- **A rule** is one line: `rule`, its kind; `reason`, its reason code,
+  lower-case letters, digits, `.`, `_` and `-`, unique in the profile and
+  kept across its versions, so a system can key on it; `field`, the field
+  to fix; and `fix`, what to change. The kinds, new ones additive:
+
+  | `rule` | A row it finds | Its own members |
+  | --- | --- | --- |
+  | `required` | is dropped: it has no `field` | |
+  | `one-of` | is dropped: it has none of `fields` (`field` is the one to fix) | `fields`, two or more |
+  | `unmapped-vehicle` | is dropped: its vehicle has no mapped entry in the `vehicles` vocabulary | |
+  | `unmapped-part` | is dropped: its part has no mapped entry in the `parts` vocabulary | |
+  | `not-carried` | is kept, without `field`: the partner does not carry it | |
+  | `placeholder` | is dropped: its `field` holds one of `values`, a value that stands for none, such as a price of `99999` | `values`, one or more; for `price`, decimal numbers, compared as numbers; any other field's compared after trimming white space |
+
+- **`part_types`**, on any rule but `unmapped-part`, scopes it to rows
+  whose part reaches one of these ids of the spine the `parts`
+  vocabulary is on: `side` is required of a fender, not of an engine.
+  Without it a rule holds for every row. Two rules on one field hold
+  for separate rows when they share no part type, so `side` may be
+  required of fenders with one fix and of mirrors with another, and
+  `grade` required of mirrors and not carried for fenders.
+
+A profile only states the rules: nothing answers from it yet. Scoring
+rows against it, and what a row whose source carries no price counts
+for, are the acceptance answer's.
+
+**Faults** refuse a profile as they do any file, at its file and line: a
+malformed line or unknown field (`locations` among them, for now); a
+rule of an unknown kind, or a `field` or one of `fields` outside the row
+fields; `fields` on any rule but `one-of`, fewer than two, or a `field`
+not among them; `values` on any rule but `placeholder`, none on one, or a
+placeholder price that is no decimal number, or a placeholder with white
+space around it, which a trimmed value never matches; a reason code two
+rules share; two rules of one kind on the same fields (an unmapped rule's
+kind alone), or a field both `required` and `not-carried`, when the two
+rules hold for some row alike: either has no `part_types`, or they share
+one; a `vehicles` or
+`parts` no loaded file defines, or of the wrong kind; a `part_types` id
+the spine lacks; and, as for every file, two files with one name.
+**Drift** is a vocabulary, spine or `vpic` loaded at another version
+than the one the profile names, vPIC's version being the data month
+(`vocabulary-version`): reported, and the profile loads.
+
+```sh
+nitrovin vocab check testdata/vocab testdata/vocab/profile        # nothing, exit 0
+nitrovin --vocab testdata/vocab --vocab testdata/vocab/profile info | jq -c '.vocabularies[] | select(.kind == "profile") | {name, version}'
+```
+
+```json
+{"name":"marketplace","version":"2026.12"}
+{"name":"receiver","version":"1"}
+```
+
+A server publishes the profiles it loads to its visitors' browsers, as
+it does any vocabulary, so a deployer keeps a real partner's profile on
+an instance that is not public.
+
+A partner whose terms rest on licensed data, such as a catalog of
+licensed vehicle and part-type ids, is described the same way, against
+vocabularies its deployer builds and loads on its own instance under its
+own licence ([Keeping a vocabulary private](#keeping-a-vocabulary-private)).
+nitrovin neither holds nor serves such ids, and nothing in the format
+assumes them.
+
 ## Loading
 
 `--vocab <file|dir>`, before or after any command and repeatable, loads
@@ -1008,7 +1106,7 @@ vocabulary on the month it will run against. A drift line names its
 `kind`, so a tool that keeps findings can group them without reading
 `detail`: `make`, `model`, `qualifier`, `extension`, `model-years`,
 `vehicle`, `redirect`, `model-qualifier`, `orphan`, `personal-field`,
-`filed-under` or `unfiled`,
+`filed-under`, `unfiled` or `vocabulary-version`,
 the kinds `/v1/info` counts. A fault has no `kind`. A finding about a
 vocabulary's line carries `entry`, its fields as written, and one about an
 extension set's or spine's line `id`, faults and drift alike, so a tool
@@ -1020,7 +1118,8 @@ A fault in one file does not hide the others' drift: every file that
 reads and links cleanly is measured. A file that has faults, or links,
 even through other files, to one that does (a catalog to its spine and
 vocabularies, a part vocabulary to its spine, a file to the extension sets
-it references, a stock file to its catalog), is **unchecked**: it gets one
+it references, a stock file to its catalog, a profile to the vocabularies
+it speaks), is **unchecked**: it gets one
 line at line 0, after its faults, saying which file has them, and a tool
 that keeps findings should keep its last drift rather than clear it.
 Exit codes are unchanged, and loading still refuses every file when any

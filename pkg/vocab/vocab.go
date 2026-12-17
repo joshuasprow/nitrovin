@@ -1,6 +1,7 @@
 // Package vocab reads, validates and indexes the files nitrovin translates
 // and fits with: vocabularies, extension sets, declared spines and
-// catalogs, each a JSON Lines file of docs/api/vocabulary.schema.json
+// catalogs, and the stock files and trading partners' profiles beside
+// them, each a JSON Lines file of docs/api/vocabulary.schema.json
 // (ADR 0009, 0010, 0011, 0016, 0017).
 //
 //	files, err := vocab.Open("fleet.jsonl", "vocabularies/") // a directory loads its *.jsonl
@@ -51,6 +52,10 @@ const (
 	// KindStock is a stock source's file: shelf parts or yard vehicles
 	// (ADR 0019). A deployment loads any number.
 	KindStock Kind = "stock"
+	// KindProfile is a trading partner's profile: the vocabularies it
+	// speaks and the rules it drops a row, or a row's field, by (#427). A
+	// deployment loads any number.
+	KindProfile Kind = "profile"
 )
 
 // noun is the kind in a sentence: "a vocabulary".
@@ -64,6 +69,8 @@ func (k Kind) noun() string {
 		return "a catalog"
 	case KindStock:
 		return "a stock source"
+	case KindProfile:
+		return "a profile"
 	}
 	return "a spine"
 }
@@ -146,6 +153,9 @@ type File struct {
 	Connector *StockConnector
 	// Stock are a stock file's rows, in file order.
 	Stock []StockRow
+
+	// Profile is a profile's header and rules, nil for every other kind.
+	Profile *Profile
 
 	// Entries are a vocabulary's lines.
 	Entries []Entry

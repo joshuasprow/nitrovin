@@ -83,12 +83,16 @@ func TestSchema(t *testing.T) {
 	if len(partMode) == 0 {
 		t.Fatal("no testdata/vocab/partmode/*.jsonl")
 	}
+	profiles, _ := filepath.Glob("../../testdata/vocab/profile/*.jsonl")
+	if len(profiles) == 0 {
+		t.Fatal("no testdata/vocab/profile/*.jsonl")
+	}
 	demo, _ := filepath.Glob("../../pkg/ui/demo/*.jsonl")
 	vpicDemo, _ := filepath.Glob("../../pkg/ui/demo/vpic/*.jsonl")
 	if len(demo) == 0 || len(vpicDemo) == 0 {
 		t.Fatal("no pkg/ui/demo/*.jsonl or pkg/ui/demo/vpic/*.jsonl")
 	}
-	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, strip, partMode, demo, vpicDemo) {
+	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, strip, partMode, profiles, demo, vpicDemo) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
@@ -141,6 +145,25 @@ func TestSchema(t *testing.T) {
 		`{"redirect":{"vehicle":{"model":1938},"from":"pads"}}`,
 		`{"retired":{"type":"pads","number":"P0"}}`,
 		`{"fitment":{"type":"pads","number":"P1"},"applications":[{"vehicle":{"ext":"ext:classics/corvair"},"options":"","qualifiers":{"34":["Monza"]}}]}`,
+		`{"format":1,"kind":"profile","name":"p","version":"1","vehicles":{"name":"fleet"}}`,
+		`{"format":1,"kind":"profile","name":"p","version":"1","vehicles":"fleet","parts":{"name":"listing"}}`,
+		`{"format":1,"kind":"profile","name":"p","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"vpic"}}`,
+		`{"format":1,"kind":"profile","name":"p","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"listing"},"locations":{"name":"yards"}}`,
+		`{"format":1,"kind":"profile","name":"p","version":"1","vehicles":{"name":"fleet","version":""},"parts":{"name":"listing"}}`,
+		`{"rule":"forbidden","field":"price","reason":"r","fix":"x"}`,
+		`{"rule":"required","field":"color","reason":"r","fix":"x"}`,
+		`{"rule":"required","field":"price","reason":"No Price","fix":"x"}`,
+		`{"rule":"required","field":"price","reason":"r"}`,
+		`{"rule":"required","field":"price","reason":"r","fix":""}`,
+		`{"rule":"required","field":"price","reason":"r","fix":"x","severity":"high"}`,
+		`{"rule":"required","fields":["vin","interchange"],"field":"vin","reason":"r","fix":"x"}`,
+		`{"rule":"one-of","field":"vin","reason":"r","fix":"x"}`,
+		`{"rule":"one-of","fields":["vin"],"field":"vin","reason":"r","fix":"x"}`,
+		`{"rule":"unmapped-part","field":"part_code","part_types":["mirror"],"reason":"r","fix":"x"}`,
+		`{"rule":"required","field":"side","part_types":[],"reason":"r","fix":"x"}`,
+		`{"rule":"placeholder","field":"price","reason":"r","fix":"x"}`,
+		`{"rule":"placeholder","field":"price","values":["call"],"reason":"r","fix":"x"}`,
+		`{"rule":"required","field":"price","values":["0"],"reason":"r","fix":"x"}`,
 	} {
 		if validLine(s, line) == nil {
 			t.Errorf("%s validates; the schema should refuse it as Read does", line)

@@ -38,7 +38,8 @@ type Info struct {
 // ADR 0017).
 type VocabularyFile struct {
 	Name string `json:"name"`
-	// Kind is "vocabulary", "extension-set", "spine", "catalog" or "stock".
+	// Kind is "vocabulary", "extension-set", "spine", "catalog", "stock" or
+	// "profile".
 	Kind    string `json:"kind"`
 	Version string `json:"version"`
 	// Release is a catalog's publisher's release, or a shelf stock
@@ -64,7 +65,7 @@ type VocabularyFile struct {
 	// Drift counts the file's drift findings by kind ("make", "model",
 	// "qualifier", "extension", "model-years", "vehicle", "redirect",
 	// "model-qualifier", "orphan", "personal-field", "filed-under",
-	// "unfiled"), only the kinds it has,
+	// "unfiled", "vocabulary-version"), only the kinds it has,
 	// in that order; empty when the file agrees with the data month. A
 	// compiled catalog's are those its compiling measured, against
 	// Compiled.DriftMonth, but for its "vehicle" drift, measured at load.
@@ -199,7 +200,7 @@ type DriftExample struct {
 }
 
 // driftKinds orders a file's DriftCounts.
-var driftKinds = []vocab.DriftKind{vocab.DriftMake, vocab.DriftModel, vocab.DriftQualifier, vocab.DriftExtension, vocab.DriftModelYears, vocab.DriftVehicle, vocab.DriftRedirect, vocab.DriftModelQualifier, vocab.DriftOrphan, vocab.DriftPersonal, vocab.DriftFiledUnder, vocab.DriftUnfiled}
+var driftKinds = []vocab.DriftKind{vocab.DriftMake, vocab.DriftModel, vocab.DriftQualifier, vocab.DriftExtension, vocab.DriftModelYears, vocab.DriftVehicle, vocab.DriftRedirect, vocab.DriftModelQualifier, vocab.DriftOrphan, vocab.DriftPersonal, vocab.DriftFiledUnder, vocab.DriftUnfiled, vocab.DriftVocabularyVersion}
 
 // DriftCounts counts the findings of drift about the file loaded from
 // path by kind, keeping the first MaxDriftExamples of each: what Info

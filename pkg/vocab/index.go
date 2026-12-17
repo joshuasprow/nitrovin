@@ -28,7 +28,8 @@ const (
 // WriteIndex writes f's stored index to w: everything ReadIndex needs to
 // give back a File that answers as f does. A catalog has none: a browser
 // compiles it and reads it in place. Nor has a connector's file: it runs
-// on a server (ADR 0020). A stock file's rows are written as Read made
+// on a server (ADR 0020). Nor has a profile: a few lines, read again
+// from its text. A stock file's rows are written as Read made
 // them, before Link resolves their parts and vehicles, which a Set over
 // the index resolves again.
 func WriteIndex(w io.Writer, f *File) error {
@@ -37,6 +38,8 @@ func WriteIndex(w io.Writer, f *File) error {
 		return fmt.Errorf("%s: a catalog has no stored index", f.Path)
 	case f.Connector != nil:
 		return fmt.Errorf("%s: a connector's file has no stored index", f.Path)
+	case f.Kind == KindProfile:
+		return fmt.Errorf("%s: a profile has no stored index", f.Path)
 	}
 	e := indexWriter{at: map[string]int{}}
 	e.b = append(e.b, f.Hash[:]...)
