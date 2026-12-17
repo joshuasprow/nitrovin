@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -101,7 +102,7 @@ func (l *Library) decodeYard(f *vocab.File, progress func(string)) (map[string]*
 	for start := 0; start < len(ask); start += decodeBatch {
 		progress(fmt.Sprintf("Decoding the VINs of %s through this nitrovin's server: %d of %d…", f.Name, start, len(ask)))
 		batch := ask[start:min(start+decodeBatch, len(ask))]
-		decs, err := l.decodeBatch(f.Name, batch)
+		decs, err := l.decodeBatch(f.Name, batch, time.Time{})
 		if err != nil {
 			return nil, err
 		}
@@ -119,18 +120,23 @@ func (l *Library) decodeYard(f *vocab.File, progress func(string)) (map[string]*
 }
 
 // batchItem is one item of a POST /v1/decode the browser sends: a VIN,
-// every item of its decode asked for.
+// every item of its decode asked for, at now when it is given.
 type batchItem struct {
 	VIN  string `json:"vin"`
 	Full bool   `json:"full"`
+	Now  string `json:"now,omitempty"`
 }
 
-// decodeBatch is vins' decodes by the server, one POST /v1/decode, in
-// order; name is the file they are of, for the error's words.
-func (l *Library) decodeBatch(name string, vins []string) ([]contract.VINDecode, error) {
+// decodeBatch is vins' decodes by the server at now (zero: the server's
+// clock), one POST /v1/decode, in order; name is what they are of, for
+// the error's words.
+func (l *Library) decodeBatch(name string, vins []string, now time.Time) ([]contract.VINDecode, error) {
 	items := make([]batchItem, len(vins))
 	for i, vin := range vins {
 		items[i] = batchItem{VIN: vin, Full: true}
+		if !now.IsZero() {
+			items[i].Now = now.UTC().Format(time.RFC3339)
+		}
 	}
 	body, err := json.Marshal(items)
 	if err != nil {
@@ -158,6 +164,24 @@ func (l *Library) decodeBatch(name string, vins []string) ([]contract.VINDecode,
 		out[i] = d.vinDecode()
 	}
 	return out, nil
+}
+
+// Acceptance answers as /v1/acceptance does (#428), scored here by the
+// same code as on the server, from the profiles, vocabularies and stock
+// files the browser holds: a visitor's rows never leave the browser.
+// Only their VINs travel, to the server's /v1/decode, one request for
+// each page of rows (at most contract.MaxBatch VINs); it refuses in words
+// when the server cannot be reached.
+func (l *Library) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
+	f := l.fitter(l.state.Load())
+	f.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
+		d, _, err := l.decode(vin, year, now)
+		return d, err
+	}
+	f.DecodeBatch = func(vins []string, now time.Time) ([]contract.VINDecode, error) {
+		return l.decodeBatch("the inventory", vins, now)
+	}
+	return f.Acceptance(ctx, req)
 }
 
 // stockDecode is a yard file's decodes as its stock.Source reads them.

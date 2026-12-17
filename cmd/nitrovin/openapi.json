@@ -705,6 +705,69 @@
         }
       }
     },
+    "/v1/acceptance": {
+      "post": {
+        "operationId": "acceptance",
+        "summary": "Score an inventory's rows against partner profiles.",
+        "description": "One acceptance request (#428): rows given inline, the rows of\nloaded stock sources, or both, scored against the loaded partner\nprofiles. Each profile's scoreboard counts the parts and list-price\ndollars it accepts, drops and cannot decide, and ranks its drop\nreasons by dollars, each row counted once under its primary\nreason; one page of the rows carries each row's verdict per profile\nand its names in that profile's vocabularies. An empty batch\nanswers zero totals. A malformed row is that row's problem, never a\nrefusal; an unknown profile, stock source or vocabulary is refused.\nThe body is at most 1 MiB; a larger inventory is a stock source.\nIt takes no query parameter.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceRequest"
+              },
+              "example": {
+                "rows": [
+                  {
+                    "stock_number": "A1",
+                    "vin": "1D7RV1GT5AS123456",
+                    "part_code": "Fenders",
+                    "interchange": "IC-100",
+                    "price": "129.50",
+                    "side": "left"
+                  },
+                  {
+                    "stock_number": "A2",
+                    "part_code": "Mystery Box",
+                    "price": "12"
+                  }
+                ],
+                "vocabularies": {
+                  "part_code": "listing",
+                  "interchange": "interchange"
+                },
+                "limit": 10
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The scoreboards and one page of rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceptance"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
     "/v1/vocabularies": {
       "get": {
         "operationId": "listCatalog",
@@ -1497,10 +1560,11 @@
               "translate",
               "list",
               "fit",
-              "stocked"
+              "stocked",
+              "acceptance"
             ],
             "default": "decode",
-            "description": "The request beside it: a DecodeRequest, a TranslateRequest, a ListRequest, a FitRequest or a StockedRequest. The reply is keyed decode, translation, list, fit or stocked."
+            "description": "The request beside it: a DecodeRequest, a TranslateRequest, a ListRequest, a FitRequest, a StockedRequest or an AcceptanceRequest. The reply is keyed decode, translation, list, fit, stocked or acceptance."
           }
         },
         "if": {
@@ -1559,7 +1623,22 @@
                 "$ref": "#/components/schemas/StockedRequestFields"
               },
               "else": {
-                "$ref": "#/components/schemas/DecodeRequestFields"
+                "if": {
+                  "required": [
+                    "op"
+                  ],
+                  "properties": {
+                    "op": {
+                      "const": "acceptance"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/components/schemas/AcceptanceRequestFields"
+                },
+                "else": {
+                  "$ref": "#/components/schemas/DecodeRequestFields"
+                }
               }
             }
           }
@@ -1630,6 +1709,19 @@
               "id": {},
               "stocked": {
                 "$ref": "#/components/schemas/Stocked"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "acceptance"
+            ],
+            "properties": {
+              "id": {},
+              "acceptance": {
+                "$ref": "#/components/schemas/Acceptance"
               }
             },
             "additionalProperties": false
@@ -4370,6 +4462,728 @@
             "type": "string",
             "minLength": 1,
             "description": "The yard source the count and the VIN are from: of two yards holding a model, the one with more of it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceRequestFields": {
+        "type": "object",
+        "description": "An acceptance request's fields (#428): rows, given inline or read from loaded stock sources, scored against partner profiles. rows, stock or both name the rows. Contract prose: docs/api/README.md#acceptance.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "maxItems": 100000,
+            "items": {
+              "if": {
+                "type": "object"
+              },
+              "then": {
+                "$ref": "#/components/schemas/AcceptanceRow"
+              }
+            },
+            "description": "The request's own rows, in the fixed field set; [] is an empty batch, answered with zero totals. A row that is no object is scored with every field absent, and reported as the row's problem."
+          },
+          "stock": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Loaded stock sources whose rows are scored after rows, in order."
+          },
+          "profiles": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The profiles to score against; absent scores every loaded profile, by name."
+          },
+          "vocabularies": {
+            "type": "object",
+            "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are.",
+            "properties": {
+              "part_code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "interchange": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "unpriced": {
+            "type": "boolean",
+            "default": false,
+            "description": "rows carry no price: their dollars are absent, and no rule on price is scored for them."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 100,
+            "description": "How many rows of the answer; 0 answers the scoreboard alone, which is always whole."
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The previous page's next cursor."
+          },
+          "now": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2}))?$",
+            "description": "Frozen clock for the rows' VINs' decodes, as a decode request's now."
+          }
+        }
+      },
+      "AcceptanceRequest": {
+        "description": "One acceptance request, the same object on every surface (#428); on stdio, a line with op acceptance.",
+        "$ref": "#/components/schemas/AcceptanceRequestFields",
+        "unevaluatedProperties": false
+      },
+      "AcceptanceRow": {
+        "type": "object",
+        "description": "One row of an inventory, in the fixed field set a yard's columns map onto. Each is a string, trimmed of white space, or a number; null or white space alone is absent. Any other value is the row's problem, and the field absent.",
+        "properties": {
+          "stock_number": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "vin": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "part_code": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "interchange": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "oe_number": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "description": "The list price: a non-negative decimal, a whole number of cents, at most 10000000.00. Anything else is the row's problem, and the price absent."
+          },
+          "location": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "side": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Dollars": {
+        "type": "number",
+        "minimum": 0,
+        "description": "List price, summed exactly in cents and written with two decimals."
+      },
+      "Acceptance": {
+        "type": "object",
+        "description": "The answer to an AcceptanceRequest: each profile's scoreboard over every row, and one page of the rows with each one's verdict for every profile.",
+        "required": [
+          "profiles",
+          "sources",
+          "rows",
+          "total",
+          "vocabularies",
+          "now",
+          "data_month",
+          "decoder_version"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceProfile"
+            },
+            "description": "In the request's order, else by name."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceSource"
+            },
+            "description": "The request's rows, then each stock source it names, in order."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceRowResult"
+            },
+            "description": "The page: rows in source order, then row order."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many rows were scored."
+          },
+          "next": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The after of the next page; absent on the last."
+          },
+          "vocabularies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileVersion"
+            },
+            "description": "The files the scoring read, the profiles among them, by name: the same wherever the files were loaded."
+          },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+            "description": "The clock the VINs were decoded at, in UTC whole seconds."
+          },
+          "data_month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}_(0[1-9]|1[0-2])$"
+          },
+          "decoder_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceSource": {
+        "type": "object",
+        "description": "One source of an acceptance's rows: the request's own (kind rows), or a stock source.",
+        "required": [
+          "kind",
+          "priced",
+          "rows",
+          "status"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "rows",
+              "file",
+              "live"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stock source's name."
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stock file's version."
+          },
+          "as_of": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The time the source's rows are as of."
+          },
+          "connector": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priced": {
+            "type": "boolean",
+            "description": "False for a source that declares its rows carry no price: its dollars are absent, and no rule on price is scored for it."
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its rows were scored."
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why an unavailable source was not scored."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceProfile": {
+        "type": "object",
+        "description": "One profile's scoreboard over every row scored.",
+        "required": [
+          "name",
+          "version",
+          "vocabularies",
+          "parts",
+          "reasons",
+          "undecided",
+          "not_carried",
+          "sources"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "vocabularies": {
+            "type": "object",
+            "description": "The files the profile speaks, as loaded; vpic's version is the data month.",
+            "required": [
+              "vehicles",
+              "parts"
+            ],
+            "properties": {
+              "vehicles": {
+                "$ref": "#/components/schemas/FileVersion"
+              },
+              "parts": {
+                "$ref": "#/components/schemas/FileVersion"
+              }
+            },
+            "additionalProperties": false
+          },
+          "parts": {
+            "$ref": "#/components/schemas/AcceptanceCounts"
+          },
+          "dollars": {
+            "$ref": "#/components/schemas/AcceptanceDollars",
+            "description": "The priced sources' rows' list prices; absent when no source is priced."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceReason"
+            },
+            "description": "The drop reasons that dropped a row, ranked by dollars, then parts, then the profile's order. A dropped row counts once, under its primary reason, so parts sum to parts.dropped and dollars to dollars.dropped."
+          },
+          "undecided": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceReason"
+            },
+            "description": "The rules that left a row unknown, counted and ranked as reasons are, over the unknown rows."
+          },
+          "not_carried": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceNotCarried"
+            },
+            "description": "The fields the partner drops from the rows it accepts, in the profile's order."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceProfileSource"
+            },
+            "description": "parts and dollars by source, in the answer's sources order."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceCounts": {
+        "type": "object",
+        "description": "Rows counted: every one scored, and by verdict.",
+        "required": [
+          "total",
+          "accepted",
+          "dropped",
+          "unknown"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accepted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceDollars": {
+        "type": "object",
+        "description": "List prices summed: every row's, and by verdict.",
+        "required": [
+          "total",
+          "accepted",
+          "dropped",
+          "unknown"
+        ],
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/Dollars"
+          },
+          "accepted": {
+            "$ref": "#/components/schemas/Dollars"
+          },
+          "dropped": {
+            "$ref": "#/components/schemas/Dollars"
+          },
+          "unknown": {
+            "$ref": "#/components/schemas/Dollars"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceReason": {
+        "type": "object",
+        "description": "One rule of a profile and the rows it counts for: parts and dollars where it is a row's primary reason (the first of its rules in the profile's order), also where it is another of the row's, never summed into a total.",
+        "required": [
+          "reason",
+          "field",
+          "fix",
+          "parts",
+          "also"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dollars": {
+            "$ref": "#/components/schemas/Dollars"
+          },
+          "also": {
+            "type": "object",
+            "required": [
+              "parts"
+            ],
+            "properties": {
+              "parts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dollars": {
+                "$ref": "#/components/schemas/Dollars"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceNotCarried": {
+        "type": "object",
+        "description": "A not-carried rule: the field the partner drops, and how many accepted rows had it.",
+        "required": [
+          "reason",
+          "field",
+          "fix",
+          "parts"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceProfileSource": {
+        "type": "object",
+        "description": "A profile's counts over one source's rows.",
+        "required": [
+          "kind",
+          "parts"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "rows",
+              "file",
+              "live"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parts": {
+            "$ref": "#/components/schemas/AcceptanceCounts"
+          },
+          "dollars": {
+            "$ref": "#/components/schemas/AcceptanceDollars",
+            "description": "Absent for an unpriced source."
+          },
+          "not_scored": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The reasons of the profile's rules on price, which an unpriced source's rows are not scored by."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceRowResult": {
+        "type": "object",
+        "description": "One row of the page: its source, its fields as read, its problems, and its verdict for each profile.",
+        "required": [
+          "row",
+          "fields",
+          "verdicts"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stock source's name; absent for the request's own rows."
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The row's index in its source; in the request's rows, /rows/<row>."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stock row's own id."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The row's fields as read: strings, a number as its literal."
+          },
+          "problems": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "pointer",
+                "detail"
+              ],
+              "properties": {
+                "pointer": {
+                  "type": "string",
+                  "description": "Into the row; empty for the row itself."
+                },
+                "detail": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "What is wrong with the row; a field named here is absent."
+          },
+          "verdicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceVerdict"
+            },
+            "description": "In the answer's profiles order."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceVerdict": {
+        "type": "object",
+        "description": "One row's verdict for one profile, the rules that decided it, and the row in the files the profile speaks.",
+        "required": [
+          "profile",
+          "verdict",
+          "reasons",
+          "undecided",
+          "not_carried",
+          "vehicle",
+          "part"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verdict": {
+            "enum": [
+              "accepted",
+              "dropped",
+              "unknown"
+            ],
+            "description": "dropped when a rule drops the row; else unknown when a rule could not be decided for it; else accepted."
+          },
+          "dollars": {
+            "$ref": "#/components/schemas/Dollars",
+            "description": "What the row counts for in the profile's dollars: its price, or 0 for a placeholder price or none; absent for an unpriced source."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceRuleHit"
+            },
+            "description": "The rules that drop the row, in the profile's order: the first is its primary reason."
+          },
+          "undecided": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceRuleHit"
+            },
+            "description": "The rules that could not be decided for the row, each with why."
+          },
+          "not_carried": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The row's fields the partner drops."
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/AcceptanceNames",
+            "description": "The row's vehicle in the profile's vehicle vocabulary's entries, or vPIC's make and model."
+          },
+          "part": {
+            "$ref": "#/components/schemas/AcceptanceNames",
+            "description": "The row's part in the profile's part vocabulary's entries, or its spine's ids."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceRuleHit": {
+        "type": "object",
+        "required": [
+          "reason",
+          "field",
+          "fix"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "enum": [
+              "no-field",
+              "no-part-type",
+              "no-route"
+            ],
+            "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceNames": {
+        "type": "object",
+        "description": "What a row is called in one file a profile speaks: a vocabulary's entries, or a spine's. Empty when it reaches nothing there.",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "spine": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SpineEntry"
+            }
           }
         },
         "additionalProperties": false

@@ -26,7 +26,7 @@ import (
 
 // reply is a StdioReply: the request's id, when it had one or one could be
 // read from a refused line, then exactly one of decode, translation, list,
-// fit and error.
+// fit, stocked, acceptance and error.
 type reply struct {
 	ID          json.RawMessage       `json:"id,omitempty"`
 	Decode      *contract.Decode      `json:"decode,omitempty"`
@@ -34,13 +34,14 @@ type reply struct {
 	List        *contract.List        `json:"list,omitempty"`
 	Fit         *contract.Fit         `json:"fit,omitempty"`
 	Stocked     *contract.Stocked     `json:"stocked,omitempty"`
+	Acceptance  *contract.Acceptance  `json:"acceptance,omitempty"`
 	Error       *contract.Problem     `json:"error,omitempty"`
 }
 
 // Reply answers one input line, a StdioRequest without its newline, with
 // one StdioReply of compact JSON without a newline, keyed by the line's op:
 // {"id":…,"decode":{…}}, {"id":…,"translation":{…}}, {"id":…,"list":{…}},
-// {"id":…,"fit":{…}} or {"id":…,"stocked":{…}},
+// {"id":…,"fit":{…}}, {"id":…,"stocked":{…}} or {"id":…,"acceptance":{…}},
 // or {"id":…,"error":<problem>} for a line that is not JSON, a refused
 // request, or a fault in nitrovin. The answer is the bytes json.Marshal
 // gives for it. A request without now reads the clock once. The id is
@@ -93,6 +94,11 @@ func answer(t *nitrovin.Translator, req contract.StdioRequest, id json.RawMessag
 		var s contract.Stocked
 		if s, err = t.Stocked(context.Background(), req.Stocked); err == nil {
 			r.Stocked = &s
+		}
+	case contract.OpAcceptance:
+		var a contract.Acceptance
+		if a, err = t.Acceptance(context.Background(), req.Acceptance); err == nil {
+			r.Acceptance = &a
 		}
 	default:
 		var dec contract.Decode

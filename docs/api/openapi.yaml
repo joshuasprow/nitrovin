@@ -406,6 +406,43 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/Internal' }
+  /v1/acceptance:
+    post:
+      operationId: acceptance
+      summary: Score an inventory's rows against partner profiles.
+      description: |
+        One acceptance request (#428): rows given inline, the rows of
+        loaded stock sources, or both, scored against the loaded partner
+        profiles. Each profile's scoreboard counts the parts and list-price
+        dollars it accepts, drops and cannot decide, and ranks its drop
+        reasons by dollars, each row counted once under its primary
+        reason; one page of the rows carries each row's verdict per profile
+        and its names in that profile's vocabularies. An empty batch
+        answers zero totals. A malformed row is that row's problem, never a
+        refusal; an unknown profile, stock source or vocabulary is refused.
+        The body is at most 1 MiB; a larger inventory is a stock source.
+        It takes no query parameter.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'decode.schema.json#/$defs/AcceptanceRequest' }
+            example:
+              rows:
+                - { stock_number: A1, vin: 1D7RV1GT5AS123456, part_code: Fenders, interchange: IC-100, price: '129.50', side: left }
+                - { stock_number: A2, part_code: Mystery Box, price: '12' }
+              vocabularies: { part_code: listing, interchange: interchange }
+              limit: 10
+      responses:
+        '200':
+          description: The scoreboards and one page of rows.
+          content:
+            application/json:
+              schema: { $ref: 'decode.schema.json#/$defs/Acceptance' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '500': { $ref: '#/components/responses/Internal' }
   /v1/vocabularies:
     get:
       operationId: listCatalog

@@ -1,7 +1,8 @@
 # One container serves every decode, so one client must not be able to
 # take it all. 100 requests in 10 s from one IP (per data center) is far
 # above a person and a well-behaved integration (a batch POST carries up to
-# 1,000 VINs); past it, that IP is refused for 10 s. The Free plan allows
+# 1,000 VINs); past it, that IP is refused for 10 s. An acceptance decodes
+# every VIN of its rows, so it counts beside the decodes. The Free plan allows
 # one rule, a 10 s period and timeout, and the path alone in the expression,
 # which is all this needs.
 #
@@ -15,8 +16,8 @@ resource "cloudflare_ruleset" "rate_limit" {
   phase   = "http_ratelimit"
   rules = [{
     ref         = "decode_and_mcp_per_ip"
-    description = "/v1/decode and /mcp: 100 requests per 10 s per IP"
-    expression  = "(starts_with(http.request.uri.path, \"/v1/decode\") or http.request.uri.path eq \"/mcp\")"
+    description = "/v1/decode, /v1/acceptance and /mcp: 100 requests per 10 s per IP"
+    expression  = "(starts_with(http.request.uri.path, \"/v1/decode\") or http.request.uri.path eq \"/v1/acceptance\" or http.request.uri.path eq \"/mcp\")"
     action      = "block"
     ratelimit = {
       characteristics     = ["cf.colo.id", "ip.src"]

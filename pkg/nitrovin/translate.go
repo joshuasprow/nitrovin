@@ -73,6 +73,18 @@ func (t *Translator) Stocked(ctx context.Context, req contract.StockedRequest) (
 	return t.fitter().Stocked(ctx, req)
 }
 
+// Acceptance scores rows against partner profiles (#428): the request's
+// own rows and the stock sources it names, each row's verdict for every
+// profile, and each profile's scoreboard of parts and list-price dollars
+// accepted and dropped, with the drop reasons ranked by dollars. The
+// error is a *contract.Problem, an InvalidRequest for a malformed request
+// or one naming a profile, stock source or vocabulary nothing loaded has.
+// ctx bounds a live source's reads. The stock files are read as one
+// ReloadStock left them (ADR 0029).
+func (t *Translator) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
+	return t.fitter().Acceptance(ctx, req)
+}
+
 // FitBatch fits requests in order, reading the wall clock once for every
 // request whose Now is zero, as the contract fixes for one HTTP request.
 // It stops at the first error, a *contract.Problem whose pointer names the

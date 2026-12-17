@@ -586,8 +586,8 @@ else `NITROVIN_VOCAB` (`env.load`).
 
 `go test ./cmd/nitrovin` runs the built binary: usage, refusal and
 unloadable-data cases, and `info`, `--version` and a decode on the embedded
-data; `TestStdioOps` a stdio session mixing decode, translate, list, fit and stocked
-lines with `testdata/vocab`; `TestForm` drives the page's VIN form (`/`)
+data; `TestStdioOps` a stdio session mixing decode, translate, list, fit, stocked
+and acceptance lines with `testdata/vocab`; `TestForm` drives the page's VIN form (`/`)
 on the embedded data, over HTTP and then in a browser (below),
 and `TestServeCORS` `serve --cors` on it. With
 `NITROVIN_ARTIFACT` it adds `decode -` over the answer key's VINs

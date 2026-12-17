@@ -33,6 +33,7 @@ type FileSource struct {
 var (
 	_ Source  = (*FileSource)(nil)
 	_ Stocker = (*FileSource)(nil)
+	_ Lister  = (*FileSource)(nil)
 )
 
 // NewFile is f, a linked stock file, as a Source. decode decodes its yard
@@ -76,7 +77,8 @@ func NewFile(f *vocab.File, decode Decode) *FileSource {
 
 // Info describes the file's source.
 func (s *FileSource) Info() Info {
-	return Info{Name: s.f.Name, Holds: s.f.Holds, Kind: KindFile, Catalog: s.f.StockCatalog}
+	unpriced := len(s.f.Fields) > 0 && !slices.Contains(s.f.Fields, "price")
+	return Info{Name: s.f.Name, Holds: s.f.Holds, Kind: KindFile, Catalog: s.f.StockCatalog, Version: s.f.Version, Unpriced: unpriced}
 }
 
 // meta is the file's: its header's release and as_of.
@@ -173,6 +175,26 @@ func (s *FileSource) Stocked(_ context.Context, q StockedQuery) ([]StockedVehicl
 		return cmp.Or(cmp.Compare(b.Rows, a.Rows), cmp.Compare(a.Model, b.Model))
 	})
 	return out[:min(max(q.Limit, 0), len(out))], s.meta(), nil
+}
+
+// Rows lists the file's rows in file order (Lister), each with its part
+// types when it is a shelf's.
+func (s *FileSource) Rows(_ context.Context, offset, limit int) ([]Row, int, Meta, error) {
+	n := len(s.f.Stock)
+	lo := min(max(offset, 0), n)
+	hi := min(lo+max(limit, 0), n)
+	out := make([]Row, 0, hi-lo)
+	for i := lo; i < hi; i++ {
+		row := s.row(i, "")
+		switch r := &s.f.Stock[i]; {
+		case r.Key != nil:
+			row.PartTypes = []string{r.Key.Type}
+		case r.Part != nil:
+			row.PartTypes = r.PartTypes
+		}
+		out = append(out, row)
+	}
+	return out, n, s.meta(), nil
 }
 
 func within(y int, first, last *int) bool {

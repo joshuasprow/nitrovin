@@ -1,0 +1,5 @@
+{"format":1,"kind":"vocabulary","name":"interchange","version":"2026.12","subject":"part","fields":["interchange"],"spine":"parts"}
+{"entry":{"interchange":"IC-100"},"mappings":[{"id":"fender-lf"}],"note":"synthetic: an invented interchange number"}
+{"entry":{"interchange":"IC-101"},"mappings":[{"id":"fender-rf"}],"note":"synthetic: an invented interchange number"}
+{"entry":{"interchange":"IC-200"},"mappings":[{"id":"brake-rotor"}],"note":"synthetic: an invented interchange number"}
+{"entry":{"interchange":"IC-900"},"mappings":[],"note":"synthetic: listed, not yet placed"}

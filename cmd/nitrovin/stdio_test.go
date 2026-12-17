@@ -178,7 +178,7 @@ func TestStdioOps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture)
+	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture, profileFixture, acceptanceFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +230,10 @@ func TestStdioOps(t *testing.T) {
 		{in: `{"id":19,"op":"stocked","stock":["yard"]}`, id: "19", kind: string(contract.InvalidRequest), pointer: "/stock"},
 		{in: `{"id":20,"op":"fit",` + orderFit[1:len(orderFit)-1] + `,"now":"` + now + `"}`, id: "20", kind: "fit", holds: orderedFields},
 		{in: `{"op":"fit",` + orderCut[1:len(orderCut)-1] + `,"now":"` + now + `"}`, kind: "fit", holds: orderedCut},
+		{in: `{"id":21,"op":"acceptance","rows":[{"vin":"1D7RV1GT5AS123456","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":"99999"},"no row"],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"` + now + `"}`, id: "21", kind: "acceptance"},
+		{in: `{"op":"acceptance","rows":[],"profiles":["receiver"],"limit":0,"now":"` + now + `"}`, kind: "acceptance"},
+		{in: `{"id":22,"op":"acceptance","rows":[],"profiles":["nobody"]}`, id: "22", kind: string(contract.InvalidRequest), pointer: "/profiles/0"},
+		{in: `{"id":23,"op":"acceptance"}`, id: "23", kind: string(contract.InvalidRequest)},
 	}
 
 	for _, c := range fitConditions {
@@ -259,6 +263,9 @@ func TestStdioOps(t *testing.T) {
 			case contract.OpStocked:
 				body, err = tr.Stocked(context.Background(), req.Stocked)
 				key = "stocked"
+			case contract.OpAcceptance:
+				body, err = tr.Acceptance(context.Background(), req.Acceptance)
+				key = "acceptance"
 			default:
 				body, err = d.Decode(req.Decode)
 				key = "decode"
@@ -289,7 +296,7 @@ func TestStdioOps(t *testing.T) {
 		want.WriteString("}\n")
 	}
 
-	first := cli(t, nil, stdin.String(), "--vocab", fixture, "--vocab", fitmentFixture, "--vocab", stockFixture, "--vocab", orderStockFixture, "stdio")
+	first := cli(t, nil, stdin.String(), "--vocab", fixture, "--vocab", fitmentFixture, "--vocab", stockFixture, "--vocab", orderStockFixture, "--vocab", profileFixture, "--vocab", acceptanceFixture, "stdio")
 	if first.exit != 0 || first.stderr != "" || first.stdout != want.String() {
 		t.Errorf("first run: exit %d, stderr %q, stdout equals the contract layer's replies: %t", first.exit, first.stderr, first.stdout == want.String())
 		for i, l := range strings.SplitAfter(first.stdout, "\n") {
@@ -309,7 +316,7 @@ func TestStdioOps(t *testing.T) {
 		}
 		n++
 	}
-	second := cli(t, []string{"NITROVIN_VOCAB=" + strings.Join([]string{fixture, fitmentFixture, stockFixture, orderStockFixture}, string(os.PathListSeparator))}, stdin.String(), "stdio")
+	second := cli(t, []string{"NITROVIN_VOCAB=" + strings.Join([]string{fixture, fitmentFixture, stockFixture, orderStockFixture, profileFixture, acceptanceFixture}, string(os.PathListSeparator))}, stdin.String(), "stdio")
 	if second != first {
 		t.Errorf("second run differs: exit %d, stderr %q, stdout identical: %t", second.exit, second.stderr, second.stdout == first.stdout)
 	}

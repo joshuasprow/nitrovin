@@ -4,4 +4,5 @@
 {"rule":"one-of","fields":["vin","interchange"],"field":"vin","reason":"no-vin-or-interchange","fix":"Give the vehicle's VIN, or the part's interchange number."}
 {"rule":"required","field":"side","part_types":["mirror","headlamp","fog-lamp","tail-lamp","door-front","door-rear","fender","cv-axle","strut-front","window-regulator"],"reason":"no-side","fix":"Say which side the part is from: left or right."}
 {"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}
+{"rule":"placeholder","field":"price","values":["99999"],"reason":"placeholder-price","fix":"Replace the placeholder price with the part's list price."}
 {"rule":"not-carried","field":"grade","reason":"grade-dropped","fix":"The receiver drops grades: put the grade in the part's description to keep it."}

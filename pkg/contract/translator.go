@@ -24,6 +24,11 @@ type Translator struct {
 	// (truncated to the second). Its error is the translation's. Only a
 	// request naming a VIN calls it.
 	Decode func(vin string, modelYear Null[int32], now time.Time) (VINDecode, error)
+	// DecodeBatch, when set, decodes vins at now as Decode decodes each,
+	// in order: an acceptance asks it once for each page of rows' VINs,
+	// so a browser asks its server once a page, not once a VIN. nil asks
+	// Decode for each.
+	DecodeBatch func(vins []string, now time.Time) ([]VINDecode, error)
 	// DataMonth and DecoderVersion are what an answer carries when no
 	// decode gave them: every list, and a translation without a VIN.
 	DataMonth      string

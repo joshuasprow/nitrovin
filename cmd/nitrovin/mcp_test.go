@@ -155,7 +155,7 @@ type mcpCall struct {
 
 // knownTool reports whether name is one of mcp-tools.json's tools.
 func knownTool(name string) bool {
-	return name == "decode_vin" || name == "translate" || name == "list" || name == "fit" || name == "stocked"
+	return name == "decode_vin" || name == "translate" || name == "list" || name == "fit" || name == "stocked" || name == "acceptance"
 }
 
 // mcpCalls is the scripted session's calls after tools/list: a decode in
@@ -426,7 +426,7 @@ func TestMCPVocabSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture)
+	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture, profileFixture, acceptanceFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,12 +466,15 @@ func TestMCPVocabSession(t *testing.T) {
 		{tool: "stocked", args: `{}`},
 		{tool: "stocked", args: `{"location":["north"],"limit":1}`},
 		{tool: "stocked", args: `{"limit":0}`, pointer: "/limit"},
+		{tool: "acceptance", args: `{"rows":[{"vin":"` + ram2010 + `","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":12}],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"` + now + `"}`},
+		{tool: "acceptance", args: `{"rows":[],"now":"` + now + `"}`},
+		{tool: "acceptance", args: `{"stock":["nowhere"]}`, pointer: "/stock/0"},
 		{tool: "fit", args: `{"from":{"model":1938},"part":{"vocabulary":"listing","entry":{"category":"Brake Pads"}}}`, pointer: "/part/vocabulary"},
 	}
 	for _, c := range fitConditions {
 		calls = append(calls, mcpCall{tool: "fit", args: strings.TrimSuffix(c.item, "}") + `,"now":"` + now + `"}`, conditions: c.want})
 	}
-	runSessions(t, d, "", strings.Join([]string{fixture, fitmentFixture, stockFixture, orderStockFixture}, string(os.PathListSeparator)), calls)
+	runSessions(t, d, "", strings.Join([]string{fixture, fitmentFixture, stockFixture, orderStockFixture, profileFixture, acceptanceFixture}, string(os.PathListSeparator)), calls)
 }
 
 // runSessions runs the scripted session twice with a 2026-07-28 client and
@@ -624,6 +627,8 @@ func checkCall(t *testing.T, d loaded, c mcpCall, resp message, outputs map[stri
 			want, err = fitJSON(context.Background(), d, []byte(cmp.Or(c.args, "{}")))
 		case "stocked":
 			want, err = stockedJSON(context.Background(), d, []byte(cmp.Or(c.args, "{}")))
+		case "acceptance":
+			want, err = acceptanceJSON(context.Background(), d, []byte(cmp.Or(c.args, "{}")))
 		}
 		if err != nil {
 			t.Fatalf("%s %s: %v", name, c.args, err)

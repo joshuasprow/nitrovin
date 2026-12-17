@@ -59,6 +59,11 @@ type Info struct {
 	// (vocab.ConnectorPostgres) and the relation its rows are in. Never a
 	// connection detail.
 	Connector, Relation string
+	// Version is a file's own, "" for a live source.
+	Version string
+	// Unpriced is true for a source that declares its rows carry no
+	// price: a file whose header declares fields without price (#428).
+	Unpriced bool
 }
 
 // Meta is what one lookup read beside its rows: the catalog release a
@@ -114,6 +119,9 @@ type Row struct {
 	// PartType is a shelf row's part type when it has no number: the one
 	// the lookup asked for.
 	PartType string
+	// PartTypes are a listed shelf row's part types (Lister): its
+	// fitment's type, or every one its part reaches; nil from a lookup.
+	PartTypes []string
 	// Vehicle and Year are the catalog vehicle and year a row names, when
 	// it names one.
 	Vehicle *vocab.Vehicle
@@ -192,6 +200,17 @@ type StockedVehicle struct {
 // A source holding a shelf answers none.
 type Stocker interface {
 	Stocked(ctx context.Context, q StockedQuery) ([]StockedVehicle, Meta, error)
+}
+
+// Lister is a Source that lists every one of its rows, so that they can
+// be scored whole (#428's acceptance): Rows answers the rows after the
+// first offset, at most limit of them, in the source's order, how many it
+// holds, and the Meta it read. A caller pages through a large source, so
+// it never holds more than a page. It is beside Source, not in it: a
+// connector is not one yet, and is answered as a source that cannot list
+// its rows.
+type Lister interface {
+	Rows(ctx context.Context, offset, limit int) ([]Row, int, Meta, error)
 }
 
 // Unavailable is the error a Source returns when it cannot answer. Reason

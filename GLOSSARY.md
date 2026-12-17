@@ -590,7 +590,25 @@ The request that scores an **inventory**'s rows against **profiles**: for
 each row and partner a verdict (accepted, dropped or unknown) with its
 **drop reasons** and the row in that partner's vocabularies, and for each
 partner the parts and list-price dollars accepted out of the total.
+`POST /v1/acceptance`, `nitrovin acceptance`, the MCP tool `acceptance`;
+in Go, `contract.Fitter.Acceptance`.
 _Avoid_: validation, eligibility, compliance check
+
+**Undecided**:
+A **profile**'s rule that cannot be decided for a row: the row names no
+VIN or part for an unmapped rule to read, the field is in no vocabulary
+the request names, or the rule is scoped to part types, the row's are
+unknown, and the rule would drop it. A row no rule drops and one rule leaves undecided is unknown,
+never accepted or dropped.
+_Avoid_: skipped, not applicable, error
+
+**Unpriced source**:
+A source of an **inventory**'s rows that declares they carry no price,
+such as whole vehicles: a request's own rows with `unpriced`, or a stock
+file whose header declares `fields` without `price`. Its dollars are
+absent, not $0, and no rule on price is scored for its rows.
+_Avoid_: free, zero-priced (a row with no price is $0 and dropped by a
+required price)
 
 **Drop reason**:
 A **profile**'s rule that a row breaks, by its stable reason code, with the
