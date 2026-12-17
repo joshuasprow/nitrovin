@@ -29,6 +29,11 @@ const (
 	// MaxAcceptanceRows caps the rows one request gives inline; a larger
 	// inventory is a stock source, scored a page at a time.
 	MaxAcceptanceRows = 100_000
+	// MaxAcceptancePrice is the highest price a row may give, in cents:
+	// $10,000,000.00, far above any part's list price. A higher one is the
+	// row's problem. It keeps every sum within an int64 for 9.2 billion
+	// rows, any inline batch or stock file.
+	MaxAcceptancePrice Dollars = 1_000_000_000
 )
 
 // The verdicts of one row for one profile.
@@ -65,8 +70,9 @@ const AcceptanceRows = "rows"
 const AcceptanceCannotList = "this source cannot list its rows yet"
 
 // acceptanceChunk is how many rows an acceptance reads, decodes and
-// scores at a time: a stock source's are never held whole.
-const acceptanceChunk = 1000
+// scores at a time: a stock source's are never held whole, and a page's
+// VINs are at most one POST /v1/decode for a browser's DecodeBatch.
+const acceptanceChunk = MaxBatch
 
 // AcceptanceRequest is one acceptance request, the same on every surface
 // (#428): rows, given inline or read from loaded stock sources, scored
@@ -955,8 +961,15 @@ func (r *scoringRow) readPrice() {
 	if ok && pricePattern.MatchString(s) {
 		c.Mul(x, big.NewRat(100, 1))
 	}
-	if !ok || !pricePattern.MatchString(s) || !c.IsInt() || !c.Num().IsInt64() {
-		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/price", Detail: fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)})
+	var problem string
+	switch {
+	case !ok || !pricePattern.MatchString(s) || !c.IsInt():
+		problem = fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
+	case c.Cmp(new(big.Rat).SetInt64(int64(MaxAcceptancePrice))) > 0:
+		problem = fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
+	}
+	if problem != "" {
+		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/price", Detail: problem})
 		r.fields = maps.Clone(r.echo)
 		delete(r.fields, "price")
 		return
@@ -1068,21 +1081,10 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 			continue
 		}
 		hit := AcceptanceRuleHit{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix}
-		if rule.PartTypes != nil {
-			ids, err := a.partTypes(r, sp.spine)
-			if err != nil {
-				return v, err
-			}
-			if len(ids) == 0 {
-				hit.Why = UndecidedNoPartType
-				v.Undecided, v.undecided = append(v.Undecided, hit), append(v.undecided, i)
-				continue
-			}
-			if !slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(rule.PartTypes, id) }) {
-				continue
-			}
-		}
-		drops := false
+		// What the rule finds of the row, were the row in its scope: it
+		// drops the row, drops a field (not-carried), or cannot tell (why).
+		drops, carried := false, false
+		var why string
 		switch rule.Kind {
 		case vocab.RuleRequired:
 			drops = r.fields[rule.Field] == ""
@@ -1092,15 +1094,12 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 			if s := r.fields[rule.Field]; s != "" {
 				if rule.Field == "price" {
 					drops = slices.ContainsFunc(sp.placeholds[i], func(x *big.Rat) bool { return x.Cmp(r.price) == 0 })
-					placeholder = placeholder || drops
 				} else {
 					drops = slices.Contains(rule.Values, s)
 				}
 			}
 		case vocab.RuleNotCarried:
-			if r.fields[rule.Field] != "" {
-				v.NotCarried, v.notCarried = append(v.NotCarried, rule.Field), append(v.notCarried, i)
-			}
+			carried = r.fields[rule.Field] != ""
 		case vocab.RuleUnmappedVehicle, vocab.RuleUnmappedPart:
 			var got *reach
 			var err error
@@ -1112,15 +1111,37 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 			if err != nil {
 				return v, err
 			}
-			if got.why != "" {
-				hit.Why = got.why
-				v.Undecided, v.undecided = append(v.Undecided, hit), append(v.undecided, i)
+			why, drops = got.why, got.why == "" && !got.mapped
+		}
+		if !drops && !carried && why == "" {
+			continue // decides nothing, in scope or out
+		}
+		// A scoped rule holds for rows whose part types it names. When the
+		// row's are unknown, a rule that would drop it (or could not tell)
+		// is undecided; one that would only drop a field decides nothing.
+		if rule.PartTypes != nil {
+			ids, err := a.partTypes(r, sp.spine)
+			if err != nil {
+				return v, err
+			}
+			switch {
+			case len(ids) == 0 && carried:
+				continue
+			case len(ids) == 0:
+				drops, why = false, cmp.Or(why, UndecidedNoPartType)
+			case !slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(rule.PartTypes, id) }):
 				continue
 			}
-			drops = !got.mapped
 		}
-		if drops {
+		switch {
+		case why != "":
+			hit.Why = why
+			v.Undecided, v.undecided = append(v.Undecided, hit), append(v.undecided, i)
+		case carried:
+			v.NotCarried, v.notCarried = append(v.NotCarried, rule.Field), append(v.notCarried, i)
+		case drops:
 			v.Reasons, v.drops = append(v.Reasons, hit), append(v.drops, i)
+			placeholder = placeholder || rule.Kind == vocab.RulePlaceholder && rule.Field == "price"
 		}
 	}
 	switch {

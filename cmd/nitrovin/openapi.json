@@ -4595,7 +4595,7 @@
               "number",
               "null"
             ],
-            "description": "The list price: a non-negative decimal, a whole number of cents. Anything else is the row's problem, and the price absent."
+            "description": "The list price: a non-negative decimal, a whole number of cents, at most 10000000.00. Anything else is the row's problem, and the price absent."
           },
           "location": {
             "type": [
@@ -5155,7 +5155,7 @@
               "no-part-type",
               "no-route"
             ],
-            "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types and the row's are unknown; no-route, the field is in no vocabulary the request names, or in one on another spine."
+            "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine."
           }
         },
         "additionalProperties": false

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -144,6 +146,81 @@ func checkArithmetic(t *testing.T, a contract.Acceptance) {
 				}
 			}
 		}
+	}
+}
+
+// TestAcceptanceScope: a rule scoped to part types decides a row whose
+// part types are unknown only when it would drop the row. A required
+// field the row has, and a not-carried field, decide nothing there, and a
+// not-carried field is listed only for a row its scope is known to hold;
+// a required field the row lacks is undecided (no-part-type). A price
+// over the ceiling is the row's problem, and counts as none.
+func TestAcceptanceScope(t *testing.T) {
+	dir := t.TempDir()
+	for name, lines := range map[string][]string{
+		"probe-grade": {
+			`{"format":1,"kind":"profile","name":"probe-grade","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"listing"}}`,
+			`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}`,
+			`{"rule":"not-carried","field":"grade","part_types":["fender-lf","fender-rf"],"reason":"grade-dropped","fix":"Put a fender's grade in its description."}`,
+		},
+		"probe-side": {
+			`{"format":1,"kind":"profile","name":"probe-side","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"listing"}}`,
+			`{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}`,
+		},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	rows := []contract.AcceptanceRow{
+		{Fields: map[string]string{"part_code": "Mystery Box", "price": "10", "grade": "A", "side": "left"}}, // part types unknown
+		{Fields: map[string]string{"part_code": "Mystery Box", "price": "10"}},                               // unknown, no grade, no side
+		{Fields: map[string]string{"part_code": "Fenders", "price": "10", "grade": "A", "side": "left"}},     // a fender
+		{Fields: map[string]string{"part_code": "Fenders", "price": "10000000.01"}},                          // over the ceiling
+		{Fields: map[string]string{"part_code": "Fenders", "price": "10000000.00", "side": "right"}},         // at it
+	}
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Rows: rows, Vocabularies: map[string]string{"part_code": "listing"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	for _, c := range []struct {
+		row                        int
+		profile, verdict           string
+		reasons, undecided, notCar string
+		dollars                    string
+	}{
+		{0, "probe-grade", "accepted", "", "", "", "10.00"},
+		{1, "probe-grade", "accepted", "", "", "", "10.00"},
+		{2, "probe-grade", "accepted", "", "", "grade", "10.00"},
+		{3, "probe-grade", "dropped", "no-price", "", "", "0.00"},
+		{4, "probe-grade", "accepted", "", "", "", "10000000.00"},
+		{0, "probe-side", "accepted", "", "", "", "10.00"},
+		{1, "probe-side", "unknown", "", "no-side:no-part-type", "", "10.00"},
+		{2, "probe-side", "accepted", "", "", "", "10.00"},
+		{3, "probe-side", "dropped", "no-side", "", "", "0.00"},
+	} {
+		v := verdictOf(a, c.row, c.profile)
+		d, _ := json.Marshal(v.Dollars)
+		if v.Verdict != c.verdict || hits(v.Reasons) != c.reasons || hits(v.Undecided) != c.undecided || strings.Join(v.NotCarried, " ") != c.notCar || string(d) != c.dollars {
+			t.Errorf("row %d for %s: %s, reasons %q, undecided %q, not carried %q, $%s; want %s, %q, %q, %q, $%s",
+				c.row, c.profile, v.Verdict, hits(v.Reasons), hits(v.Undecided), v.NotCarried, d, c.verdict, c.reasons, c.undecided, c.notCar, c.dollars)
+		}
+	}
+	if p := a.Rows[3].Problems; len(p) != 1 || p[0].Pointer != "/price" || !strings.Contains(p[0].Detail, "10000000.00") {
+		t.Errorf("a price over the ceiling: problems %+v; want one at /price naming the ceiling", p)
+	}
+	if nc := a.Profiles[0].NotCarried; len(nc) != 1 || nc[0].Parts != 1 {
+		t.Errorf("probe-grade's not carried %+v; want the one fender's grade", nc)
 	}
 }
 

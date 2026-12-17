@@ -134,7 +134,8 @@ func acceptanceSetup(fs *flag.FlagSet) func(*env, []string) error {
 // per column (contract's fixed set; another name is a usage error), and
 // each line after it is a row, an empty cell absent. A line with more
 // cells than the header names is the row's problem, its extra cells
-// dropped.
+// dropped. Past contract.MaxAcceptanceRows lines it stops reading, a
+// usage error.
 func readRowsCSV(path string) ([]contract.AcceptanceRow, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -164,6 +165,9 @@ func readRowsCSV(path string) ([]contract.AcceptanceRow, error) {
 		}
 		if err != nil {
 			return nil, usageError(fmt.Sprintf("%s: %v", path, err))
+		}
+		if len(rows) == contract.MaxAcceptanceRows {
+			return nil, usageError(fmt.Sprintf("%s: more than %d rows; score a larger inventory as a stock source", path, contract.MaxAcceptanceRows))
 		}
 		row := contract.AcceptanceRow{Fields: map[string]string{}}
 		for i, c := range cells {

@@ -169,8 +169,9 @@ func (l *Library) decodeBatch(name string, vins []string, now time.Time) ([]cont
 // Acceptance answers as /v1/acceptance does (#428), scored here by the
 // same code as on the server, from the profiles, vocabularies and stock
 // files the browser holds: a visitor's rows never leave the browser.
-// Only their VINs travel, to the server's /v1/decode, decodeBatch at a
-// time; it refuses in words when the server cannot be reached.
+// Only their VINs travel, to the server's /v1/decode, one request for
+// each page of rows (at most contract.MaxBatch VINs); it refuses in words
+// when the server cannot be reached.
 func (l *Library) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
 	f := l.fitter(l.state.Load())
 	f.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
@@ -178,15 +179,7 @@ func (l *Library) Acceptance(ctx context.Context, req contract.AcceptanceRequest
 		return d, err
 	}
 	f.DecodeBatch = func(vins []string, now time.Time) ([]contract.VINDecode, error) {
-		out := make([]contract.VINDecode, 0, len(vins))
-		for start := 0; start < len(vins); start += decodeBatch {
-			decs, err := l.decodeBatch("the inventory", vins[start:min(start+decodeBatch, len(vins))], now)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, decs...)
-		}
-		return out, nil
+		return l.decodeBatch("the inventory", vins, now)
 	}
 	return f.Acceptance(ctx, req)
 }

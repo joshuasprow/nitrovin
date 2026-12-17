@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
@@ -79,6 +81,36 @@ func TestLibraryAcceptance(t *testing.T) {
 				t.Errorf("posted %v: a row's %s left the browser", it, k)
 			}
 		}
+	}
+
+	// A page of more VINs than a yard's decode batch is still one POST.
+	var many strings.Builder
+	many.WriteString(`{"rows":[`)
+	for i := range 60 {
+		if i > 0 {
+			many.WriteByte(',')
+		}
+		fmt.Fprintf(&many, `{"vin":"1D7RV1GT5AS1%05d","price":"1"}`, i)
+	}
+	many.WriteString(`],"now":"2026-12-01"}`)
+	req, err = contract.ParseAcceptanceRequest([]byte(many.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err = server.Acceptance(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	s.posts = nil
+	if got, err = l.Acceptance(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	wb, _ = json.Marshal(want)
+	gb, _ = json.Marshal(got)
+	if !bytes.Equal(gb, wb) || len(s.posts) != 1 {
+		t.Errorf("60 distinct VINs: %d POSTs, the server's answer %t; want one POST and the server's answer", len(s.posts), bytes.Equal(gb, wb))
+	}
+	if json.Unmarshal(s.posts[0], &items) != nil || len(items) != 60 {
+		t.Errorf("posted %d VINs; want all 60 in the one POST", len(items))
 	}
 
 	// Out of reach, the server's decode fails the request in words.

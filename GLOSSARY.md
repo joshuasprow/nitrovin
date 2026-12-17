@@ -590,8 +590,8 @@ _Avoid_: validation, eligibility, compliance check
 **Undecided**:
 A **profile**'s rule that cannot be decided for a row: the row names no
 VIN or part for an unmapped rule to read, the field is in no vocabulary
-the request names, or the rule is scoped to part types and the row's are
-unknown. A row no rule drops and one rule leaves undecided is unknown,
+the request names, or the rule is scoped to part types, the row's are
+unknown, and the rule would drop it. A row no rule drops and one rule leaves undecided is unknown,
 never accepted or dropped.
 _Avoid_: skipped, not applicable, error
 

@@ -107,6 +107,7 @@ func TestAcceptanceCommand(t *testing.T) {
 		{"unknown column", "", []string{write("bad.csv", "stock_number,color\nA1,red\n")}, `column 2 is "color"`},
 		{"no rows", "", nil, "acceptance needs rows"},
 		{"flags beside -", "{}", []string{"--profile", "receiver", "-"}, "reads the whole request from stdin"},
+		{"too many rows", "", []string{write("big.csv", "price\n"+strings.Repeat("1\n", contract.MaxAcceptanceRows+1))}, "more than 100000 rows"},
 	} {
 		r := run(c.stdin, c.args...)
 		if r.exit != 2 || r.stdout != "" || !strings.Contains(r.stderr, c.detail) {

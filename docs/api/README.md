@@ -1397,8 +1397,10 @@ space alone are absent. Any other member refuses the request at
 `/rows/<i>/<name>`, as an unknown field does everywhere. Anything else
 wrong with a row is reported with it, never a refusal: a row that is no
 object (`problems` pointer `""`), a field that is neither a string nor a
-number, and a `price` that is no non-negative decimal of whole cents
-(`/price`). A field reported there is absent when the row is scored.
+number, and a `price` that is no non-negative decimal of whole cents or
+is over `10000000.00`, the highest a row may give, far above any part's
+list price, which keeps every sum exact over any inventory (`/price`). A
+field reported there is absent when the row is scored.
 A **stock row** reads each field from its source's row: `vin`,
 `location` and `side` (a shelf's fitment key) from the row itself, the
 others from its `fields`, by name. A shelf row's part types are its
@@ -1428,13 +1430,19 @@ be decided for it:
   in the verdict's `not_carried`.
 - `part_types` scopes a rule to rows whose part types, on the profile's
   spine, include one: the ids a stock row has, and those its part code and
-  interchange reach through their vocabularies.
+  interchange reach through their vocabularies. A row whose part types
+  are unknown is decided by what the rule would find: a rule that finds
+  nothing (a `required` field the row has, a `placeholder` field it
+  lacks) decides nothing, and neither does a `not-carried` field, which
+  is listed only for a row the scope is known to hold; a rule that would
+  drop the row is undecided.
 
 A rule is **undecided** for a row, with `why`: `no-field`, an unmapped
 rule's row names nothing to reach its vehicle or part by (no VIN, no
 part code); `no-route`, the field is in no vocabulary the request names,
 or in one on another spine than the profile's; `no-part-type`, the rule
-is scoped to part types and the row reaches none on the profile's spine.
+is scoped to part types, the row reaches none on the profile's spine,
+and the rule would drop it.
 A rule the profile did not make `required` cannot drop a row for lacking
 its field.
 
