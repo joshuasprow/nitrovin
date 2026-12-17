@@ -67,6 +67,9 @@ type Source struct {
 	cfg    *pgxpool.Config
 	broken *stock.Unavailable
 	now    func() time.Time
+	// readings holds a token for each reading of the rows open (List):
+	// max(1, MaxConnections-1) at most, so that lookups keep a connection.
+	readings chan struct{}
 
 	mu sync.Mutex
 	// pool is made by the first check; q is the checked relation's
@@ -99,9 +102,10 @@ func New(d stock.Declared, dsn string) *Source {
 		// unpriced, as a stock file's does (#428).
 		info: stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation,
 			Unpriced: len(f.Fields) > 0 && !slices.Contains(f.Fields, "price")},
-		c:     *f.Connector,
-		order: f.Fields,
-		now:   time.Now,
+		c:        *f.Connector,
+		order:    f.Fields,
+		now:      time.Now,
+		readings: make(chan struct{}, max(1, f.Connector.MaxConnections-1)),
 	}
 	switch {
 	case vehicles != nil:

@@ -447,8 +447,9 @@ columns alone, read by the system catalogs' indexes;
 the barrier views, a page at a time, never a sort of the view per page;
 `TestListPostgres` and `TestAcceptancePostgres` hold a listing to every
 row once, as of the moment it opened, bounded by the statement timeout
-page by page, and acceptance over the views to the same rows loaded as
-files; the others check
+page by page, readings to all but one of the source's connections, and
+acceptance over the views to the same rows loaded as files; the others
+check
 missing and mistyped columns, credentials, as_of, the `READ ONLY`
 transaction, a cancelled and a timed-out query, a full pool, a relation
 that changes, a database lost after its check (and `Close`), a yard with

@@ -262,8 +262,22 @@ source whole, so a connector lists its every row with an `id` and a `location`
 - **A cursor, not a keyset.** The reading declares a cursor over the relation, with
   no `ORDER BY`, and each page is one `FETCH` of 1,000 rows under the statement
   timeout. Synchronized scans are off in the transaction, and a cursor never runs
-  in parallel, so two readings of unchanged rows read them in the same order, and
-  an acceptance's pages hold from one request to the next.
+  in parallel, so two readings of unchanged rows read them in the same order while
+  the relation's plan and physical layout are unchanged, and an acceptance's pages
+  hold from one request to the next. That is all the order promises: an `ANALYZE`
+  that re-plans a view's join (a hash join where a nested loop was), or a `VACUUM
+  FULL`, `CLUSTER` or `pg_repack` that rewrites a table under it, may read the
+  same rows in another order, and pages from before the change do not hold after it.
+- **Lookups keep a connection.** A source holds at most
+  `max(1, max_connections - 1)` readings open at once, a token each, taken under
+  the request's context before the reading asks the pool for a connection and
+  given back when it ends.
+  Readings are as long as an acceptance, so without the bound concurrent ones
+  could take every connection and leave fit, stock and stocked lookups waiting
+  them out. A reading that finds no token by its bound (the connect and statement
+  timeouts, as a lookup's connection) answers the source `unavailable`, `all N of
+  the readings of its rows it allows at once were open until this one's deadline`.
+  At `max_connections` 1 the one connection serves both, as before.
 - **Why not a keyset.** The first build paged by `id`, `WHERE id > $last ORDER BY
   id FETCH FIRST 1000 ROWS WITH TIES`, a query a page, for an index on `id` to
   answer. Postgres never flattens a `security_barrier` view, so no index orders the
@@ -291,7 +305,7 @@ source whole, so a connector lists its every row with an `id` and a `location`
 ### Consequences
 
 - A reading holds one of the source's `max_connections` for the whole acceptance,
-  and the source's `Close` waits for it.
+  and the source's `Close` waits for it; all but one of them at most are readings.
 - A reading holds its snapshot as long: it holds back vacuum on a primary, and on a
   hot standby a long one can be cancelled by a conflict with recovery
   (`max_standby_streaming_delay`), which answers the source `unavailable`.

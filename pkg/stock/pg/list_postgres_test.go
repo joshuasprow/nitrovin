@@ -55,7 +55,10 @@ func listed(r stock.Row) string {
 // third, of unchanged rows, reads them in the same order. A page past the
 // statement timeout ends the reading, unavailable, and gives its
 // connection back; Close with a page under way returns at once, and the
-// page gives its connection back when it ends.
+// page gives its connection back when it ends. With every reading the
+// source allows open, one fewer than its connections, another reading is
+// unavailable and a fit lookup still answers. A page that panics ends
+// its reading and gives its connection and its turn back.
 func TestListPostgres(t *testing.T) {
 	conn, u := testDB(t)
 	exec(t, conn, listedRows)
@@ -210,6 +213,89 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 		}
 		if _, _, err := p.Next(ctx); err == nil {
 			t.Error("a page after Close answered")
+		}
+	})
+
+	t.Run("lookups keep a connection", func(t *testing.T) {
+		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":3,"connect_timeout_ms":200,"statement_timeout_ms":200`)
+		var open []stock.Pages
+		defer func() {
+			for _, p := range open {
+				p.Close()
+			}
+		}()
+		for range 2 {
+			p, err := s.List(ctx, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open = append(open, p)
+			if _, _, err := p.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		third, err := s.List(ctx, 3)
+		if third != nil {
+			open = append(open, third)
+		}
+		un, _ := errors.AsType[*stock.Unavailable](err)
+		if want := "all 2 of the readings of its rows it allows at once were open until this one's deadline"; un == nil || un.Reason != want {
+			t.Errorf("a third reading of 3 connections: %v; want unavailable, %q", err, want)
+		}
+		if rs, _, err := s.ShelfByFitment(ctx, mirrorKey, stock.Page{Limit: 10}); err != nil || len(rs[0].Rows) != 1 || rs[0].Rows[0].ID != "L-1" {
+			t.Errorf("a fit lookup with two readings open: %+v, %v; want L-1", rs, err)
+		}
+		open[0].Close()
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatalf("a reading after one closed: %v", err)
+		}
+		open = append(open, p)
+	})
+
+	t.Run("a page that panics", func(t *testing.T) {
+		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":2,"connect_timeout_ms":200,"statement_timeout_ms":200`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		if _, _, err := p.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		p.(*pages).q = nil // scan reads the queries' vehicle columns first
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the page with no queries did not panic")
+				}
+			}()
+			_, _, _ = p.Next(ctx)
+		}()
+		_, _, err = p.Next(ctx)
+		un, _ := errors.AsType[*stock.Unavailable](err)
+		if un == nil || un.Reason != reasonBroken {
+			t.Errorf("a page after the panic: %v; want unavailable, %q", err, reasonBroken)
+		}
+		// The one reading 2 connections allow, and its connection, are free.
+		again, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatalf("a reading after the panic: %v", err)
+		}
+		defer again.Close()
+		var n int
+		for {
+			rows, _, err := again.Next(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				break
+			}
+			n += len(rows)
+		}
+		if n != 8 {
+			t.Errorf("the reading after the panic listed %d rows; want 8", n)
 		}
 	})
 }
