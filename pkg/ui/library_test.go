@@ -132,10 +132,17 @@ func (d *memDisk) InventoryText(name string) ([]byte, bool, error) {
 	return t, ok, nil
 }
 
+// PutInventory does what disk.js's putInventory does: the file, and the
+// column map of the one it replaces dropped when no file kept has its
+// key.
 func (d *memDisk) PutInventory(rec InventoryRecord, text []byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	before, ok := d.inventories[rec.Name]
 	d.inventories[rec.Name], d.inventoryTexts[rec.Name] = rec, text
+	if ok {
+		d.dropMap(before.Key)
+	}
 	return nil
 }
 
@@ -150,13 +157,19 @@ func (d *memDisk) RemoveInventory(name string) error {
 	}
 	delete(d.inventories, name)
 	delete(d.inventoryTexts, name)
+	d.dropMap(rec.Key)
+	return nil
+}
+
+// dropMap drops the column map of key when no file kept has it; d.mu is
+// held.
+func (d *memDisk) dropMap(key string) {
 	for _, r := range d.inventories {
-		if r.Key == rec.Key {
-			return nil
+		if r.Key == key {
+			return
 		}
 	}
-	delete(d.columnMaps, rec.Key)
-	return nil
+	delete(d.columnMaps, key)
 }
 
 func (d *memDisk) ColumnMap(key string) ([]byte, error) {

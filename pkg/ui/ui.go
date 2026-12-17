@@ -347,6 +347,11 @@ func fragment(r *http.Request) bool {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", CSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// A page's URL can name what only this browser holds (an inventory
+	// file, a vocabulary's entry): no request the page makes says it
+	// (#429). The worker's answers are these too; the layout's meta
+	// says the same.
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	frag := fragment(r)
 	var known *contract.Info // the release answering, nil until it is known: the page then links no assets
 	defer func() {

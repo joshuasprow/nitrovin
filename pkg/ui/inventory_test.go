@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -390,25 +391,58 @@ func TestLibraryInventory(t *testing.T) {
 	if status, _, _ := response(t, h, "GET", target, nil); status != http.StatusNotFound {
 		t.Errorf("a removed file's page: %d; want 404", status)
 	}
+
+	// Replacing a file with one of another header drops the old header's
+	// map with it, so a later Remove leaves none behind.
+	if _, err := l.LoadInventory("my-yard.csv", yard); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := post(t, h, inventoryMapPath, form); status != http.StatusSeeOther {
+		t.Fatalf("POST the map again: %d", status)
+	}
+	if _, err := l.LoadInventory("my-yard.csv", []byte("VIN\n1D7RV1GT5AS123456\n")); err != nil {
+		t.Fatal(err)
+	}
+	if len(disk.columnMaps) != 0 {
+		t.Errorf("after replacing the file with another header: %d column maps; want none", len(disk.columnMaps))
+	}
+}
+
+// utf16LE is s as a spreadsheet's "Unicode text" saves it: UTF-16,
+// little-endian, after a byte-order mark.
+func utf16LE(s string) string {
+	b := []byte{0xff, 0xfe}
+	for _, u := range utf16.Encode([]rune(s)) {
+		b = append(b, byte(u), byte(u>>8))
+	}
+	return string(b)
 }
 
 // TestLibraryInventoryFiles: the shapes yard systems export read, and what
-// reading skipped or kept with a problem is said; a file this page cannot
-// read is refused, saying why.
+// reading skipped or kept with a problem is said; a header keeps its key,
+// and so its column map, whichever text encoding it was saved in; prices
+// formatted as money score; a file this page cannot read is refused,
+// saying why.
 func TestLibraryInventoryFiles(t *testing.T) {
 	d := embedded(t)
 	_, l, h := seedBrowser(t, d, newDisk())
 	const ram = "1D7RV1GT5AS123456"
-	for _, c := range []struct {
+	cases := []struct {
 		name, data string
 		read       string
 		fields     []string
+		shows      string
 	}{
-		{"semicolons.csv", "\ufeffStock No;VIN;Price\r\nA1;" + ram + ";129.50\r\n\r\nA2;\"" + ram + "\";\"12,50\"\r\n", "2 rows read · 1 blank line skipped · 1 row kept whose price cannot be read", []string{"stock_number", "vin", "price"}},
-		{"tabs.tsv", "Tag\tSerial\tAsking\n7\t" + ram + "\t$1,200.00\n8\t" + ram + "\n", "2 rows read · 1 row kept whose number of cells is not the header's · 1 row kept whose price cannot be read", []string{"stock_number", "vin", "price"}},
-		{"values.csv", "a,b,c\nx," + ram + ",10.00\ny," + ram + ",20.00\n,,\n", "2 rows read · 1 blank line skipped", []string{"", "vin", "price"}},
-		{"latin1.csv", "Stock,Ort\nA1,M\xfcnchen\n", "1 row read", []string{"stock_number", ""}},
-	} {
+		{"semicolons.csv", "\ufeffStock No;VIN;Price\r\nA1;" + ram + ";129.50\r\n\r\nA2;\"" + ram + "\";\"12,50\"\r\n", "2 rows read · 1 blank line skipped · 1 row kept whose price cannot be read", []string{"stock_number", "vin", "price"}, ""},
+		{"tabs.tsv", "Tag\tSerial\tAsking\n7\t" + ram + "\t$1,200.00\n8\t" + ram + "\n", "2 rows read · 1 row kept whose number of cells is not the header's", []string{"stock_number", "vin", "price"}, ""},
+		{"values.csv", "a,b,c\nx," + ram + ",10.00\ny," + ram + ",20.00\n,,\n", "2 rows read · 1 blank line skipped", []string{"", "vin", "price"}, ""},
+		{"cp1252.csv", "Stock,Ort,Note\nA1,M\xfcnchen,\x80 5 \x96 \x93used\x94\n", "1 row read", []string{"stock_number", "", ""}, "€ 5 – “used”"},
+		{"mac.csv", "Stock,VIN\rA1," + ram + "\rA2," + ram + "\r", "2 rows read", []string{"stock_number", "vin"}, ""},
+		{"unicode.txt", utf16LE("Stock\tVIN\tOrt\r\nA1\t" + ram + "\tMünchen\r\n"), "1 row read", []string{"stock_number", "vin", ""}, "München"},
+		{"vins.csv", "VIN\n" + ram + "\n" + ram + "\n", "2 rows read", []string{"vin"}, ""},
+		{"quoted.csv", "Stock,VIN,Note\nA1," + ram + ",\"a 12\" rim\"\nA2," + ram + ",\"two\nlines\"\n", "2 rows read", []string{"stock_number", "vin", ""}, "a 12&#34; rim"},
+	}
+	for _, c := range cases {
 		if _, err := l.LoadInventory(c.name, []byte(c.data)); err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -420,8 +454,36 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		if fields, _, _ := columnsOf(t, body); !slices.Equal(fields, c.fields) {
 			t.Errorf("%s: placed %q; want %q", c.name, fields, c.fields)
 		}
-		if c.name == "latin1.csv" && !strings.Contains(body, "München") {
-			t.Errorf("%s: its Latin-1 is not read", c.name)
+		if c.shows != "" && !strings.Contains(body, c.shows) {
+			t.Errorf("%s: its text does not read %q", c.name, c.shows)
+		}
+	}
+
+	// A header reads the same, and finds its column map by the same key,
+	// in UTF-8, Windows-1252 and UTF-16.
+	want := headerKey([]string{"Stock", "Preis €"})
+	for name, data := range map[string]string{
+		"utf8.csv":   "Stock,Preis €\nA1,1.00\n",
+		"cp1252.csv": "Stock,Preis \x80\nA1,1.00\n",
+		"utf16.csv":  utf16LE("Stock,Preis €\nA1,1.00\n"),
+	} {
+		if rec, err := l.LoadInventory("key-"+name, []byte(data)); err != nil || rec.Key != want {
+			t.Errorf("%s: key %q, %v; want %q", name, rec.Key, err, want)
+		}
+	}
+
+	// Money as a spreadsheet formats it scores: $129.50 and 1,234.50 are
+	// $1,364.00 in all.
+	if _, err := l.LoadInventory("dollars.csv", []byte("Stock,VIN,Price\nA1,"+ram+",$129.50\nA2,"+ram+",\"1,234.50\"\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, body := response(t, h, "GET", inventoryFileHref("dollars.csv"), nil)
+	if !strings.Contains(body, `id="inventory-read">2 rows read</p>`) {
+		t.Error("dollars.csv: a price formatted as money is not read")
+	}
+	for _, p := range answerOf(t, "dollars.csv", body).Profiles {
+		if p.Dollars == nil || p.Dollars.Total != 136400 {
+			t.Errorf("dollars.csv, %s: %v in all; want $1,364.00", p.Name, p.Dollars)
 		}
 	}
 
@@ -436,7 +498,8 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		{"empty.csv", " \n", "empty.csv is empty"},
 		{"header.csv", "Stock,VIN,Price\n\n", "header.csv has only a header, no rows"},
 		{"book.xlsx", "PK\x03\x04\x00\x00binary", "book.xlsx is not a CSV: it holds binary data"},
-		{"notes.txt", "a list of parts\nanother line\n", "notes.txt is not a CSV: its first line, the header, has no comma, semicolon or tab"},
+		{"half.txt", utf16LE("Stock,VIN\n")[:9], "half.txt is UTF-16 text that ends half way through a character. Save it as CSV UTF-8."},
+		{"open.csv", "Stock,VIN,Note\nA1," + ram + ",fine\nA2," + ram + ",\"never closed\nA3," + ram + ",lost\n", "open.csv has a quote on line 3 that never closes"},
 		{"huge.csv", "a,b\n" + strings.Repeat("x", maxInventoryBytes), "huge.csv is 10.0 MB; an inventory file here may be 10.0 MB at most"},
 		{"long.csv", many.String(), "long.csv has more than 50,000 rows"},
 	} {
@@ -446,7 +509,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		}
 	}
 	recs, err := l.Inventories()
-	if err != nil || len(recs) != 4 {
-		t.Errorf("kept %d files (%v); want the four read", len(recs), err)
+	if want := len(cases) + 4; err != nil || len(recs) != want {
+		t.Errorf("kept %d files (%v); want the %d read", len(recs), err, want)
 	}
 }

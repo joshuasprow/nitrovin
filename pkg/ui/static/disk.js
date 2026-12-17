@@ -18,8 +18,9 @@
 // - "nitrovin-inventory": a visitor's inventory files (#429), a database
 //   of its own as the catalog's is: files (records, by name), texts (each
 //   file's bytes, by name) and maps (each column map, JSON, by its
-//   header's key). Removing a file drops its column map too, unless
-//   another file kept has the same header.
+//   header's key). Removing a file, or replacing it with one of another
+//   header, drops its header's column map too, unless another file kept
+//   has the same header.
 // - "nitrovin-state" is not opened: a browser that held files before the
 //   page showed every vocabulary keeps in it the targets its visitor
 //   ticked, which nothing reads or writes any more. It is left as it is.
@@ -65,6 +66,12 @@ const inventoryDB = opener('nitrovin-inventory', (d) => {
   d.createObjectStore('texts');
   d.createObjectStore('maps');
 });
+
+// dropMap drops, in t, the column map of key, a header's, once no file
+// kept has that header.
+async function dropMap(t, key) {
+  if (!(await request(t.objectStore('files').getAll())).some((o) => o.key === key)) await request(t.objectStore('maps').delete(key));
+}
 
 // tx runs f over the stores of database open in one transaction,
 // resolving with f's result once the transaction completes.
@@ -204,9 +211,14 @@ self.nitrovinDisk = {
   inventories: () => tx(['files'], 'readonly', (t) => request(t.objectStore('files').getAll()), inventoryDB),
   // inventoryText is file name's bytes, null when none is kept.
   inventoryText: (name) => tx(['texts'], 'readonly', (t) => request(t.objectStore('texts').get(name)), inventoryDB).then(bytes),
-  putInventory: (record, text) => tx(['files', 'texts'], 'readwrite', async (t) => {
-    await request(t.objectStore('files').put(record));
+  // putInventory keeps record and its text, replacing the file of its
+  // name (dropMap).
+  putInventory: (record, text) => tx(['files', 'texts', 'maps'], 'readwrite', async (t) => {
+    const files = t.objectStore('files');
+    const before = await request(files.get(record.name));
+    await request(files.put(record));
     await request(t.objectStore('texts').put(text.buffer, record.name));
+    if (before) await dropMap(t, before.key);
   }, inventoryDB),
   removeInventory: (name) => tx(['files', 'texts', 'maps'], 'readwrite', async (t) => {
     const files = t.objectStore('files');
@@ -214,7 +226,7 @@ self.nitrovinDisk = {
     if (!r) return;
     await request(files.delete(name));
     await request(t.objectStore('texts').delete(name));
-    if (!(await request(files.getAll())).some((o) => o.key === r.key)) await request(t.objectStore('maps').delete(r.key));
+    await dropMap(t, r.key);
   }, inventoryDB),
   // columnMap is the column map kept by key, JSON, null when none is.
   columnMap: (key) => tx(['maps'], 'readonly', (t) => request(t.objectStore('maps').get(key)), inventoryDB).then((v) => (v === undefined ? null : v)),

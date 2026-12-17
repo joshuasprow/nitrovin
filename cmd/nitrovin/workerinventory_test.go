@@ -235,12 +235,65 @@ func TestWorkerInventory(t *testing.T) {
 		t.Errorf("the removed file's page: %d; want 404", status)
 	}
 
+	// my-yard.csv picked again, a list of VINs, one column: its old
+	// header is no file's now, so its column map is gone.
+	again := filepath.Join(dir, "again")
+	if err := os.Mkdir(again, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	vins := filepath.Join(again, "my-yard.csv")
+	if err := os.WriteFile(vins, []byte("VIN\n1D7RV1GT5AS123456\n1HGCM82633A004352\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tb.vocabularies()
+	tb.left()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{vins}))
+	tb.wait(`html:not([data-left]) #inventory-read`)
+	tb.waitText("#inventory-read", "2 rows read")
+	if got := columns(tb); tb.at() != "/ui/inventory?file=my-yard.csv" || !slices.Equal(got, []string{"vin"}) {
+		t.Errorf("a list of VINs at %s: placed %q; want one column of VINs", tb.at(), got)
+	}
+	maps := eval[int](tb, `new Promise((resolve, reject) => {
+		const o = indexedDB.open("nitrovin-inventory");
+		o.onerror = () => reject(o.error);
+		o.onsuccess = () => {
+			const n = o.result.transaction("maps").objectStore("maps").count();
+			n.onsuccess = () => { o.result.close(); resolve(n.result); };
+		};
+	})`)
+	if maps != 0 {
+		t.Errorf("after replacing the last file of a header: %d column maps kept; want none", maps)
+	}
+
+	// The page's link and the dialog's offer, which go to the server, say
+	// nothing of the file in a Referer.
+	tb.left()
+	tb.do(chromedp.Click(chromedp.CSS(`#ui-main a[href="/"]`)))
+	tb.wait(`html:not([data-left]) #vin-form`)
+	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory?file=my-yard.csv"))
+	tb.wait("#inventory-read")
+	tb.vocabularies()
+	tb.left()
+	tb.do(chromedp.Click(chromedp.CSS("#score-demo-yard")))
+	tb.wait(`html:not([data-left]) #score-h`)
+
 	// Nothing of a row reached the server: only VINs, to be decoded, and
-	// never a page or a form naming a file.
+	// never a page or a form naming a file, nor a file's name anywhere
+	// in a request: its URL, its Referer, any header or its body.
 	vin := regexp.MustCompile(`^[A-Z0-9]{1,17}$`)
 	for _, r := range wire.all() {
 		if strings.Contains(r.target, "file=") || strings.HasPrefix(r.target, "/ui/inventory/") {
 			t.Errorf("the server got %s %s", r.method, r.target)
+		}
+		for _, name := range []string{"my-yard", "next-week"} {
+			if strings.Contains(r.target, name) || strings.Contains(r.referer, name) || strings.Contains(r.data, name) {
+				t.Errorf("the server got %s %s (Referer %q) naming %s", r.method, r.target, r.referer, name)
+			}
+			for k, vs := range r.header {
+				if slices.ContainsFunc(vs, func(v string) bool { return strings.Contains(v, name) }) {
+					t.Errorf("the server got %s %s with %s %q, naming %s", r.method, r.target, k, vs, name)
+				}
+			}
 		}
 		if r.body == 0 {
 			continue

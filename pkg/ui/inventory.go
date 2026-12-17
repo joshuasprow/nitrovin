@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
@@ -140,6 +142,22 @@ var (
 	moneyShape = regexp.MustCompile(`^\$?[0-9]{1,3}(,?[0-9]{3})*\.[0-9]{2}$`)
 )
 
+// moneyText is a price as a spreadsheet formats money: a dollar sign,
+// then dollars with thousands separated, or not, then any decimals.
+var moneyText = regexp.MustCompile(`^\$?\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\.[0-9]+)?$`)
+
+// priceText is a price cell as acceptance reads prices
+// (contract.AcceptancePrice): money as a spreadsheet formats it,
+// "$1,234.50", without its dollar sign and separators, "1234.50"; any
+// other text as it is, which acceptance reports as the row's problem.
+func priceText(s string) string {
+	m := moneyText.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	return strings.ReplaceAll(m[1], ",", "") + m[2]
+}
+
 // inventoryFile is an inventory file as read: its header, a cell list a
 // line kept, and what reading skipped.
 type inventoryFile struct {
@@ -150,13 +168,13 @@ type inventoryFile struct {
 }
 
 // readInventory reads data, the file name, as an inventory CSV: a header,
-// then a row a line. It reads a byte-order mark, Windows line endings,
+// then a row a line. It reads the text as inventoryText decodes it,
 // quoted cells, and a comma, semicolon or tab between cells, whichever
-// the header has most of; text that is not UTF-8 is read as Latin-1, as
-// older yard systems export it. A blank line is skipped and counted. It
-// refuses, in words that say which, a file over maxInventoryBytes before
-// reading it, one that is empty, is no CSV, or has only a header, and one
-// past maxInventoryRows.
+// the header has most of; a header with none is one column, a list of
+// VINs say. A blank line is skipped and counted. It refuses, in words
+// that say which, a file over maxInventoryBytes before reading it, one
+// that is empty, is no text, has a quote that never closes, or has only
+// a header, and one past maxInventoryRows.
 func readInventory(name string, data []byte) (*inventoryFile, error) {
 	refuse := func(format string, a ...any) error {
 		return &pageError{Status: http.StatusUnprocessableEntity, Message: name + " " + fmt.Sprintf(format, a...)}
@@ -164,23 +182,19 @@ func readInventory(name string, data []byte) (*inventoryFile, error) {
 	if len(data) > maxInventoryBytes {
 		return nil, refuse("is %s; an inventory file here may be %s at most. Score a larger inventory as a stock source on a server.", sizeText(len(data)), sizeText(maxInventoryBytes))
 	}
-	data = bytes.TrimPrefix(data, []byte("\ufeff"))
+	data, problem := inventoryText(data)
+	if problem != "" {
+		return nil, refuse("%s", problem)
+	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, refuse("is empty: export the inventory again, with its header and its rows.")
 	}
-	if bytes.IndexByte(data, 0) >= 0 {
-		return nil, refuse("is not a CSV: it holds binary data, as a spreadsheet's own file does. Export the inventory as CSV, its cells separated by commas, semicolons or tabs.")
-	}
-	if !utf8.Valid(data) {
-		latin := make([]rune, len(data))
-		for i, c := range data {
-			latin[i] = rune(c)
-		}
-		data = []byte(string(latin))
-	}
 	comma := sniffComma(data)
 	if comma == 0 {
-		return nil, refuse("is not a CSV: its first line, the header, has no comma, semicolon or tab between columns. Export the inventory as CSV, its first line naming its columns.")
+		comma = ','
+	}
+	if line := unclosedQuote(data, comma); line > 0 {
+		return nil, refuse("has a quote on line %d that never closes, so every line after it would read as one cell. Close the quote, or export the inventory again.", line)
 	}
 	r := csv.NewReader(bytes.NewReader(data))
 	r.Comma, r.FieldsPerRecord, r.LazyQuotes = comma, -1, true
@@ -222,6 +236,109 @@ func readInventory(name string, data []byte) (*inventoryFile, error) {
 		return nil, refuse("has only a header, no rows: export the inventory again, with its rows.")
 	}
 	return f, nil
+}
+
+// inventoryText is data as UTF-8 text, or why it is none, in words: a
+// byte-order mark dropped; UTF-16, as a spreadsheet's "Unicode text"
+// saves it, decoded; UTF-8 kept, and text that is not UTF-8 read as
+// Windows-1252, as older yard systems export it, so that a header reads
+// the same, and keeps its column map, whichever of these it was saved
+// in; and line endings of a bare carriage return, as older Mac software
+// writes them, read as line feeds.
+func inventoryText(data []byte) ([]byte, string) {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
+		order, data = binary.LittleEndian, data[2:]
+	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		order, data = binary.BigEndian, data[2:]
+	case len(data) >= 2 && data[0] != 0 && data[1] == 0:
+		order = binary.LittleEndian
+	case len(data) >= 2 && data[0] == 0 && data[1] != 0:
+		order = binary.BigEndian
+	}
+	if order != nil {
+		if len(data)%2 != 0 {
+			return nil, "is UTF-16 text that ends half way through a character. Save it as CSV UTF-8."
+		}
+		u := make([]uint16, len(data)/2)
+		for i := range u {
+			u[i] = order.Uint16(data[2*i:])
+		}
+		data = []byte(string(utf16.Decode(u)))
+	}
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
+	if bytes.IndexByte(data, 0) >= 0 {
+		return nil, "is not a CSV: it holds binary data, as a spreadsheet's own file does. Export the inventory as CSV, its cells separated by commas, semicolons or tabs."
+	}
+	if !utf8.Valid(data) {
+		out := make([]byte, 0, len(data)+len(data)/8)
+		for _, c := range data {
+			switch {
+			case c < 0x80:
+				out = append(out, c)
+			case c < 0xa0:
+				out = utf8.AppendRune(out, windows1252[c-0x80])
+			default:
+				out = utf8.AppendRune(out, rune(c))
+			}
+		}
+		data = out
+	}
+	if bytes.IndexByte(data, '\n') < 0 {
+		data = bytes.ReplaceAll(data, []byte("\r"), []byte("\n"))
+	}
+	return data, ""
+}
+
+// windows1252 are the characters of Windows-1252's bytes 0x80 to 0x9f,
+// where it differs from Latin-1; the five it leaves undefined read as
+// Latin-1's control characters, as a browser reads them.
+var windows1252 = [32]rune{
+	'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8d, 'Ž', 0x8f,
+	0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9d, 'ž', 'Ÿ',
+}
+
+// unclosedQuote is the line a quoted cell of data opens on and never
+// closes, 0 when every one closes. It reads quotes as readInventory's
+// reader does (csv.Reader's LazyQuotes): a quote opens a cell only at
+// its start, a doubled quote is a quote, and a quote closes the cell
+// only before a separator, a line's end or the end of data; any other is
+// the cell's text. Such a cell would run to the end of data.
+func unclosedQuote(data []byte, comma rune) int {
+	sep := byte(comma) // a comma, semicolon or tab: one byte
+	line, opened, quoted, start := 1, 0, false, true
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		if c == '\n' {
+			line++
+		}
+		if quoted {
+			if c != '"' {
+				continue
+			}
+			rest := data[i+1:]
+			switch {
+			case bytes.HasPrefix(rest, []byte(`"`)):
+				i++
+			case len(rest) == 0 || rest[0] == sep || rest[0] == '\n' || bytes.HasPrefix(rest, []byte("\r\n")):
+				quoted = false
+			}
+			continue
+		}
+		switch {
+		case c == '"' && start:
+			quoted, opened = true, line
+		case c == sep || c == '\n':
+			start = true
+			continue
+		}
+		start = false
+	}
+	if quoted {
+		return opened
+	}
+	return 0
 }
 
 // sniffComma is the separator the first line that is not blank has most
@@ -381,9 +498,10 @@ func (r inventoryRead) Text() string {
 }
 
 // rows are f's lines as acceptance rows by columns, a field a column: each
-// cell trimmed, a blank one absent, and a line of more or fewer cells
-// than the header names kept with that problem. read counts what the
-// rows hold that acceptance reports with them.
+// cell trimmed, a blank one absent, a price as acceptance reads it
+// (priceText), and a line of more or fewer cells than the header names
+// kept with that problem. read counts what the rows hold that acceptance
+// reports with them.
 func (f *inventoryFile) rows(columns []string) ([]contract.AcceptanceRow, inventoryRead) {
 	read := inventoryRead{Rows: len(f.Lines), Blank: f.Blank}
 	price := slices.Index(columns, "price")
@@ -401,6 +519,8 @@ func (f *inventoryFile) rows(columns []string) ([]contract.AcceptanceRow, invent
 		}
 		if price >= 0 {
 			if p, ok := row.Fields["price"]; ok {
+				p = priceText(p)
+				row.Fields["price"] = p
 				if _, err := contract.AcceptancePrice(p); err != nil {
 					read.BadPrice++
 				}

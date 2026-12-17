@@ -202,6 +202,23 @@ func TestWorkerUpdate(t *testing.T) {
 	}
 	tb.dropFiles(filepath.Join(fixture, "parts.jsonl"))
 	tb.waitPrefix("#load-status", "Nothing was loaded: the translator in this browser is of another release of nitrovin")
+	// A request naming an inventory file is refused in words by the
+	// worker itself: it never reaches the server (#429).
+	refused := eval[[]string](tb, `Promise.all([
+		fetch("/ui/inventory?file=secret-yard.csv"),
+		fetch("/ui/inventory/map", {method: "POST", body: new URLSearchParams({file: "secret-yard.csv"})}),
+		fetch("/ui/inventory/remove", {method: "POST", body: new URLSearchParams({file: "secret-yard.csv"})}),
+	]).then(rs => Promise.all(rs.map(r => r.text().then(t => r.status + " " + t))))`)
+	for _, got := range refused {
+		if !strings.HasPrefix(got, "503 This inventory file is read in this browser alone: the translator in this browser is nitrovin v0.3.2, and this server now runs nitrovin v0.3.3.") {
+			t.Errorf("outdated, a request naming an inventory file: %q; want the worker's refusal", got)
+		}
+	}
+	for _, r := range wire.all()[since:] {
+		if strings.Contains(r.target, "secret-yard") || strings.Contains(r.data, "secret-yard") {
+			t.Errorf("outdated, the server got %s %s naming an inventory file", r.method, r.target)
+		}
+	}
 
 	// Not one request named the old release's assets after the deploy.
 	for _, r := range wire.all()[since:] {

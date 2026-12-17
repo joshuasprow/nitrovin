@@ -42,7 +42,9 @@ type InventoryDisk interface {
 	// InventoryText is the stored file name's bytes; ok is false when
 	// none is stored.
 	InventoryText(name string) (text []byte, ok bool, err error)
-	// PutInventory stores a file, replacing one of the same name.
+	// PutInventory stores a file, replacing one of the same name, and
+	// drops the replaced file's column map when no stored file has its
+	// key any more.
 	PutInventory(rec InventoryRecord, text []byte) error
 	// RemoveInventory drops the file name, and the column map of its
 	// header's key when no other stored file has that key.

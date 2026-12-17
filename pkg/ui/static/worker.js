@@ -20,10 +20,11 @@
 // - A visitor's inventory file (#429) reaches it the same way, and stays
 //   in IndexedDB. Its page (/ui/inventory?file=<name>), its column map's
 //   form and its removal are the module's alone, with a server-only file
-//   on the server too: they name a file only this browser holds. Scoring
-//   it sends the server its VINs, to POST /v1/decode, and no row. The
-//   Demo Yard and a stock source are the server's, so their pages are
-//   the server's answers, with JavaScript on or off.
+//   on the server too, and an outdated worker never sends them to the
+//   server either (kept): they name a file only this browser holds.
+//   Scoring it sends the server its VINs, to POST /v1/decode, and no
+//   row. The Demo Yard and a stock source are the server's, so their
+//   pages are the server's answers, with JavaScript on or off.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -35,9 +36,10 @@
 //   HEAD, while the module draws the answer); a 404 for one of its
 //   release's assets that names none says the same. Once the server runs
 //   another release the worker is outdated and answers nothing: every
-//   request goes to the server unchanged, it fetches none of its
-//   release's assets, it refuses a load in words, and the pages it
-//   controls hear {op: "outdated"}, so they say so and offer Update now,
+//   request but an inventory file's goes to the server unchanged, it
+//   fetches none of its release's assets, it refuses a load, and an
+//   inventory file's request (kept), in words, and the pages it controls
+//   hear {op: "outdated"}, so they say so and offer Update now,
 //   until a newer worker replaces it, or the server names the worker's
 //   release again: a rollout's old container goes on answering for a
 //   minute beside the new one, so one answer of another release is not
@@ -141,6 +143,20 @@ async function own(req, make) {
   }
   const res = await (making || make());
   return outdated ? network(again) : res;
+}
+
+// kept answers req, which names a file only this browser holds, with
+// make() while the server runs this worker's release, as own does; once
+// it runs another, the worker refuses req itself, in words: the request
+// never reaches the server.
+async function kept(req, make) {
+  const making = req.method === 'GET' ? make() : null;
+  if (await current()) {
+    const res = await (making || make());
+    if (!outdated) return res;
+  } else if (making) making.catch(() => {});
+  return new Response('This inventory file is read in this browser alone: ' + stale(),
+    { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Referrer-Policy': 'no-referrer' } });
 }
 
 // stale says in words that the server runs another release than this
@@ -274,10 +290,15 @@ async function download() {
 }
 
 // The worker answers a request only while it is not outdated, and what it
-// draws itself (own) only while the server runs its release.
+// draws itself (own) only while the server runs its release; a request
+// naming an inventory file it answers whatever the server runs (kept).
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  if (INVENTORY_POSTS.includes(url.pathname) || (url.pathname === INVENTORY && url.searchParams.has('file'))) {
+    e.respondWith(kept(e.request, () => serve(e.request)));
+    return;
+  }
   if (outdated) {
     // The server answers this one; whether it still runs another release
     // is asked beside it.
@@ -288,8 +309,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request, { cacheName: CACHE }).then((r) => r || network(e.request)));
     return;
   }
-  if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove' || INVENTORY_POSTS.includes(url.pathname) ||
-    (url.pathname === INVENTORY && url.searchParams.has('file'))) {
+  if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove') {
     e.respondWith(own(e.request, () => serve(e.request)));
     return;
   }
