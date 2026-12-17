@@ -167,8 +167,9 @@ func demoYardCSV(t *testing.T) string {
 // TestDemoYardAcceptance scores the seed's Demo Yard against its three
 // profiles (#428's done-when): /v1, MCP and the CLI give the same
 // scoreboard, every dropped row has a reason, the primary reasons'
-// dollars add up to the dropped total, and each profile drops parts for
-// four reasons or more (#431).
+// dollars add up to the dropped total, each profile drops parts for four
+// reasons or more (#431), and every profile drops the placeholder price
+// 99999 for $0, never its value.
 func TestDemoYardAcceptance(t *testing.T) {
 	fixtureData(t)
 	d, err := nitrovin.Embedded()
@@ -286,7 +287,8 @@ func TestDemoYardAcceptance(t *testing.T) {
 }
 
 // checkScoreboard holds an answer whose page is every row to the
-// contract's sums, and each profile to four drop reasons or more.
+// contract's sums, each profile to four drop reasons or more, and a row
+// priced 99999 to a placeholder-price drop counting $0 for every profile.
 func checkScoreboard(t *testing.T, a contract.Acceptance) {
 	t.Helper()
 	if len(a.Rows) != a.Total {
@@ -306,6 +308,7 @@ func checkScoreboard(t *testing.T, a contract.Acceptance) {
 				reasons = append(reasons, r.Reason)
 			}
 		}
+		placeholders := 0
 		for _, row := range a.Rows {
 			v := row.Verdicts[i]
 			if v.Verdict == contract.VerdictDropped {
@@ -314,6 +317,15 @@ func checkScoreboard(t *testing.T, a contract.Acceptance) {
 					t.Errorf("%s drops row %d with no reason", p.Name, row.Row)
 				}
 			}
+			if row.Fields["price"] == "99999" {
+				placeholders++
+				if v.Verdict != contract.VerdictDropped || v.Dollars == nil || *v.Dollars != 0 || !strings.Contains(hitReasons(v.Reasons), "placeholder-price") {
+					t.Errorf("%s: row %d priced 99999 is %s for $%v with %q; want dropped as a placeholder price, for $0", p.Name, row.Row, v.Verdict, v.Dollars, hitReasons(v.Reasons))
+				}
+			}
+		}
+		if placeholders == 0 {
+			t.Errorf("%s: no row priced 99999; the Demo Yard has 1%% of them", p.Name)
 		}
 		if dropped != p.Parts.Dropped || p.Dollars == nil || primary != p.Dollars.Dropped {
 			t.Errorf("%s: %d rows dropped, parts %+v; primary reasons $%d, dollars %+v; want them to agree", p.Name, dropped, p.Parts, primary, p.Dollars)
@@ -325,6 +337,15 @@ func checkScoreboard(t *testing.T, a contract.Acceptance) {
 		total, _ := json.Marshal(p.Dollars.Total)
 		t.Logf("%s: %d of %d accepted, $%s of $%s; reasons %q", p.Name, p.Parts.Accepted, p.Parts.Total, accepted, total, reasons)
 	}
+}
+
+// hitReasons are a verdict's reasons, space-separated.
+func hitReasons(hs []contract.AcceptanceRuleHit) string {
+	var out []string
+	for _, h := range hs {
+		out = append(out, h.Reason)
+	}
+	return strings.Join(out, " ")
 }
 
 // mustNow is the tests' clock, now.
