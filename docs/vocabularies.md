@@ -1585,7 +1585,12 @@ beside it, the yard's VINs alone going to the server to be decoded. It
 loads in well under a second. One catalog per nitrovin holds: while the
 server or the browser holds another catalog, the dialog says so instead.
 **Remove demo** removes every file of it; after a new release whose
-demo differs, the dialog offers **Refresh demo**. **On a server**, it
+demo differs, the dialog offers **Refresh demo**. Beside a server that
+loaded [the seed](#the-seed) (`serve --seed`), which holds the demo's
+spine, vocabularies and extension set with the demo's own bytes, Load
+demo loads the rest, the catalog, the shelf and the yard, and Remove demo
+removes those; a server file named like a demo file but with other bytes
+refuses the offer, in words. **On a server**, it
 loads like any directory, for `/v1/fit`, stdio and MCP over the same data:
 
 ```sh
@@ -1638,6 +1643,36 @@ nitrovin --vocab pkg/ui/demo --vocab pkg/ui/demo/seed serve
 nitrovin vocab check pkg/ui/demo pkg/ui/demo/seed
 ```
 
+**Built in.** The binary carries the seed
+([#448](https://github.com/joshuasprow/nitrovin/issues/448)), and
+`serve --seed`, or `NITROVIN_SEED=true` without the flag, loads it with no
+file on disk: every `*.jsonl` in `seed/`, with the demo set's spine,
+vocabularies and extension set it stands on (`demo-part-types`,
+`demo-part-codes`, `demo-vehicles`, `demo-classics`), as if `--vocab`
+named them after the files `--vocab` or `NITROVIN_VOCAB` name. The demo's
+catalog and stock stay out: the Demo Yard scores without them, and a
+server with a catalog keeps a visitor's own catalog, and Load demo, out of
+the browser (one catalog per nitrovin). `/v1/info` lists each file with
+the path `embedded:pkg/ui/demo/…`, and `/ui/r/` publishes it as any file
+of the server's. The released image's command turns it on (`serve --addr
+:8080 --seed`); `--seed=false` or `NITROVIN_SEED=false` leaves it off, and
+a server started with neither loads no seed profile.
+
+```sh
+nitrovin serve --seed                                    # the seed alone
+nitrovin --vocab pkg/ui/demo serve --seed                # with the demo's catalog and stock from disk
+```
+
+**A file of yours named like one of the seed's takes its place.** One
+name is one file (ADR 0011): the seed's file of that name is left out,
+yours loads from its path, and the rest of the seed links to it, so
+`--seed` with `--vocab pkg/ui/demo/seed` loads each file once: the
+seed's from disk, the demo's four from the binary.
+When the seed's others no longer link to a file of yours (a
+`demo-part-types` lacking an id the seed maps to), that is a fault,
+naming the seed's file and line, and it stops `serve` as any `--vocab`
+fault does.
+
 | File | Kind | What it is |
 | --- | --- | --- |
 | `demo-yard.csv` | a yard system's export (CSV) | 2,000 parts off about 400 vehicles of 30 popular vPIC models, at four locations (`demo-north`, `demo-south`, `demo-east`, `demo-west`) |
@@ -1668,7 +1703,8 @@ column mapper maps them onto the fixed fields; `Year`, `Make`, `Model`,
 | `Location` | `location` | one of the four locations |
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
-**On the page**, a server that loaded the seed offers **Score the Demo
+**On the page**, a server that loaded the seed (`serve --seed`, or the
+files on `--vocab`) offers **Score the Demo
 Yard** in the Vocabularies dialog's Inventory section: it scores the
 2,000 rows on the server against every profile loaded, its columns
 placed as above and its part codes and interchange numbers read through

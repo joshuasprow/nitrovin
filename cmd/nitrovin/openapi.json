@@ -1887,7 +1887,7 @@
                 "path": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The absolute path the file was loaded from."
+                  "description": "The absolute path the file was loaded from, or `embedded:` and the file's path in the nitrovin repository for one built into the binary (`serve --seed`)."
                 },
                 "fitments": {
                   "type": "integer",

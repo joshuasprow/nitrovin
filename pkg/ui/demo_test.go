@@ -344,7 +344,8 @@ func demoPanelOf(t *testing.T, l *Library) string {
 // files at the release's URLs; holds it once loaded, with Remove demo
 // naming every file; offers a refresh, replacing what it holds, once one
 // file is another; and refuses it in words while the server or the
-// browser holds another catalog, or the server a file of a demo name.
+// browser holds another catalog, or the server a file of a demo name
+// with other bytes.
 func TestDemoPanel(t *testing.T) {
 	d := embedded(t)
 	s, disk := newDecoderServer(t, d), newDisk()
@@ -425,7 +426,7 @@ func TestDemoPanel(t *testing.T) {
 		t.Errorf("with a catalog on the server, the panel:\n%s", p)
 	}
 	named := newDecoderServer(t, d)
-	named.serve(t, "demo-part-types", theDemo().file("demo-part-types").data)
+	named.serve(t, "demo-part-types", bytes.Replace(theDemo().file("demo-part-types").data, []byte(`"version":"`), []byte(`"version":"other-`), 1))
 	ln := openWith(t, named, newDisk())
 	if p := demoPanelOf(t, ln); !strings.Contains(p, "This server loaded demo-part-types, named like a file of the demo&#39;s: one name is one file (ADR 0011), so the demo cannot load here.") || strings.Contains(p, `id="load-demo"`) {
 		t.Errorf("with a file of a demo name on the server, the panel:\n%s", p)

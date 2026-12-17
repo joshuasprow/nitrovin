@@ -22,7 +22,9 @@ import (
 // vocabulary of popular vPIC models, an extension set for vehicles vPIC
 // lacks, a catalog of those vehicles, a shelf of another catalog release
 // and a yard. Every number, location and stock row in them is invented and
-// says so. `nitrovin serve --vocab pkg/ui/demo` serves the same files.
+// says so. `nitrovin serve --vocab pkg/ui/demo` serves the same files, and
+// `nitrovin serve --seed` its spine, vocabularies and extension set, which
+// Load demo then leaves to the server (demoServerHeld).
 //
 // A server with the worker's module publishes them among the release's
 // assets, by blake3, as it does EPA's vocabulary, and the worker's panel
@@ -116,9 +118,12 @@ func (h *Handler) demoOffered() bool { return h.worker != nil || h.lib != nil }
 
 // demoServerRefusal is why the demo set cannot load beside a server whose
 // files are files, in words, "" when it can: the server has a catalog (one
-// catalog per nitrovin), or a file named like one of the demo's (one name
-// is one file). The panel refuses the offer with it, and no page tells a
-// visitor to load the demo while it is not "".
+// catalog per nitrovin), or a file named like one of the demo's but for
+// other bytes (one name is one file). A server file with the demo file's
+// own bytes is the demo's, held there (demoServerHeld): `serve --seed`
+// loads the demo's spine, vocabularies and extension set (#448). The panel
+// refuses the offer with it, and no page tells a visitor to load the demo
+// while it is not "".
 func demoServerRefusal(files []contract.VocabularyFile) string {
 	for _, f := range files {
 		if f.Kind == string(vocab.KindCatalog) {
@@ -126,11 +131,24 @@ func demoServerRefusal(files []contract.VocabularyFile) string {
 		}
 	}
 	for _, f := range files {
-		if theDemo().file(f.Name) != nil {
+		if df := theDemo().file(f.Name); df != nil && df.Blake3 != f.Blake3 {
 			return fmt.Sprintf("This server loaded %s, named like a file of the demo's: one name is one file (ADR 0011), so the demo cannot load here.", f.Name)
 		}
 	}
 	return ""
+}
+
+// demoServerHeld are the names of the demo's files the server holds with
+// the demo's own bytes: Load demo leaves them out, as the browser links
+// the rest to them.
+func demoServerHeld(files []contract.VocabularyFile) map[string]bool {
+	held := map[string]bool{}
+	for _, f := range files {
+		if df := theDemo().file(f.Name); df != nil && df.Blake3 == f.Blake3 {
+			held[f.Name] = true
+		}
+	}
+	return held
 }
 
 // serverFiles are the server's files as the handler knows them: its own
@@ -168,14 +186,17 @@ func demoPublished(name, hash string) []byte {
 // load here, in words ("" when it can), or whether this browser holds it,
 // every file of this release's set linked; and else what a click loads
 // (Load, JSON for vocab.js), the files of an older or partial demo it
-// removes first (Stale) among it.
+// removes first (Stale) among it. The files the server holds
+// (demoServerHeld) are neither loaded nor removed here, nor counted in
+// Size.
 type demoView struct {
 	Version string
 	Size    int
 	Refused string
 	Held    bool
 	Stale   []string
-	// Names are the demo's files, which Remove the demo removes.
+	// Names are the demo's files the browser holds, which Remove the demo
+	// removes.
 	Names []string
 	Load  string
 }
@@ -203,7 +224,11 @@ func (h *Handler) demoPanel() *demoView {
 	info := h.lib.Info()
 	v := &demoView{Version: d.catalog.Version}
 	load := demoLoad{Remove: []string{}}
+	server := demoServerHeld(h.serverFiles())
 	for _, f := range d.files {
+		if server[f.Name] {
+			continue
+		}
 		v.Size += len(f.data)
 		v.Names = append(v.Names, f.Name)
 		load.Files = append(load.Files, demoLoadFile{Name: f.Name, File: f.FileName, Kind: f.Kind,
@@ -231,7 +256,7 @@ func (h *Handler) demoPanel() *demoView {
 			held++
 		}
 	}
-	if held == len(d.files) {
+	if held == len(d.files)-len(server) {
 		v.Held, v.Stale = true, nil
 		return v
 	}

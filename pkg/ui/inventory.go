@@ -814,7 +814,7 @@ func (h *Handler) inventoryDemo(r *http.Request, name string) (view, error) {
 	if name != demoYard || !h.demoYardOffered() || demoYardCSV == nil {
 		msg := "This nitrovin offers no inventory named " + strconv.Quote(name) + "."
 		if name == demoYard {
-			msg = "The Demo Yard scores on a server that loaded the seed's profiles and vocabularies: nitrovin --vocab pkg/ui/demo --vocab pkg/ui/demo/seed serve. This one did not."
+			msg = "The Demo Yard scores on a server that loaded the seed's profiles and vocabularies: nitrovin serve --seed. This one did not."
 		}
 		return view{}, &pageError{Status: http.StatusNotFound, Message: msg}
 	}

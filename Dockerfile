@@ -9,6 +9,10 @@
 # the image's user needs it, and 1777 is not to be had: COPY --chmod drops
 # the sticky bit, leaving 0777. It is copied from the empty stage below: the
 # final image has no shell to make it.
+#
+# The command serves the seed built in (--seed, #448), so the bare image
+# offers the Demo Yard; a command of your own leaves it out unless it says
+# --seed or sets NITROVIN_SEED=true.
 FROM scratch AS empty
 
 FROM scratch
@@ -19,4 +23,4 @@ COPY --from=empty --chown=65532:65532 --chmod=0700 / /tmp/
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/nitrovin"]
-CMD ["serve", "--addr", ":8080"]
+CMD ["serve", "--addr", ":8080", "--seed"]

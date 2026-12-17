@@ -165,6 +165,31 @@ func demoYardCSV(t *testing.T) string {
 	return b.String()
 }
 
+// demoYardRequest is the Demo Yard's rows, from the CSV at rows
+// (demoYardCSV), as one /v1/acceptance request object, read through the
+// seed's part vocabularies, every row listed.
+func demoYardRequest(t *testing.T, rows string) *strings.Builder {
+	t.Helper()
+	parsed, err := readRowsCSV(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req strings.Builder
+	req.WriteString(`{"rows":[`)
+	for i, row := range parsed {
+		if i > 0 {
+			req.WriteByte(',')
+		}
+		b, _ := json.Marshal(row.Fields)
+		req.Write(b)
+	}
+	req.WriteString(`],"vocabularies":{"part_code":"demo-yard-codes","interchange":"demo-interchange-parts"},"limit":0,"now":"` + now + `"}`)
+	if req.Len() > contract.MaxBody {
+		t.Fatalf("the Demo Yard's request is %d bytes, over /v1's %d", req.Len(), contract.MaxBody)
+	}
+	return &req
+}
+
 // TestDemoYardAcceptance scores the seed's Demo Yard against its three
 // profiles (#428's done-when): /v1, MCP and the CLI give the same
 // scoreboard, every dropped row has a reason, the primary reasons'
@@ -207,23 +232,7 @@ func TestDemoYardAcceptance(t *testing.T) {
 	}
 
 	// The same rows as one request object, on /v1 and MCP.
-	parsed, err := readRowsCSV(rows)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var req strings.Builder
-	req.WriteString(`{"rows":[`)
-	for i, row := range parsed {
-		if i > 0 {
-			req.WriteByte(',')
-		}
-		b, _ := json.Marshal(row.Fields)
-		req.Write(b)
-	}
-	req.WriteString(`],"vocabularies":{"part_code":"demo-yard-codes","interchange":"demo-interchange-parts"},"limit":0,"now":"` + now + `"}`)
-	if req.Len() > contract.MaxBody {
-		t.Fatalf("the Demo Yard's request is %d bytes, over /v1's %d", req.Len(), contract.MaxBody)
-	}
+	req := demoYardRequest(t, rows)
 	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, nil, "")
 	if err != nil {
 		t.Fatal(err)

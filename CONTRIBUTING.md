@@ -550,8 +550,9 @@ lines and part-number mode show of its vehicles.
 Yard, an invented yard's 2,000-row export, and three invented partners'
 profiles and vocabularies, and the yard's own part codes, on the demo
 set's spine. Its own directory keeps it out of Load demo and the demo's
-pages (`TestDemoSeedNotOffered`). Every file but the profiles is
-generated: change the tables in `pkg/ui/demoyard_test.go` and run `go
+pages (`TestDemoSeedNotOffered`); `pkg/ui/seed.go` embeds it in the
+server's build alone, for `serve --seed` (`TestSeed`). Every file but the
+profiles is generated: change the tables in `pkg/ui/demoyard_test.go` and run `go
 test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard`, never edit them
 by hand. `TestDemoSynthetic`, the license check, holds every id under
 `pkg/ui/demo` to the `DEMO-` mark and every value to a deny list of
@@ -589,7 +590,8 @@ surface adds one file and leaves `main.go` alone. Its data is `--data
 `github.com/joshuasprow/nitrovin-data/pkg/embedded`, the month `go.mod`
 pins (ADR 0007); a data month moves only by bumping that pin, which the
 monthly refresh does. Beside the data, every command loads `--vocab`, or
-else `NITROVIN_VOCAB` (`env.load`).
+else `NITROVIN_VOCAB` (`env.load`), and `serve --seed` the seed built into
+`pkg/ui` after them (`ui.Seed`, `vocab.OpenWith`).
 
 `go test ./cmd/nitrovin` runs the built binary: usage, refusal and
 unloadable-data cases, and `info`, `--version` and a decode on the embedded

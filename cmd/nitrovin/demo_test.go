@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
@@ -197,9 +198,9 @@ func TestDemoYardVINs(t *testing.T) {
 
 // TestDemoHints: a server with the worker's module tells a visitor to load
 // the demo set only where it can load: on a server with no catalog and no
-// file of a demo name, a link naming a demo file says how; beside a
-// server's catalog, or a file named like a demo file, which make the panel
-// refuse the demo, it does not.
+// file of a demo name but the demo's own (#448), a link naming a demo file
+// says how; beside a server's catalog, or a file named like a demo file
+// with other bytes, which make the panel refuse the demo, it does not.
 func TestDemoHints(t *testing.T) {
 	fixtureData(t)
 	module := ui.Worker{Module: []byte("\x00asm"), Exec: []byte("// wasm_exec.js")}
@@ -207,6 +208,14 @@ func TestDemoHints(t *testing.T) {
 		load   = "open Vocabularies and Load demo"
 		byName = "/ui/vocabularies/demo-vehicles"
 	)
+	spine, err := os.ReadFile(filepath.Join(demoDir, "demo-part-types.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "demo-part-types.jsonl")
+	if err := os.WriteFile(other, bytes.Replace(spine, []byte(`"version":"`), []byte(`"version":"other-`), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name  string
 		paths []string
@@ -214,7 +223,8 @@ func TestDemoHints(t *testing.T) {
 	}{
 		{"nothing loaded", nil, true},
 		{"a catalog on the server", []string{fitmentFixture}, false},
-		{"a file of a demo name on the server", []string{filepath.Join(demoDir, "demo-part-types.jsonl")}, false},
+		{"the demo's own file on the server", []string{filepath.Join(demoDir, "demo-part-types.jsonl")}, true},
+		{"a file of a demo name on the server", []string{other}, false},
 	} {
 		w := httptest.NewRecorder()
 		vocabServer(t, &module, c.paths...).ServeHTTP(w, httptest.NewRequest("GET", byName, nil))

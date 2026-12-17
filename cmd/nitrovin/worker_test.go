@@ -136,11 +136,32 @@ var builtWorker = sync.OnceValues(func() (ui.Worker, error) {
 // module when w is not nil.
 func vocabServer(t *testing.T, w *ui.Worker, paths ...string) http.Handler {
 	t.Helper()
-	d, err := nitrovin.Embedded()
+	files, err := vocab.Open(paths...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := vocab.Open(paths...)
+	return filesServer(t, w, files)
+}
+
+// seededServer is vocabServer with the seed built in loaded after the
+// files at paths, as `serve --seed` loads it (#448).
+func seededServer(t *testing.T, w *ui.Worker, paths ...string) http.Handler {
+	t.Helper()
+	seed, err := ui.Seed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := vocab.OpenWith(seed, paths...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filesServer(t, w, files)
+}
+
+// filesServer is vocabServer over files, opened already.
+func filesServer(t *testing.T, w *ui.Worker, files []*vocab.File) http.Handler {
+	t.Helper()
+	d, err := nitrovin.Embedded()
 	if err != nil {
 		t.Fatal(err)
 	}

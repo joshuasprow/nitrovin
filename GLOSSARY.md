@@ -551,6 +551,13 @@ click ("Load demo"), and `serve --vocab pkg/ui/demo` serves it. It is not a
 fixture: no test but its own reads it.
 _Avoid_: sample data, fixture, example catalog
 
+**Seed**:
+What the showcase scores, in `pkg/ui/demo/seed`: the **Demo Yard** and three
+invented trading partners, each a profile and the vocabularies it speaks, on
+the demo set's spine. Built into the binary: `serve --seed` loads it, with the
+demo set's spine, vocabularies and extension set, as if named by `--vocab`.
+_Avoid_: sample partners, built-in vocabularies
+
 ### Partners
 
 **Inventory**:

@@ -36,7 +36,11 @@
 # shapes yard systems export (TestLibraryInventory,
 # TestLibraryInventoryFiles), and the same in the same Chrome, its rows
 # never sent and its name in no request (TestWorkerInventory), nor once
-# its worker is outdated (TestWorkerInventoryOutdated); and the packages
+# its worker is outdated (TestWorkerInventoryOutdated); the seed built in
+# (TestSeed), served by `serve --seed` with no files, scoring the Demo
+# Yard as the same files on --vocab do and offering it on the page
+# (TestServeSeed), and Load demo beside it, by the panel and in the same
+# Chrome (TestDemoPanelSeed, TestWorkerDemoSeed); and the packages
 # it runs built for js/wasm. The
 # same decodes on the engine's output, and the CLI's decodes of the answer
 # key, need an artifact: import.yml's artifact job runs them.
@@ -128,6 +132,7 @@ jobs:
             "pkg/ui "{TestPageDemoVPIC,TestDemoVPICNotOffered,TestPageBadVIN}
             "pkg/nitrovin TestAcceptance" "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
             "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
+            "cmd/nitrovin "{TestServeSeed,TestWorkerDemoSeed} "pkg/ui "{TestSeed,TestDemoPanelSeed}
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0
