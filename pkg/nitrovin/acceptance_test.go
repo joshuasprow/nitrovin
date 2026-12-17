@@ -17,6 +17,123 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
+// paged is a live source listing rows, a page of each of pages at a time,
+// then failing with fail when it is set.
+type paged struct {
+	failing
+	pages [][]stock.Row
+	fail  error
+}
+
+func (s paged) List(context.Context, int) (stock.Pages, error) {
+	return &pagedPages{paged: s}, nil
+}
+
+type pagedPages struct {
+	paged
+	next int
+}
+
+func (p *pagedPages) Next(context.Context) ([]stock.Row, stock.Meta, error) {
+	if p.next == len(p.pages) {
+		if p.fail != nil {
+			return nil, stock.Meta{}, p.fail
+		}
+		return nil, stock.Meta{}, nil
+	}
+	p.next++
+	return p.pages[p.next-1], stock.Meta{}, nil
+}
+
+func (*pagedPages) Close() {}
+
+// TestAcceptanceLivePages: a live source's rows, read a page at a time,
+// score as the same rows of a file do, and its as_of is the oldest of its
+// rows' own. One whose page fails part way is unavailable with the page's
+// reason and scores nothing: the answer is the one without it, but for
+// its empty column.
+func TestAcceptanceLivePages(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var file stock.Source
+	for _, src := range tr.stock.Load().sources {
+		if src.Info().Name == "shelf-stock" {
+			file = src
+		}
+	}
+	all, err := file.(stock.Lister).List(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := all.Next(ctx)
+	if err != nil || len(rows) != 5 {
+		t.Fatalf("shelf-stock's rows: %d, %v; want 5", len(rows), err)
+	}
+	rows[1].AsOf, rows[3].AsOf = "2026-11-03T00:00:00Z", "2026-10-30T00:00:00Z"
+	timeout := &stock.Unavailable{Reason: "the query ran past its statement timeout, 1000 ms"}
+	addStock(tr,
+		paged{failing: failing{name: "live-whole", holds: stock.Shelf}, pages: [][]stock.Row{rows[:2], rows[2:4], rows[4:]}},
+		paged{failing: failing{name: "live-partway", holds: stock.Shelf}, pages: [][]stock.Row{rows[:2], rows[2:4]}, fail: timeout})
+	req := contract.AcceptanceRequest{Rows: acceptanceRows()[:2], Stock: []string{"shelf-stock"}, Profiles: []string{"marketplace", "receiver"}, Now: now}
+	byFile, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Stock = []string{"live-whole"}
+	live, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, live)
+	if src := live.Sources[1]; src.Kind != "live" || src.Status != contract.StockAvailable || src.Rows != 5 || src.AsOf != "2026-10-30T00:00:00Z" {
+		t.Errorf("the live source %+v; want available, 5 rows, as of its oldest row", src)
+	}
+	strip := func(a contract.Acceptance) contract.Acceptance {
+		a.Sources = nil
+		for i := range a.Profiles {
+			a.Profiles[i].Sources = slices.Clone(a.Profiles[i].Sources)
+			for j := range a.Profiles[i].Sources {
+				a.Profiles[i].Sources[j].Kind, a.Profiles[i].Sources[j].Name = "", ""
+			}
+		}
+		for i := range a.Rows {
+			a.Rows[i].Source = ""
+		}
+		return a
+	}
+	if got, want := strip(live), strip(byFile); !reflect.DeepEqual(got, want) {
+		t.Errorf("the live source's answer\n%+v\nwant the file's\n%+v", got, want)
+	}
+
+	rowsOnly, err := tr.Acceptance(ctx, contract.AcceptanceRequest{Rows: req.Rows, Profiles: req.Profiles, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Stock = []string{"live-partway"}
+	partway, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, partway)
+	if src := partway.Sources[1]; src.Status != contract.StockUnavailable || src.Reason != timeout.Reason || src.Rows != 0 || src.AsOf != "" {
+		t.Errorf("the source failing part way %+v; want unavailable for the page's reason, no rows, no as_of", src)
+	}
+	for i, p := range partway.Profiles {
+		col := p.Sources[1]
+		if col.Parts != (contract.AcceptanceCounts{}) || col.Dollars == nil || *col.Dollars != (contract.AcceptanceDollars{}) {
+			t.Errorf("%s's column for the failed source %+v; want it empty", p.Name, col)
+		}
+		p.Sources = p.Sources[:1]
+		if !reflect.DeepEqual(p, rowsOnly.Profiles[i]) {
+			t.Errorf("%s's scoreboard with the failed source\n%+v\nwant the rows' alone\n%+v", p.Name, p, rowsOnly.Profiles[i])
+		}
+	}
+	if partway.Total != rowsOnly.Total || !reflect.DeepEqual(partway.Rows, rowsOnly.Rows) {
+		t.Errorf("with the failed source: total %d, rows %+v; want the rows' alone, %d", partway.Total, partway.Rows, rowsOnly.Total)
+	}
+}
+
 // acceptanceTranslator loads testdata/vocab with its two profiles, the
 // interchange vocabulary, the catalog and the stock fixtures: shelf-stock
 // is priced, yard-order declares fields without price.
@@ -360,11 +477,11 @@ func TestAcceptance(t *testing.T) {
 		}
 	}
 
-	// A connector cannot list its rows yet: unavailable, the rest scored.
+	// A source that cannot list its rows: unavailable, the rest scored.
 	addStock(tr, failing{name: "live-shelf", holds: stock.Shelf})
 	s, err = tr.Acceptance(ctx, contract.AcceptanceRequest{Rows: acceptanceRows()[:1], Stock: []string{"live-shelf"}, Now: now})
 	if src := s.Sources[1]; err != nil || src.Status != contract.StockUnavailable || src.Reason != contract.AcceptanceCannotList || src.Rows != 0 || s.Total != 1 {
-		t.Errorf("a connector: %+v, %v; want it unavailable, the rows scored", s.Sources, err)
+		t.Errorf("a source with no List: %+v, %v; want it unavailable, the rows scored", s.Sources, err)
 	}
 
 	// An empty batch is zero totals; an unknown name a refusal.

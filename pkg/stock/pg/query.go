@@ -37,6 +37,8 @@ type queries struct {
 	// stocked is a yard's best-stocked vehicles (Stocked), "" for a
 	// shelf and for a yard whose relation has no vin column.
 	stocked string
+	// list reads every row, a page at a time (List).
+	list string
 	// nv is how many vehicle columns there are: fields' (a vocabulary's
 	// fields), or vpic's three.
 	nv     int
@@ -70,9 +72,10 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 		asOfExpr = `to_char(` + col("as_of") + `, 'YYYY-MM-DD')`
 	}
 
-	// selected is a matched row's columns, in result order: shelf names
-	// its fitment key or its part type, and vehicles its vehicle and year.
-	selected := func(shelfKey, partType, vehicles, decoded bool) string {
+	// selected is a matched row's columns, in result order (scan's): shelf
+	// names its fitment key or its part type, vehicles its vehicle and
+	// year, and byModel whether a yard row's decode matched.
+	selected := func(shelfKey, partType, vehicles, decoded bool, byModel string) string {
 		var b []string
 		b = append(b, col("id")+"::text AS c_id", col("location")+"::text AS c_location")
 		for _, c := range []string{"type", "number", "side"} {
@@ -106,6 +109,7 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 				b = append(b, "NULL::int4 AS c_"+c)
 			}
 		}
+		b = append(b, byModel+" AS c_by_model")
 		// jsonb's text: a json column keeps its input's, spaces and all.
 		b = append(b, col("fields")+"::jsonb::text AS c_fields", asOfExpr+" AS c_as_of")
 		if vin && decoded {
@@ -205,8 +209,7 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 			`ORDER BY x.c_id COLLATE "C" NULLS FIRST`
 	}
 	// matched are the relation's rows of each key of k, each tagged with
-	// its key's column tag: a row's columns sel and, for a yard's,
-	// whether its decode matched, byModel.
+	// its key's column tag: a row's columns sel.
 	//
 	// Every condition on the relation, cond and where, is in a subquery
 	// LATERAL to the key, fenced with OFFSET 0 so that the planner cannot
@@ -220,26 +223,43 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 	// or integer comparison, IS NULL, IS NOT DISTINCT FROM or = ANY, which
 	// are leakproof. The fence has a price where no index serves a key:
 	// the lookup reads the relation once per key, not once.
-	matched := func(k, tag, sel, byModel, cond string) string {
-		return "SELECT " + k + "." + tag + ", found.* FROM " + k + " CROSS JOIN LATERAL (SELECT " + sel + ", " + byModel + " AS c_by_model FROM " + rel + " r WHERE " +
+	matched := func(k, tag, sel, cond string) string {
+		return "SELECT " + k + "." + tag + ", found.* FROM " + k + " CROSS JOIN LATERAL (SELECT " + sel + " FROM " + rel + " r WHERE " +
 			cond + " AND " + where + " OFFSET 0) found"
 	}
+
+	decoded := col("decoded_make") + " IS NOT NULL AND " + col("decoded_model") + " IS NOT NULL AND " + col("decoded_year") + " IS NOT NULL"
+
+	// list is the relation's every row, as a reading's cursor reads it a
+	// page at a time (List): in the relation's own order, with no sort,
+	// so each page reads on from where the last stopped and the reading
+	// reads the relation once. An ORDER BY would sort the whole relation:
+	// Postgres never flattens a security_barrier view, so no index on id
+	// orders its rows, and a keyset query, one per page, sorts every row
+	// after the last page's on every page (ADR 0020). Its result is
+	// scan's, every row in list 0.
+	q.list = "SELECT NULL::int4 AS list, NULL::int8 AS total, '{0}'::int4[] AS lists, NULL::text AS release, "
+	if s.info.Holds == stock.Shelf {
+		q.list += selected(true, true, true, false, "NULL::bool")
+	} else {
+		q.list += selected(false, false, true, true, "("+decoded+")")
+	}
+	q.list += " FROM " + rel + " r WHERE " + col("id") + " IS NOT NULL AND " + col("location") + " IS NOT NULL"
 
 	if s.info.Holds == stock.Shelf {
 		// A shelf's keys are each its list's: a row read is in that list.
 		const own = "SELECT list, n, c_id FROM f"
 		q.byFitment = page(
 			keys("k", 5, []string{"list", "type", "number", "side"}, []string{"int4[]", "text[]", "text[]", "text[]"}),
-			matched("k", "list", selected(true, false, false, false), "NULL::bool",
+			matched("k", "list", selected(true, false, false, false, "NULL::bool"),
 				is("type", "k.type")+" AND "+is("number", "k.number")+" AND "+col("side")+" IS NOT DISTINCT FROM k.side"), own)
 		q.byVehicle = page(
 			keys("k", 5, append([]string{"list", "part_type", "year"}, vnames...), append([]string{"int4[]", "text[]", "int4[]"}, vtypes...)),
-			matched("k", "list", selected(false, true, true, false), "NULL::bool",
+			matched("k", "list", selected(false, true, true, false, "NULL::bool"),
 				col("number")+" IS NULL AND "+is("part_type", "k.part_type")+" AND "+vehicleIs("k")+" AND "+
 					col("year")+" IS NOT NULL AND (k.year IS NULL OR "+col("year")+" = k.year)"), own)
 		return q
 	}
-	decoded := col("decoded_make") + " IS NOT NULL AND " + col("decoded_model") + " IS NOT NULL AND " + col("decoded_year") + " IS NOT NULL"
 	within := func(k, year string) string {
 		return "(" + k + ".first IS NULL OR " + year + " >= " + k + ".first) AND (" + k + ".last IS NULL OR " + year + " <= " + k + ".last)"
 	}
@@ -252,13 +272,13 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 	// vehicles read each vehicle's rows once, not once a fitment (#354).
 	// lk's conditions are on the rows read, outside the fence, so no
 	// barrier ever sees them.
-	read := matched("km", "key", selected(false, false, true, true), "true",
+	read := matched("km", "key", selected(false, false, true, true, "true"),
 		col("decoded_model")+" = km.model AND "+decoded+" AND "+within("km", col("decoded_year")))
 	with := keys("km", 5, []string{"key", "model", "first", "last"}, []string{"int4[]", "int4[]", "int4[]", "int4[]"})
 	next := 9
 	if len(vehicle) > 0 {
 		with += ",\n" + keys("kv", 9, append([]string{"key", "first", "last"}, vnames...), append([]string{"int4[]", "int4[]", "int4[]"}, vtypes...))
-		read += "\nUNION ALL\n" + matched("kv", "key", selected(false, false, true, true), "false",
+		read += "\nUNION ALL\n" + matched("kv", "key", selected(false, false, true, true, "false"),
 			vehicleIs("kv")+" AND "+col("year")+" IS NOT NULL AND "+within("kv", col("year"))+" AND NOT ("+decoded+")")
 		next = 12 + len(vehicle)
 	}

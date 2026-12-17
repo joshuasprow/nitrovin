@@ -177,12 +177,23 @@ func (s *FileSource) Stocked(_ context.Context, q StockedQuery) ([]StockedVehicl
 	return out[:min(max(q.Limit, 0), len(out))], s.meta(), nil
 }
 
-// Rows lists the file's rows in file order (Lister), each with its part
-// types when it is a shelf's.
-func (s *FileSource) Rows(_ context.Context, offset, limit int) ([]Row, int, Meta, error) {
-	n := len(s.f.Stock)
-	lo := min(max(offset, 0), n)
-	hi := min(lo+max(limit, 0), n)
+// List lists the file's rows in file order (Lister), each with its part
+// types when it is a shelf's. The file never changes, so every reading of
+// it is of one moment.
+func (s *FileSource) List(_ context.Context, limit int) (Pages, error) {
+	return &filePages{s: s, limit: max(limit, 1)}, nil
+}
+
+// filePages is a reading of a FileSource: the rows after the first next.
+type filePages struct {
+	s           *FileSource
+	limit, next int
+}
+
+func (p *filePages) Next(context.Context) ([]Row, Meta, error) {
+	s := p.s
+	lo := p.next
+	hi := min(lo+p.limit, len(s.f.Stock))
 	out := make([]Row, 0, hi-lo)
 	for i := lo; i < hi; i++ {
 		row := s.row(i, "")
@@ -194,8 +205,11 @@ func (s *FileSource) Rows(_ context.Context, offset, limit int) ([]Row, int, Met
 		}
 		out = append(out, row)
 	}
-	return out, n, s.meta(), nil
+	p.next = hi
+	return out, s.meta(), nil
 }
+
+func (*filePages) Close() {}
 
 func within(y int, first, last *int) bool {
 	return (first == nil || y >= *first) && (last == nil || y <= *last)

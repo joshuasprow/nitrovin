@@ -1429,9 +1429,15 @@ A **stock row** reads each field from its source's row: `vin`,
 others from its `fields`, by name. A shelf row's part types are its
 fitment's type, or what its part reaches, on its catalog's spine; a yard
 row's vehicle is its decode, else its VIN, else its catalog vehicle and
-year, as a yard reads one ([Stock](#stock)). A source that cannot list
-its rows, a connector for now, is `unavailable` with the reason `this
-source cannot list its rows yet`, and the others are scored.
+year, as a yard reads one ([Stock](#stock)). A connector's rows are
+read whole too, as of the moment the reading opened, in its relation's
+own order ([Connectors](../vocabularies.md#connectors)); its `as_of` is
+the oldest of its rows' own, absent when they keep none, and it has no
+`version`. A page of a source that fails, or a request that ends,
+makes that source `unavailable` with the reason and scores none of its
+rows: a source counts whole or not at all, and the others are scored.
+A Go `stock.Source` that cannot list its rows (no `stock.Lister`) is
+`unavailable` with the reason `this source cannot list its rows yet`.
 
 **Each rule** of a profile, in its order, finds a row, holds, or cannot
 be decided for it:

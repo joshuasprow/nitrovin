@@ -982,6 +982,23 @@ connector's `connector`, `relation` and latest `status`:
 NITROVIN_STOCK_DSN=postgres://… nitrovin --vocab testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock/live serve
 ```
 
+**Read whole, for acceptance.** An [acceptance](api/README.md#acceptance-acceptance)
+that names a connector scores every row of its relation with an `id`
+and a `location`, read as of one moment: a `REPEATABLE READ`, `READ
+ONLY` transaction with a cursor over the relation, which reads 1,000
+rows a page, each page one `FETCH` under the statement timeout. A sync
+that changes the relation meanwhile is not seen, so no row counts twice
+or goes missing. The cursor reads the relation once, in its own order,
+with no sort and no index; a relation whose rows are unchanged is read
+in the same order each time, so an acceptance's pages hold. Rows sharing
+an `id` are each scored. A page that fails, the statement timeout
+among the reasons, makes the source `unavailable` for that answer, and
+none of its rows is scored. A reading holds one of the source's
+`max_connections` until the acceptance ends, and a snapshot that long:
+on a hot standby a long reading can be cancelled by a conflict with
+recovery (`max_standby_streaming_delay`), which answers `unavailable`
+too. It needs no grant beyond the lookups' `SELECT`.
+
 **Where it runs.** The `nitrovin` binary's `serve`, stdio, CLI and MCP
 read a connector; its driver, `pgx` (MIT, [`pkg/stock/pg`](../pkg/stock/pg)),
 adds 4.3 MB to the 75.4 MB release binary (`-trimpath -ldflags='-s -w'`,

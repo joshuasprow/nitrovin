@@ -8,6 +8,8 @@
 // relation's column names, never its SQL: each lookup is one fixed,
 // parameterised SELECT, for every list of one call at once (one answer's,
 // or a batch's fitment keys'), bounded by the page, and nothing is cached.
+// An acceptance reads the relation whole (List): a cursor in one
+// snapshot, a page at a time.
 //
 // Nothing connects at load. The first lookup connects and checks the
 // relation's columns against information_schema; a missing or mistyped
@@ -93,7 +95,10 @@ var (
 func New(d stock.Declared, dsn string) *Source {
 	f, catalog, vehicles := d.File, d.Catalog, d.Vehicles
 	s := &Source{
-		info:  stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation},
+		// A header declaring fields without price declares its rows
+		// unpriced, as a stock file's does (#428).
+		info: stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation,
+			Unpriced: len(f.Fields) > 0 && !slices.Contains(f.Fields, "price")},
 		c:     *f.Connector,
 		order: f.Fields,
 		now:   time.Now,

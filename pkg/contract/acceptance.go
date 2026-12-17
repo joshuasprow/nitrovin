@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/stock"
@@ -66,7 +67,7 @@ const (
 const AcceptanceRows = "rows"
 
 // AcceptanceCannotList is the reason served for a stock source that
-// cannot list its rows (no stock.Lister): a connector, for now.
+// cannot list its rows: a Go stock.Source that is no stock.Lister.
 const AcceptanceCannotList = "this source cannot list its rows yet"
 
 // acceptanceChunk is how many rows an acceptance reads, decodes and
@@ -608,7 +609,8 @@ func decodeAcceptanceCursor(after string) (int, *Problem) {
 
 // Acceptance scores rows against partner profiles (#428): the request's
 // own rows, then each stock source it names, read a page at a time
-// (stock.Lister), so a large source is never held whole. Each row gets a
+// (stock.Lister), so a large source is never held whole, and a source
+// that fails part way is not scored at all. Each row gets a
 // verdict per profile: dropped when a rule drops it, else unknown when a
 // rule could not be decided, else accepted. Every number of the answer is
 // computed here, by the same code wherever it runs: the server's sources
@@ -821,7 +823,12 @@ func (a *acceptor) addSource(s AcceptanceSource) {
 	}
 }
 
-// scoreSource scores every row of src, a page at a time.
+// scoreSource scores every row of src, one reading of it (stock.Pages) a
+// page at a time. A page that fails, or a request that ends, makes the
+// source unavailable and takes every row of it scored so far back out:
+// a source is scored whole or not at all. Its as_of is a file's own, or
+// the oldest of the rows' own (ADR 0020's as_of column), as a stock
+// list's is.
 func (a *acceptor) scoreSource(src stock.Source) error {
 	info := src.Info()
 	s := AcceptanceSource{Kind: string(info.Kind), Name: info.Name, Version: info.Version, Connector: info.Connector, Relation: info.Relation, Priced: !info.Unpriced, Status: StockAvailable}
@@ -833,39 +840,124 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 	}
 	a.addSource(s)
 	block := &a.out.Sources[len(a.out.Sources)-1]
+	unavailable := func(err error) {
+		block.Status, block.Reason = StockUnavailable, StockFailed
+		if errors.Is(err, errCancelled) {
+			block.Reason = StockCancelled
+		} else if u, ok := errors.AsType[*stock.Unavailable](err); ok {
+			block.Reason = u.Reason
+		}
+	}
+	// The opening is a lookup's, which may stop waiting for it: a reading
+	// opened after that is closed by whichever of the two comes last.
+	var (
+		mu        sync.Mutex
+		pages     stock.Pages
+		abandoned bool
+	)
+	_, _, err := lookup(a.ctx, src, stock.Page{}, func(ctx context.Context, _ stock.Source, _ stock.Page) ([]stock.Result, stock.Meta, error) {
+		p, err := lister.List(ctx, acceptanceChunk)
+		mu.Lock()
+		defer mu.Unlock()
+		if abandoned && p != nil {
+			p.Close()
+			p = nil
+		}
+		pages = p
+		return nil, stock.Meta{}, err
+	})
+	mu.Lock()
+	if err != nil {
+		abandoned = true
+		if pages != nil {
+			pages.Close()
+		}
+		mu.Unlock()
+		unavailable(err)
+		return nil
+	}
+	mu.Unlock()
+	defer pages.Close()
 	var spine string
 	if a.catalog != nil && info.Holds == stock.Shelf {
 		spine = a.catalog.Spine
 	}
-	for off := 0; ; off += acceptanceChunk {
-		var rows []stock.Row
-		var total int
-		_, meta, err := lookup(a.ctx, src, stock.Page{}, func(ctx context.Context, _ stock.Source, _ stock.Page) ([]stock.Result, stock.Meta, error) {
-			rs, n, meta, err := lister.Rows(ctx, off, acceptanceChunk)
-			rows, total = rs, n
-			return nil, meta, err
+	before := a.mark()
+	var oldest string
+	for n := 0; ; {
+		rs, meta, err := lookup(a.ctx, src, stock.Page{}, func(ctx context.Context, _ stock.Source, _ stock.Page) ([]stock.Result, stock.Meta, error) {
+			rows, meta, err := pages.Next(ctx)
+			return []stock.Result{{Rows: rows}}, meta, err
 		})
-		switch {
-		case errors.Is(err, errCancelled):
-			block.Status, block.Reason = StockUnavailable, StockCancelled
-			return nil
-		case err != nil:
-			block.Status, block.Reason = StockUnavailable, StockFailed
-			if u, ok := errors.AsType[*stock.Unavailable](err); ok {
-				block.Reason = u.Reason
-			}
+		if err != nil {
+			a.undo(before)
+			unavailable(err)
 			return nil
 		}
-		block.AsOf = meta.AsOf
+		rows := rs[0].Rows
+		if len(rows) == 0 {
+			return nil
+		}
 		chunk := make([]*scoringRow, len(rows))
 		for i := range rows {
-			chunk[i] = a.stockRow(info.Name, off+i, &rows[i], spine)
+			chunk[i] = a.stockRow(info.Name, n+i, &rows[i], spine)
+			if t := rows[i].AsOf; t != "" && (oldest == "" || t < oldest) {
+				oldest = t
+			}
 		}
+		n += len(rows)
+		block.AsOf = cmp.Or(meta.AsOf, oldest)
 		if err := a.score(chunk); err != nil {
 			return err
 		}
-		if len(rows) == 0 || off+len(rows) >= total {
-			return nil
+	}
+}
+
+// mark is what an acceptance has scored, to undo a stock source's rows
+// back to: how many rows, and each profile's tallies.
+type mark struct {
+	pos, rows int
+	profiles  []profileMark
+}
+
+type profileMark struct {
+	parts              AcceptanceCounts
+	dollars            AcceptanceDollars
+	reasons, undecided []tally
+	notCarried         []int
+}
+
+// mark is the acceptance as scored so far, before the last source's
+// rows.
+func (a *acceptor) mark() mark {
+	m := mark{pos: a.pos, rows: len(a.out.Rows), profiles: make([]profileMark, len(a.profiles))}
+	for i, sp := range a.profiles {
+		pm := profileMark{parts: sp.out.Parts, reasons: slices.Clone(sp.reasons), undecided: slices.Clone(sp.undecided), notCarried: slices.Clone(sp.notCarried)}
+		if sp.out.Dollars != nil {
+			pm.dollars = *sp.out.Dollars
+		}
+		m.profiles[i] = pm
+	}
+	return m
+}
+
+// undo takes the last source's rows back out to m: the answer's page, its
+// count, and every tally, the source's own column of each breakdown
+// emptied.
+func (a *acceptor) undo(m mark) {
+	src := len(a.out.Sources) - 1
+	a.pos, a.out.Rows = m.pos, a.out.Rows[:m.rows]
+	a.out.Sources[src].Rows, a.out.Sources[src].AsOf = 0, ""
+	for i, sp := range a.profiles {
+		pm := m.profiles[i]
+		sp.out.Parts, sp.reasons, sp.undecided, sp.notCarried = pm.parts, pm.reasons, pm.undecided, pm.notCarried
+		if sp.out.Dollars != nil {
+			*sp.out.Dollars = pm.dollars
+		}
+		ps := &sp.out.Sources[src]
+		ps.Parts = AcceptanceCounts{}
+		if ps.Dollars != nil {
+			*ps.Dollars = AcceptanceDollars{}
 		}
 	}
 }
