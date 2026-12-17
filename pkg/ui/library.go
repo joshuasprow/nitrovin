@@ -330,7 +330,8 @@ func browserPath(fileName, name string) string {
 
 // read is the file with hash blake3, and what a stock file's index keeps
 // beside it: from its stored index, else parsed from text's bytes, a
-// yard's VINs decoded by the server, its index then stored. A yard whose
+// yard's VINs decoded by the server, its index then stored (a profile has
+// none, so its text is read at every open). A yard whose
 // VINs cannot be decoded now (the server is out of reach) is an error,
 // its index not stored, so the next open tries again.
 func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab.File, stockStored, error) {
@@ -365,6 +366,9 @@ func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab
 	written, err := storedIndex(f, kept)
 	if err != nil {
 		return nil, stockStored{}, err
+	}
+	if written == nil {
+		return f, kept, nil
 	}
 	if err := l.disk.PutIndex(blake3, written); err != nil {
 		return nil, stockStored{}, fmt.Errorf("storing its index: %w", err)
@@ -540,8 +544,8 @@ func (l *Library) list(s *shelf, hs []*held) []StoredFile {
 		if f := h.file; f != nil {
 			out[i].Kind, out[i].Version = string(f.Kind), f.Version
 			out[i].Lines = len(f.Entries) + len(f.Extensions) + len(f.SpineEntries) + len(f.Stock)
-			if p := f.Profile; p != nil {
-				out[i].Lines += len(p.Rules)
+			if f.Kind == vocab.KindProfile {
+				out[i].Lines += len(f.Profile.Rules)
 			}
 			out[i].Holds, out[i].StockCatalog = string(f.Holds), f.StockCatalog
 			if c := f.Catalog(); c != nil {

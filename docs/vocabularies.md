@@ -1015,7 +1015,10 @@ speaks the fixture's `fleet` and `listing`:
 - **`part_types`**, on any rule but `unmapped-part`, scopes it to rows
   whose part reaches one of these ids of the spine the `parts`
   vocabulary is on: `side` is required of a fender, not of an engine.
-  Without it a rule holds for every row.
+  Without it a rule holds for every row. Two rules on one field hold
+  for separate rows when they share no part type, so `side` may be
+  required of fenders with one fix and of mirrors with another, and
+  `grade` required of mirrors and not carried for fenders.
 
 A profile only states the rules: nothing answers from it yet. Scoring
 rows against it, and what a row whose source carries no price counts
@@ -1026,9 +1029,12 @@ malformed line or unknown field (`locations` among them, for now); a
 rule of an unknown kind, or a `field` or one of `fields` outside the row
 fields; `fields` on any rule but `one-of`, fewer than two, or a `field`
 not among them; `values` on any rule but `placeholder`, none on one, or a
-placeholder price that is no decimal number; a reason code two rules
-share; two rules of one kind on the same fields (an unmapped rule's kind
-alone); a field both `required` and `not-carried`; a `vehicles` or
+placeholder price that is no decimal number, or a placeholder with white
+space around it, which a trimmed value never matches; a reason code two
+rules share; two rules of one kind on the same fields (an unmapped rule's
+kind alone), or a field both `required` and `not-carried`, when the two
+rules hold for some row alike: either has no `part_types`, or they share
+one; a `vehicles` or
 `parts` no loaded file defines, or of the wrong kind; a `part_types` id
 the spine lacks; and, as for every file, two files with one name.
 **Drift** is a vocabulary, spine or `vpic` loaded at another version
@@ -1044,6 +1050,10 @@ nitrovin --vocab testdata/vocab --vocab testdata/vocab/profile info | jq -c '.vo
 {"name":"marketplace","version":"2026.12"}
 {"name":"receiver","version":"1"}
 ```
+
+A server publishes the profiles it loads to its visitors' browsers, as
+it does any vocabulary, so a deployer keeps a real partner's profile on
+an instance that is not public.
 
 A partner whose terms rest on licensed data, such as a catalog of
 licensed vehicle and part-type ids, is described the same way, against

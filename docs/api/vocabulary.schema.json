@@ -371,7 +371,7 @@
     },
     "Rule": {
       "type": "object",
-      "description": "One rule of a profile: what it tests of a row, the reason code a row it finds is reported under, the row field to fix and the fix in plain words. required drops a row without field; one-of drops a row with none of fields; unmapped-vehicle and unmapped-part drop a row whose vehicle or part has no mapped entry in the profile's vehicle or part vocabulary; not-carried keeps the row and drops field. placeholder drops a row whose field holds one of values, a value that stands for none (a price of 99999): price compared as a number, any other field after trimming white space. Reason codes are unique in a profile; two rules of one kind on the same fields (an unmapped rule's kind alone), or a field both required and not carried, refuse the file.",
+      "description": "One rule of a profile: what it tests of a row, the reason code a row it finds is reported under, the row field to fix and the fix in plain words. required drops a row without field; one-of drops a row with none of fields; unmapped-vehicle and unmapped-part drop a row whose vehicle or part has no mapped entry in the profile's vehicle or part vocabulary; not-carried keeps the row and drops field. placeholder drops a row whose field holds one of values, a value that stands for none (a price of 99999): price compared as a number, any other field after trimming white space. Reason codes are unique in a profile; two rules of one kind on the same fields (an unmapped rule's kind alone), or a field both required and not carried, refuse the file when they hold for some row alike: either has no part_types, or they share one.",
       "required": ["rule", "reason", "field", "fix"],
       "additionalProperties": false,
       "properties": {
@@ -380,7 +380,7 @@
         "field": { "$ref": "#/$defs/RowField", "description": "The field required, or not carried, or to fix; a one-of rule's is one of its fields." },
         "fields": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/RowField" }, "description": "A one-of rule's fields, and only a one-of rule's." },
         "part_types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Scopes the rule to rows whose part reaches one of these ids of the spine the profile's part vocabulary is on. Absent: every row. Refused on unmapped-part." },
-        "values": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "A placeholder rule's placeholders, and only a placeholder rule's; for price, each a decimal number (^[0-9]+(\\.[0-9]+)?$)." },
+        "values": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "A placeholder rule's placeholders, and only a placeholder rule's, each without white space around it (a trimmed value never matches one that has it); for price, each a decimal number (^[0-9]+(\\.[0-9]+)?$)." },
         "fix": { "type": "string", "minLength": 1, "description": "What to change, in plain words." }
       },
       "allOf": [

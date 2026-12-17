@@ -220,8 +220,12 @@ func (d *stockDrift) of(f *vocab.File) []vocab.Finding {
 const stockIndex = "nitrovin stock index\n"
 
 // storedIndex is f's index to store, with kept beside it when it keeps
-// anything.
+// anything; nil for a profile, which has none (vocab.WriteIndex): its
+// text is read again at each start.
 func storedIndex(f *vocab.File, kept stockStored) ([]byte, error) {
+	if f.Kind == vocab.KindProfile {
+		return nil, nil
+	}
 	var idx bytes.Buffer
 	if kept.Decodes != nil || kept.Drift != nil {
 		js, err := json.Marshal(kept)

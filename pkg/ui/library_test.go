@@ -534,6 +534,36 @@ func TestLibraryColdStart(t *testing.T) {
 	}
 }
 
+// TestLibraryProfile: a profile loads into the browser beside the
+// vocabularies it speaks, and a library opened again on the same disk
+// reads its text again, since a profile has no stored index
+// (vocab.WriteIndex), and links it as before.
+func TestLibraryProfile(t *testing.T) {
+	s, d := server(t, "classics", "parts"), newDisk()
+	l := open(t, s, d)
+	if _, err := l.Load(pick(t, "fleet", "listing", "profile/marketplace"), quiet); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"fleet", "listing", "marketplace"}
+	if got := stored(l); !slices.Equal(got, want) {
+		t.Fatalf("stored %q; want %q", got, want)
+	}
+	sum := blake3.Sum256(fixtureFile(t, "profile/marketplace"))
+	if idx := d.indexes[fmt.Sprintf("%x", sum)]; idx != nil {
+		t.Errorf("the profile's stored index is %d bytes; want none", len(idx))
+	}
+	d.textReads = 0
+	again := open(t, s, d)
+	if got := stored(again); !slices.Equal(got, want) || d.textReads != 1 {
+		t.Errorf("opened again: stored %q, %d texts read; want %q, the profile's text alone", got, d.textReads, want)
+	}
+	for _, f := range again.Files() {
+		if f.Name == "marketplace" && (f.Kind != "profile" || f.Lines != 7) {
+			t.Errorf("marketplace listed as %+v; want a profile of 7 lines", f)
+		}
+	}
+}
+
 // TestLibraryFaults: a stored file that no longer reads, or no longer
 // links, is listed with its fault, left out, and can be removed.
 func TestLibraryFaults(t *testing.T) {

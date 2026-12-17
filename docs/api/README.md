@@ -574,10 +574,12 @@ and nothing answers from it yet.
   `part_code`, `interchange`, `oe_number`, `grade`, `price`, `location`,
   `side`); `fields` on a rule other than `one-of`, or fewer than two, or
   a `field` not among them; `values` on a rule other than `placeholder`,
-  or none on one, or a placeholder price that is no decimal number; a
-  reason code that is not lower-case letters, digits, `.`, `_` and `-`,
-  or that two rules share; two rules of one kind on the same fields (an
-  unmapped rule's kind alone); a field both required and not carried;
+  or none on one, or a placeholder price that is no decimal number, or a
+  placeholder with white space around it; a reason code that is not
+  lower-case letters, digits, `.`, `_` and `-`, or that two rules share;
+  two rules of one kind on the same fields (an unmapped rule's kind
+  alone), or a field both required and not carried, when the two hold
+  for some row alike (either has no `part_types`, or they share one);
   `part_types` on an `unmapped-part` rule, or naming an id the spine of
   its part vocabulary lacks; an empty `fix`
   (`--vocab: /srv/partner.jsonl:3: /reason: duplicate reason "no-price":

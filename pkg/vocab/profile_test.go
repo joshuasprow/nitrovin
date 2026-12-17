@@ -20,7 +20,7 @@ const profileHeader = `{"format":1,"kind":"profile","name":"partner","version":"
 // part type no loaded file defines.
 func TestProfileFaults(t *testing.T) {
 	price := `{"rule":"required","field":"price","reason":"no-price","fix":"Give a price."}`
-	spoken := []file{{"fleet.jsonl", lines(vehicleHeader)}, {"listing.jsonl", lines(partHeader)}, {"parts.jsonl", lines(spineHeader, `{"id":"mirror"}`)}}
+	spoken := []file{{"fleet.jsonl", lines(vehicleHeader)}, {"listing.jsonl", lines(partHeader)}, {"parts.jsonl", lines(spineHeader, `{"id":"mirror"}`, `{"id":"fender"}`, `{"id":"door"}`)}}
 	profile := func(l ...string) []file {
 		return append(slices.Clone(spoken), file{"partner.jsonl", append([]string{profileHeader}, l...)})
 	}
@@ -46,6 +46,10 @@ func TestProfileFaults(t *testing.T) {
 		{"duplicate rule", profile(price, `{"rule":"required","field":"price","reason":"price-missing","fix":"x"}`), 3, "/rule: duplicate rule: line 2 is a required rule"},
 		{"duplicate one-of in another order", profile(`{"rule":"one-of","fields":["vin","interchange"],"field":"vin","reason":"a","fix":"x"}`, `{"rule":"one-of","fields":["interchange","vin"],"field":"interchange","reason":"b","fix":"x"}`), 3, "/rule: duplicate rule: line 2 is a one-of rule"},
 		{"duplicate unmapped rule", profile(`{"rule":"unmapped-vehicle","field":"vin","reason":"a","fix":"x"}`, `{"rule":"unmapped-vehicle","field":"stock_number","reason":"b","fix":"x"}`), 3, "/rule: duplicate rule"},
+		{"duplicate rule on a shared part type", profile(`{"rule":"required","field":"side","part_types":["mirror","door"],"reason":"a","fix":"x"}`, `{"rule":"required","field":"side","part_types":["fender","door"],"reason":"b","fix":"x"}`), 3, `/rule: duplicate rule: line 2 is a required rule on the same fields, for part type "door"`},
+		{"duplicate rule, one for every row", profile(`{"rule":"required","field":"side","reason":"a","fix":"x"}`, `{"rule":"required","field":"side","part_types":["fender"],"reason":"b","fix":"x"}`), 3, `/rule: duplicate rule: line 2 is a required rule on the same fields, for part type "fender"`},
+		{"required and not carried on a shared part type", profile(`{"rule":"required","field":"grade","part_types":["mirror"],"reason":"a","fix":"x"}`, `{"rule":"not-carried","field":"grade","reason":"b","fix":"x"}`), 3, `/field: line 2 is a required rule on "grade", for part type "mirror"`},
+		{"placeholder with white space", profile(`{"rule":"placeholder","field":"side","values":["n/a "],"reason":"r","fix":"x"}`), 2, `/values/0: "n/a " has white space around it`},
 		{"required and not carried", profile(price, `{"rule":"not-carried","field":"price","reason":"price-dropped","fix":"x"}`), 3, `/field: line 2 is a required rule on "price"`},
 		{"one-of on one field", profile(`{"rule":"one-of","fields":["vin"],"field":"vin","reason":"r","fix":"x"}`), 2, "/fields: must name at least two fields"},
 		{"one-of field not among its fields", profile(`{"rule":"one-of","fields":["vin","interchange"],"field":"price","reason":"r","fix":"x"}`), 2, `/field: "price" is not one of the rule's fields`},
@@ -69,7 +73,7 @@ func TestProfileFaults(t *testing.T) {
 		{"vehicles of another kind", header(`"fleet"`, `"listing"`), 1, `/vehicles/name: "listing" is a part vocabulary, not a vehicle vocabulary`},
 		{"part vocabulary not loaded", header(`"listing"`, `"catalog-codes"`), 1, `/parts/name: part vocabulary or spine "catalog-codes" is not loaded`},
 		{"parts of another kind", header(`"listing"`, `"fleet"`), 1, `/parts/name: "fleet" is a vehicle vocabulary, not a part vocabulary or a spine`},
-		{"part type not in the spine", profile(price, `{"rule":"required","field":"side","part_types":["mirror","door"],"reason":"no-side","fix":"x"}`), 3, `/part_types/1: spine "parts" has no id "door"`},
+		{"part type not in the spine", profile(price, `{"rule":"required","field":"side","part_types":["mirror","hood"],"reason":"no-side","fix":"x"}`), 3, `/part_types/1: spine "parts" has no id "hood"`},
 		{"two files with one name", append(profile(price), file{"other.jsonl", lines(profileHeader, price)}), 1, `"partner" is also the name of`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,6 +103,33 @@ func TestProfileFaults(t *testing.T) {
 				t.Errorf("fault %+v; want %s:%d, a fault naming %q", f, filepath.Base(want), tc.line, tc.detail)
 			}
 		})
+	}
+}
+
+// TestProfileScopes: rules of one kind on one field, or a field required
+// and not carried, are no fault when they hold for separate part types.
+func TestProfileScopes(t *testing.T) {
+	dir := t.TempDir()
+	for name, ls := range map[string][]string{
+		"fleet.jsonl":   lines(vehicleHeader),
+		"listing.jsonl": lines(partHeader),
+		"parts.jsonl":   lines(spineHeader, `{"id":"mirror"}`, `{"id":"fender"}`),
+		"partner.jsonl": lines(profileHeader,
+			`{"rule":"required","field":"side","part_types":["mirror"],"reason":"no-mirror-side","fix":"Say which side the mirror is from."}`,
+			`{"rule":"required","field":"side","part_types":["fender"],"reason":"no-fender-side","fix":"Say which side the fender is from."}`,
+			`{"rule":"required","field":"grade","part_types":["mirror"],"reason":"no-grade","fix":"Grade the mirror."}`,
+			`{"rule":"not-carried","field":"grade","part_types":["fender"],"reason":"grade-dropped","fix":"Fenders are listed ungraded."}`),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Join(ls, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := files[slices.IndexFunc(files, func(f *File) bool { return f.Kind == KindProfile })]; len(f.Profile.Rules) != 4 {
+		t.Errorf("rules %+v; want all four", f.Profile.Rules)
 	}
 }
 

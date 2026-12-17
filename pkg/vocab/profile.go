@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Profile is what a profile file states of one trading partner (#427):
@@ -285,6 +286,9 @@ func placeholders(raw []byte, field string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		if strings.TrimSpace(s) != s {
+			return nil, errAt(ptr, "%q has white space around it: a row's value is compared trimmed, so it would never match", s)
+		}
 		if field == "price" {
 			if !pricePattern.MatchString(s) {
 				return nil, errAt(ptr, "%q is not a price: a decimal number, such as 99999 or 0.01", s)
@@ -327,20 +331,41 @@ func partTypeIDs(raw []byte) ([]string, error) {
 }
 
 // addRule accepts r, about to be rule i, refusing it when a rule before it
-// has its reason code, is of its kind on its fields, or says the opposite
-// of it: one requires a field the other does not carry.
+// has its reason code, or holds for some of r's rows (overlaps) and is of
+// its kind on its fields, or says the opposite of it: one requires a field
+// the other does not carry.
 func (p *Profile) addRule(r *Rule, i, _ int) error {
 	for _, q := range p.Rules[:i] {
 		switch {
 		case q.Reason == r.Reason:
 			return errAt("/reason", "duplicate reason %q: line %d has it too", r.Reason, q.Line)
+		case !overlaps(&q, r):
 		case q.Kind == r.Kind && sameFields(&q, r):
-			return errAt("/rule", "duplicate rule: line %d is %s rule on the same fields", q.Line, ruleNoun(q.Kind))
+			return errAt("/rule", "duplicate rule: line %d is %s rule on the same fields, for %s", q.Line, ruleNoun(q.Kind), sharedRows(&q, r))
 		case (q.Kind == RuleRequired && r.Kind == RuleNotCarried || q.Kind == RuleNotCarried && r.Kind == RuleRequired) && q.Field == r.Field:
-			return errAt("/field", "line %d is %s rule on %q: a field is required or not carried, never both", q.Line, ruleNoun(q.Kind), r.Field)
+			return errAt("/field", "line %d is %s rule on %q, for %s: a field is required or not carried, never both", q.Line, ruleNoun(q.Kind), r.Field, sharedRows(&q, r))
 		}
 	}
 	return nil
+}
+
+// overlaps reports whether two rules hold for some row alike: either
+// holds for every row (no part types), or they share a part type.
+func overlaps(q, r *Rule) bool {
+	return q.PartTypes == nil || r.PartTypes == nil || slices.ContainsFunc(q.PartTypes, func(id string) bool { return slices.Contains(r.PartTypes, id) })
+}
+
+// sharedRows says which rows two overlapping rules both hold for: every
+// row, or the first part type they share.
+func sharedRows(q, r *Rule) string {
+	switch {
+	case q.PartTypes == nil && r.PartTypes == nil:
+		return "every row"
+	case q.PartTypes == nil:
+		return "part type " + strconv.Quote(r.PartTypes[0])
+	}
+	i := slices.IndexFunc(q.PartTypes, func(id string) bool { return r.PartTypes == nil || slices.Contains(r.PartTypes, id) })
+	return "part type " + strconv.Quote(q.PartTypes[i])
 }
 
 // sameFields reports whether two rules of one kind test the same fields:
