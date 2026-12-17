@@ -8,14 +8,14 @@ which needs the worker (Browser: drawn by it), the Demo Yard, and the
 server's stock sources, each scored by a GET that works without
 JavaScript; and the visitor's files this browser keeps. */}}
 {{define "inventory-inputs" -}}
-{{if or .Worker .DemoYard .Sources}}<section class="inventory-inputs" aria-labelledby="inventory-h">
+{{if or .Browser .DemoYard .Sources}}<section class="inventory-inputs" aria-labelledby="inventory-h">
 <h3 id="inventory-h">Inventory</h3>
 <div class="loaders">
 {{if .Browser}}<div class="load dropzone">
 <label for="inventory-file">Drop or choose an inventory .csv</label>
 <input type="file" id="inventory-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.MaxBytesValue}}" aria-describedby="inventory-file-hint">
 <p id="inventory-file-hint" class="hint">Stays in this browser, never uploaded: only its VINs go to the server, to be decoded · up to {{.MaxBytes}} and {{.MaxRows}} rows</p>
-</div>{{else if .Worker}}<p class="hint" id="inventory-needs-js">Your own inventory CSV loads here with JavaScript: it is read in this browser and never uploaded.</p>{{end}}
+</div>{{else if .Worker}}<noscript>{{template "inventory-needs-js"}}</noscript>{{end}}
 {{if .DemoYard}}<form method="get" action="/ui/inventory" class="offer">
 <input type="hidden" name="demo" value="demo-yard">
 <button type="submit" id="score-demo-yard" aria-describedby="demo-yard-hint">Score the Demo Yard</button>
@@ -36,7 +36,16 @@ JavaScript; and the visitor's files this browser keeps. */}}
 </form></div></td></tr>
 {{end}}</tbody>
 </table></div>{{end}}
-</section>{{end}}
+</section>{{else if .Worker}}<noscript><section class="inventory-inputs" aria-labelledby="inventory-h">
+<h3 id="inventory-h">Inventory</h3>
+{{template "inventory-needs-js"}}
+</section></noscript>{{end}}
+{{- end}}
+
+{{/* inventory-needs-js says that a visitor's own file needs JavaScript,
+in a noscript: with it, the worker's panel draws the loader instead. */}}
+{{define "inventory-needs-js" -}}
+<p class="hint" id="inventory-needs-js">Your own inventory CSV needs JavaScript: it is read in this browser and never uploaded.</p>
 {{- end}}
 
 {{define "inventory" -}}

@@ -1358,8 +1358,8 @@ Every other control is plain and small.
   source): a 2 px `--line` box holding one button and a hint.
 - **Inventory** (the Vocabularies dialog, under its `h3`): with the worker,
   a file loader for one CSV beside the offers that score the Demo Yard and
-  each of the server's stock sources, each a GET form; without it, a hint
-  that a visitor's own file loads with JavaScript. The browser's own
+  each of the server's stock sources, each a GET form; without JavaScript, a
+  note that a visitor's own file needs it. The browser's own
   inventory files follow, in a table like the catalog's, each with its
   rows, size and Remove.
 - **Select** (a column map's fields, a stock source's part vocabularies):
