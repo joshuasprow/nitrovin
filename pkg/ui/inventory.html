@@ -71,7 +71,8 @@ in a noscript: with it, the worker's panel draws the loader instead. */}}
 {{- end}}
 
 {{/* vocab-choice is the part vocabularies the part codes and the
-interchange numbers are entries of. */}}
+interchange numbers are entries of, and the vehicle vocabulary the
+vehicles are. */}}
 {{define "vocab-choice" -}}
 {{$c := .}}<div class="field"><label for="vocab-part-code">Part codes are entries of</label>
 <select id="vocab-part-code" name="part_code"><option value="">No vocabulary</option>
@@ -81,11 +82,16 @@ interchange numbers are entries of. */}}
 <select id="vocab-interchange" name="interchange"><option value="">No vocabulary</option>
 {{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
 {{end}}</select></div>
+<div class="field"><label for="vocab-vehicle">Vehicles are entries of</label>
+<select id="vocab-vehicle" name="vehicle"><option value="">No vocabulary</option>
+{{range .Vehicles}}<option value="{{.Name}}"{{if eq .Name $c.Vehicle}} selected{{end}}>{{.Name}} ({{.FieldsText}})</option>
+{{end}}</select></div>
 {{- end}}
 
 {{/* column-map is a visitor's file's columns, each with its first values
-and the field it holds, guessed or kept for its header; the fields no
-column holds; the part vocabularies; and whether it carries prices. A
+and the field it holds, guessed or kept for its header, a vehicle's field
+among them; the fields no column holds; the vocabularies; and whether it
+carries prices. A
 press keeps the map for the file's header and scores the file. */}}
 {{define "column-map" -}}
 <form method="post" action="/ui/inventory/map" class="column-map">

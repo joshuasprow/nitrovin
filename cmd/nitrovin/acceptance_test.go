@@ -114,22 +114,93 @@ func TestAcceptanceCommand(t *testing.T) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and %q", c.name, r.exit, r.stdout, r.stderr, c.detail)
 		}
 	}
+	// A row names its vehicle without a VIN (#452): a column of it, read
+	// through --vehicle-vocabulary, scores as the request object does.
+	vehicles := write("vehicles.csv", "vin,vehicle,year,part_code,interchange,price,side\n"+
+		"1D7RV1GT5AS123456,,,Fenders,IC-100,129.50,left\n"+
+		",make=DODGE&model=RAM+1500,2010,Fenders,IC-100,129.50,left\n"+
+		",make=DODGE&model=RAM+1500,,Fenders,,129.50,left\n"+
+		",make=FORD&model=MODEL+T,,Fenders,,129.50,\n")
+	parsed, err = contract.ParseAcceptanceRequest([]byte(vehicleRequest()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err = tr.Acceptance(context.Background(), parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantJSON, _ = json.Marshal(want)
+	r = run("", "--part-code-vocabulary", "listing", "--interchange-vocabulary", "interchange", "--vehicle-vocabulary", "yard-vehicles", "--now", now, vehicles)
+	var byCLI contract.Acceptance
+	if r.exit != 0 || r.stdout != string(wantJSON)+"\n" || json.Unmarshal([]byte(r.stdout), &byCLI) != nil {
+		t.Errorf("rows naming their vehicle: exit %d, stderr %q\nstdout %s\nwant   %s", r.exit, r.stderr, r.stdout, wantJSON)
+	} else {
+		checkVehicleRows(t, "the CLI", byCLI)
+	}
+
 	r = run("", "--profile", "nobody", csv)
 	if p := problem(t, r); r.exit != 2 || r.stdout != "" || p.Pointer != "/profiles/0" {
 		t.Errorf("an unknown profile: exit %d, stdout %q, problem %+v; want exit 2 and a refusal at /profiles/0", r.exit, r.stdout, p)
 	}
 }
 
+// vehicleRequest is an acceptance request whose rows name a 2010 Ram by
+// its VIN, by its make, model and year in the fixture's yard-vehicles, by
+// its make and model alone, and a vehicle yard-vehicles lacks (#452).
+// Every surface answers it as the Go module does: /v1
+// (TestServeContract), stdio (TestStdioOps), MCP (TestMCPVocabSession),
+// the CLI (TestAcceptanceCommand) and the C library
+// (cmd/libnitrovin/testdata/vocab-requests.jsonl).
+func vehicleRequest() string {
+	return `{"rows":[` +
+		`{"vin":"1D7RV1GT5AS123456","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},` +
+		`{"vehicle":"make=DODGE&model=RAM+1500","year":2010,"part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},` +
+		`{"vehicle":"make=DODGE&model=RAM+1500","part_code":"Fenders","price":"129.50","side":"left"},` +
+		`{"vehicle":"make=FORD&model=MODEL+T","part_code":"Fenders","price":"129.50"}],` +
+		`"vocabularies":{"part_code":"listing","interchange":"interchange","vehicle":"yard-vehicles"},"now":"` + now + `"}`
+}
+
+// checkVehicleRows holds a surface's answer to vehicleRequest to #452's
+// done-when: the row with only its vehicle and year reaches what the VIN
+// does and scores as it does for every profile; without its year it
+// reaches every year the entry maps to, the Ram's 2013 move to its own
+// make among them; and a vehicle yard-vehicles lacks is the row's
+// problem.
+func checkVehicleRows(t *testing.T, surface string, a contract.Acceptance) {
+	t.Helper()
+	if len(a.Rows) != 4 {
+		t.Fatalf("%s: %d rows; want vehicleRequest's 4", surface, len(a.Rows))
+	}
+	for i := range a.Profiles {
+		vin, byVehicle := a.Rows[0].Verdicts[i], a.Rows[1].Verdicts[i]
+		v0, _ := json.Marshal(vin)
+		v1, _ := json.Marshal(byVehicle)
+		if string(v0) != string(v1) {
+			t.Errorf("%s, %s: the vehicle and year %s; want what the VIN does, %s", surface, a.Profiles[i].Name, v1, v0)
+		}
+	}
+	if got, _ := json.Marshal(a.Rows[2].Verdicts[0].Vehicle); !strings.Contains(string(got), `{"make":"Ram","model":"Other"}`) || !strings.Contains(string(got), `{"make":"Dodge","model":"Ram 1500"}`) {
+		t.Errorf("%s: the vehicle without its year reaches %s; want every year it maps to, Dodge's and Ram's", surface, got)
+	}
+	if p := a.Rows[3].Problems; len(p) != 1 || p[0].Pointer != "/vehicle" {
+		t.Errorf("%s: a vehicle yard-vehicles lacks: problems %+v; want one at /vehicle", surface, p)
+	}
+}
+
 // demoYardColumns map the Demo Yard's columns onto the row fields, as
-// docs/vocabularies.md's seed section does; the others map to none.
+// docs/vocabularies.md's seed section and the page's column map do: Make
+// and Model each a field of demo-yard-vehicles' entries, which join as
+// the row's vehicle. The others map to none.
 var demoYardColumns = map[string]string{
-	"Stock #": "stock_number", "VIN": "vin", "Part Code": "part_code", "Interchange": "interchange",
-	"OE #": "oe_number", "Grade": "grade", "Price": "price", "Location": "location", "Side": "side",
+	"Stock #": "stock_number", "VIN": "vin", "Year": "year", "Make": "vehicle.make", "Model": "vehicle.model",
+	"Part Code": "part_code", "Interchange": "interchange", "OE #": "oe_number", "Grade": "grade", "Price": "price",
+	"Location": "location", "Side": "side",
 }
 
 // demoYardCSV is the Demo Yard (pkg/ui/demo/seed/demo-yard.csv) with its
-// columns mapped onto the row fields, and the others dropped: the CSV
-// `nitrovin acceptance` takes.
+// columns mapped onto the row fields, Make and Model joined as one
+// vehicle column, and the others dropped: the CSV `nitrovin acceptance`
+// takes.
 func demoYardCSV(t *testing.T) string {
 	t.Helper()
 	f, err := os.Open(filepath.Join(seedDir, "demo-yard.csv"))
@@ -142,22 +213,26 @@ func demoYardCSV(t *testing.T) string {
 		t.Fatal(err)
 	}
 	var keep []int
-	var header []string
+	header := []string{"vehicle"}
+	vehicle := map[string]int{}
 	for i, h := range lines[0] {
-		if field, ok := demoYardColumns[h]; ok {
+		field, ok := demoYardColumns[h]
+		if k, of := strings.CutPrefix(field, "vehicle."); of {
+			vehicle[k] = i
+		} else if ok {
 			keep, header = append(keep, i), append(header, field)
 		}
 	}
-	if len(keep) != len(demoYardColumns) {
+	if len(keep)+len(vehicle) != len(demoYardColumns) {
 		t.Fatalf("the Demo Yard's header %q lacks a mapped column", lines[0])
 	}
 	var b strings.Builder
 	w := csv.NewWriter(&b)
 	_ = w.Write(header)
 	for _, line := range lines[1:] {
-		cells := make([]string, len(keep))
-		for j, i := range keep {
-			cells[j] = line[i]
+		cells := []string{contract.AcceptanceVehicleText([]string{"make", "model"}, map[string]string{"make": line[vehicle["make"]], "model": line[vehicle["model"]]})}
+		for _, i := range keep {
+			cells = append(cells, line[i])
 		}
 		_ = w.Write(cells)
 	}
@@ -167,7 +242,7 @@ func demoYardCSV(t *testing.T) string {
 
 // demoYardRequest is the Demo Yard's rows, from the CSV at rows
 // (demoYardCSV), as one /v1/acceptance request object, read through the
-// seed's part vocabularies, every row listed.
+// seed's vocabularies, every row listed.
 func demoYardRequest(t *testing.T, rows string) *strings.Builder {
 	t.Helper()
 	parsed, err := readRowsCSV(rows)
@@ -183,7 +258,7 @@ func demoYardRequest(t *testing.T, rows string) *strings.Builder {
 		b, _ := json.Marshal(row.Fields)
 		req.Write(b)
 	}
-	req.WriteString(`],"vocabularies":{"part_code":"demo-yard-codes","interchange":"demo-interchange-parts"},"limit":0,"now":"` + now + `"}`)
+	req.WriteString(`],"vocabularies":{"part_code":"demo-yard-codes","interchange":"demo-interchange-parts","vehicle":"demo-yard-vehicles"},"limit":0,"now":"` + now + `"}`)
 	if req.Len() > contract.MaxBody {
 		t.Fatalf("the Demo Yard's request is %d bytes, over /v1's %d", req.Len(), contract.MaxBody)
 	}
@@ -219,7 +294,7 @@ func TestDemoYardAcceptance(t *testing.T) {
 
 	// The CLI's scoreboard: the reference.
 	r := cli(t, nil, "", "--vocab", demoDir, "--vocab", seedDir, "acceptance",
-		"--part-code-vocabulary", "demo-yard-codes", "--interchange-vocabulary", "demo-interchange-parts", "--limit", "0", "--now", now, rows)
+		"--part-code-vocabulary", "demo-yard-codes", "--interchange-vocabulary", "demo-interchange-parts", "--vehicle-vocabulary", "demo-yard-vehicles", "--limit", "0", "--now", now, rows)
 	if r.exit != 0 || r.stderr != "" {
 		t.Fatalf("nitrovin acceptance: exit %d, stderr %q", r.exit, r.stderr)
 	}

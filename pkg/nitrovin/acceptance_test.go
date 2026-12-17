@@ -507,3 +507,173 @@ func TestAcceptance(t *testing.T) {
 		}
 	}
 }
+
+// TestAcceptanceVehicle: a row names its vehicle without a VIN, as an
+// entry of the request's vehicle vocabulary with an optional year (#452).
+// A row with a VIN scores as it does without its vehicle, which the VIN
+// wins over; one with its vehicle and year alone reaches the entries the
+// VIN of that vehicle does; one without its year reaches every year the
+// entry maps to, and with it the year narrows; a vehicle the vocabulary
+// does not hold, a malformed one and a year that is no model year are the
+// row's problems. A vehicle that reaches the profile's vocabulary only
+// through qualifiers, which no decode checks, is undecided, as is a
+// vehicle with no vehicle vocabulary named.
+func TestAcceptanceVehicle(t *testing.T) {
+	dir := t.TempDir()
+	for name, lines := range map[string][]string{
+		"probe-bv": {
+			`{"format":1,"kind":"vocabulary","name":"probe-bv","version":"1","subject":"vehicle","fields":["base_vehicle_id"]}`,
+			`{"entry":{"base_vehicle_id":"BV-2010"},"mappings":[{"model":1938,"first":2010,"last":2010}]}`,
+			`{"entry":{"base_vehicle_id":"BV-2014"},"mappings":[{"model":13620,"first":2014,"last":2014}]}`,
+			`{"entry":{"base_vehicle_id":"BV-1850-4X4"},"mappings":[{"model":1850,"qualifiers":{"15":[2]}}]}`,
+		},
+		"probe-years": {
+			`{"format":1,"kind":"profile","name":"probe-years","version":"1","vehicles":{"name":"probe-bv"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle's year in probe-bv."}`,
+		},
+		"probe-yard": {
+			`{"format":1,"kind":"profile","name":"probe-yard","version":"1","vehicles":{"name":"yard-vehicles"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle in yard-vehicles."}`,
+		},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", "../../testdata/vocab/profile", "../../testdata/vocab/acceptance", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	const ram, silverado, dodge = "1D7RV1GT5AS123456", "1GCVKREC6EZ123456", "make=DODGE&model=RAM+1500"
+	row := func(fields ...string) contract.AcceptanceRow {
+		r := contract.AcceptanceRow{Fields: map[string]string{"part_code": "Fenders", "interchange": "IC-100", "price": "10", "side": "left"}}
+		for i := 0; i < len(fields); i += 2 {
+			r.Fields[fields[i]] = fields[i+1]
+		}
+		return r
+	}
+	rows := []contract.AcceptanceRow{
+		row("vin", ram),                       // 0: a 2010 Ram by its VIN
+		row("vehicle", dodge, "year", "2010"), // 1: the same by its make, model and year
+		row("vin", ram, "vehicle", "make=STUDEBAKER&model=LARK", "year", "1962"), // 2: the VIN wins
+		row("vehicle", dodge), // 3: every year it maps to
+		row("vehicle", "model=RAM 1500&make=dodge", "year", "2014"), // 4: fields in any order, matched as the vocabulary matches
+		row("vehicle", "make=FORD&model=MODEL+T"),                   // 5: an entry the vocabulary lacks
+		row("vehicle", "DODGE RAM 1500"),                            // 6: no field named
+		row("vehicle", "make=DODGE&model=RAM+1500&model=1500"),      // 7: a field twice
+		row("vehicle", "make=DODGE"),                                // 8: a field left out
+		row("vehicle", dodge, "year", "10"),                         // 9: no model year
+		row("vehicle", "make=STUDEBAKER&model=LARK"),                // 10: listed, not placed
+		row("vehicle", "make=CHEVROLET&model=SILVERADO"),            // 11: a qualifier no decode checks
+		row("vin", silverado),                                       // 12: the same by its VIN
+		row("vehicle", dodge, "year", "2011"),                       // 13: a year probe-bv lacks
+	}
+	req := contract.AcceptanceRequest{Rows: rows, Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange", "vehicle": "yard-vehicles"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	a, err := tr.Acceptance(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	names := func(row int, profile string) string {
+		b, _ := json.Marshal(verdictOf(a, row, profile).Vehicle)
+		return string(b)
+	}
+	verdict := func(row int, profile string) string {
+		v := verdictOf(a, row, profile)
+		return strings.Join(strings.Fields(v.Verdict+" "+hits(v.Reasons)+" "+hits(v.Undecided)), " ")
+	}
+	// A VIN scores as it does without a vehicle; its vehicle and year
+	// alone reach what the VIN does.
+	without := req
+	without.Rows = []contract.AcceptanceRow{row("vin", ram)}
+	alone, err := tr.Acceptance(context.Background(), without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range alone.Profiles {
+		b0, _ := json.Marshal(alone.Rows[0].Verdicts[i])
+		for _, r := range []int{0, 2} {
+			if b, _ := json.Marshal(verdictOf(a, r, p.Name)); string(b) != string(b0) {
+				t.Errorf("row %d for %s: %s; want the VIN's alone, %s", r, p.Name, b, b0)
+			}
+		}
+		if p.Name == "probe-yard" {
+			continue // the VIN reaches yard-vehicles' entry only through vPIC
+		}
+		if got, want := names(1, p.Name), names(0, p.Name); got != want || verdict(1, p.Name) != verdict(0, p.Name) {
+			t.Errorf("by make, model and year for %s: %s, %s; want the VIN's %s, %s", p.Name, verdict(1, p.Name), got, verdict(0, p.Name), want)
+		}
+	}
+	for _, c := range []struct {
+		row           int
+		profile, want string
+		vehicle       string
+	}{
+		{1, "marketplace", "accepted", `{"entries":[{"make":"Dodge","model":"Other"},{"make":"Dodge","model":"Ram 1500"},{"make":"Dodge","model":"Ram 1500 4x4"}]}`},
+		{1, "probe-years", "accepted", `{"entries":[{"base_vehicle_id":"BV-2010"}]}`},
+		{1, "probe-yard", "accepted", `{"entries":[{"make":"DODGE","model":"RAM 1500"}]}`},
+		{3, "marketplace", "accepted", `{"entries":[{"make":"Dodge","model":"Other"},{"make":"Dodge","model":"Ram 1500"},{"make":"Dodge","model":"Ram 1500 4x4"},{"make":"Ram","model":"Other"}]}`},
+		{3, "probe-years", "accepted", `{"entries":[{"base_vehicle_id":"BV-2010"},{"base_vehicle_id":"BV-2014"}]}`},
+		{4, "probe-years", "accepted", `{"entries":[{"base_vehicle_id":"BV-2014"}]}`},
+		{5, "marketplace", "dropped unmapped-model", `{}`},
+		{6, "marketplace", "unknown unmapped-model:no-field", `{}`},
+		{9, "probe-years", "accepted", `{"entries":[{"base_vehicle_id":"BV-2010"},{"base_vehicle_id":"BV-2014"}]}`},
+		{10, "marketplace", "dropped unmapped-model", `{}`},
+		{10, "probe-yard", "dropped unmapped-vehicle", `{}`},
+		{11, "probe-years", "unknown unmapped-vehicle:no-decode", `{"entries":[{"base_vehicle_id":"BV-1850-4X4"}]}`},
+		{11, "marketplace", "accepted", `{"entries":[{"make":"Chevy","model":"Silverado"}]}`},
+		{13, "probe-years", "dropped unmapped-vehicle", `{}`},
+	} {
+		if got, vehicle := verdict(c.row, c.profile), names(c.row, c.profile); got != c.want || vehicle != c.vehicle {
+			t.Errorf("row %d for %s: %s, %s; want %s, %s", c.row, c.profile, got, vehicle, c.want, c.vehicle)
+		}
+	}
+	if got, want := names(11, "marketplace"), names(12, "marketplace"); got != want {
+		t.Errorf("a Silverado by its make and model reaches %s; its VIN %s", got, want)
+	}
+	for _, c := range []struct {
+		row             int
+		pointer, detail string
+	}{
+		{5, "/vehicle", `vehicle vocabulary "yard-vehicles" has no entry "make=FORD&model=MODEL+T"`},
+		{6, "/vehicle", `vehicle "DODGE RAM 1500" names no field: vehicle vocabulary "yard-vehicles"'s entries are named make=…&model=…`},
+		{7, "/vehicle", "names model twice"},
+		{8, "/vehicle", "names no model"},
+		{9, "/year", `year "10" is not a model year of four digits, such as 2015`},
+	} {
+		p := a.Rows[c.row].Problems
+		if len(p) != 1 || p[0].Pointer != c.pointer || !strings.Contains(p[0].Detail, c.detail) {
+			t.Errorf("row %d's problems %+v; want one at %s, %q", c.row, p, c.pointer, c.detail)
+		}
+	}
+	for _, r := range []int{0, 1, 2, 3, 4, 10, 11, 13} {
+		if p := a.Rows[r].Problems; len(p) != 0 {
+			t.Errorf("row %d's problems %+v; want none", r, p)
+		}
+	}
+
+	// Without a vehicle vocabulary, a vehicle is undecided, never a problem.
+	req.Vocabularies = map[string]string{"part_code": "listing"}
+	req.Rows = rows[1:2]
+	b, err := tr.Acceptance(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := b.Rows[0].Verdicts[0]; v.Profile != "marketplace" || hits(v.Undecided) != "unmapped-model:no-route" || len(b.Rows[0].Problems) != 0 {
+		t.Errorf("a vehicle with no vehicle vocabulary: %+v, problems %+v; want unmapped-model undecided, no-route", v, b.Rows[0].Problems)
+	}
+	for _, c := range []struct {
+		name    string
+		pointer string
+	}{{"listing", "/vocabularies/vehicle"}, {"nothing", "/vocabularies/vehicle"}} {
+		req.Vocabularies = map[string]string{"vehicle": c.name}
+		if _, err := tr.Acceptance(context.Background(), req); err == nil || contract.AsProblem(err).Pointer != c.pointer {
+			t.Errorf("vehicle vocabulary %q: %v; want a refusal at %s", c.name, err, c.pointer)
+		}
+	}
+}

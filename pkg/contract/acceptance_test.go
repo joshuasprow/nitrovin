@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // TestParseAcceptance: an acceptance request names rows inline, stock
@@ -27,6 +29,8 @@ func TestParseAcceptance(t *testing.T) {
 				{Fields: map[string]string{"vin": "1D7RV1GT5AS123456", "price": "129.50"}, Problems: []AcceptanceProblem{{Pointer: "/stock_number", Detail: "stock_number is a string or a number"}}},
 				{Fields: map[string]string{}, Problems: []AcceptanceProblem{{Pointer: "", Detail: "a row is a JSON object of its fields"}}},
 			}}, ""},
+		{`{"rows":[{"vehicle":"make=Jeep&model=Grand+Cherokee","year":2015}],"vocabularies":{"vehicle":"yard-vehicles"}}`,
+			AcceptanceRequest{Rows: []AcceptanceRow{{Fields: map[string]string{"vehicle": "make=Jeep&model=Grand+Cherokee", "year": "2015"}}}, Vocabularies: map[string]string{"vehicle": "yard-vehicles"}}, ""},
 		{`{}`, AcceptanceRequest{}, ""},
 		{`{"profiles":["a"]}`, AcceptanceRequest{}, ""},
 		{`{"rows":{}}`, AcceptanceRequest{}, "/rows"},
@@ -78,6 +82,28 @@ func TestParseAcceptance(t *testing.T) {
 	}
 	if _, err := ParseAcceptanceRequest([]byte(`{`)); AsProblem(err).Type != MalformedJSON {
 		t.Errorf("not JSON: %v", err)
+	}
+}
+
+// TestAcceptanceVehicleText: a row's vehicle names an entry of a vehicle
+// vocabulary as one string (#452), which reads back as the entry: the
+// value of a vocabulary of one field, every field of several as a URL
+// query, whatever its characters.
+func TestAcceptanceVehicleText(t *testing.T) {
+	for _, c := range []struct {
+		fields []string
+		entry  map[string]string
+		text   string
+	}{
+		{[]string{"base_vehicle_id"}, map[string]string{"base_vehicle_id": "BV=1&2"}, "BV=1&2"},
+		{[]string{"make", "model"}, map[string]string{"make": "Jeep", "model": "Grand Cherokee"}, "make=Jeep&model=Grand+Cherokee"},
+		{[]string{"make", "model"}, map[string]string{"make": "A&B", "model": "1+1=2 100%"}, "make=A%26B&model=1%2B1%3D2+100%25"},
+	} {
+		text := AcceptanceVehicleText(c.fields, c.entry)
+		entry, problem := vehicleEntry(&vocab.File{Name: "v", Fields: c.fields}, text)
+		if text != c.text || problem != "" || !reflect.DeepEqual(entry, c.entry) {
+			t.Errorf("%v: %q reads back as %v, %q; want %q", c.entry, text, entry, problem, c.text)
+		}
 	}
 }
 

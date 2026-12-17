@@ -1,0 +1,4 @@
+{"format":1,"kind":"vocabulary","name":"yard-vehicles","version":"2026.12","subject":"vehicle","fields":["make","model"]}
+{"entry":{"make":"CHEVROLET","model":"SILVERADO"},"mappings":[{"model":1850}],"note":"synthetic: a yard system's own spelling"}
+{"entry":{"make":"DODGE","model":"RAM 1500"},"mappings":[{"model":1938,"last":2012},{"model":13620,"first":2013}],"note":"synthetic: a yard system's own spelling, across Ram's move to its own make"}
+{"entry":{"make":"STUDEBAKER","model":"LARK"},"mappings":[],"note":"synthetic: listed, not yet placed"}

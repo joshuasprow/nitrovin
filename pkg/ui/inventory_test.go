@@ -26,10 +26,11 @@ import (
 )
 
 // demoYardColumns are the Demo Yard's columns and the row field each
-// holds, as docs/vocabularies.md's table has them; its other columns
-// hold none.
-var demoYardColumns = map[string]string{"Stock #": "stock_number", "VIN": "vin", "Part Code": "part_code", "Interchange": "interchange",
-	"OE #": "oe_number", "Grade": "grade", "Price": "price", "Location": "location", "Side": "side"}
+// holds, as docs/vocabularies.md's table has them, its Make and Model
+// each a field of demo-yard-vehicles' entries; its other columns hold
+// none.
+var demoYardColumns = map[string]string{"Stock #": "stock_number", "VIN": "vin", "Year": "year", "Make": "vehicle.make", "Model": "vehicle.model",
+	"Part Code": "part_code", "Interchange": "interchange", "OE #": "oe_number", "Grade": "grade", "Price": "price", "Location": "location", "Side": "side"}
 
 // seedFiles are the demo set, its catalog and stock among it when catalog
 // is set, and the seed: `nitrovin serve --vocab pkg/ui/demo --vocab
@@ -117,13 +118,22 @@ func demoYardRequest(t *testing.T, csvText []byte) contract.AcceptanceRequest {
 		t.Fatal(err)
 	}
 	header := lines[0]
-	req := contract.AcceptanceRequest{Vocabularies: map[string]string{"part_code": "demo-yard-codes", "interchange": "demo-interchange-parts"}, Limit: contract.Value(int32(0))}
+	req := contract.AcceptanceRequest{Vocabularies: map[string]string{"part_code": "demo-yard-codes", "interchange": "demo-interchange-parts", "vehicle": "demo-yard-vehicles"}, Limit: contract.Value(int32(0))}
 	for _, line := range lines[1:] {
 		row := contract.AcceptanceRow{Fields: map[string]string{}}
+		vehicle := map[string]string{}
 		for i, c := range line {
-			if f := demoYardColumns[header[i]]; f != "" && c != "" {
+			f := demoYardColumns[header[i]]
+			switch k, ok := strings.CutPrefix(f, "vehicle."); {
+			case c == "":
+			case ok:
+				vehicle[k] = c
+			case f != "":
 				row.Fields[f] = c
 			}
+		}
+		if len(vehicle) > 0 {
+			row.Fields["vehicle"] = contract.AcceptanceVehicleText([]string{"make", "model"}, vehicle)
 		}
 		req.Rows = append(req.Rows, row)
 	}
@@ -217,10 +227,10 @@ func TestInventoryDemoYard(t *testing.T) {
 }
 
 // columnsOf are the fields the column map's selects hold, by column, and
-// the part vocabularies chosen.
-func columnsOf(t *testing.T, body string) (fields []string, partCode, interchange string) {
+// the part and vehicle vocabularies chosen.
+func columnsOf(t *testing.T, body string) (fields []string, partCode, interchange, vehicle string) {
 	t.Helper()
-	sel := regexp.MustCompile(`(?s)<select id="(column-\d+|vocab-part-code|vocab-interchange)"[^>]*>(.*?)</select>`)
+	sel := regexp.MustCompile(`(?s)<select id="(column-\d+|vocab-part-code|vocab-interchange|vocab-vehicle)"[^>]*>(.*?)</select>`)
 	opt := regexp.MustCompile(`<option value="([^"]*)" selected>`)
 	for _, m := range sel.FindAllStringSubmatch(body, -1) {
 		v := ""
@@ -232,11 +242,13 @@ func columnsOf(t *testing.T, body string) (fields []string, partCode, interchang
 			partCode = v
 		case "vocab-interchange":
 			interchange = v
+		case "vocab-vehicle":
+			vehicle = v
 		default:
 			fields = append(fields, v)
 		}
 	}
-	return fields, partCode, interchange
+	return fields, partCode, interchange, vehicle
 }
 
 // post posts form to target on h, as a browser's form does.
@@ -277,14 +289,14 @@ func TestLibraryInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields, partCode, interchange := columnsOf(t, body)
+	fields, partCode, interchange, vehicle := columnsOf(t, body)
 	for i, hdr := range header {
 		if i >= len(fields) || fields[i] != demoYardColumns[hdr] {
 			t.Errorf("column %s placed as %q; want %q", hdr, fields[min(i, len(fields)-1)], demoYardColumns[hdr])
 		}
 	}
-	if partCode != "demo-yard-codes" || interchange != "demo-interchange-parts" {
-		t.Errorf("part codes of %q, interchange numbers of %q; want demo-yard-codes and demo-interchange-parts", partCode, interchange)
+	if partCode != "demo-yard-codes" || interchange != "demo-interchange-parts" || vehicle != "demo-yard-vehicles" {
+		t.Errorf("part codes of %q, interchange numbers of %q, vehicles of %q; want demo-yard-codes, demo-interchange-parts and demo-yard-vehicles", partCode, interchange, vehicle)
 	}
 	for _, want := range []string{"What each column holds, guessed", "from its header", "not placed: ignored"} {
 		if !strings.Contains(body, want) {
@@ -315,7 +327,7 @@ func TestLibraryInventory(t *testing.T) {
 	}
 
 	// Price ignored: the rows carry none, and the map is kept.
-	form := url.Values{"file": {"my-yard.csv"}, "part_code": {partCode}, "interchange": {interchange}}
+	form := url.Values{"file": {"my-yard.csv"}, "part_code": {partCode}, "interchange": {interchange}, "vehicle": {vehicle}}
 	for _, hdr := range header {
 		f := demoYardColumns[hdr]
 		if hdr == "Price" {
@@ -353,7 +365,7 @@ func TestLibraryInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, body = response(t, h, "GET", inventoryFileHref("next-week.csv"), nil)
-	again, _, _ := columnsOf(t, body)
+	again, _, _, _ := columnsOf(t, body)
 	if price := slices.Index(header, "Price"); !strings.Contains(body, "kept for this header") || again[price] != "" {
 		t.Errorf("the same header's map: price %q; want it kept, ignored", again[price])
 	}
@@ -373,6 +385,27 @@ func TestLibraryInventory(t *testing.T) {
 	status, _, body = post(t, h, inventoryMapPath, twice)
 	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "Price is chosen for two columns, Interchange and Price") {
 		t.Errorf("a field chosen twice: %d\n%s", status, body)
+	}
+
+	// A vehicle chosen whole and by its fields, or a field the vehicle
+	// vocabulary chosen lacks, is refused too.
+	for _, c := range []struct {
+		vehicle, column, field, want string
+	}{
+		{"demo-yard-vehicles", "Year", "vehicle", "Vehicle is chosen for Year, and Vehicle make for Make: choose the vehicle whole, or its fields."},
+		{"demo-aces-vehicles", "Year", "year", "Make is mapped to Vehicle make, which is no field of the vehicle vocabulary chosen."},
+	} {
+		bad := url.Values{"file": {"next-week.csv"}, "vehicle": {c.vehicle}}
+		for _, hdr := range header {
+			f := demoYardColumns[hdr]
+			if hdr == c.column {
+				f = c.field
+			}
+			bad.Add("column", f)
+		}
+		if status, _, body := post(t, h, inventoryMapPath, bad); status != http.StatusUnprocessableEntity || !strings.Contains(body, c.want) {
+			t.Errorf("vehicles of %s, %s as %s: %d; want 422 and %q", c.vehicle, c.column, c.field, status, c.want)
+		}
 	}
 
 	// Removing: the map goes with the last file of its header.
@@ -451,7 +484,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		if said := regexp.MustCompile(`id="inventory-read">([^<]*)</p>`).FindStringSubmatch(body); status != http.StatusOK || said == nil || html.UnescapeString(said[1]) != c.read {
 			t.Errorf("%s: %d, said %q; want %q", c.name, status, said, c.read)
 		}
-		if fields, _, _ := columnsOf(t, body); !slices.Equal(fields, c.fields) {
+		if fields, _, _, _ := columnsOf(t, body); !slices.Equal(fields, c.fields) {
 			t.Errorf("%s: placed %q; want %q", c.name, fields, c.fields)
 		}
 		if c.shows != "" && !strings.Contains(body, c.shows) {

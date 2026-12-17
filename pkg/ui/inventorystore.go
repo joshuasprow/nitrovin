@@ -135,6 +135,54 @@ func (l *Library) putColumnMap(key string, m columnMap) error {
 	return l.disk.PutColumnMap(key, b)
 }
 
+// guessVehicleVocabulary is the vehicle vocabulary among offered whose
+// entries most of f's first rows name, by a column of the vehicle or the
+// columns of its fields as guessColumns places them for it, "" when none
+// names more than half of them. Of two that name as many, one no loaded
+// profile speaks is the guess: a yard names its vehicles in its own words,
+// and a partner's vocabulary that happens to spell them alike is not
+// those.
+func (l *Library) guessVehicleVocabulary(f *inventoryFile, offered []vehicleVocabulary) string {
+	set := l.state.Load().set
+	sample := f.Lines[:min(len(f.Lines), guessSample)]
+	if set == nil || len(sample) == 0 {
+		return ""
+	}
+	spoken := map[string]bool{}
+	for _, p := range set.Profiles() {
+		spoken[p.Profile.Vehicles.Name] = true
+	}
+	best, most, own := "", 0, false
+	for _, p := range offered {
+		v := set.File(p.Name)
+		if v == nil {
+			continue
+		}
+		columns, _ := guessColumns(f, p.Fields)
+		n := 0
+		for _, cells := range sample {
+			entry := map[string]string{}
+			for i, c := range cells[:min(len(cells), len(columns))] {
+				if k, ok := vehicleFieldOf(columns[i]); ok {
+					entry[k] = strings.TrimSpace(c)
+				} else if columns[i] == "vehicle" && len(p.Fields) == 1 {
+					entry[p.Fields[0]] = strings.TrimSpace(c)
+				}
+			}
+			if _, ok := v.Entry(entry); ok {
+				n++
+			}
+		}
+		if n > most || n == most && !own && !spoken[p.Name] {
+			best, most, own = p.Name, n, !spoken[p.Name]
+		}
+	}
+	if most*2 <= len(sample) {
+		return ""
+	}
+	return best
+}
+
 // guessVocabulary is the part vocabulary among offered whose entries most
 // of the first values of f's column of field are, "" when no column holds
 // field or no vocabulary has more than half of them.

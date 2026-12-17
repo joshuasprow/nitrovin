@@ -3813,7 +3813,7 @@
     {
       "name": "acceptance",
       "title": "Partner acceptance",
-      "description": "Score an inventory against trading partners' profiles, offline: for each partner, how many parts and how many list-price dollars it would accept out of the total, why it drops the rest, ranked by dollars, each reason with its fix; and for each row, its verdict per partner and its vehicle and part in that partner's vocabularies.\n\nWhat is loaded differs from server to server: omit profiles to score against every loaded partner, and the answer names each with the vocabularies it speaks; list with no arguments gives the part vocabularies and their fields.\n\n- rows: the inventory's rows, each an object of stock_number, vin, part_code, interchange, oe_number, grade, price, location and side (strings, or numbers). Map the user's columns onto these names; leave out a column they do not have.\n- stock: names of loaded stock sources to score instead of, or after, rows (a fit with stock names them in its sources).\n- profiles: the partners to score against. Omit for every loaded one.\n- vocabularies: {\"part_code\": name, \"interchange\": name}, the loaded part vocabulary of one field whose entries the rows' part codes and interchange numbers are. Without it a partner's rule on that field cannot be decided.\n- unpriced: true when rows carry no price at all, such as whole vehicles: dollars are left out, and no rule on price is scored.\n- limit: rows a page, 0-1000 (default 100; 0 answers the scoreboards alone); after: the previous page's next. The scoreboards are always over every row.\n- now: omit.\n\nEach profile's reasons count a dropped row once, under its primary reason, the first of its rules to drop it; also counts the rows it blocks after another. A verdict is dropped when a rule drops the row, unknown when a rule could not be decided for it (undecided says which, and why), else accepted: report unknown apart from dropped, never as either. not_carried lists the fields the partner leaves off what it accepts. A source with priced false has no dollars: report its parts alone. Every answer names the files and versions it was scored with.",
+      "description": "Score an inventory against trading partners' profiles, offline: for each partner, how many parts and how many list-price dollars it would accept out of the total, why it drops the rest, ranked by dollars, each reason with its fix; and for each row, its verdict per partner and its vehicle and part in that partner's vocabularies.\n\nWhat is loaded differs from server to server: omit profiles to score against every loaded partner, and the answer names each with the vocabularies it speaks; list with no arguments gives the part vocabularies and their fields.\n\n- rows: the inventory's rows, each an object of stock_number, vin, vehicle, year, part_code, interchange, oe_number, grade, price, location and side (strings, or numbers). Map the user's columns onto these names; leave out a column they do not have. A row without a VIN names its vehicle as an entry of the vehicle vocabulary vocabularies.vehicle names: one field's value, or each field as a URL query, make=Jeep&model=Grand+Cherokee; year is its model year, optional. A VIN wins over vehicle.\n- stock: names of loaded stock sources to score instead of, or after, rows (a fit with stock names them in its sources).\n- profiles: the partners to score against. Omit for every loaded one.\n- vocabularies: {\"part_code\": name, \"interchange\": name, \"vehicle\": name}, the loaded part vocabulary of one field whose entries the rows' part codes and interchange numbers are, and the loaded vehicle vocabulary whose entries their vehicles are. Without it a partner's rule on that field cannot be decided.\n- unpriced: true when rows carry no price at all, such as whole vehicles: dollars are left out, and no rule on price is scored.\n- limit: rows a page, 0-1000 (default 100; 0 answers the scoreboards alone); after: the previous page's next. The scoreboards are always over every row.\n- now: omit.\n\nEach profile's reasons count a dropped row once, under its primary reason, the first of its rules to drop it; also counts the rows it blocks after another. A verdict is dropped when a rule drops the row, unknown when a rule could not be decided for it (undecided says which, and why), else accepted: report unknown apart from dropped, never as either. not_carried lists the fields the partner leaves off what it accepts. A source with priced false has no dollars: report its parts alone. Every answer names the files and versions it was scored with.",
       "inputSchema": {
         "type": "object",
         "$ref": "#/$defs/AcceptanceRequest",
@@ -3862,13 +3862,17 @@
               },
               "vocabularies": {
                 "type": "object",
-                "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are.",
+                "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are; the loaded vehicle vocabulary whose entries the rows' vehicles are.",
                 "properties": {
                   "part_code": {
                     "type": "string",
                     "minLength": 1
                   },
                   "interchange": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "vehicle": {
                     "type": "string",
                     "minLength": 1
                   }
@@ -3916,6 +3920,22 @@
                   "number",
                   "null"
                 ]
+              },
+              "vehicle": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "description": "The vehicle, without a VIN: one entry of the vehicle vocabulary vocabularies.vehicle names. Of a vocabulary of one field, its value; of several, every field by name as a URL query encodes it, each once, in any order: make=Jeep&model=Grand+Cherokee. A malformed one is the row's problem, and absent; one naming an entry the vocabulary does not hold is the row's problem, and reaches nothing. A VIN wins over it."
+              },
+              "year": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "description": "The vehicle's model year, four digits (2015); optional. Anything else is the row's problem, and the year absent. Without it, a vehicle reaches every year it maps to."
               },
               "part_code": {
                 "type": [
@@ -4409,9 +4429,10 @@
                 "enum": [
                   "no-field",
                   "no-part-type",
-                  "no-route"
+                  "no-route",
+                  "no-decode"
                 ],
-                "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine."
+                "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types, the row's are unknown, and the rule would drop it; no-route, the field is in no vocabulary the request names, or in one on another spine; no-decode, the row names its vehicle without a VIN and reaches the profile's vehicle vocabulary only through mappings whose qualifiers only a decode checks."
               }
             },
             "additionalProperties": false

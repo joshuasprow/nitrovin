@@ -37,4 +37,5 @@
 {"id":"both","op":"fit","from":{"model":1938},"model_year":2010,"part":{"spine":"part-types","id":"mirror"},"side":"left","now":"2026-11-01"}
 {"id":"stocked","op":"stocked","limit":3}
 {"id":"acceptance","op":"acceptance","rows":[{"vin":"1D7RV1GT5AS123456","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":"99999"}],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"2026-11-01"}
+{"id":"acceptance-vehicle","op":"acceptance","rows":[{"vin":"1D7RV1GT5AS123456","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"vehicle":"make=DODGE&model=RAM+1500","year":2010,"part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"vehicle":"make=DODGE&model=RAM+1500","part_code":"Fenders","price":"129.50","side":"left"},{"vehicle":"make=FORD&model=MODEL+T","part_code":"Fenders","price":"129.50"}],"vocabularies":{"part_code":"listing","interchange":"interchange","vehicle":"yard-vehicles"},"now":"2026-11-01"}
 {"id":"acceptance-refused","op":"acceptance","rows":[],"profiles":["nobody"]}
