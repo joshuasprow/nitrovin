@@ -45,7 +45,7 @@ licensed data was read. Every ID in this document is invented.
   kind can say this, because a mapping names exactly one spine entry
   (ADR 0009). A `condition` vocabulary reuses everything else about a
   vocabulary: its fields, unmapped entries, origin, note, drift and
-  translation from a VIN.
+  translation from a VIN. Decided; an ADR amending ADR 0009 follows.
 - **Version by file, not by dated mapping.** Each build is one as-of
   date. Its `version` is that date, which is the same date an ACES file's
   header carries (`VcdbVersionDate` in 4.2, `VCdbPublicationDate` in 5.0).
@@ -57,18 +57,48 @@ licensed data was read. Every ID in this document is invented.
   first, then checked against VIN evidence: the deployer's own yard VINs,
   decoded by nitrovin, set beside the yard's own names for the same
   vehicles. A few hundred spine part types against PCdb's terminology is
-  a reviewed table. nitrovin would ship the builder as code only
+  a reviewed table. nitrovin ships the builder as code only
   (`cmd/nitrovin-aces`, built like `cmd/nitrovin-epa`) with synthetic test
-  tables. It would never ship a row, an ID or a crosswalk.
-- **One crosswalk, two orientations.** The PCdb ↔ spine table can be
-  written as PCdb entries on the yard's spine, which is what a receiver
-  needs, or as yard entries on a PCdb spine, which is what an ACES catalog
-  needs. Every vocabulary still maps onto exactly one spine (ADR 0010).
-- **Two gaps to decide** (see the open questions below). PCdb positions
-  that are only a side (left or right) cannot be expressed today. A part
-  mapping would need an optional `side` to express them. Also, a
-  deployer's `serve` that loads licensed vocabularies must not be
-  reachable by anyone who is not an Authorized User.
+  tables. The builder never fetches, and nitrovin never ships a row, an
+  ID or a crosswalk.
+- **One crosswalk, two orientations, both in scope.** The PCdb ↔ spine
+  table is written as PCdb entries on the yard's spine, which is what a
+  receiver needs, and as yard entries on a PCdb spine, which is what an
+  ACES catalog needs. Every vocabulary still maps onto exactly one spine
+  (ADR 0010).
+- **An ACES file becomes a nitrovin catalog.** The builder converts a
+  FULL file and its UPDATE files into a catalog. The catalog's spine is
+  PCdb's terminologies, with each position's front, rear, upper or lower
+  part folded into the type and its left or right into the fitment's side.
+  Its vehicles are the BaseVehicle vocabulary, and its option text is the
+  application's attributes, qualifiers and notes verbatim. It runs on an
+  instance of its own (see "The ACES catalog" below).
+- **Part mappings gain an optional `side`** (an ADR amending ADR 0010
+  follows), so PCdb positions that are only left or right map in both
+  directions.
+- **Licensed files are server-only.** Every vocabulary and profile built
+  from ACES data carries the server-only header mark
+  ([#440](https://github.com/joshuasprow/nitrovin/issues/440)). `serve`
+  keeps it off the file route, the browser and `list`, and translate,
+  fit and acceptance still use it.
+
+## Decisions (2026-12-16)
+
+The owner answered the first review's open questions. Each answer is
+folded into its section below.
+
+| # | Question | Decision | Where |
+| --- | --- | --- | --- |
+| 1 | Shape of application conditions | The vocabulary subject `condition`, as proposed. **Follow-up:** an ADR amending ADR 0009 | [Why a new subject](#why-a-new-subject) |
+| 2 | Side-only PCdb positions | Part mappings get an optional `side`. **Follow-up:** an ADR amending ADR 0010 | [Position and side](#position-and-side) |
+| 3 | Where the builder lives | In nitrovin, code only, as `cmd/nitrovin-aces`. It never fetches | [What nitrovin ships](#what-nitrovin-ships-as-code-only) |
+| 4 | Qdb qualifiers with parameters | Always option text | [Qdb](#qdb) |
+| 5 | Outbound uniqueness | Two files: inbound, plus a strictly one-to-one outbound | [Many-to-many, unmapped, inbound and outbound](#many-to-many-unmapped-inbound-and-outbound) |
+| 6 | Keeping licensed files off a public surface | A header flag makes a file server-only: kept off the file route, the browser and `list`, still used by translate, fit and acceptance. Being built as [#440](https://github.com/joshuasprow/nitrovin/issues/440), before the January demo | [The ground rule](#the-ground-rule-licensed-data-stays-on-the-deployers-instance) |
+| 7 | Ended and superseded IDs | Left out of a build | [The rest of PCdb](#the-rest-of-pcdb), [Effective dating](#effective-dating-and-versioning) |
+| 8 | Region | The first build is US only | [The entry is the BaseVehicle](#the-entry-is-the-basevehicle) |
+| 9 | The ACES-catalog direction (yard parts on a PCdb spine) | In scope now, beside the receiver | [The ACES catalog](#the-aces-catalog-yard-parts-on-a-pcdb-spine) |
+| 10 | Licence questions from #424 | Open, pending Auto Care | [Open questions](#open-questions-for-the-owner) |
 
 ## What the databases hold
 
@@ -162,23 +192,37 @@ that.
   licensed tables and writes vocabularies, and synthetic fixtures. It
   holds no row, no ID and no name copied from VCdb, PCdb or Qdb, and no
   crosswalk derived from them.
-- **What a deployer holds:** its own downloads, the vocabularies built
-  from them, its curated overrides and review tables, and its receiver
-  profiles, all in its private repository or on its own instance. Those
+- **What a deployer holds:** its own downloads and ACES files, the
+  vocabularies, spines and catalogs built from them, its curated overrides
+  and review tables, and its receiver profiles, all in its private
+  repository or on its own instance. Those
   files are Derivative Works (§1), so they stay with its Authorized Users
   (§2.1(iii)).
 - **Licensed files stay separable** (§16: everything is deleted when the
   licence ends). Every file built from ACES data sits in one directory,
   loaded by its own `--vocab` path. Nothing else links to those files
-  except the receiver profiles that name them. The yard's stock rows,
-  its catalog and its spine never take an ACES ID. Deleting the directory
-  and the profiles therefore removes the licensed data, and every other
-  file still loads.
-- **A `serve` is a surface.** `translate`, `list` and acceptance answers
-  carry the IDs of every vocabulary loaded. A deployer's instance that
-  loads ACES vocabularies must be reachable only by Authorized Users.
-  Today that is the deployer's job: access control in front of `serve`.
-  Open question 6 asks whether nitrovin should help.
+  except the receiver profiles that name them. The ACES catalog, its PCdb
+  spine and its bridge vocabulary are licensed files too: they live in
+  that directory and run on the ACES catalog's own instance. The yard's
+  stock rows, its own catalog and its spine never take an ACES ID.
+  Deleting the directory and the profiles therefore removes the licensed
+  data, and every other file still loads.
+- **Licensed files are server-only** (decided;
+  [#440](https://github.com/joshuasprow/nitrovin/issues/440), being
+  built before the January demo). Every vocabulary and profile built from
+  ACES data carries the server-only header mark: the BaseVehicle and
+  make-model vocabularies, the condition vocabularies, the PCdb inbound,
+  outbound and position vocabularies, the bridge, and the receiver
+  profiles. `serve` keeps a marked file off the file route, out of the
+  browser's bundle and out of `list`, and `/v1/info` still names it with
+  the mark. Translate, fit and acceptance still use it on the server. A
+  catalog and stock never leave the server anyway. The builder writes the
+  mark on every vocabulary it emits.
+- **The mark stops bulk copying, not per-answer disclosure.** A
+  translate, fit or acceptance answer still carries individual
+  BaseVehicle and terminology IDs. A deployer's instance that loads ACES
+  files must therefore still be reachable only by Authorized Users, by
+  access control in front of `serve`.
 - **The public site** (nitrovin.app and the demo set) has only the
   ACES-shaped receiver on invented IDs, now and later.
 
@@ -218,6 +262,10 @@ recommended:
 {"entry":{"base_vehicle_id":"DEMO-BV-0001"},"mappings":[],"note":"invented id: not placed yet"}
 ```
 
+The example's header has no server-only mark, because #440 has not yet
+settled the field. A deployer's build of this file, and of every other
+ACES vocabulary in this document, carries the mark in its header.
+
 From the VIN `1D7RV1GT5AS123456`, which decodes to model 1938, 2010,
 Series `DS (1500)`, a translation to this vocabulary reaches
 `DEMO-BV-2010` and nothing else. The year rules out every other year's
@@ -238,9 +286,13 @@ Where the decode leaves the Series empty, every candidate comes back
   therefore check the crosswalk.
 - **Left out on purpose:** `Equipment*` (off-highway), and `Vehicle` rows
   in a market the deployer does not serve. `Region` is a build filter,
-  since North American VCdb covers several countries. Rows not in a
-  published `PublicationStage` are also filtered out. The stage names are
-  not in the spec, so the filter waits for a licensed copy.
+  since North American VCdb covers several countries. **The first build
+  is US only** (decided): it keeps the BaseVehicles that have a `Vehicle`
+  row in the US region, and its conditions read only US `Vehicle` rows.
+  A Canadian or Mexican build later is another file with its own name.
+  Rows not in a published `PublicationStage` are also filtered out. The
+  stage names are not in the spec, so the filter waits for a licensed
+  copy.
 
 ## VCdb attributes and Qdb: application conditions
 
@@ -258,7 +310,7 @@ Three ways to say it were weighed:
 
 | Option | Cost |
 | --- | --- |
-| **A vocabulary subject `condition`** (recommended) | A mapping without a spine target: `qualifiers` are required, and `make`, `model` or the year bounds become optional scope. It reuses the header, fields, normalization, unmapped entries, origin, note, case, `list`, drift, and translation from a VIN. It needs an ADR that amends 0009, and schema and reader changes |
+| **A vocabulary subject `condition`** (decided; ADR amending 0009 to follow) | A mapping without a spine target: `qualifiers` are required, and `make`, `model` or the year bounds become optional scope. It reuses the header, fields, normalization, unmapped entries, origin, note, case, `list`, drift, and translation from a VIN. It needs an ADR that amends 0009, and schema and reader changes |
 | Per-dimension vehicle vocabularies at (BaseVehicle, attribute) grain, e.g. fields `["base_vehicle_id","drive_type_id"]` | No format change. But each attribute map that does not depend on the model is repeated once per BaseVehicle, so a DriveType table of about ten rows becomes one line per BaseVehicle per drive type. It also adds validity ("this BaseVehicle comes in 4WD"), which a VIN already settles |
 | A table inside the builder only | No runtime change. But nothing checks its vPIC values against the month, and the feed writer cannot translate a VIN into attribute IDs |
 
@@ -334,12 +386,14 @@ builder's report (below) answers it as its first run.
 
 - **Default: text.** A `Qual`'s `text` becomes the application's option
   text verbatim, and its Qdb entry is unmapped.
-- **Curated qualifiers** where a qualifier is a vPIC condition. A
-  qualifier with parameters (a value and unit of measure) maps only when
-  the mapping holds whatever the parameter is. Otherwise it stays text,
-  because nitrovin matches exactly and runs no rules on parameter values
-  (ADR 0009). Open question 4 asks whether a parameterized qualifier
-  should ever be an entry.
+- **Curated qualifiers** where a parameter-free qualifier is a vPIC
+  condition.
+- **A qualifier with parameters always stays text** (decided). Its
+  parameters (a value and unit of measure) are written into the option
+  text as the application gives them, and its Qdb entry stays unmapped.
+  nitrovin matches exactly and runs no rules on parameter values
+  (ADR 0009), and an entry keyed by parameter values would need an
+  invented field per parameter.
 - **Supersession** (`QualifierSupersession`) is resolved by the builder,
   as PCdb's is (below).
 
@@ -356,8 +410,9 @@ The builder writes two part vocabularies from one table:
   `unmapped-part`).
 - **`…-pcdb-positions`**, fields `["part_terminology_id", "position_id"]`.
   One entry per pair in `PartPosition`, each mapped to the spine entries
-  that pair narrows to (rotor + front → `brake-rotor-front`). The ACES
-  application's `Position` comes from here.
+  that pair narrows to (rotor + front → `brake-rotor-front`), with a
+  `side` where the position has one (fender + front left → `fender`,
+  side `left`). The ACES application's `Position` comes from here.
 
 Both are ordinary part vocabularies on one declared spine. No new kind is
 needed, and the one-spine-per-vocabulary rule (ADR 0010) holds.
@@ -366,13 +421,13 @@ needed, and the one-spine-per-vocabulary rule (ADR 0010) holds.
 
 | Deployment | Spine | Orientation |
 | --- | --- | --- |
-| **Scoring yard stock for an ACES receiver** (#418's case; recommended) | the yard's own spine (an interchange catalog's part types, or the demo spine) | PCdb entries on the yard spine. A part code translates to the spine and then to PCdb in one crossing |
-| **Loading an ACES file as the fitment catalog** (a supplier's catalog) | a PCdb spine of terminology IDs, names omitted (ADR 0010 allows a spine with no names) | yard part types as a part vocabulary on the PCdb spine, the bridge ADR 0010 describes |
+| **Scoring yard stock for an ACES receiver** (#418's case) | the yard's own spine (an interchange catalog's part types, or the demo spine) | PCdb entries on the yard spine. A part code translates to the spine and then to PCdb in one crossing |
+| **Loading an ACES file as the fitment catalog** (in scope, decided) | a PCdb spine of terminology IDs, with each position's front, rear, upper or lower part folded into the ID | yard part types as a part vocabulary on the PCdb spine, the bridge ADR 0010 describes |
 
 Both orientations come from one reviewed table of (terminology, position,
-spine id) rows. The builder writes whichever one the deployment needs.
-The catalog case is not needed for a receiver and waits until a deployer
-has an ACES catalog to load.
+spine id, side) rows. The builder writes both. The catalog orientation
+is designed in full in
+[The ACES catalog](#the-aces-catalog-yard-parts-on-a-pcdb-spine).
 
 ### Many-to-many, unmapped, inbound and outbound
 
@@ -390,8 +445,14 @@ has an ACES catalog to load.
   build time, so acceptance never has to choose. The inbound vocabulary,
   which holds every terminology that means the spine entry, stays for
   translating a receiver's or supplier's IDs in. A profile names the
-  outbound one. Open question 5 asks whether to keep it as two files or
-  to mark a preferred mapping instead.
+  outbound one.
+- **Two files, decided.** Inbound (`…-pcdb-parts`) and outbound
+  (`…-pcdb-parts-out`) are separate vocabularies, and the outbound one is
+  strictly one-to-one: each spine entry (and side) is reached from
+  exactly one entry, and each entry maps to exactly one spine entry. The
+  builder refuses to write an outbound vocabulary that breaks either
+  rule. No "preferred" mapping field is added. The positions vocabulary
+  gets the same split (`…-pcdb-positions` and `…-pcdb-positions-out`).
 
 ### Position and side
 
@@ -404,24 +465,40 @@ PCdb positions mix what nitrovin keeps in two places:
 
 A pair such as (fender, front left) on a spine whose fender has no side in
 its id cannot be expressed today, because a part mapping has no condition
-on side. The options:
+on side.
 
-1. **An optional `side` on part mappings** (`left`, `right`, `both`),
-   holding when the part's side matches. An unknown side keeps the
-   mapping and reports `unconfirmed: ["side"]`, as an unknown qualifier
-   does. This amends ADR 0010, which rejected a position qualifier as a
-   concept nitrovin would interpret. But side is already one of
-   nitrovin's own concepts: it is in the fitment key, on stock rows and in
-   profiles, so this adds no new concept. **Recommended**, and decided as
-   open question 2.
-2. **The spine carries side**, with fender-left and fender-right as two
-   entries. That works for a spine built that way, but interchange
-   catalogs keep one part type and put side on the part.
-3. **The feed writer picks the position by the row's side.** That is a
-   rule outside nitrovin, applied to licensed position names.
+**Decided: part mappings get an optional `side`** (`left`, `right`,
+`both`). **Follow-up:** an ADR amending ADR 0010, then the schema,
+reader, translate and every surface's docs.
 
-A real receiver can start without this. Pairs whose position is not a
-side map today, and side-only pairs wait for the decision.
+- **Holds** when the part's side matches: a request's `side`, a
+  fitment's key, or a stock row's `side`. An unknown side keeps the
+  mapping and reports `unconfirmed: ["side"]`, as an unknown qualifier
+  does (ADR 0009).
+- **From a spine entry without a side**, translating to a positions
+  vocabulary answers each side's entry, and a request that gives a side
+  keeps that side's entries and those for `both`.
+- **Why it is not the position qualifier ADR 0010 rejected:** that
+  would have been a new concept for nitrovin to interpret. Side is
+  already one of nitrovin's own concepts: it is in the fitment key, on
+  stock rows and in profiles.
+- **It serves both orientations.** A receiver's `(fender, front left)`
+  maps to `fender` with side `left`. On a PCdb spine, a yard spine whose
+  ids carry the side (`fender-lf`) maps to the PCdb type with side
+  `left`.
+
+Rejected: a spine that carries side as two entries (fender-left and
+fender-right). Interchange catalogs keep one part type and put the side
+on the part. Also rejected: a feed writer that picks the position from
+the row's side, which is a rule outside nitrovin applied to licensed
+position names.
+
+**The position table.** Both orientations read one small reviewed table
+from the deployer's PCdb: each `PositionID` split into its axis (the
+side-free position with the same front, rear, upper, lower, inner or
+outer words, when PCdb has one) and its side (`left`, `right`, `both`
+or none). The builder proposes each row by name and a person confirms it,
+since the names are PCdb's.
 
 ### The rest of PCdb
 
@@ -434,7 +511,144 @@ side map today, and side-only pairs wait for the decision.
 - **Alias, Category, SubCategory** feed the builder's name matching and
   its review sheet. They are never entries, since the spine is flat
   (ADR 0010).
+- **Ended terminologies** are left out of a build too (decided). An
+  inbound file that still names one is reported, not translated.
 - **PartsRelationship, Use, PAdb and PIES** are out of scope.
+
+## The ACES catalog: yard parts on a PCdb spine
+
+In scope (decided). A deployer that holds an ACES file, such as a
+supplier's or a parts network's applications, loads it as a nitrovin
+catalog (ADR 0016, ADR 0017). Fit then answers from it: from a yard VIN,
+the file's parts with their option text; from a yard part type or code,
+through a bridge vocabulary. The receiver direction is unchanged.
+
+### The files
+
+The builder's `catalog` subcommand writes three files into the licensed
+directory:
+
+| File | Kind | Holds |
+| --- | --- | --- |
+| `…-pcdb-spine` | `spine` | every current terminology, and every (terminology, axis) pair `PartPosition` allows, as IDs. Names are optional (ADR 0010), and a deployer may include PCdb's on its own instance |
+| `…-aces-catalog` | `catalog` | `spine` = the PCdb spine, `vehicles` = the BaseVehicle vocabulary, `release` = the last applied file's `EffectiveDate`, `version` = the builder's |
+| `…-yard-on-pcdb` | `vocabulary` (part) | the yard's part types (and, composed at build time, its part codes) mapped onto the PCdb spine, with `side` where the yard's type carries one, marked server-only (#440) |
+
+The PCdb spine holds licensed IDs too. #440 marks vocabularies and
+profiles, so the spine needs the same mark (or must be kept off the file
+route some other way) before an ACES catalog instance admits a guest
+(open question 2). The catalog also loads the BaseVehicle vocabulary it
+names. The condition vocabularies are inputs to the converter, not to
+the catalog.
+
+### Spine IDs: the type carries the axis, the key carries the side
+
+ADR 0016 puts front and rear in the part type and left and right in the
+fitment's side. A PCdb position mixes both, so the converter splits it
+using the position table (above):
+
+| Application | Spine ID (type) | Side |
+| --- | --- | --- |
+| terminology `DEMO-PT-0104`, no position | `DEMO-PT-0104` | none |
+| terminology `DEMO-PT-0104`, position Front (`DEMO-POS-F`) | `DEMO-PT-0104/DEMO-POS-F` | none |
+| terminology `DEMO-PT-0201`, position Front Left (axis Front, side left) | `DEMO-PT-0201/DEMO-POS-F` | `left` |
+| terminology `DEMO-PT-0301`, position Left (no axis) | `DEMO-PT-0301` | `left` |
+
+- **The format.** An ID is `<terminology>` or `<terminology>/<position>`,
+  minted by the builder from IDs only. Spine IDs are opaque to nitrovin,
+  so this needs no format change. The `/` keeps the parts readable in a
+  review.
+- **Why not one ID per terminology,** with every position in option text?
+  A request for front rotors would then return rear rotors too, with only
+  words to tell them apart. ADR 0016 rejects that.
+
+### From an application to catalog lines
+
+| ACES | Catalog |
+| --- | --- |
+| `BaseVehicle` | the application's `vehicle`: `{"base_vehicle_id": "…"}`. `first` and `last` are omitted, since the BaseVehicle fixes the year |
+| `Years` + `Make` + `Model` | one application per BaseVehicle the deployer's VCdb lists for that make, model and those years |
+| `Years` + `Make` (+ `VehicleType`) | every BaseVehicle of the make in those years, keeping only models of that `VehicleTypeID` when one is given |
+| `EquipmentBase`, `Mfr` + `EquipmentModel` | skipped and counted in the report: off-highway is out of scope |
+| `SubModel` and the other vehicle attributes | option text, always. Also `qualifiers`, from the condition vocabulary, where the entry's mapping holds with no scope, or its scope covers every vPIC model the BaseVehicle maps to. Anything else stays text only |
+| `Qual` | option text: its `text`, with its parameters as written. A parameter-free qualifier with a curated mapping also adds its `qualifiers`. One with parameters never does (decided) |
+| `Note`, `MfrLabel` | option text, verbatim |
+| `Qty` | option text when it is not 1 (`Qty 2`) |
+| `PartType` / `PartTerminology` + `Position` | the fitment's `type` and `side`, as in the table above. A superseded terminology goes to its successor through `PartsSupersession` (decided: the build holds current IDs only) |
+| `Part` / `PartNumber` | the fitment's `number`, verbatim. A catalog built from several brands' files prefixes every number with its brand ID (`<brand>:<part>`), chosen once per catalog, since a deployment loads one catalog |
+| `DisplayOrder`, assets | dropped |
+| `action="D"` | removes that application `id`, as given by earlier files |
+| `validate="no"` | kept, and counted in the report |
+
+- **Option text** joins the application's words in the XSD's element
+  order, separated by `; `. The words are attribute names from the
+  deployer's VCdb, `Qual` text and notes. They are licensed and stay on
+  the instance. The same inputs give the same bytes.
+- **Applications that come out the same are merged.** Two ACES
+  applications for one part can become the same vehicle, options and
+  qualifiers once converted, and the catalog refuses duplicates
+  (ADR 0016).
+- **Redirects and retired numbers:** ACES has neither, so the catalog has
+  none. A deployer with part-number supersessions from elsewhere can add
+  `retired` lines.
+- **No `filed_under` at first.** The yard's codes reach the catalog
+  through the bridge vocabulary instead (below).
+
+### Submissions, releases and drift
+
+- **FULL and UPDATE.** The converter takes one FULL file and the UPDATE
+  files after it, applies their adds and deletes in order, and writes the
+  whole catalog. A catalog loads once, so a new UPDATE means a rebuild and
+  a restart (or a recompile, ADR 0021).
+- **The reference releases.** The converter compares the file header's
+  `VcdbVersionDate`, `QdbVersionDate` and `PcdbVersionDate` (or 5.0's
+  `…PublicationDate`) with the versions of the deployer's builds, and
+  reports when they differ.
+- **What refuses and what drifts.** A terminology the deployer's PCdb
+  lacks would be a fault (a part type the spine lacks), which would
+  refuse the whole catalog. The converter therefore skips that
+  application and reports it. A BaseVehicle the vocabulary lacks
+  (ended, or newer than the deployer's VCdb) or lists unmapped is written
+  as it stands, and is served as `vehicle` drift (ADR 0017). That drift
+  shows when a supplier's file is stale against the deployer's VCdb.
+  Qualifier values from the condition vocabulary are checked as usual
+  (`qualifier`, `model-qualifier`).
+- **Scale.** ACES files run to millions of applications [INFERENCE], so
+  the converter streams the XML and sorts in a temporary directory, as
+  `vocab compile` does. The compiled catalog has been measured at
+  2.1 million applications (ADR 0024).
+
+### The bridge and the answers
+
+- **The bridge** is a part vocabulary on the PCdb spine. Its entries are
+  the yard's spine IDs (fields `["part_type"]`), and it can also take the
+  yard's part codes, composed through the yard's code vocabulary at build
+  time, since a translation never chains across spines (ADR 0010). It is
+  built from the same reviewed table as the receiver's inbound vocabulary,
+  turned around. With `side` on part mappings, `fender-lf` maps to the
+  PCdb fender type with side `left`.
+- **Fit** on the ACES instance:
+  - from a VIN, or a BaseVehicle entry with `model_year`, its part types
+    (PCdb spine IDs) with counts;
+  - with `part` as a bridge entry, the candidates for the yard's part
+    type, each with its option text and its qualifiers checked against
+    the VIN (`unconfirmed` where the decode is empty);
+  - `related`, the BaseVehicles that share a number.
+- **Stock.** A yard stock file loads beside the catalog, and its rows
+  match by VIN. That answers which of the file's parts fit the vehicles
+  in the yard. Shelf rows name numbers of the deployer's own catalog, not
+  this one, so they stay on the yard's instance.
+
+### One catalog per deployment
+
+nitrovin loads at most one catalog (ADR 0016, ADR 0017). A deployer that
+already serves its interchange catalog therefore runs the ACES catalog
+on an instance of its own: another `serve`, or a second `Translator` in
+Go, where two can coexist in one process. That also keeps the licensed
+files separable (§16) and behind their own access control. Lifting the
+one-catalog rule would mean fit answers that name their catalog, which
+amends ADRs 0016, 0017 and 0018. Nothing needs that yet (open
+question 3).
 
 ## Effective dating and versioning
 
@@ -456,6 +670,9 @@ state it was built against in its header.
   against, as every vocabulary's does. The version does not repeat the
   month, as `cmd/nitrovin-epa`'s does (`2026-11-03+2026_10`), because a
   profile pins the version and would otherwise drift every vPIC month.
+- **Ended and superseded rows are left out** (decided). A build holds
+  current IDs only. A superseded ID in an inbound file is resolved to its
+  successor at conversion, and an ended one is reported.
 - **Two clocks, two signals.**
   - A new vPIC month is measured by drift, automatically: an ID the month
     lacks, a qualifier value it never decodes, a model-years overlap.
@@ -559,16 +776,21 @@ needs a person:
 
 ### What nitrovin ships, as code only
 
-- **`cmd/nitrovin-aces`**, an offline vocabulary builder beside
-  `cmd/nitrovin-epa`, with subcommands `vehicles`, `conditions`, `parts`
-  and `report`:
+- **`cmd/nitrovin-aces`** (decided: in nitrovin, code only), an offline
+  vocabulary builder beside `cmd/nitrovin-epa`, with subcommands
+  `vehicles`, `conditions`, `parts`, `catalog` and `report`:
+  - `catalog` reads ACES 4.1, 4.2 and 5.0 XML (a FULL file and its
+    UPDATE files) and writes the PCdb spine, the catalog and the bridge
+    (see "The ACES catalog"). It checks structure, not a vendored XSD.
   - It reads the ASCII download (pipe-delimited, header row checked
     against the columns named in the public 2.0 spec, case-insensitive
     file names, dated prefixes allowed) and the 2.0 API's JSON pages.
   - It treats every ID as an opaque string, so real integer IDs and the
     fixtures' `DEMO-…` IDs read the same way.
-  - It never fetches. The deployer downloads with its own token, so no
-    credential and no Auto Care endpoint appears in nitrovin's code path.
+  - It never fetches (decided). The deployer downloads with its own
+    token, so no credential and no Auto Care endpoint appears in
+    nitrovin's code path.
+  - Every vocabulary it writes carries the server-only mark (#440).
   - Same inputs give the same bytes.
 - **Tests** on synthetic tables only (below), golden outputs, and a guard
   test.
@@ -604,7 +826,9 @@ with real IDs (aceslint's sample stays out), or a fetcher.
 | `cmd/nitrovin-aces/testdata/review.csv` | a filled part review sheet | curated parts, the outbound one-to-one check |
 | `testdata/vocab/aces/` | the builder's golden outputs: `aces-base-vehicles`, `aces-make-models`, `aces-conditions`, `aces-qualifiers`, `aces-parts`, `aces-parts-out`, `aces-positions` on `testdata/vocab`'s spine | `vocab check` clean on the pinned month; translate from a VIN to BaseVehicle, conditions and parts; drift fixtures for a stale Series and an out-of-years BaseVehicle |
 | `pkg/ui/demo/demo-aces-*` (#431, in flight) and its seed profile (#427, in flight) | the ACES-shaped receiver on the demo set | #428's end-to-end score of the Demo Yard |
-| `testdata/aces/demo.xml` | a small ACES 4.2-shaped file built from the fixtures, IDs `DEMO-…` | a later ACES reader, checked structurally, not against a vendored XSD |
+| `cmd/nitrovin-aces/testdata/positions.csv` | a filled position table | axis and side split: a side-only position, a front-left position, a position naming both sides |
+| `testdata/aces/demo.xml`, `demo-update.xml` | a small ACES 4.2-shaped FULL file and an UPDATE after it, built from the fixtures, IDs `DEMO-…`, two brands | the `catalog` converter: BaseVehicle and Years + Make + Model applications, an equipment application skipped, a parameterized `Qual`, a superseded terminology, a terminology the PCdb lacks (skipped), an ended BaseVehicle (served as drift), a `D` action, duplicate applications merged, brand prefixes. Checked structurally, not against a vendored XSD |
+| `testdata/vocab/aces/catalog/` | the converter's golden outputs: `aces-pcdb-spine`, `aces-catalog`, `aces-yard-on-pcdb` | `vocab check` with the BaseVehicle vocabulary gives exactly the expected `vehicle` drift; `vocab compile` succeeds; fit from a VIN and from a bridge entry with a side |
 
 The issue's done-when needs the fixtures loaded, `vocab check` passing,
 and a synthetic receiver scoring the showcase end to end. Those land with
@@ -633,16 +857,18 @@ on a licensed instance, in that shape, with an invented partner:
   the profile, so the owner learns that the receiver's reference release
   has moved before parts stop being accepted.
 - **Where it lives.** This file and the vocabularies it names are in the
-  deployer's private repository and are loaded only on its access-
-  controlled instance. The public seed profile (#427) has the same shape
-  on the demo set's invented vocabularies, and says it is invented.
+  deployer's private repository, carry the server-only mark (#440), and
+  are loaded only on its access-controlled instance. The public seed
+  profile (#427) has the same shape on the demo set's invented
+  vocabularies, and says it is invented.
 - **What #427 may need later** (additive, not for v1):
   - an optional `conditions` reference list, for a receiver that wants
     SubModel or engine IDs from the VIN;
   - an `ambiguous-vehicle` reason, for a VIN that reaches two or more
     BaseVehicles with its Series unconfirmed; #428 decides whether that is
     `unknown` or dropped;
-  - the side-only positions from open question 2.
+  - side-only positions, which `side` on part mappings (decided) lets
+    the positions vocabulary answer.
 - **The acceptance answer** (#428) shows each row translated into the
   partner's vocabularies, so it carries BaseVehicle and terminology IDs.
   On a licensed instance it may go only to Authorized Users, and never
@@ -655,67 +881,52 @@ the only spines. Against this design:
 
 - **Vehicles: yes.** VCdb is a vocabulary on vPIC, not a spine, and the
   vehicle spine cannot be declared (ADR 0010).
-- **Parts: not in general.** A receiver deployment keeps one part spine,
-  with PCdb as a vocabulary on it. A deployment that loads an ACES catalog
-  has a PCdb spine beside the yard's. Locations, parse and match rules
-  should therefore name the spine they mean, as part requests already do
-  (`part.spine`), and not assume there is only one.
+- **Parts: no.** A receiver deployment keeps one part spine, with PCdb as
+  a vocabulary on it. But the ACES catalog is in scope (decided), and its
+  instance has a PCdb spine beside the yard's, with spine IDs that hold a
+  `/`. Locations, parse and match rules must therefore name the spine
+  they mean, as part requests already do (`part.spine`), never assume
+  there is only one, and treat spine IDs as opaque.
+- **Side** becomes a condition on part mappings (decided). Code that
+  translates parts should pass the row's or request's side through.
 - **Condition vocabularies** are a third subject. Code that switches on
   `subject` should treat an unknown subject as unsupported, not as a part.
 
-## What nitrovin would change
+## What nitrovin changes
 
-| Change | Kind of change | Decision | Needed for the real receiver |
+| Change | Kind of change | Decision and follow-up | Needed for |
 | --- | --- | --- | --- |
-| BaseVehicle and make-model vehicle vocabularies | none: existing kind | this document | yes |
-| PCdb part vocabularies (inbound, outbound, positions) on the declared spine | none: existing kind | this document | yes |
-| `cmd/nitrovin-aces` builder and synthetic tables | new command | build ticket | yes, or the deployer writes its own |
-| Vocabulary subject `condition` | format 1 addition: schema, reader, translate, list, drift, every surface's docs | ADR amending 0009 | no: fuller applications and catalogs |
-| Optional `side` on part mappings | format 1 addition | ADR amending 0010 | for side-only positions |
-| Profile `conditions` and `ambiguous-vehicle` | profile addition | #427 / #428 | no |
-| ACES file → catalog converter | new command | later, when a deployer has an ACES catalog | no |
-| Docs: building and loading ACES vocabularies under a licence | docs | with the builder | yes |
+| BaseVehicle and make-model vehicle vocabularies | none: existing kind | this document | receiver, catalog |
+| PCdb part vocabularies (inbound, strict one-to-one outbound, positions) on the declared spine | none: existing kind | this document; decision 5 | receiver |
+| Server-only header mark | format addition | decision 6; [#440](https://github.com/joshuasprow/nitrovin/issues/440), before the January demo; the PCdb spine needs it too | receiver, catalog |
+| `cmd/nitrovin-aces` builder (`vehicles`, `conditions`, `parts`, `catalog`, `report`) and synthetic tables | new command, code only, never fetches | decision 3; build ticket | receiver, catalog |
+| Vocabulary subject `condition` | format 1 addition: schema, reader, translate, list, drift, every surface's docs | decision 1; **follow-up ADR amending ADR 0009** | catalog qualifiers, fuller applications |
+| Optional `side` on part mappings | format 1 addition | decision 2; **follow-up ADR amending ADR 0010** | side-only positions in both directions |
+| PCdb spine, ACES catalog and bridge | none: existing kinds | decision 9; this document | catalog |
+| Profile `conditions` and `ambiguous-vehicle` | profile addition | #427 / #428 | later |
+| Docs: building and loading ACES files under a licence | docs | with the builder | receiver, catalog |
 
 ## Open questions for the owner
 
-1. **Is the `condition` subject the right shape?** The alternatives are a
-   new file kind, or per-dimension vehicle vocabularies with no format
-   change. The name is open too: "condition" collides least with the
-   glossary, where "qualifier" is the mapping's condition and "attribute"
-   is the decode's value.
-2. **Should part mappings take an optional `side`** (amending ADR 0010),
-   so that a PCdb position that is only a side can map onto a spine that
-   keeps side on the part? The alternative is to leave side-only
-   positions to the feed writer.
-3. **Does the builder ship in nitrovin** (public, code only, like
-   `cmd/nitrovin-epa`, with MIT precedents in aceslint and Fitment) **or
-   in the deployer's private repository?** The recommendation is nitrovin,
-   because the format is public and every licensed deployer needs the
-   same builder.
-4. **Should a Qdb qualifier with parameters ever be an entry?** For
-   example, fields `["qualifier_id", "p1", …]`. The alternative is to
-   always leave it as option text.
-5. **Outbound uniqueness: two vocabularies or one?** The builder could
-   write a separate outbound vocabulary checked one-to-one, or mark one
-   mapping as preferred inside the inbound vocabulary, which would be a
-   new mapping field.
-6. **Should nitrovin help keep licensed vocabularies off a public
-   surface?** For example, a header flag that serves a vocabulary only
-   inside acceptance verdicts and never in `translate` or `list`, or a
-   startup warning. The alternative is to leave access control wholly to
-   the deployer.
-7. **Should superseded and ended IDs be left out of a build?** The
-   recommendation is yes: current rows only, resolved at conversion,
-   shown in a diff. The alternative keeps them as unmapped entries with a
-   note naming the successor.
-8. **Region:** does the first deployment build for the US only, or for
-   every North American region VCdb covers?
-9. **Is the ACES catalog case (a PCdb spine) in scope** for the real
-   receiver, or deferred until a deployer has an ACES catalog to load?
-10. **Licence points still open on #424** that bear on the build:
+Questions 1 to 9 of the first review are decided (see
+[Decisions](#decisions-2026-12-16)). Its question 10 stays open as
+question 1 below, and the ACES catalog's design raises three more:
+
+1. **Licence points still open on #424, pending Auto Care,** that bear
+   on the build:
     - the software-provider agreement, before any hosted or multi-tenant
       service touches licensed data;
     - whether an answer that holds only names counts as a Derivative
       Work;
     - what the Digital Hub's "sample data" holds, and whether its terms
       allow a fixture.
+2. **Does #440's mark cover spines?** The PCdb spine holds licensed IDs,
+   and #440 names vocabularies and profiles only.
+3. **Is a separate instance acceptable for the ACES catalog?** It is
+   needed while a deployment loads one catalog, or else the one-catalog
+   rule (ADR 0016, ADR 0017) would be lifted. The recommendation is a
+   separate instance.
+4. **Should several brands be numbered with a brand prefix?** When
+   several brands' ACES files make one catalog, the recommendation is to
+   prefix each number with its brand ID. The alternative is one catalog
+   per brand, each on its own instance.
