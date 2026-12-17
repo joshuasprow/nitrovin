@@ -580,7 +580,10 @@ their fields; `stock_fields` still cuts, and what it keeps is in this
 order. A value is still verbatim: a member moves as the bytes the line
 wrote, so `1850.00` stays `1850.00`, and only an object's own names are
 ordered, never what a yard row nests under one. Without `fields`, or with
-`[]`, every answer is what it was. `/v1/info` reports the declared order
+`[]`, every answer is what it was. A header that declares `fields`
+without `price` declares its rows unpriced: an acceptance leaves their
+dollars out and scores no rule on price for them
+([Acceptance](api/README.md#acceptance-acceptance)). `/v1/info` reports the declared order
 beside the source's `source` and `catalog`. `testdata/vocab/stock/order`
 is a shelf and a yard whose lines are written out of the order their
 headers declare:
@@ -1020,9 +1023,13 @@ speaks the fixture's `fleet` and `listing`:
   required of fenders with one fix and of mirrors with another, and
   `grade` required of mirrors and not carried for fenders.
 
-A profile only states the rules: nothing answers from it yet. Scoring
-rows against it, and what a row whose source carries no price counts
-for, are the acceptance answer's.
+A profile states the rules; the **acceptance** request scores rows
+against them ([the contract](api/README.md#acceptance-acceptance)): each
+row's verdict per profile, and each profile's parts and list-price
+dollars accepted and dropped, with its drop reasons ranked by dollars. A
+row's part code and interchange number reach a profile's part
+vocabulary through the part vocabularies the request names for them; an
+unmapped rule reads the row by its own `field`.
 
 **Faults** refuse a profile as they do any file, at its file and line: a
 malformed line or unknown field (`locations` among them, for now); a

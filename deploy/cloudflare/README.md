@@ -70,8 +70,9 @@ flowchart LR
   script into every page, which the pages' CSP refuses and the site's
   promise of no third-party scripts forbids
   ([#192](https://github.com/joshuasprow/nitrovin/issues/192)).
-- **Rate limit.** `/v1/decode*` and `/mcp`: 100 requests per 10 s per IP,
-  then 10 s refused. The Free plan's one rule.
+- **Rate limit.** `/v1/decode*`, `/v1/acceptance`, which decodes every
+  VIN of its rows, and `/mcp`: 100 requests per 10 s per IP, then 10 s
+  refused. The Free plan's one rule.
 
 Cost: Workers Paid $5 a month, one warm `lite` about $1.70; three instances
 at most bound it near $12.

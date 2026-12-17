@@ -17,6 +17,10 @@ import (
 // speaking testdata/vocab's fleet and listing, one vPIC and its spine.
 var profileFixture = abs("../../testdata/vocab/profile")
 
+// acceptanceFixture is testdata/vocab/acceptance: a synthetic interchange
+// vocabulary on testdata/vocab's parts spine, the receiver's part numbers.
+var acceptanceFixture = abs("../../testdata/vocab/acceptance")
+
 // TestVocabCheckProfiles: `vocab check` validates profiles (#427). The
 // fixture's are clean beside the vocabularies they speak, and `info`
 // lists each with its name and version; a broken rule, or a vocabulary

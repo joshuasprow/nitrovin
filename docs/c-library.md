@@ -2,7 +2,7 @@
 
 `libnitrovin` is the decoder as a C shared library, for any language with a
 C FFI. It speaks the stdio surface's JSON: `nitrovin_decode` takes one
-request line, a decode, a translation, a list, a fit or a stocked request, and returns the reply line
+request line, a decode, a translation, a list, a fit, a stocked request or an acceptance, and returns the reply line
 `nitrovin stdio` would write, built by the same Go function, so the two
 cannot drift apart. The ABI is fixed by
 [the C ABI contract](api/README.md#c-abi-libnitrovin-nitrovinh); this page
@@ -125,11 +125,13 @@ stock files only: a connector needs the nitrovin binary`.
 - **Requests and replies** are one JSON object each, UTF-8 and
   NUL-terminated: a request is a stdio line, a decode (`{"id": …, "vin": …,
   "model_year": …, "shape": …, "full": …, "now": …}`) or, with `"op":
-  "translate"`, `"op": "list"`, `"op": "fit"` or `"op": "stocked"`, a
-  translation, a list, a fit or the yards' best-stocked vehicles; a reply is
+  "translate"`, `"op": "list"`, `"op": "fit"`, `"op": "stocked"` or
+  `"op": "acceptance"`, a translation, a list, a fit, the yards'
+  best-stocked vehicles or an inventory scored against the loaded
+  profiles; a reply is
   `{"id": …, "decode": {…}}`, `{"id": …, "translation":
   {…}}`, `{"id": …, "list": {…}}`, `{"id": …, "fit": {…}}`, `{"id": …,
-  "stocked": {…}}` or `{"id": …,
+  "stocked": {…}}`, `{"id": …, "acceptance": {…}}` or `{"id": …,
   "error": {…}}`. A refused request
   is an `error` reply, never a NULL.
 - **`nitrovin_info(h)`** returns the `/v1/info` object: decoder version,

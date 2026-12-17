@@ -265,6 +265,7 @@ type decodeService interface {
 	FitBatch(context.Context, []contract.FitRequest) ([]contract.Fit, error)
 	FitBatchRows(context.Context, []contract.FitRequest) (contract.FitBatchRows, error)
 	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
+	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
 	SpineBundle() ([]byte, error)
 	File(name string) ([]byte, error)
 }
@@ -387,6 +388,8 @@ func (a *api) route(path string) (string, http.HandlerFunc) {
 		return "GET, POST", a.fit
 	case "/v1/stocked":
 		return http.MethodGet, a.stocked
+	case "/v1/acceptance":
+		return http.MethodPost, a.acceptance
 	case "/v1/vocabularies":
 		return http.MethodGet, func(w http.ResponseWriter, r *http.Request) { a.list(w, r, "") }
 	case "/v1/info":
@@ -579,6 +582,30 @@ func (a *api) stocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ok(w, s)
+}
+
+// acceptance is POST /v1/acceptance: one acceptance request object, rows
+// scored against profiles (#428), its stock reads bounded by the request.
+func (a *api) acceptance(w http.ResponseWriter, r *http.Request) {
+	body, ok := a.body(w, r)
+	if !ok {
+		return
+	}
+	if len(body) > contract.MaxBody {
+		a.problem(w, contract.NewProblem(contract.TooLarge, "", fmt.Sprintf("the body is over %d bytes: score a larger inventory as a stock source", contract.MaxBody)))
+		return
+	}
+	req, err := contract.ParseAcceptanceRequest(body)
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	acc, err := a.d.Acceptance(r.Context(), req)
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	a.ok(w, acc)
 }
 
 // ms is d in milliseconds, as Server-Timing's dur.

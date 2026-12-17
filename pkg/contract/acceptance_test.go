@@ -1,0 +1,100 @@
+package contract
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// TestParseAcceptance: an acceptance request names rows inline, stock
+// sources or both; a request naming neither, a field the request or a row
+// lacks, or a value out of range is refused by pointer, on a request
+// object and a stdio line alike. A row that is no object, or a field of
+// one that is neither a string nor a number, is the row's problem, never
+// a refusal; values are trimmed, and a number keeps its literal.
+func TestParseAcceptance(t *testing.T) {
+	for _, c := range []struct {
+		in      string
+		want    AcceptanceRequest
+		pointer string
+	}{
+		{`{"rows":[]}`, AcceptanceRequest{Rows: []AcceptanceRow{}}, ""},
+		{`{"stock":["yard"],"profiles":["a","b"],"vocabularies":{"part_code":"codes"},"unpriced":true,"limit":0,"after":"x","now":"2026-12-01"}`,
+			AcceptanceRequest{Stock: []string{"yard"}, Profiles: []string{"a", "b"}, Vocabularies: map[string]string{"part_code": "codes"}, Unpriced: true, Limit: Value[int32](0), After: "x", Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}, ""},
+		{`{"rows":[{"vin":" 1D7RV1GT5AS123456 ","price":129.50,"side":"","grade":null,"stock_number":true},7]}`,
+			AcceptanceRequest{Rows: []AcceptanceRow{
+				{Fields: map[string]string{"vin": "1D7RV1GT5AS123456", "price": "129.50"}, Problems: []AcceptanceProblem{{Pointer: "/stock_number", Detail: "stock_number is a string or a number"}}},
+				{Fields: map[string]string{}, Problems: []AcceptanceProblem{{Pointer: "", Detail: "a row is a JSON object of its fields"}}},
+			}}, ""},
+		{`{}`, AcceptanceRequest{}, ""},
+		{`{"profiles":["a"]}`, AcceptanceRequest{}, ""},
+		{`{"rows":{}}`, AcceptanceRequest{}, "/rows"},
+		{`{"rows":[{"color":"red"}]}`, AcceptanceRequest{}, "/rows/0/color"},
+		{`{"rows":[],"stock":[]}`, AcceptanceRequest{}, "/stock"},
+		{`{"rows":[],"stock":["a","a"]}`, AcceptanceRequest{}, "/stock/1"},
+		{`{"rows":[],"profiles":[]}`, AcceptanceRequest{}, "/profiles"},
+		{`{"rows":[],"profiles":[""]}`, AcceptanceRequest{}, "/profiles/0"},
+		{`{"rows":[],"vocabularies":{"grade":"grades"}}`, AcceptanceRequest{}, "/vocabularies/grade"},
+		{`{"rows":[],"vocabularies":{"part_code":7}}`, AcceptanceRequest{}, "/vocabularies/part_code"},
+		{`{"rows":[],"unpriced":"yes"}`, AcceptanceRequest{}, "/unpriced"},
+		{`{"rows":[],"limit":1001}`, AcceptanceRequest{}, "/limit"},
+		{`{"rows":[],"limit":-1}`, AcceptanceRequest{}, "/limit"},
+		{`{"rows":[],"now":"yesterday"}`, AcceptanceRequest{}, "/now"},
+		{`{"rows":[],"location":["north"]}`, AcceptanceRequest{}, "/location"},
+	} {
+		got, err := ParseAcceptanceRequest([]byte(c.in))
+		if c.want.Rows == nil && c.want.Stock == nil && c.pointer == "" {
+			c.pointer = "-" // refused at the request itself
+		}
+		check := func(what string, got AcceptanceRequest, err error) {
+			t.Helper()
+			p := &Problem{}
+			if err != nil {
+				p = AsProblem(err)
+			}
+			switch {
+			case c.pointer == "":
+				if err != nil || !reflect.DeepEqual(got, c.want) {
+					t.Errorf("%s %s: %+v, %v; want %+v", what, c.in, got, err, c.want)
+				}
+			case c.pointer == "-":
+				if err == nil || p.Type != InvalidRequest || p.Pointer != "" {
+					t.Errorf("%s %s: %v; want an invalid request naming no rows", what, c.in, err)
+				}
+			case err == nil || p.Type != InvalidRequest || p.Pointer != c.pointer:
+				t.Errorf("%s %s: %v; want an invalid request at %s", what, c.in, err, c.pointer)
+			}
+		}
+		check("request", got, err)
+		_, r, err := ParseStdio([]byte(`{"op":"acceptance",` + c.in[1:]))
+		if c.in == `{}` {
+			_, r, err = ParseStdio([]byte(`{"op":"acceptance"}`))
+		}
+		if err == nil && r.Op != OpAcceptance {
+			t.Errorf("stdio %s: op %q", c.in, r.Op)
+		}
+		check("stdio", r.Acceptance, err)
+	}
+	if _, err := ParseAcceptanceRequest([]byte(`{`)); AsProblem(err).Type != MalformedJSON {
+		t.Errorf("not JSON: %v", err)
+	}
+}
+
+// TestDollars: an amount is written with two decimals, and reads back.
+func TestDollars(t *testing.T) {
+	for _, c := range []struct {
+		d    Dollars
+		json string
+	}{{0, "0.00"}, {5, "0.05"}, {12950, "129.50"}, {9999900, "99999.00"}} {
+		b, err := json.Marshal(c.d)
+		var back Dollars
+		if err != nil || string(b) != c.json || json.Unmarshal(b, &back) != nil || back != c.d {
+			t.Errorf("%d: %s, %v, back %d; want %s", c.d, b, err, back, c.json)
+		}
+	}
+	var d Dollars
+	if json.Unmarshal([]byte("1.234"), &d) == nil {
+		t.Error("1.234 read as dollars; want a refusal: not whole cents")
+	}
+}

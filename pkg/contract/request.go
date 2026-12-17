@@ -177,6 +177,8 @@ const (
 	OpList      Op = "list"
 	OpFit       Op = "fit"
 	OpStocked   Op = "stocked"
+	// OpAcceptance scores rows against partner profiles (#428).
+	OpAcceptance Op = "acceptance"
 )
 
 // StdioRequest is one line of `nitrovin stdio`, and the request_json of
@@ -188,6 +190,8 @@ type StdioRequest struct {
 	List      ListRequest
 	Fit       FitRequest
 	Stocked   StockedRequest
+	// Acceptance is an acceptance line's request.
+	Acceptance AcceptanceRequest
 }
 
 // ParseStdio parses one line of `nitrovin stdio`, a StdioRequest: an
@@ -209,8 +213,8 @@ func ParseStdio(line []byte) (id json.RawMessage, r StdioRequest, err error) {
 	if raw, ok := fields["op"]; ok {
 		delete(fields, "op")
 		var s string
-		if !jsonString(raw, &s) || !slices.Contains([]Op{OpDecode, OpTranslate, OpList, OpFit, OpStocked}, Op(s)) {
-			return id, StdioRequest{}, NewProblem(InvalidRequest, "/op", fmt.Sprintf("op must be %q, %q, %q, %q or %q", OpDecode, OpTranslate, OpList, OpFit, OpStocked))
+		if !jsonString(raw, &s) || !slices.Contains([]Op{OpDecode, OpTranslate, OpList, OpFit, OpStocked, OpAcceptance}, Op(s)) {
+			return id, StdioRequest{}, NewProblem(InvalidRequest, "/op", fmt.Sprintf("op must be %q, %q, %q, %q, %q or %q", OpDecode, OpTranslate, OpList, OpFit, OpStocked, OpAcceptance))
 		}
 		r.Op = Op(s)
 	}
@@ -230,6 +234,10 @@ func ParseStdio(line []byte) (id json.RawMessage, r StdioRequest, err error) {
 	case OpStocked:
 		if p = unknownField(fields, "", stockedFields); p == nil {
 			r.Stocked, p = readStocked(fields)
+		}
+	case OpAcceptance:
+		if p = unknownField(fields, "", acceptanceFields); p == nil {
+			r.Acceptance, p = readAcceptance(fields)
 		}
 	default:
 		if p = unknownField(fields, "", requestFields); p == nil {

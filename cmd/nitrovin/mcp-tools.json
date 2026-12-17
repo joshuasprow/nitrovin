@@ -3809,6 +3809,1018 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "acceptance",
+      "title": "Partner acceptance",
+      "description": "Score an inventory against trading partners' profiles, offline: for each partner, how many parts and how many list-price dollars it would accept out of the total, why it drops the rest, ranked by dollars, each reason with its fix; and for each row, its verdict per partner and its vehicle and part in that partner's vocabularies.\n\nWhat is loaded differs from server to server: omit profiles to score against every loaded partner, and the answer names each with the vocabularies it speaks; list with no arguments gives the part vocabularies and their fields.\n\n- rows: the inventory's rows, each an object of stock_number, vin, part_code, interchange, oe_number, grade, price, location and side (strings, or numbers). Map the user's columns onto these names; leave out a column they do not have.\n- stock: names of loaded stock sources to score instead of, or after, rows (a fit with stock names them in its sources).\n- profiles: the partners to score against. Omit for every loaded one.\n- vocabularies: {\"part_code\": name, \"interchange\": name}, the loaded part vocabulary of one field whose entries the rows' part codes and interchange numbers are. Without it a partner's rule on that field cannot be decided.\n- unpriced: true when rows carry no price at all, such as whole vehicles: dollars are left out, and no rule on price is scored.\n- limit: rows a page, 0-1000 (default 100; 0 answers the scoreboards alone); after: the previous page's next. The scoreboards are always over every row.\n- now: omit.\n\nEach profile's reasons count a dropped row once, under its primary reason, the first of its rules to drop it; also counts the rows it blocks after another. A verdict is dropped when a rule drops the row, unknown when a rule could not be decided for it (undecided says which, and why), else accepted: report unknown apart from dropped, never as either. not_carried lists the fields the partner leaves off what it accepts. A source with priced false has no dollars: report its parts alone. Every answer names the files and versions it was scored with.",
+      "inputSchema": {
+        "type": "object",
+        "$ref": "#/$defs/AcceptanceRequest",
+        "$defs": {
+          "AcceptanceRequest": {
+            "description": "One acceptance request, the same object on every surface (#428); on stdio, a line with op acceptance.",
+            "$ref": "#/$defs/AcceptanceRequestFields",
+            "unevaluatedProperties": false
+          },
+          "AcceptanceRequestFields": {
+            "type": "object",
+            "description": "An acceptance request's fields (#428): rows, given inline or read from loaded stock sources, scored against partner profiles. rows, stock or both name the rows. Contract prose: docs/api/README.md#acceptance.",
+            "properties": {
+              "rows": {
+                "type": "array",
+                "maxItems": 100000,
+                "items": {
+                  "if": {
+                    "type": "object"
+                  },
+                  "then": {
+                    "$ref": "#/$defs/AcceptanceRow"
+                  }
+                },
+                "description": "The request's own rows, in the fixed field set; [] is an empty batch, answered with zero totals. A row that is no object is scored with every field absent, and reported as the row's problem."
+              },
+              "stock": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Loaded stock sources whose rows are scored after rows, in order."
+              },
+              "profiles": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "The profiles to score against; absent scores every loaded profile, by name."
+              },
+              "vocabularies": {
+                "type": "object",
+                "description": "The loaded part vocabulary, of one field, whose entries the rows' part codes and interchange numbers are.",
+                "properties": {
+                  "part_code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "interchange": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "unpriced": {
+                "type": "boolean",
+                "default": false,
+                "description": "rows carry no price: their dollars are absent, and no rule on price is scored for them."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000,
+                "default": 100,
+                "description": "How many rows of the answer; 0 answers the scoreboard alone, which is always whole."
+              },
+              "after": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The previous page's next cursor."
+              },
+              "now": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2}))?$",
+                "description": "Frozen clock for the rows' VINs' decodes, as a decode request's now."
+              }
+            }
+          },
+          "AcceptanceRow": {
+            "type": "object",
+            "description": "One row of an inventory, in the fixed field set a yard's columns map onto. Each is a string, trimmed of white space, or a number; null or white space alone is absent. Any other value is the row's problem, and the field absent.",
+            "properties": {
+              "stock_number": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "vin": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "part_code": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "interchange": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "oe_number": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "price": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "description": "The list price: a non-negative decimal, a whole number of cents. Anything else is the row's problem, and the price absent."
+              },
+              "location": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "side": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "$ref": "#/$defs/Acceptance",
+        "$defs": {
+          "Acceptance": {
+            "type": "object",
+            "description": "The answer to an AcceptanceRequest: each profile's scoreboard over every row, and one page of the rows with each one's verdict for every profile.",
+            "required": [
+              "profiles",
+              "sources",
+              "rows",
+              "total",
+              "vocabularies",
+              "now",
+              "data_month",
+              "decoder_version"
+            ],
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceProfile"
+                },
+                "description": "In the request's order, else by name."
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceSource"
+                },
+                "description": "The request's rows, then each stock source it names, in order."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceRowResult"
+                },
+                "description": "The page: rows in source order, then row order."
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many rows were scored."
+              },
+              "next": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The after of the next page; absent on the last."
+              },
+              "vocabularies": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FileVersion"
+                },
+                "description": "The files the scoring read, the profiles among them, by name: the same wherever the files were loaded."
+              },
+              "now": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+                "description": "The clock the VINs were decoded at, in UTC whole seconds."
+              },
+              "data_month": {
+                "type": "string",
+                "pattern": "^[0-9]{4}_(0[1-9]|1[0-2])$"
+              },
+              "decoder_version": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceCounts": {
+            "type": "object",
+            "description": "Rows counted: every one scored, and by verdict.",
+            "required": [
+              "total",
+              "accepted",
+              "dropped",
+              "unknown"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepted": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceDollars": {
+            "type": "object",
+            "description": "List prices summed: every row's, and by verdict.",
+            "required": [
+              "total",
+              "accepted",
+              "dropped",
+              "unknown"
+            ],
+            "properties": {
+              "total": {
+                "$ref": "#/$defs/Dollars"
+              },
+              "accepted": {
+                "$ref": "#/$defs/Dollars"
+              },
+              "dropped": {
+                "$ref": "#/$defs/Dollars"
+              },
+              "unknown": {
+                "$ref": "#/$defs/Dollars"
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceNames": {
+            "type": "object",
+            "description": "What a row is called in one file a profile speaks: a vocabulary's entries, or a spine's. Empty when it reaches nothing there.",
+            "properties": {
+              "entries": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "spine": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/SpineEntry"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceNotCarried": {
+            "type": "object",
+            "description": "A not-carried rule: the field the partner drops, and how many accepted rows had it.",
+            "required": [
+              "reason",
+              "field",
+              "fix",
+              "parts"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parts": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceProfile": {
+            "type": "object",
+            "description": "One profile's scoreboard over every row scored.",
+            "required": [
+              "name",
+              "version",
+              "vocabularies",
+              "parts",
+              "reasons",
+              "undecided",
+              "not_carried",
+              "sources"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              },
+              "vocabularies": {
+                "type": "object",
+                "description": "The files the profile speaks, as loaded; vpic's version is the data month.",
+                "required": [
+                  "vehicles",
+                  "parts"
+                ],
+                "properties": {
+                  "vehicles": {
+                    "$ref": "#/$defs/FileVersion"
+                  },
+                  "parts": {
+                    "$ref": "#/$defs/FileVersion"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "parts": {
+                "$ref": "#/$defs/AcceptanceCounts"
+              },
+              "dollars": {
+                "$ref": "#/$defs/AcceptanceDollars",
+                "description": "The priced sources' rows' list prices; absent when no source is priced."
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceReason"
+                },
+                "description": "The drop reasons that dropped a row, ranked by dollars, then parts, then the profile's order. A dropped row counts once, under its primary reason, so parts sum to parts.dropped and dollars to dollars.dropped."
+              },
+              "undecided": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceReason"
+                },
+                "description": "The rules that left a row unknown, counted and ranked as reasons are, over the unknown rows."
+              },
+              "not_carried": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceNotCarried"
+                },
+                "description": "The fields the partner drops from the rows it accepts, in the profile's order."
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceProfileSource"
+                },
+                "description": "parts and dollars by source, in the answer's sources order."
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceProfileSource": {
+            "type": "object",
+            "description": "A profile's counts over one source's rows.",
+            "required": [
+              "kind",
+              "parts"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rows",
+                  "file",
+                  "live"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parts": {
+                "$ref": "#/$defs/AcceptanceCounts"
+              },
+              "dollars": {
+                "$ref": "#/$defs/AcceptanceDollars",
+                "description": "Absent for an unpriced source."
+              },
+              "not_scored": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "The reasons of the profile's rules on price, which an unpriced source's rows are not scored by."
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceReason": {
+            "type": "object",
+            "description": "One rule of a profile and the rows it counts for: parts and dollars where it is a row's primary reason (the first of its rules in the profile's order), also where it is another of the row's, never summed into a total.",
+            "required": [
+              "reason",
+              "field",
+              "fix",
+              "parts",
+              "also"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dollars": {
+                "$ref": "#/$defs/Dollars"
+              },
+              "also": {
+                "type": "object",
+                "required": [
+                  "parts"
+                ],
+                "properties": {
+                  "parts": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dollars": {
+                    "$ref": "#/$defs/Dollars"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceRowResult": {
+            "type": "object",
+            "description": "One row of the page: its source, its fields as read, its problems, and its verdict for each profile.",
+            "required": [
+              "row",
+              "fields",
+              "verdicts"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A stock source's name; absent for the request's own rows."
+              },
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The row's index in its source; in the request's rows, /rows/<row>."
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A stock row's own id."
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "The row's fields as read: strings, a number as its literal."
+              },
+              "problems": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pointer",
+                    "detail"
+                  ],
+                  "properties": {
+                    "pointer": {
+                      "type": "string",
+                      "description": "Into the row; empty for the row itself."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "What is wrong with the row; a field named here is absent."
+              },
+              "verdicts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceVerdict"
+                },
+                "description": "In the answer's profiles order."
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceRuleHit": {
+            "type": "object",
+            "required": [
+              "reason",
+              "field",
+              "fix"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "why": {
+                "enum": [
+                  "no-field",
+                  "no-part-type",
+                  "no-route"
+                ],
+                "description": "An undecided rule's: no-field, the row names nothing to reach its vehicle or part by; no-part-type, the rule is scoped to part types and the row's are unknown; no-route, the field is in no vocabulary the request names, or in one on another spine."
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceSource": {
+            "type": "object",
+            "description": "One source of an acceptance's rows: the request's own (kind rows), or a stock source.",
+            "required": [
+              "kind",
+              "priced",
+              "rows",
+              "status"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rows",
+                  "file",
+                  "live"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A stock source's name."
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A stock file's version."
+              },
+              "as_of": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The time the source's rows are as of."
+              },
+              "connector": {
+                "type": "string",
+                "minLength": 1
+              },
+              "relation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "priced": {
+                "type": "boolean",
+                "description": "False for a source that declares its rows carry no price: its dollars are absent, and no rule on price is scored for it."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many of its rows were scored."
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Why an unavailable source was not scored."
+              }
+            },
+            "additionalProperties": false
+          },
+          "AcceptanceVerdict": {
+            "type": "object",
+            "description": "One row's verdict for one profile, the rules that decided it, and the row in the files the profile speaks.",
+            "required": [
+              "profile",
+              "verdict",
+              "reasons",
+              "undecided",
+              "not_carried",
+              "vehicle",
+              "part"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verdict": {
+                "enum": [
+                  "accepted",
+                  "dropped",
+                  "unknown"
+                ],
+                "description": "dropped when a rule drops the row; else unknown when a rule could not be decided for it; else accepted."
+              },
+              "dollars": {
+                "$ref": "#/$defs/Dollars",
+                "description": "What the row counts for in the profile's dollars: its price, or 0 for a placeholder price or none; absent for an unpriced source."
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceRuleHit"
+                },
+                "description": "The rules that drop the row, in the profile's order: the first is its primary reason."
+              },
+              "undecided": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AcceptanceRuleHit"
+                },
+                "description": "The rules that could not be decided for the row, each with why."
+              },
+              "not_carried": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "The row's fields the partner drops."
+              },
+              "vehicle": {
+                "$ref": "#/$defs/AcceptanceNames",
+                "description": "The row's vehicle in the profile's vehicle vocabulary's entries, or vPIC's make and model."
+              },
+              "part": {
+                "$ref": "#/$defs/AcceptanceNames",
+                "description": "The row's part in the profile's part vocabulary's entries, or its spine's ids."
+              }
+            },
+            "additionalProperties": false
+          },
+          "Dollars": {
+            "type": "number",
+            "minimum": 0,
+            "description": "List price, summed exactly in cents and written with two decimals."
+          },
+          "FileVersion": {
+            "type": "object",
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "SpineEntry": {
+            "description": "One spine entry in an answer, named from the data month or its file.",
+            "$ref": "#/$defs/SpineRefFields",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Absent for a declared-spine entry its file leaves unnamed, and with drift."
+              },
+              "drift": {
+                "const": true,
+                "description": "A vPIC id the data month lacks, named by a mapping and served anyway (ADR 0011)."
+              },
+              "under": {
+                "$ref": "#/$defs/SpineRef",
+                "description": "The make a vPIC or extension model sits under."
+              },
+              "years": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/YearRange"
+                },
+                "description": "In a list of vpic, a model's model years: the year bands of every VIN schema with a Model pattern naming it, merged into ranges, ascending, gaps kept (ADR 0022). Absent when unknown: no VIN schema with a Model pattern naming it has a year band."
+              },
+              "via": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/Via"
+                },
+                "description": "In a translation from a vocabulary entry: the entry's mappings that reached this spine entry. A make reached because a model sits under it has the model's mapping."
+              },
+              "unconfirmed": {
+                "$ref": "#/$defs/Unconfirmed"
+              }
+            },
+            "unevaluatedProperties": false
+          },
+          "SpineRef": {
+            "$ref": "#/$defs/SpineRefFields",
+            "unevaluatedProperties": false
+          },
+          "SpineRefFields": {
+            "type": "object",
+            "description": "One spine entry as a mapping target names it: exactly one of a vPIC make id, a vPIC model id, an extension, or a declared spine's name with one of its ids.",
+            "properties": {
+              "make": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "description": "A vPIC make id."
+              },
+              "model": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "description": "A vPIC model id."
+              },
+              "ext": {
+                "type": "string",
+                "pattern": "^ext:[a-z0-9][a-z0-9._-]*/[^/\t\n\u000b\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$",
+                "description": "An extension, ext:<set>/<id>."
+              },
+              "spine": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A declared spine's name, beside id."
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An entry id of the declared spine."
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "make"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "model"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "ext"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "spine"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "model"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "make"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "ext"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "spine"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "ext"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "make"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "model"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "spine"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "spine",
+                  "id"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "make"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "model"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "ext"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "Unconfirmed": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "const": "model_year"
+                }
+              ]
+            },
+            "description": "What applied but could not be checked: qualifier element ids, ascending, with no decode or that the decode left empty, then \"model_year\" when a year range applied and no year was known. Absent when everything was checked."
+          },
+          "Via": {
+            "description": "One mapping that held on a route: the spine entry it names, its years, origin and note as its file has them, and what could not be checked on the route through it.",
+            "$ref": "#/$defs/SpineRefFields",
+            "properties": {
+              "first": {
+                "type": "integer"
+              },
+              "last": {
+                "type": "integer"
+              },
+              "origin": {
+                "enum": [
+                  "derived",
+                  "curated",
+                  "seed"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "unconfirmed": {
+                "$ref": "#/$defs/Unconfirmed"
+              }
+            },
+            "unevaluatedProperties": false
+          },
+          "YearRange": {
+            "description": "A run of model years, inclusive. No last: still running.",
+            "type": "object",
+            "required": [
+              "first"
+            ],
+            "properties": {
+              "first": {
+                "type": "integer"
+              },
+              "last": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     }
   ]
 }

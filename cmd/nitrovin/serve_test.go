@@ -427,6 +427,7 @@ const (
 	opFitOne         = "GET /v1/fit"
 	opFitBatch       = "POST /v1/fit"
 	opStocked        = "GET /v1/stocked"
+	opAcceptance     = "POST /v1/acceptance"
 	opCatalog        = "GET /v1/vocabularies"
 	opEntries        = "GET /v1/vocabularies/{name}/entries"
 	opInfo           = "GET /v1/info"
@@ -608,6 +609,12 @@ func refusalCases() []apiCase {
 		{op: opStocked, method: "GET", target: "/v1/stocked?location=", status: 400, problem: contract.InvalidRequest, pointer: "/location/0"},
 		{op: opStocked, method: "GET", target: "/v1/stocked?stock=yard", status: 400, problem: contract.InvalidRequest, pointer: "/stock"},
 		notAllowed(opStocked, "POST", "/v1/stocked"),
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `{}`, status: 400, problem: contract.InvalidRequest},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `{"rows":[{"color":"red"}]}`, status: 400, problem: contract.InvalidRequest, pointer: "/rows/0/color"},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance?limit=1", body: `{"rows":[]}`, status: 400, problem: contract.InvalidRequest},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `{"rows":[` + strings.Repeat(" ", contract.MaxBody) + `]}`, status: 413, problem: contract.TooLarge},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `[`, status: 400, problem: contract.MalformedJSON},
+		notAllowed(opAcceptance, "GET", "/v1/acceptance"),
 		list(opCatalog, "/v1/vocabularies?of=fleet", "/of"),
 		list(opCatalog, "/v1/vocabularies?limit=5&limit=6", "/limit"),
 		list(opEntries, "/v1/vocabularies/fleet/entries?limit=0", "/limit"),
@@ -818,7 +825,27 @@ func vocabCases(t *testing.T, svc decodeService) []apiCase {
 		}
 		return apiCase{op: opStocked, method: "GET", target: target, status: 200, want: wantBody(t, s, err)}
 	}
+	acceptance := func(body string) apiCase {
+		t.Helper()
+		req, err := contract.ParseAcceptanceRequest([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := svc.Acceptance(context.Background(), req)
+		c := apiCase{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: body, status: 200}
+		if err != nil {
+			return refused(c, err)
+		}
+		if len(a.Profiles) == 0 || a.Total == 0 {
+			t.Fatalf("acceptance %s scores nothing: the fixture loads two profiles", body)
+		}
+		c.want = wantBody(t, a, nil)
+		return c
+	}
 	return append(cases,
+		acceptance(`{"rows":[{"vin":"`+vin+`","part_code":"Fenders","interchange":"IC-100","price":"129.50","side":"left"},{"part_code":"Mystery Box","price":12}],"stock":["shelf-stock","yard-order"],"vocabularies":{"part_code":"listing","interchange":"interchange"},"now":"`+now+`"}`),
+		acceptance(`{"rows":[{"interchange":"IC-900","price":"99999"}],"profiles":["receiver"],"vocabularies":{"interchange":"interchange"},"limit":0,"now":"`+now+`"}`),
+		acceptance(`{"rows":[],"profiles":["nobody"]}`),
 		stocked("/v1/stocked", contract.StockedRequest{}),
 		stocked("/v1/stocked?limit=1&location=north&location=south", contract.StockedRequest{Limit: 1, Location: []string{"north", "south"}}),
 		list(opCatalog, "/v1/vocabularies", contract.ListRequest{}),
@@ -989,6 +1016,9 @@ func (faulty) FitBatchRows(context.Context, []contract.FitRequest) (contract.Fit
 func (faulty) Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error) {
 	return contract.Stocked{}, errors.New("injected fault")
 }
+func (faulty) Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error) {
+	return contract.Acceptance{}, errors.New("injected fault")
+}
 func (faulty) SpineBundle() ([]byte, error) { return nil, errors.New("injected fault") }
 func (faulty) File(string) ([]byte, error)  { return nil, errors.New("injected fault") }
 
@@ -1003,6 +1033,7 @@ func faultCases() []apiCase {
 		{op: opFitOne, method: "GET", target: "/v1/fit?from.model=1938", status: 500, problem: contract.Internal},
 		{op: opFitBatch, method: "POST", target: "/v1/fit", body: `[{"from":{"model":1938}}]`, status: 500, problem: contract.Internal},
 		{op: opStocked, method: "GET", target: "/v1/stocked", status: 500, problem: contract.Internal},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `{"rows":[]}`, status: 500, problem: contract.Internal},
 		{op: opCatalog, method: "GET", target: "/v1/vocabularies", status: 500, problem: contract.Internal},
 		{op: opEntries, method: "GET", target: "/v1/vocabularies/fleet/entries", status: 500, problem: contract.Internal},
 	}
@@ -1101,13 +1132,14 @@ func TestServeContract(t *testing.T) {
 		t.Skip("stops the server with SIGINT")
 	}
 	path, d := artifact(t)
-	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture)
+	files, err := vocab.Open(fixture, fitmentFixture, stockFixture, orderStockFixture, profileFixture, acceptanceFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := translating(t, d, files...)
 	s := loadSpec(t)
-	srv := startServe(t, []string{"NITROVIN_DATA=" + path}, "--vocab", fixture, "--vocab", fitmentFixture, "--vocab", stockFixture, "--vocab", orderStockFixture, "--addr", "127.0.0.1:0")
+	srv := startServe(t, []string{"NITROVIN_DATA=" + path}, "--vocab", fixture, "--vocab", fitmentFixture, "--vocab", stockFixture, "--vocab", orderStockFixture,
+		"--vocab", profileFixture, "--vocab", acceptanceFixture, "--addr", "127.0.0.1:0")
 	base := "http://127.0.0.1:" + srv.port
 
 	covered := map[string]bool{}

@@ -162,7 +162,8 @@ that crosses midnight on 31 December keeps its starting instant.
 
 Routes, bodies and status codes are in [`openapi.yaml`](openapi.yaml):
 `GET /v1/decode/{vin}`, `POST /v1/decode` (≤ 1,000 items, ≤ 1 MiB),
-`GET` and `POST /v1/translate`, `GET` and `POST /v1/fit`, `GET /v1/vocabularies`,
+`GET` and `POST /v1/translate`, `GET` and `POST /v1/fit`, `GET /v1/stocked`,
+`POST /v1/acceptance` (≤ 1 MiB), `GET /v1/vocabularies`,
 `GET /v1/vocabularies/{name}/entries`, `GET /v1/info`,
 `GET /v1/openapi.json`, `GET /healthz`, and `POST /mcp`, the MCP server
 below over Streamable HTTP. `GET /` (`HEAD` too) and `/ui/…` are pages for
@@ -205,6 +206,9 @@ contract, not in `openapi.yaml`, and may change.
   there: a single fit has no batch.
 - `GET /v1/stocked` is one stocked request ([Stocked](#stocked-stocked)):
   `location` repeated, `limit` at most once, any other parameter refused.
+- `POST /v1/acceptance` takes one `AcceptanceRequest` object, not an
+  array ([Acceptance](#acceptance-acceptance)), and no query parameter.
+  An inventory over 1 MiB is a stock source, scored a page at a time.
 - `GET /v1/vocabularies` is the catalog (`list` with no `of`), and takes no
   parameter. `GET /v1/vocabularies/{name}/entries` is `list` with `of` the
   name (`vpic` included, and the loaded catalog's, which pages its
@@ -257,8 +261,8 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | `type` (fragment of this file's URL) | Status | When |
 | --- | --- | --- |
 | <a id="malformed-json"></a>`#malformed-json` | 400 | The body is not JSON |
-| <a id="invalid-request"></a>`#invalid-request` | 400 | Valid JSON that breaks the request schema: wrong type, unknown field or query parameter, empty or over-long VIN, bad `model_year`, `full`, `shape` or `now`; an empty batch. For translate, list and fit, also what the loaded files refuse (below) |
-| <a id="too-large"></a>`#too-large` | 413 | More than 1,000 items, or a body over 1 MiB |
+| <a id="invalid-request"></a>`#invalid-request` | 400 | Valid JSON that breaks the request schema: wrong type, unknown field or query parameter, empty or over-long VIN, bad `model_year`, `full`, `shape` or `now`; an empty batch. For translate, list, fit and acceptance, also what the loaded files refuse (below) |
+| <a id="too-large"></a>`#too-large` | 413 | More than 1,000 items, or a body over 1 MiB; an acceptance's rows over 100,000 |
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
 | <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |
@@ -271,19 +275,19 @@ The full URI is
 JSON lines over stdin and stdout, UTF-8, `\n`-terminated.
 
 - Each input line is a `StdioRequest`: an optional `op`, `decode` (the
-  default), `translate`, `list` (ADR 0012), `fit` (ADR 0018) or `stocked`
-  (ADR 0028), and an
+  default), `translate`, `list` (ADR 0012), `fit` (ADR 0018), `stocked`
+  (ADR 0028) or `acceptance` (#428), and an
   optional `id` (any JSON value), beside that op's request object: a decode
-  request, a `TranslateRequest`, a `ListRequest`, a `FitRequest` or a
-  `StockedRequest`. A field the op's request lacks is
+  request, a `TranslateRequest`, a `ListRequest`, a `FitRequest`, a
+  `StockedRequest` or an `AcceptanceRequest`. A field the op's request lacks is
   refused, as everywhere; another `op` is `#invalid-request` at `/op`. A
   line without `op` is a decode request, so a session of decode lines gets
   the bytes it always has.
 - Each input line gets exactly one output line, in input order, flushed per
   line, keyed by its op: `{"id": …, "decode": {…}}`,
   `{"id": …, "translation": {…}}`, `{"id": …, "list": {…}}`,
-  `{"id": …, "fit": {…}}` or `{"id": …, "stocked": {…}}`, or
-  `{"id": …, "error": <problem>}`. `id` is present when the request had one,
+  `{"id": …, "fit": {…}}`, `{"id": …, "stocked": {…}}` or
+  `{"id": …, "acceptance": {…}}`, or `{"id": …, "error": <problem>}`. `id` is present when the request had one,
   or could be read from a refused line.
 - Translations, lists and fits answer from the files `--vocab` or
   `NITROVIN_VOCAB` loads with the data, as for every command; with none,
@@ -297,12 +301,13 @@ The problem objects are HTTP's, with the same `type` URIs and `status`.
 
 ## MCP (`nitrovin mcp`, `POST /mcp`)
 
-An MCP server with five tools over stdio (`nitrovin mcp`) and over
+An MCP server with six tools over stdio (`nitrovin mcp`) and over
 Streamable HTTP (`nitrovin serve`'s `/mcp`): `decode_vin` decodes,
 `translate` translates ([Translation](#translation-translate)), `list`
-lists ([Listing](#listing-list)), `fit` fits ([Fit](#fit-fit)) and
+lists ([Listing](#listing-list)), `fit` fits ([Fit](#fit-fit)),
 `stocked` names the vehicles the yards hold most of
-([Stocked](#stocked-stocked)). Their definitions (name, title, the
+([Stocked](#stocked-stocked)) and `acceptance` scores an inventory
+against the partners' profiles ([Acceptance](#acceptance-acceptance)). Their definitions (name, title, the
 description an assistant reads, schemas and annotations) are
 [`mcp-tools.json`](mcp-tools.json), whose `tools` array is exactly what
 `tools/list` returns on both, whatever `--vocab` loads. The why is
@@ -314,16 +319,19 @@ description an assistant reads, schemas and annotations) are
   are 405). Any instance answers any request.
 - **Arguments** are one request object, with the same fields, defaults and
   refusal of unknown fields as everywhere else: a `DecodeRequest`, a
-  `TranslateRequest`, a `ListRequest` or a `FitRequest`. One VIN,
-  translation, page or fit per call.
+  `TranslateRequest`, a `ListRequest`, a `FitRequest`, a `StockedRequest`
+  or an `AcceptanceRequest`. One VIN, translation, page, fit, stocked list
+  or acceptance per call.
 - **Schemas** are self-contained, because MCP forbids fetching a `$ref` over
   the network. Each is `{"type": "object", "$ref": …, "$defs": …}`, and every
   entry in `$defs` equals the same-named definition in
   [`decode.schema.json`](decode.schema.json): `decode_vin` bundles
   `DecodeRequest` and `Decode`, `translate` `TranslateRequest` and
   `Translation`, `list` `ListRequest` and `List`, `fit` `FitRequest` and
-  `Fit`.
-- **An answer** (a decode, translation, list or fit) is the result's
+  `Fit`, `stocked` `StockedRequest` and `Stocked`, `acceptance`
+  `AcceptanceRequest` and `Acceptance`.
+- **An answer** (a decode, translation, list, fit, stocked list or
+  acceptance) is the result's
   `structuredContent`, and the same JSON, compact, is its one text block. Clients differ in which of the two they show
   the model, so the two must stay identical.
 - **A refusal** is a result with `isError: true` and one text block: the
@@ -439,6 +447,27 @@ exit 2. A malformed flag (`--where` without `=`, a field given twice, a
 `nitrovin stocked` prints one `Stocked`, pretty-printed on a terminal and
 one compact line elsewhere, exactly as the Go module marshals it. It takes
 no argument: one is a usage error, exit 2, as is a malformed flag.
+
+### `nitrovin acceptance`
+
+| Flag or argument | Request field |
+| --- | --- |
+| `rows.csv` | `rows`: a CSV whose header names a row field per column (`stock_number`, `vin`, …); a line with more cells than the header is that row's problem |
+| `--stock <name>` | `stock`, repeatable |
+| `--profile <name>` | `profiles`, repeatable |
+| `--part-code-vocabulary <name>`, `--interchange-vocabulary <name>` | `vocabularies` |
+| `--unpriced` | `unpriced` |
+| `--limit N` | `limit`, 0 to 1,000 |
+| `--after <cursor>` | `after` |
+| `--now <instant>` | `now` |
+
+`nitrovin acceptance` prints one `Acceptance`, pretty-printed on a
+terminal and one compact line elsewhere, exactly as the Go module
+marshals it. `-` instead of a CSV reads one whole `AcceptanceRequest`
+from stdin, and then any flag is a usage error. With neither, `--stock`
+names the rows. A column outside the row fields, a CSV that cannot be
+read and a malformed flag are usage errors, and a refused request is a
+refusal: exit 2, nothing on stdout.
 
 ### `nitrovin fit`
 
@@ -1333,6 +1362,148 @@ stock answer is; a caller that shows it on every page keeps it itself.
 With `testdata/vocab/stock` loaded, `nitrovin stocked` names one vehicle:
 `1D7RV1GT5AS123456`, a 2010 Dodge Ram, `yard` 2, from `yard-stock`.
 
+## Acceptance (`acceptance`)
+
+`acceptance` scores an inventory against partner profiles (#428,
+[profiles](../vocabularies.md#a-profile)): which partner takes which
+part, why it drops the rest, and what the drops cost in list-price
+dollars. It is computed by one function, `contract.Fitter.Acceptance`,
+wherever it runs: on a server for its stock sources and for rows sent to
+it, and in a browser for a visitor's own file, whose rows never leave it
+(only their VINs go to the server's `/v1/decode`).
+
+| Field | Type | Default | Rule |
+| --- | --- | --- | --- |
+| `rows` | object[] | none | The request's own rows, at most 100,000, each an object of the row fields below; `[]` is an empty batch |
+| `stock` | string[] | none | Loaded stock sources whose rows are scored after `rows`, in order; distinct |
+| `profiles` | string[] | every loaded profile, by name | The profiles to score against; distinct |
+| `vocabularies` | object | none | `part_code` and `interchange`, each the loaded part vocabulary of one field whose entries the rows' values of that field are |
+| `unpriced` | bool | `false` | `rows` carry no price (below) |
+| `limit` | int | 100 | 0 to 1,000 rows of the answer; 0 answers the scoreboards alone |
+| `after` | string | none | The previous page's `next` |
+| `now` | string | wall clock | The clock the rows' VINs are decoded at, as a decode's |
+
+`rows`, `stock` or both must name rows; a request naming neither is
+`#invalid-request`, and so is a profile, stock source or vocabulary
+nothing loaded has, at its pointer (`/profiles/1`, `/stock/0`,
+`/vocabularies/part_code`), and a vocabulary that is no part vocabulary
+of one field.
+
+**A row** is the fixed field set a yard's columns map onto, the
+profile format's: `stock_number`, `vin`, `part_code`, `interchange`,
+`oe_number`, `grade`, `price`, `location` and `side`. Each is a string,
+trimmed of white space, or a number, kept as its literal; null and white
+space alone are absent. Any other member refuses the request at
+`/rows/<i>/<name>`, as an unknown field does everywhere. Anything else
+wrong with a row is reported with it, never a refusal: a row that is no
+object (`problems` pointer `""`), a field that is neither a string nor a
+number, and a `price` that is no non-negative decimal of whole cents
+(`/price`). A field reported there is absent when the row is scored.
+A **stock row** reads each field from its source's row: `vin`,
+`location` and `side` (a shelf's fitment key) from the row itself, the
+others from its `fields`, by name. A shelf row's part types are its
+fitment's type, or what its part reaches, on its catalog's spine; a yard
+row's vehicle is its decode, else its VIN, else its catalog vehicle and
+year, as a yard reads one ([Stock](#stock)). A source that cannot list
+its rows, a connector for now, is `unavailable` with the reason `this
+source cannot list its rows yet`, and the others are scored.
+
+**Each rule** of a profile, in its order, finds a row, holds, or cannot
+be decided for it:
+
+- `required` finds a row without its `field`; `one-of` one with none of
+  its `fields`; `placeholder` one whose `field` holds one of its
+  `values` (a price compared as a number, so `99999.00` is `99999`).
+- `unmapped-vehicle` finds a row whose vehicle reaches no entry of the
+  profile's vehicle vocabulary, or no vPIC model for `vpic`, through the
+  translation a VIN's `translate` makes (years and qualifiers checked
+  against its decode). A VIN that decodes to no vehicle reaches nothing.
+- `unmapped-part` reads the row by its own `field`, `part_code` or
+  `interchange`: when that field's vocabulary is the profile's part
+  vocabulary, the row's entry there must be listed with a mapping; else
+  the entry is translated through the spine into the profile's part
+  vocabulary (or onto its spine), and must reach one. A stock row without
+  the field is read by its own part types.
+- `not-carried` drops a row's `field`, never the row: the field is listed
+  in the verdict's `not_carried`.
+- `part_types` scopes a rule to rows whose part types, on the profile's
+  spine, include one: the ids a stock row has, and those its part code and
+  interchange reach through their vocabularies.
+
+A rule is **undecided** for a row, with `why`: `no-field`, an unmapped
+rule's row names nothing to reach its vehicle or part by (no VIN, no
+part code); `no-route`, the field is in no vocabulary the request names,
+or in one on another spine than the profile's; `no-part-type`, the rule
+is scoped to part types and the row reaches none on the profile's spine.
+A rule the profile did not make `required` cannot drop a row for lacking
+its field.
+
+**The verdict** is `dropped` when a rule finds the row, else `unknown`
+when one is undecided, else `accepted`. Unknown is never shown as either:
+a partner whose rules cannot be decided for a row says so. Each verdict
+lists every rule that drops the row, in the profile's order, the first
+being its **primary reason**, every undecided rule, the fields not
+carried, and the row's `vehicle` and `part` in the files the profile
+speaks: a vocabulary's `entries`, or a spine's (`spine`, vPIC's make and
+model for `vpic`). Its part is named by the first `unmapped-part` rule's
+field, else `part_code`.
+
+**Dollars.** A row counts its price, a whole number of cents, written
+with two decimals (`129.50`): $0 when it has none, and $0 for a profile
+whose placeholder rule finds its price, never the placeholder's value.
+A source declares itself **unpriced**: the request's own rows with
+`unpriced`, a stock file whose header declares `fields` without `price`.
+Its rows have no dollars, absent rather than $0, and no rule on price
+(`field` price, or price among `fields`) is scored for them, since the
+partner cannot judge a price there; each profile's `sources` lists those
+rules' reasons in `not_scored` for that source.
+
+**The scoreboard**, one per profile in `profiles`, is always over every
+row scored, whatever the page:
+
+- `parts`: the rows, `total`, `accepted`, `dropped` and `unknown`;
+  `dollars` the same over the priced sources' rows, absent when no source
+  of the request is priced.
+- `reasons`: each drop reason that dropped a row. A dropped row counts
+  once, under its primary reason: `parts` and `dollars` there sum exactly
+  to `parts.dropped` and `dollars.dropped`. Its other reasons count it
+  under their `also`, which is never summed into a total: fixing a primary
+  reason can expose the next. Ranked by `dollars`, then `parts`, then the
+  profile's order.
+- `undecided`: the rules that left a row unknown, counted and ranked the
+  same way over the unknown rows.
+- `not_carried`: each not-carried rule, with how many accepted rows had
+  its field.
+- `sources`: `parts` and `dollars` by source, in the answer's `sources`
+  order.
+
+**The answer** also has `sources` (the request's rows, kind `rows`,
+then each stock source, kind `file` or `live`, with its `version`,
+`as_of`, `priced`, how many `rows` were scored, and its `status`),
+`rows` (the page: each row's `source` for a stock row, its index `row`
+in its source, a stock row's `id`, its `fields` as read, its
+`problems`, and its `verdicts` in `profiles` order), `total`, `next`
+(absent on the last page and with `limit` 0), and what it was computed
+from: `vocabularies`, every file read, profiles among them, by name with
+its version, the same wherever it was loaded; `now`, `data_month` and
+`decoder_version`. A large source is read a page at a time, so the
+server holds one page of rows, never the source.
+
+With `testdata/vocab`, `testdata/vocab/profile` and
+`testdata/vocab/acceptance` loaded:
+
+```sh
+printf 'stock_number,vin,part_code,interchange,price,side\nA1,1D7RV1GT5AS123456,Fenders,IC-100,129.50,left\nA2,,Mystery Box,,12,\n' >rows.csv
+nitrovin --vocab testdata/vocab --vocab testdata/vocab/profile --vocab testdata/vocab/acceptance \
+  acceptance --part-code-vocabulary listing --interchange-vocabulary interchange rows.csv |
+  jq -c '.profiles[] | {name, parts, dollars, reasons: [.reasons[] | {reason, parts, dollars}]}'
+```
+
+```json
+{"name":"marketplace","parts":{"total":2,"accepted":1,"dropped":1,"unknown":0},"dollars":{"total":141.50,"accepted":129.50,"dropped":12.00,"unknown":0.00},"reasons":[{"reason":"no-vin-or-interchange","parts":1,"dollars":12.00},{"reason":"unmapped-category","parts":0,"dollars":0.00}]}
+{"name":"receiver","parts":{"total":2,"accepted":1,"dropped":1,"unknown":0},"dollars":{"total":141.50,"accepted":129.50,"dropped":12.00,"unknown":0.00},"reasons":[{"reason":"no-interchange","parts":1,"dollars":12.00}]}
+```
+
 ## C ABI (`libnitrovin`, `nitrovin.h`)
 
 Lean only: the library carries no data. The artifact is its own release asset,
@@ -1353,7 +1524,8 @@ nitrovin_t *nitrovin_open_vocab(const char *artifact_path,
                                 const char *const *vocab_paths, size_t n,
                                 char **err);
 
-/* request_json: one StdioRequest of any op (decode, translate, list, fit).
+/* request_json: one StdioRequest of any op (decode, translate, list, fit,
+   stocked, acceptance).
    Returns one StdioReply, exactly the line `nitrovin stdio` would write,
    without the newline. Never NULL. */
 char *nitrovin_decode(nitrovin_t *h, const char *request_json);
