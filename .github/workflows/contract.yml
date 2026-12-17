@@ -30,7 +30,12 @@
 # the page (TestPageDemoVPIC) and never in Load demo
 # (TestDemoVPICNotOffered); a bad VIN's page, which says what is wrong on
 # the vehicle's block, the plate and the candidates' head
-# (TestPageBadVIN); and the packages it runs built
+# (TestPageBadVIN); the inventory's inputs and the Demo Yard scored on the
+# server (TestInventoryInputs, TestInventoryDemoYard), a visitor's file
+# mapped and scored by the browser as the server scores it, read in the
+# shapes yard systems export (TestLibraryInventory,
+# TestLibraryInventoryFiles), and the same in the same Chrome, its rows
+# never sent (TestWorkerInventory); and the packages it runs built
 # for js/wasm. The
 # same decodes on the engine's output, and the CLI's decodes of the answer
 # key, need an artifact: import.yml's artifact job runs them.
@@ -121,6 +126,7 @@ jobs:
             "pkg/ui "{TestLibraryDemoFit,TestDemoPanel,TestPageFit,TestCatalogEntries,TestLibraryPageFit,TestPageStock,TestLibraryStockPage,TestPartTypePicker,TestPagePartMode,TestLibraryPartMode}
             "pkg/ui "{TestPageDemoVPIC,TestDemoVPICNotOffered,TestPageBadVIN}
             "pkg/nitrovin TestAcceptance" "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
+            "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles} "cmd/nitrovin TestWorkerInventory"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

@@ -17,6 +17,13 @@
 // - A file reaches it by postMessage from the page, never by a request: no
 //   file's bytes are ever sent to the server. A yard stock file's VINs
 //   alone go to the server's POST /v1/decode, once, as it loads.
+// - A visitor's inventory file (#429) reaches it the same way, and stays
+//   in IndexedDB. Its page (/ui/inventory?file=<name>), its column map's
+//   form and its removal are the module's alone, with a server-only file
+//   on the server too: they name a file only this browser holds. Scoring
+//   it sends the server its VINs, to POST /v1/decode, and no row. The
+//   Demo Yard and a stock source are the server's, so their pages are
+//   the server's answers, with JavaScript on or off.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -240,6 +247,10 @@ const PAGE = '/';
 const serverOnly = (config.server_only || []).length > 0;
 const MOVED = '/ui/translate';
 const DOWNLOAD = '/ui/files/catalog';
+// INVENTORY is the inventory's page, and INVENTORY_POSTS the forms that
+// change the browser's inventory files.
+const INVENTORY = '/ui/inventory';
+const INVENTORY_POSTS = ['/ui/inventory/map', '/ui/inventory/remove'];
 
 // fileName is the name a downloaded catalog is saved as.
 const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
@@ -277,8 +288,13 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request, { cacheName: CACHE }).then((r) => r || network(e.request)));
     return;
   }
-  if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove') {
+  if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove' || INVENTORY_POSTS.includes(url.pathname) ||
+    (url.pathname === INVENTORY && url.searchParams.has('file'))) {
     e.respondWith(own(e.request, () => serve(e.request)));
+    return;
+  }
+  if (url.pathname === INVENTORY) {
+    e.respondWith(network(e.request));
     return;
   }
   if (url.pathname === DOWNLOAD) {
@@ -378,6 +394,24 @@ self.addEventListener('message', (e) => {
     return;
   }
   const port = e.ports[0];
+  if (port && op === 'inventory') {
+    // {op: "inventory", name, data: ArrayBuffer}: a visitor's inventory
+    // file, kept in this browser; answered {done, ok, message, href}.
+    e.waitUntil((async () => {
+      try {
+        if (!(await current())) {
+          port.postMessage({ done: true, ok: false, message: stale() });
+          return;
+        }
+        await boot();
+        const r = await self.nitrovin.inventory(e.data.name, new Uint8Array(e.data.data));
+        port.postMessage({ done: true, ok: r.ok, message: !r.ok && outdated ? stale() : r.message, href: r.href || '' });
+      } catch (err) {
+        port.postMessage({ done: true, ok: false, message: outdated ? stale() : String(err) });
+      }
+    })());
+    return;
+  }
   if (port && op === 'release') {
     e.waitUntil(again().then(() => port.postMessage({ release: config.release, server: outdated })));
     return;

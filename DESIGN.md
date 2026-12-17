@@ -37,4 +37,4 @@ Each is a section of that name.
 - **Signature:** the VIN input, the plate's second mode, aluminum plates, vinyl
   tape, manila tags, thermal paper.
 - **Good enough:** what a card holds, the parts that fit, empty places, where
-  the brackets and lines run, dialogs, forms and inputs.
+  the brackets and lines run, dialogs, forms and inputs, the inventory page.

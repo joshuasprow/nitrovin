@@ -1,0 +1,147 @@
+{{/* The inventory (inventory.go, #429): its inputs, in the Vocabularies
+dialog and on /ui/inventory, and an input scored, a visitor's file with
+its column map first. The scored answer is plain, a table a profile, until
+the scoreboard (#430) replaces it. */}}
+
+{{/* inventory-inputs are the inventory's inputs: a visitor's own CSV,
+which needs the worker (Browser: drawn by it), the Demo Yard, and the
+server's stock sources, each scored by a GET that works without
+JavaScript; and the visitor's files this browser keeps. */}}
+{{define "inventory-inputs" -}}
+{{if or .Worker .DemoYard .Sources}}<section class="inventory-inputs" aria-labelledby="inventory-h">
+<h3 id="inventory-h">Inventory</h3>
+<div class="loaders">
+{{if .Browser}}<div class="load dropzone">
+<label for="inventory-file">Drop or choose an inventory .csv</label>
+<input type="file" id="inventory-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.MaxBytesValue}}" aria-describedby="inventory-file-hint">
+<p id="inventory-file-hint" class="hint">Stays in this browser, never uploaded: only its VINs go to the server, to be decoded · up to {{.MaxBytes}} and {{.MaxRows}} rows</p>
+</div>{{else if .Worker}}<p class="hint" id="inventory-needs-js">Your own inventory CSV loads here with JavaScript: it is read in this browser and never uploaded.</p>{{end}}
+{{if .DemoYard}}<form method="get" action="/ui/inventory" class="offer">
+<input type="hidden" name="demo" value="demo-yard">
+<button type="submit" id="score-demo-yard" aria-describedby="demo-yard-hint">Score the Demo Yard</button>
+<p id="demo-yard-hint" class="hint">An invented yard's export · every value invented</p>
+</form>{{end}}
+{{range $i, $s := .Sources}}<form method="get" action="/ui/inventory" class="offer">
+<input type="hidden" name="source" value="{{$s.Name}}">
+<button type="submit" aria-describedby="source-{{$i}}-hint">Score {{$s.Name}}</button>
+<p id="source-{{$i}}-hint" class="hint">Stock source on the server{{with $s.Version}} · {{.}}{{end}}{{with $s.StockCounts}}{{with .AsOf}} · as of {{.}}{{end}}{{end}}</p>
+</form>{{end}}
+</div>
+{{with .Files}}<div class="scroll"><table class="catalog inventories">
+<thead><tr><th scope="col">Your inventory</th><th scope="col">Holds</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>
+{{range .}}<tr><th scope="row"><a href="{{.Href}}">{{.Name}}</a></th><td>{{.RowsText}} rows, {{.SizeText}}, stored {{.Stored.Format "2006-01-02 15:04"}} UTC</td>
+<td><div class="actions"><form method="post" action="/ui/inventory/remove" hx-post="/ui/inventory/remove" hx-target="#browser-files" class="inline">
+<input type="hidden" name="file" value="{{.Name}}"><button type="submit">Remove<span class="visually-hidden"> {{.Name}}</span></button>
+</form></div></td></tr>
+{{end}}</tbody>
+</table></div>{{end}}
+</section>{{end}}
+{{- end}}
+
+{{define "inventory" -}}
+<h1>{{.Title}}</h1>
+<p><a href="/">VIN decoder</a></p>
+{{with .Inputs}}{{template "inventory-inputs" .}}{{end}}
+{{- with .What}}<p class="inventory-what">{{.}}{{if $.Invented}} Every value in it is invented.{{end}}</p>
+{{end}}
+{{- with .Read}}<p class="inventory-read" id="inventory-read">{{.Text}}</p>
+{{end}}
+{{- with .Map}}{{template "column-map" .}}{{end}}
+{{- with .Vocab}}{{if .Source}}<form method="get" action="/ui/inventory" class="filter">
+<input type="hidden" name="source" value="{{.Source}}">
+{{template "vocab-choice" .}}
+<button type="submit">Score</button>
+</form>{{end}}{{end}}
+{{- with .Error}}<p class="refusal" role="alert">{{.}}</p>
+{{end}}
+{{- with .Score}}{{template "score" .}}{{end}}
+{{- if .File}}<form method="post" action="/ui/inventory/remove" class="inline">
+<input type="hidden" name="file" value="{{.File}}"><button type="submit">Remove {{.File}} from this browser</button>
+</form>{{end}}
+{{- end}}
+
+{{/* vocab-choice is the part vocabularies the part codes and the
+interchange numbers are entries of. */}}
+{{define "vocab-choice" -}}
+{{$c := .}}<div class="field"><label for="vocab-part-code">Part codes are entries of</label>
+<select id="vocab-part-code" name="part_code"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.PartCode}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+<div class="field"><label for="vocab-interchange">Interchange numbers are entries of</label>
+<select id="vocab-interchange" name="interchange"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+{{- end}}
+
+{{/* column-map is a visitor's file's columns, each with its first values
+and the field it holds, guessed or kept for its header; the fields no
+column holds; the part vocabularies; and whether it carries prices. A
+press keeps the map for the file's header and scores the file. */}}
+{{define "column-map" -}}
+<form method="post" action="/ui/inventory/map" class="column-map">
+<input type="hidden" name="file" value="{{.File}}">
+{{with .Problem}}<p class="refusal" role="alert">{{.}}</p>
+{{end}}<div class="wide"><table>
+<caption>What each column holds{{if .Saved.IsZero}}, guessed{{else}}, kept for this header {{.Saved.Format "2006-01-02 15:04"}} UTC{{end}}</caption>
+<thead><tr><th scope="col">Column</th><th scope="col">First values</th><th scope="col">Holds</th></tr></thead>
+<tbody>
+{{range .Columns}}{{$col := .}}<tr><th scope="row"><label for="column-{{.Index}}">{{.Header}}</label></th>
+<td class="mono">{{range $i, $v := .Values}}{{if $i}}, {{end}}{{$v}}{{end}}</td>
+<td><select id="column-{{.Index}}" name="column" aria-describedby="column-{{.Index}}-how" data-how="{{.How}}">
+<option value=""{{if eq .Field ""}} selected{{end}}>Ignore</option>
+{{range .FieldsOffered}}<option value="{{.Field}}"{{if eq .Field $col.Field}} selected{{end}}>{{.Label}}</option>
+{{end}}</select> <span id="column-{{.Index}}-how" class="hint">{{.HowText}}</span></td></tr>
+{{end}}</tbody>
+</table></div>
+{{with .Unfilled}}<p id="unfilled">No column holds: {{range $i, $f := .}}{{if $i}}, {{end}}{{$f}}{{end}}.</p>
+{{end}}<div class="filter">
+{{template "vocab-choice" .Vocab}}
+<div class="field check"><span><input type="checkbox" id="map-unpriced" name="unpriced" value="true"{{if .Unpriced}} checked{{end}}> <label for="map-unpriced">It carries no prices</label></span></div>
+<button type="submit" id="score-map">Score</button>
+</div>
+</form>
+{{- end}}
+
+{{/* score is an acceptance's answer, plainly: a table a profile of its
+parts and dollars, then its drop reasons, ranked by dollars, each with its
+fix, the rules it could not decide, and the fields it does not carry; then
+the request and its answer, for an integrator. */}}
+{{define "score" -}}
+{{$s := .}}<section class="score" aria-labelledby="score-h">
+<h2 id="score-h">Scored: {{range $i, $src := .Sources}}{{if $i}}; {{end}}{{$s.SourceText $src}}{{end}}</h2>
+{{range .Profiles}}{{$p := .}}<section class="profile-score" aria-labelledby="profile-{{.Name}}">
+<h3 id="profile-{{.Name}}">{{.Name}} <span class="hint">{{.Version}}</span></h3>
+{{with .Note}}<p class="hint">{{.}}</p>
+{{end}}<div class="wide"><table class="counts">
+<thead><tr><th scope="col"><span class="visually-hidden">Of</span></th><th scope="col">Total</th><th scope="col">Accepted</th><th scope="col">Dropped</th><th scope="col">Unknown</th></tr></thead>
+<tbody>
+{{with .Dollars}}<tr><th scope="row">Dollars</th><td>{{.Total}}</td><td>{{.Accepted}}</td><td>{{.Dropped}}</td><td>{{.Unknown}}</td></tr>
+{{end}}<tr><th scope="row">Parts</th><td>{{$s.CountText .Parts.Total}}</td><td>{{$s.CountText .Parts.Accepted}}</td><td>{{$s.CountText .Parts.Dropped}}</td><td>{{$s.CountText .Parts.Unknown}}</td></tr>
+</tbody></table></div>
+{{with .Reasons}}<div class="wide"><table class="reasons">
+<caption>Why {{$p.Name}} drops parts, by dollars</caption>
+<thead><tr><th scope="col">Reason</th><th scope="col">Fix</th><th scope="col">Parts</th>{{if $p.Dollars}}<th scope="col">Dollars</th>{{end}}<th scope="col">Also</th></tr></thead>
+<tbody>
+{{range .}}<tr><th scope="row"><code>{{.Reason}}</code></th><td>{{.Fix}}</td><td>{{$s.CountText .Parts}}</td>{{if $p.Dollars}}<td>{{$p.DollarsOf .Dollars}}</td>{{end}}<td>{{$s.CountText .Also.Parts}}</td></tr>
+{{end}}</tbody></table></div>
+{{end}}{{with .Undecided}}<div class="wide"><table class="undecided">
+<caption>Rules {{$p.Name}} could not decide for a part</caption>
+<thead><tr><th scope="col">Reason</th><th scope="col">Fix</th><th scope="col">Parts</th>{{if $p.Dollars}}<th scope="col">Dollars</th>{{end}}</tr></thead>
+<tbody>
+{{range .}}<tr><th scope="row"><code>{{.Reason}}</code></th><td>{{.Fix}}</td><td>{{$s.CountText .Parts}}</td>{{if $p.Dollars}}<td>{{$p.DollarsOf .Dollars}}</td>{{end}}</tr>
+{{end}}</tbody></table></div>
+{{end}}{{with .NotCarried}}<div class="wide"><table class="not-carried">
+<caption>Fields {{$p.Name}} does not carry</caption>
+<thead><tr><th scope="col">Reason</th><th scope="col">Fix</th><th scope="col">Accepted parts with it</th></tr></thead>
+<tbody>
+{{range .}}<tr><th scope="row"><code>{{.Reason}}</code></th><td>{{.Fix}}</td><td>{{$s.CountText .Parts}}</td></tr>
+{{end}}</tbody></table></div>
+{{end}}</section>
+{{end}}<details class="more"><summary>The request and its answer</summary>
+<p>POST /v1/acceptance</p>
+<pre class="wrap">{{.Request}}</pre>
+<pre class="wrap">{{.Answer}}</pre>
+</details>
+</section>
+{{- end}}

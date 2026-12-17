@@ -127,14 +127,16 @@ var static = func() map[string]asset {
 
 // Pages is what the pages answer from, on the server and in the browser's
 // Service Worker alike. Info is GET /v1/info's answer, whose release
-// names the assets' URLs; Translate, List, Fit and Stocked answer as
-// /v1/translate, /v1/vocabularies, /v1/fit and /v1/stocked do.
+// names the assets' URLs; Translate, List, Fit, Stocked and Acceptance
+// answer as /v1/translate, /v1/vocabularies, /v1/fit, /v1/stocked and
+// /v1/acceptance do.
 type Pages interface {
 	Info() contract.Info
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
 	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
 	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
+	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
 }
 
 // loadInfoer is a Pages whose Info measures drift on its first call, which

@@ -535,6 +535,7 @@ vocab.js holds the worker in control to. */}}
 <p id="browser-status" class="hint" role="status" aria-live="polite">{{if .Worker}}Own files need JavaScript{{else}}Built without the browser translator: no own files{{end}}</p>
 <p id="load-status" role="status" aria-live="polite"></p>
 <div id="browser-files">
+{{template "inventory-inputs" .Inventory}}
 {{template "catalog" .Catalog}}
 </div>
 </section>

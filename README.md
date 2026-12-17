@@ -533,6 +533,18 @@ compiles its catalog in your browser; `nitrovin --vocab pkg/ui/demo
 serve` serves the same files
 ([The demo set](docs/vocabularies.md#the-demo-set)).
 
+The dialog's **Inventory** section scores an inventory against every
+partner's profile loaded, through acceptance (`/ui/inventory`). With the
+worker, it takes your own inventory CSV, picked or dropped on the page:
+the browser keeps it, guesses what each column holds from its header or
+its values, and lets you correct each guess, keeping your column map for
+that header; it scores the rows in the browser, so only their VINs reach
+the server, to be decoded. It offers the seed's **Demo Yard** on a server
+that loaded the seed (`nitrovin --vocab pkg/ui/demo --vocab
+pkg/ui/demo/seed serve`), and each stock source the server loaded; those
+score on the server, with JavaScript or without
+([The seed](docs/vocabularies.md#the-seed)).
+
 Each data release also carries `epa-vehicles.jsonl`, a vocabulary of the
 names EPA's fuel-economy data
 ([vehicles.csv](https://www.fueleconomy.gov/feg/download.shtml)) gives makes

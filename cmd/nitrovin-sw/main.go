@@ -12,6 +12,7 @@
 //	serve(method, url, hxRequest, hxHistoryRestore, body) → Promise<{status, headers, body}>
 //	load([{name, data: Uint8Array}], progress(text)) → Promise<{ok, message}>
 //	compile(file: File, progress(text)) → Promise<{ok, message}>
+//	inventory(name, data: Uint8Array) → Promise<{ok, message, href}>
 //	reset() → the Library is opened again on its next request
 //
 // The same module runs in the catalog compiler, compile.js, a dedicated
@@ -75,6 +76,16 @@ func main() {
 					return map[string]any{"ok": false, "message": err.Error()}, nil
 				}
 				return map[string]any{"ok": true, "message": msg}, nil
+			})
+		}),
+		"inventory": js.FuncOf(func(_ js.Value, a []js.Value) any {
+			name, data := a[0].String(), goBytes(a[1])
+			return promise(func() (any, error) {
+				href, msg, err := w.inventory(name, data)
+				if err != nil {
+					return map[string]any{"ok": false, "message": err.Error()}, nil
+				}
+				return map[string]any{"ok": true, "message": msg, "href": href}, nil
 			})
 		}),
 		"compile": js.FuncOf(func(_ js.Value, a []js.Value) any {
@@ -224,6 +235,19 @@ func (w *worker) load(picked []ui.Picked, progress func(string)) (string, error)
 		}
 	}
 	return "Loaded " + strings.Join(said, ", ") + ".", nil
+}
+
+// inventory keeps data, a visitor's inventory file picked as name, in
+// the browser (#429): its page, and what it kept.
+func (w *worker) inventory(name string, data []byte) (href, msg string, err error) {
+	if _, err := w.open(); err != nil {
+		return "", "", err
+	}
+	rec, err := w.lib.LoadInventory(name, data)
+	if err != nil {
+		return "", "", err
+	}
+	return rec.Href(), "Kept " + rec.Name + " (" + rec.RowsText() + " rows) in this browser.", nil
 }
 
 // reset drops the Library, which the next request opens again: the
@@ -588,6 +612,51 @@ func (disk) NewCatalog() (ui.CatalogWriter, error) {
 
 func (disk) RemoveCatalog() error {
 	_, err := call("removeCatalog")
+	return err
+}
+
+func (disk) Inventories() ([]ui.InventoryRecord, error) {
+	v, err := call("inventories")
+	if err != nil {
+		return nil, err
+	}
+	var out []ui.InventoryRecord
+	err = json.Unmarshal([]byte(js.Global().Get("JSON").Call("stringify", v).String()), &out)
+	return out, err
+}
+
+func (disk) InventoryText(name string) ([]byte, bool, error) {
+	v, err := call("inventoryText", name)
+	if err != nil || v.IsNull() || v.IsUndefined() {
+		return nil, false, err
+	}
+	return goBytes(v), true, nil
+}
+
+func (disk) PutInventory(rec ui.InventoryRecord, text []byte) error {
+	r, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	_, err = call("putInventory", js.Global().Get("JSON").Call("parse", string(r)), jsBytes(text))
+	return err
+}
+
+func (disk) RemoveInventory(name string) error {
+	_, err := call("removeInventory", name)
+	return err
+}
+
+func (disk) ColumnMap(key string) ([]byte, error) {
+	v, err := call("columnMap", key)
+	if err != nil || v.IsNull() || v.IsUndefined() {
+		return nil, err
+	}
+	return []byte(v.String()), nil
+}
+
+func (disk) PutColumnMap(key string, m []byte) error {
+	_, err := call("putColumnMap", key, string(m))
 	return err
 }
 

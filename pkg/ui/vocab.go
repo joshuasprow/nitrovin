@@ -73,6 +73,9 @@ func (h *Handler) pageRoutes() {
 	h.routes[filesPath] = h.files
 	h.routes[catalogPath] = h.download
 	h.posts[removePath] = h.remove
+	h.routes[inventoryPath] = h.inventory
+	h.posts[inventoryMapPath] = h.inventoryMap
+	h.posts[inventoryRemovePath] = h.inventoryRemove
 	for _, old := range []string{decodePath, translatePath, vocabPath, vocabulariesPath} {
 		h.routes[old] = h.moved
 	}
@@ -522,6 +525,9 @@ type filesPanel struct {
 	// ServerCatalog is the server's catalog, "" for none: while it has
 	// one, the browser compiles none.
 	ServerCatalog string
+	// Inventory is the inventory's inputs, a visitor's own file's loader
+	// and the files this browser keeps among them (#429).
+	Inventory inventoryInputs
 }
 
 // NoneStored reports whether the browser keeps no file.
@@ -543,7 +549,11 @@ func (h *Handler) panel() (filesPanel, error) {
 	if err != nil {
 		return filesPanel{}, err
 	}
-	p := filesPanel{Catalog: catalogTable{Rows: h.rows(cat), Manage: true}, Demo: h.demoPanel(), DataMonth: h.lib.Month(), Release: Release(h.lib.Info()), ServerCatalog: h.lib.ServerCatalog().Name}
+	in, err := h.inventoryInputsOf()
+	if err != nil {
+		return filesPanel{}, err
+	}
+	p := filesPanel{Catalog: catalogTable{Rows: h.rows(cat), Manage: true}, Demo: h.demoPanel(), DataMonth: h.lib.Month(), Release: Release(h.lib.Info()), ServerCatalog: h.lib.ServerCatalog().Name, Inventory: in}
 	if o := h.offered(); o != nil {
 		p.Offer = &offerView{Offer: o}
 		for _, f := range h.lib.Files() {

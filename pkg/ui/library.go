@@ -121,6 +121,8 @@ type Disk interface {
 	NewCatalog() (CatalogWriter, error)
 	// RemoveCatalog drops the browser's catalog.
 	RemoveCatalog() error
+	// InventoryDisk keeps a visitor's inventory files (#429).
+	InventoryDisk
 }
 
 // CatalogWriter is a compiled catalog being stored (Disk.NewCatalog):

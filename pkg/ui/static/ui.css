@@ -139,7 +139,7 @@ h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; }
 h3 { font: 900 12px var(--label-font); letter-spacing: .08em; text-transform: uppercase; margin: 1.5rem 0 .5rem; padding-bottom: .2rem; border-bottom: 3px solid var(--c-vds); }
 #ui-error:empty { display: none; }
 #ui-error { color: var(--bad); border-left: 4px solid var(--bad); padding-left: .6rem; margin-bottom: 1rem; }
-a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, pre:focus-visible, .hang:focus-visible, .pscroll:focus-visible, .receipt:focus-visible, .nonum-tape:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, pre:focus-visible, .hang:focus-visible, .pscroll:focus-visible, .receipt:focus-visible, .nonum-tape:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 /* A ring takes the colour of what it is drawn on (--ring, body): a
    control on a tag, on a print or on the plate, and one on label tape. A
    dialog's panel is the scheme's, wherever its markup is. */
@@ -160,7 +160,8 @@ code, pre, .mono { font-family: var(--cell-font); }
 button { --key: var(--metal); font: var(--type-key); letter-spacing: var(--track-key); text-transform: uppercase; padding: .45rem .9rem; cursor: pointer;
   color: var(--on-metal); text-shadow: 0 1px 0 rgb(255 255 255 / .8); background: var(--key); border: 1px solid var(--steel); border-radius: 3px; box-shadow: var(--raised); }
 button:active, button[aria-pressed=true], body:has(#vins:popover-open) .open-vins { --key: var(--alu-in); transform: translateY(2px); box-shadow: var(--pressed); }
-input[type=text], input[type=search] { font: inherit; padding: .35rem .5rem; box-sizing: border-box; color: var(--fg); background: var(--card-bg); border: 1px solid var(--steel); border-radius: 2px; box-shadow: inset 0 2px 3px rgb(0 0 0 / .18); }
+input[type=text], input[type=search], select { font: inherit; padding: .35rem .5rem; box-sizing: border-box; color: var(--fg); background: var(--card-bg); border: 1px solid var(--steel); border-radius: 2px; box-shadow: inset 0 2px 3px rgb(0 0 0 / .18); }
+select { max-width: 100%; min-height: 24px; }
 label { font-weight: 600; }
 
 /* The dialogs, popovers behind their buttons: a panel under a head of the
@@ -201,8 +202,19 @@ summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
 .wide, .scroll { overflow-x: auto; }
 /* A page's own table sits in a panel, as a note does: on the metal's edge
    and a soft shadow. */
-main > .wide { padding: .25rem 1rem 1rem; background: var(--card-bg); border: 2px solid var(--steel); border-radius: 4px; box-shadow: 0 3px 0 var(--steel-dark), 0 8px 16px rgb(0 0 0 / .25); }
+main > .wide, .column-map > .wide, .profile-score > .wide { padding: .25rem 1rem 1rem; background: var(--card-bg); border: 2px solid var(--steel); border-radius: 4px; box-shadow: 0 3px 0 var(--steel-dark), 0 8px 16px rgb(0 0 0 / .25); }
 .wide table { font-size: 13px; }
+caption { text-align: left; font-weight: 600; padding: .5rem 0; }
+
+/* The inventory (inventory.html, #429): its column map, a page's own
+   table and a filter's row of fields under it; the score, a table a
+   profile, plainly, until the scoreboard replaces it. */
+.column-map > .wide, .profile-score > .wide { margin: .5rem 0 1rem; }
+.column-map td.mono { overflow-wrap: break-word; min-width: 8rem; }
+.column-map .check { align-self: end; padding-bottom: .4rem; }
+.column-map .check label { font-weight: 400; }
+.inventory-read, .inventory-what { margin: .5rem 0; }
+table.counts td, table.reasons td:nth-child(n+3), table.undecided td:nth-child(n+3), table.not-carried td:nth-child(3) { font-family: var(--cell-font); white-space: nowrap; }
 
 /* The vocabularies (vocab.html). */
 .scroll { margin: .5rem 0 1rem; }
@@ -227,8 +239,8 @@ form.inline { display: inline; }
 section#browser.dropping #browser-files { outline: 2px dashed var(--link); outline-offset: 4px; }
 section#browser.dropping .dropzone { border-color: var(--link); }
 details.more { margin: .75rem 0; }
-form.filter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0; }
-form.filter .field { display: grid; gap: .25rem; }
+.filter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0; }
+.filter .field { display: grid; gap: .25rem; }
 
 /* ---- The diagram ------------------------------------------------------
    One grid of 17 columns holds the labels over the plate, the cells and

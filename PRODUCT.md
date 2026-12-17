@@ -87,7 +87,10 @@ Success is:
   plate is drawn as ADR 0027 has it.
 - The inventory input, the scoreboard and the entry view are built in
   slices ([#418](https://github.com/joshuasprow/nitrovin/issues/418)).
-  Until they land the page opens on the plate.
+  The inventory input is in the Vocabularies dialog: a visitor's own CSV,
+  kept in the browser, the seed's Demo Yard and a deployer's stock
+  sources, each scored on `/ui/inventory` in a plain table a partner
+  until the scoreboard lands. Until it does the page opens on the plate.
 - A visitor loads their own inventory and vocabulary files, EPA's
   vocabulary, or the seed data, each in one press.
 - Every view's state is in the URL, so a deep link reopens it.
