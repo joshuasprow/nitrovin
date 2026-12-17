@@ -511,7 +511,7 @@ func (l *Library) infoWith(drift bool) contract.Info {
 		var v contract.VocabularyFile
 		switch {
 		case h.catalog:
-			v = catalogFile(h)
+			v = catalogFile(h, s.set)
 			if v.Compiled != nil {
 				v.Compiled.DriftMonthDiffers = v.Compiled.DriftMonth != info.DataMonth
 			}

@@ -70,8 +70,10 @@ either, but `list` pages its fitment lines, so a catalog's header may say
 `"server_only": true` too (#443): it answers fit, stocked and acceptance
 as before, and `list` refuses it, as does its entries page at
 `/ui/vocabularies/<name>`. A catalog is server-only without the mark
-when its spine, vehicle vocabulary or `filed_under` vocabulary is, since
-its lines carry their ids and codes; `/v1/info` marks it
+when its spine, vehicle vocabulary or `filed_under` vocabulary is, or
+when its vehicles name an extension (`ext:<set>/<id>`) of a server-only
+extension set, since its lines carry their ids, codes and names;
+`/v1/info` marks it
 `"server_only": true` either way. Mark a file built from
 licensed data (an interchange catalog's names, a yard system's codes, a
 spine a licensed catalog defines): access control decides who opens the

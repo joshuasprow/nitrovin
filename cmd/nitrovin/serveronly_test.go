@@ -279,5 +279,13 @@ func TestServeServerOnlyCatalog(t *testing.T) {
 	if status, body := get("/v1/fit?from.fitment.type=mirror&from.fitment.number=MR-1001&from.fitment.side=left"); status != 200 || !strings.Contains(body, "MR-1001") {
 		t.Errorf("fit from the server-only catalog: %d\n%s", status, body)
 	}
+	// The pages ask nothing of its lines: part mode searches, and the fit
+	// card offers no way to them.
+	if status, body := get("/?from.fitment.number="); status != 200 || !strings.Contains(body, `name="part.find"`) {
+		t.Errorf("part mode over the server-only catalog: %d\n%s", status, body)
+	}
+	if status, body := get("/?from.vin=1HGCM82633A004352"); status != 200 || !strings.Contains(body, "parts-catalog has no") || strings.Contains(body, "/ui/vocabularies/parts-catalog") {
+		t.Errorf("the fit card of a vehicle the server-only catalog lacks: %d\n%s", status, body)
+	}
 	s.stop(t)
 }

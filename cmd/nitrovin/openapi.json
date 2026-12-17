@@ -1780,7 +1780,7 @@
                 },
                 "server_only": {
                   "const": true,
-                  "description": "Present, and true, for a vocabulary, extension set, spine or profile whose header marks it server-only (#440): it answers translate and fit here, and is never served by the file route, sent to a browser or paged by list. Present, and true, for a catalog (#443) its header marks server-only or whose spine, vehicle vocabulary or filed-under vocabulary is server-only: it answers fit, and list refuses its lines. Absent for every other file."
+                  "description": "Present, and true, for a vocabulary, extension set, spine or profile whose header marks it server-only (#440): it answers translate and fit here, and is never served by the file route, sent to a browser or paged by list. Present, and true, for a catalog (#443) its header marks server-only or whose spine, vehicle vocabulary or filed-under vocabulary is server-only, or whose vehicles name an extension of a server-only extension set: it answers fit, and list refuses its lines. Absent for every other file."
                 },
                 "release": {
                   "type": "string",

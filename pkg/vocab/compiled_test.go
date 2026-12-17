@@ -1146,10 +1146,12 @@ func TestCompiledFiledUnderLinked(t *testing.T) {
 
 // TestCompiledServerOnly: a catalog's "server_only" mark (#443) survives
 // compiling, an unmarked catalog compiles with no mark, and Set.ServerOnly
-// marks a catalog whose spine is server-only.
+// marks a catalog that is server-only through each file it links alone:
+// its spine, vehicle vocabulary, filed-under vocabulary, or an extension
+// set its vehicles name.
 func TestCompiledServerOnly(t *testing.T) {
-	// marked is testdata/vocab/fitment with the file of kind k marked.
-	marked := func(k Kind) []*File {
+	// marked is testdata/vocab/fitment with the file named name marked.
+	marked := func(name string) []*File {
 		t.Helper()
 		files, err := Open("../../testdata/vocab/fitment")
 		if err != nil {
@@ -1161,7 +1163,7 @@ func TestCompiledServerOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if f.Kind == k {
+			if f.Name == name {
 				head, rest, _ := strings.Cut(string(b), "\n")
 				b = []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
 			}
@@ -1186,14 +1188,44 @@ func TestCompiledServerOnly(t *testing.T) {
 	if s := set(swapCatalog(t, plain, compile(t, fixtureMonth{}, plain))); s.Catalog().File().ServerOnly || s.ServerOnly("parts-catalog") {
 		t.Error("an unmarked compiled catalog is server-only")
 	}
-	catalog := marked(KindCatalog)
+	catalog := marked("parts-catalog")
 	if !set(catalog).ServerOnly("parts-catalog") {
 		t.Error("a marked JSON Lines catalog is not server-only")
 	}
 	if s := set(swapCatalog(t, catalog, compile(t, fixtureMonth{}, catalog))); !s.Catalog().File().ServerOnly || !s.ServerOnly("parts-catalog") {
 		t.Error("compiling lost the catalog's server-only mark")
 	}
-	if s := set(marked(KindSpine)); !s.ServerOnly("parts-catalog") || s.Catalog().File().ServerOnly {
-		t.Error("a catalog on a server-only spine is not server-only, or was marked itself")
+	for _, name := range []string{"part-types", "catalog-models", "part-codes"} {
+		s := set(marked(name))
+		if !s.ServerOnly("parts-catalog") || s.Catalog().File().ServerOnly {
+			t.Errorf("a catalog linking a server-only %s alone is not server-only, or was marked itself", name)
+		}
+	}
+
+	// A vpic catalog naming an extension of a server-only extension set.
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"types.jsonl":    `{"format":1,"kind":"spine","name":"types","version":"1"}` + "\n" + `{"id":"mirror","name":"Mirror"}` + "\n",
+		"classics.jsonl": `{"format":1,"kind":"extension-set","name":"classics","version":"1","server_only":true}` + "\n" + `{"id":"packard","make_name":"Packard"}` + "\n",
+		"ext.jsonl":      `{"format":1,"kind":"catalog","name":"ext-catalog","version":"1","spine":"types","vehicles":"vpic"}` + "\n" + `{"fitment":{"type":"mirror","number":"M-1"},"applications":[{"vehicle":{"ext":"ext:classics/packard"},"options":""}]}` + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !set(files).ServerOnly("ext-catalog") {
+		t.Error("a catalog naming a server-only extension set's vehicles is not server-only")
+	}
+	for _, f := range files {
+		if f.Name == "classics" {
+			f.ServerOnly = false
+		}
+	}
+	if set(files).ServerOnly("ext-catalog") {
+		t.Error("a catalog on published files is server-only")
 	}
 }

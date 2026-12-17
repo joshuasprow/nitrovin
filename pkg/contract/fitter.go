@@ -1717,22 +1717,6 @@ func (f Fitter) List(req ListRequest) (List, error) {
 	if f.Set.ServerOnly(req.Of) {
 		return List{}, NewProblem(InvalidRequest, "/of", fmt.Sprintf("catalog %q is server-only: it answers fit on this nitrovin, and list never pages its lines", req.Of))
 	}
-	return f.lines(req)
-}
-
-// ListAll is List without the server-only rule (#440, #443): the server's
-// own pages read it, for what one answer of theirs carries, never a
-// surface a caller pages through.
-func (f Fitter) ListAll(req ListRequest) (List, error) {
-	if f.Catalog == nil || req.Of == "" || req.Of != f.Catalog.Info().Name {
-		return f.Translator.ListAll(req)
-	}
-	return f.lines(req)
-}
-
-// lines pages through the loaded catalog's fitment lines, as List
-// describes.
-func (f Fitter) lines(req ListRequest) (List, error) {
 	info := f.Catalog.Info()
 	fields := []string{"make", "model", "ext"}
 	if info.Vehicles != vocab.Reserved {

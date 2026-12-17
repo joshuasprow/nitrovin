@@ -579,7 +579,8 @@ A vocabulary, extension set, spine or profile whose header says
 never leaves it as a file, by the file route, the browser or `list`.
 `/v1/info` still names it. A catalog and stock are never published anyway;
 a catalog may still be server-only (#443), marked or on a server-only
-spine, vehicle or filed-under vocabulary, and `list` then refuses its lines.
+spine, vehicle or filed-under vocabulary or on a server-only extension set's
+vehicles, and `list` then refuses its lines.
 _Avoid_: private, hidden, secret, restricted
 
 **Reason code**:
