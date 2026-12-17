@@ -669,9 +669,12 @@ from `/ui/landing/lanes`, drags them and narrows a long choice as it is
 typed. `/ui/landing/request.json` and `/ui/yard/request` serve the bodies
 its request popovers POST. The worker's config says whether the server
 opens `/` on it (`landing`), and the worker then sends it to the server
-but for a visitor's file. `TestLanding`, `TestLandingLanes`,
-`TestLandingVehicles` and `TestLibraryLanding` (`pkg/ui`) hold its figures
-to acceptance's, its moves, filter and `no-decode` part; `TestLanding`
+but for a visitor's file, and a bare `/` once the browser holds an
+inventory file. The Demo Yard is scored once while the server runs; a
+stock source's landing is the lanes alone. `TestLanding`,
+`TestLandingLanes`, `TestLandingSource`, `TestLandingVehicles` and
+`TestLibraryLanding` (`pkg/ui`) hold its figures to acceptance's, its
+moves, filter, ids, bounds and `no-decode` part; `TestLanding`
 (`cmd/nitrovin`) runs it in Chrome with JavaScript and without, axe
 auditing each state at 1280 and 390 px.
 

@@ -29,7 +29,11 @@
 //   is the server's when the server opens / on an inventory of its own
 //   (config.landing): it scores the server's Demo Yard or stock against
 //   the server's profiles. On a visitor's file (file=) it is the
-//   module's, as that file's inventory page is.
+//   module's, as that file's inventory page is, and so is a bare / once
+//   this browser holds an inventory file: it opens on that file, its
+//   choices linking the other files and the server's Demo Yard. On a
+//   server with no landing, a landing the module drew asks the module
+//   for its redraws too.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
 //   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
@@ -298,6 +302,9 @@ const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
 const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/yard/request'];
 const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));
 
+// heldInventories is how many inventory files this browser holds.
+const heldInventories = () => self.nitrovinDisk.inventories().then((fs) => fs.length, () => 0);
+
 // fileName is the name a downloaded catalog is saved as.
 const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
 
@@ -326,12 +333,25 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   const landing = (url.pathname === PAGE && [...url.searchParams.keys()].every(landingKey)) || LANDING_PATHS.includes(url.pathname);
-  if (landing && !url.searchParams.has('file') && (config.landing || url.pathname !== PAGE)) {
+  if (INVENTORY_POSTS.includes(url.pathname) || ((url.pathname === INVENTORY || landing) && url.searchParams.has('file'))) {
+    e.respondWith(kept(e.request, () => serve(e.request)));
+    return;
+  }
+  if (landing && config.landing) {
+    // A bare / opens on the visitor's own file once this browser holds
+    // one, as the module draws it, with the server's Demo Yard and the
+    // other files a press away; else the landing is the server's.
+    if (url.pathname === PAGE && url.search === '') {
+      e.respondWith(heldInventories().then((n) => (n > 0 ? own(e.request, () => serve(e.request)) : network(e.request))));
+      return;
+    }
     e.respondWith(network(e.request));
     return;
   }
-  if (INVENTORY_POSTS.includes(url.pathname) || ((url.pathname === INVENTORY || landing) && url.searchParams.has('file'))) {
-    e.respondWith(kept(e.request, () => serve(e.request)));
+  if (landing && url.pathname !== PAGE) {
+    // On a server with no landing of its own, a landing is one this
+    // browser drew (below), so its redraws are the module's too.
+    e.respondWith(storedNames().then((stored) => (stored.size > 0 ? own(e.request, () => serve(e.request)) : network(e.request))));
     return;
   }
   if (outdated) {

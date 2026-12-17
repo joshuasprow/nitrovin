@@ -275,9 +275,11 @@ type Handler struct {
 	errorTexts  map[int]string
 	// stock is the VINs menu's stocked vehicles, kept (stocked.go).
 	stock stockedCache
-	// yard is the Demo Yard, read on first need (vehicles.go); nil in the
-	// browser, which never scores it.
-	yard func() (*yardData, error)
+	// yard is the Demo Yard, read on first need, and yardScore its
+	// acceptance, scored once (vehicles.go); both nil in the browser,
+	// which never scores it.
+	yard      func() (*yardData, error)
+	yardScore func() (*yardScored, error)
 	// candidates is how many candidates the page shows at a time,
 	// candidatesPage when 0, and vehicles how many of a part's vehicles,
 	// vehiclesPage when 0.
@@ -317,6 +319,7 @@ type view struct {
 func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, errorTexts: b.ErrorTexts(), log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
+	h.yardScore = sync.OnceValues(h.scoreYard)
 	h.pageRoutes()
 	return h
 }

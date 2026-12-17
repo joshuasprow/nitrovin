@@ -297,6 +297,61 @@ func TestLandingLanes(t *testing.T) {
 	if !strings.Contains(laneOf(decode, "yard"), `name="f.vin" value=""`) {
 		t.Error("the part that needs its trim or engine has a VIN")
 	}
+
+	// The yard's lane, read from a partner, holds two part lists, each a
+	// choice: every element id stays the page's own.
+	for _, row := range []string{"1", "423"} {
+		page := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=demo-ymm-marketplace,yard,demo-interchange,demo-aces-shaped")
+		seen := map[string]bool{}
+		for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+			if seen[m[1]] {
+				t.Errorf("row %s, the yard read from the marketplace: id %q twice", row, m[1])
+			}
+			seen[m[1]] = true
+		}
+		if n := strings.Count(laneOf(page, "yard"), `<details class="choice"`); n != 2 {
+			t.Errorf("row %s: the yard's lane holds %d choices; want its part code's and its interchange number's", row, n)
+		}
+	}
+
+	// What the query asks is checked before anything is scored.
+	for target, want := range map[string]int{
+		"/?demo=demo-yard&row=-1":                                       http.StatusBadRequest,
+		"/?demo=demo-yard&row=x":                                        http.StatusBadRequest,
+		"/?demo=demo-yard&row=2000":                                     http.StatusNotFound,
+		"/?demo=demo-yard&f.vin=" + strings.Repeat("A", maxLaneValue+1): http.StatusBadRequest,
+		"/?demo=demo-yard&filter.yard.demo-yard-codes=" + strings.Repeat("A", maxLaneValue+1): http.StatusBadRequest,
+		lanesPath + "?demo=demo-yard&f.part_code=" + strings.Repeat("A", maxLaneValue+1):      http.StatusBadRequest,
+	} {
+		if status, _, _ := response(t, h, "GET", target, nil); status != want {
+			t.Errorf("GET %.80s: %d; want %d", target, status, want)
+		}
+	}
+	// The last row is read directly.
+	if last := get(t, h, "/?demo=demo-yard&row=1999"); !strings.Contains(laneOf(last, "yard"), `name="f.stock_number"`) {
+		t.Error("row 1999 opens on no part")
+	}
+}
+
+// TestLandingSource (#430): a stock source's landing is the lanes alone,
+// scored on no visit: a source may be a live connector. Its counts are
+// on its inventory page, one press away, and it opens on no row.
+func TestLandingSource(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, true)
+	body := get(t, h, "/?source=demo-yard-stock")
+	if got := laneOrderOf(body); len(got) != 4 || got[0] != "yard" {
+		t.Fatalf("the source's lanes: %q", got)
+	}
+	if strings.Contains(body, `<section class="ready" aria-labelledby="ready-h">`+"\n"+`<div class="sec-head">`+"\n"+`<h2 id="ready-h">Ready to send, partner by partner</h2>`+"\n"+`<p>All `) || strings.Contains(body, `class="card"`) {
+		t.Error("a stock source's landing draws counts")
+	}
+	if !strings.Contains(body, `<a href="/ui/inventory?source=demo-yard-stock">Score every part of stock source demo-yard-stock</a>`) {
+		t.Error("a stock source's landing does not link its counts")
+	}
+	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
+		t.Errorf("a stock source's row: %d; want 400", status)
+	}
 }
 
 // TestLandingVehicles (#430): the Demo Yard's vehicles, a card each with
@@ -395,5 +450,17 @@ func TestLibraryLanding(t *testing.T) {
 	}
 	if !strings.Contains(mine, `<strong>my-yard.csv</strong>`) {
 		t.Error("the landing does not name the file")
+	}
+	// Nothing on it sends the file, or its name, to the server.
+	if strings.Contains(mine, landingRequestPath) {
+		t.Error("the file's landing offers a command that sends the file to the server")
+	}
+	// A bare / in the browser opens on the visitor's file, with the
+	// server's Demo Yard a press away.
+	home := get(t, h, "/")
+	for _, want := range []string{`<strong>my-yard.csv</strong>`, `<a href="/?demo=demo-yard">The Demo Yard <small>invented</small></a>`, `<a href="/?file=my-yard.csv" aria-current="page">my-yard.csv`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the browser's / lacks %s", want)
+		}
 	}
 }

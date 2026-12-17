@@ -1050,7 +1050,8 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	key := s.ID + "." + t.Name
 	field := pickPrefix + key
 	pick := c.picks.Get(field)
-	dom := strings.ReplaceAll(s.ID, ".", "-") + "-" + kind
+	// The slot's own: the yard's lane holds two part lists, each a choice.
+	dom := strings.ReplaceAll(s.ID+"-"+t.Name, ".", "-") + "-" + kind
 	ch := &choiceView{Field: field, What: pluralWords(strings.ToLower(t.label())), ListID: dom + "-opts", N: len(entries)}
 	for i, e := range entries {
 		chip := chipView{ID: fmt.Sprintf("%s-%d", dom, i), Value: entryKey(t.Fields, e.Entry), Text: entryText(t.Fields, e.Entry), Name: e.Name}
@@ -1332,22 +1333,29 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 	if input == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin offers no inventory to score."}
 	}
-	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))}
-	var row *contract.AcceptanceRowResult
-	if !hasFields(q) {
-		req = input.req
-		req.Limit = contract.Value(landingPage)
-	}
-	a, err := h.p.Acceptance(r.Context(), req)
-	if err != nil {
+	if err := checkLaneValues(q); err != nil {
 		return view{}, err
 	}
-	if !hasFields(q) {
-		if at := pickHero(a.Rows, -1); at >= 0 {
-			row = &a.Rows[at]
+	var row *contract.AcceptanceRowResult
+	var profiles []contract.AcceptanceProfile
+	if hasFields(q) {
+		// The fields are the part: only the profiles are needed.
+		a, err := h.p.Acceptance(r.Context(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
+		if err != nil {
+			return view{}, err
+		}
+		profiles = a.Profiles
+	} else {
+		s, err := h.landingScore(r.Context(), input, -1)
+		if err != nil {
+			return view{}, err
+		}
+		profiles = s.profiles
+		if at := pickHero(s.rows, -1); at >= 0 {
+			row = &s.rows[at]
 		}
 	}
-	lv, loc, err := h.newLanes(r, q, input, a.Profiles, row, lanesPath)
+	lv, loc, err := h.newLanes(r, q, input, profiles, row, lanesPath)
 	if err != nil {
 		return view{}, err
 	}

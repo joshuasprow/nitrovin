@@ -52,8 +52,9 @@ These parts of ADR 0030 no longer hold:
   arrangement. A partner's card leads with the parts ready to send, then
   the list-price dollars ready, and opens "What would make N more ready":
   each fix the profile names, its parts, and a few of them to open.
-- **"A row drills down into the VIN plate, part-number mode, or a view of
-  one vocabulary entry."** A part opens in the lanes (`?row=`), and a
+- **"A row of it opens the plate with its VIN, part-number mode with its
+  part or interchange number, or, once it is built, a view of one
+  vocabulary entry."** A part opens in the lanes (`?row=`), and a
   vehicle on its own page (`?vehicle=<VIN>`). The plate and part-number
   mode are tools beside the landing, in its header.
 - **The fix list export.** No CSV is exported. The fixes are on the page,
@@ -89,9 +90,17 @@ for `/` with no question of the plate's.
 - **The worker rule.** On a server whose landing opens on its own
   inventory, the landing is the server's answer: it scores the server's
   Demo Yard or stock against the server's profiles. On a visitor's file
-  (`file=`) it is the worker's, as that file's inventory page is. On a
-  server with no inventory of its own, `/` is the plate, and ADR 0027's
-  worker rule holds for it unchanged.
+  (`file=`) it is the worker's, as that file's inventory page is, and so
+  is a bare `/` once the browser holds an inventory file: it opens on that
+  file, with the server's Demo Yard and the other files one press away.
+  On a server with no inventory of its own, `/` is the plate, and ADR
+  0027's worker rule holds for it unchanged.
+- **What a visit costs.** The Demo Yard and the profiles cannot change
+  while the server runs (ADR 0011), so its acceptance, the whole yard's
+  and each vehicle's, is scored once, on first need, and every later `/`
+  computes only the lanes. A stock source may be a live connector, so its
+  landing scores nothing: it is the lanes alone, and its counts are on its
+  inventory page, one press away.
 
 Everything else of ADR 0027 still holds for the plate's pages: the six
 groups, the server drawing and the script asking again, the one real field,

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -118,6 +119,56 @@ func (h *Handler) readYard() (*yardData, error) {
 		return nil, err
 	}
 	return y, nil
+}
+
+// yardScored is the Demo Yard's acceptance, scored once (Handler.yardScore):
+// the whole yard's answer with every row, and each vehicle's own answer,
+// by group key. Neither can change while the server runs: the yard is
+// the build's, and the profiles and vocabularies are loaded once (ADR
+// 0011).
+type yardScored struct {
+	answer contract.Acceptance
+	groups map[string]contract.Acceptance
+}
+
+// theYardScore is the Demo Yard scored, on first need.
+func (h *Handler) theYardScore() (*yardScored, error) {
+	if h.yardScore == nil {
+		return nil, &pageError{Status: http.StatusNotFound, Message: "The Demo Yard is the server's: this browser holds none."}
+	}
+	return h.yardScore()
+}
+
+// scoreYard scores the Demo Yard: every row, a page at a time, and each
+// vehicle's rows alone, the request its figures name (yardRequestPath).
+func (h *Handler) scoreYard() (*yardScored, error) {
+	y, err := h.theYard()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	req := contract.AcceptanceRequest{Rows: y.rows, Vocabularies: demoYardVocabularies, Limit: contract.Value(landingPage)}
+	a, err := h.p.Acceptance(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	for next := a.Next; next != ""; {
+		req.After = next
+		b, err := h.p.Acceptance(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		a.Rows, next = append(a.Rows, b.Rows...), b.Next
+	}
+	a.Next = ""
+	s := &yardScored{answer: a, groups: make(map[string]contract.Acceptance, len(y.groups))}
+	for i := range y.groups {
+		g := &y.groups[i]
+		if s.groups[g.Key], err = h.p.Acceptance(ctx, y.request(g)); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 // group is the group keyed key, nil for none.
@@ -370,10 +421,11 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values) (*vehiclesView, err
 
 // card scores g's rows and draws its card.
 func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedName, figs *yardFigs, g *yardGroup) (vehicleCard, error) {
-	a, err := h.p.Acceptance(r.Context(), y.request(g))
+	ys, err := h.theYardScore()
 	if err != nil {
 		return vehicleCard{}, err
 	}
+	a := ys.groups[g.Key]
 	n := names[g.Key]
 	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(g.Key), Parts: len(g.Rows)}
 	for i, p := range a.Profiles {
@@ -416,10 +468,8 @@ type landingNav struct {
 // partnerCol is one partner's column: the vehicle in its language and its
 // parts ready.
 type partnerCol struct {
-	Name, Note   string
+	Name         string
 	Vehicle      []nameKV
-	VehicleFix   string
-	VehicleFig   *yardFig
 	Ready, Total int
 	Dollars      string
 	Fig          *yardFig
@@ -504,10 +554,11 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	}
 	figs := &yardFigs{origin: requestOrigin(r)}
 	req := y.request(g)
-	a, err := h.p.Acceptance(r.Context(), req)
+	ys, err := h.theYardScore()
 	if err != nil {
 		return view{}, err
 	}
+	a := ys.groups[key]
 	info := h.info()
 	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, g)
 	if err != nil {
@@ -531,8 +582,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		label = "the parts with no VIN"
 	}
 	for i, pr := range a.Profiles {
-		kind, _ := partnerKind(pr.Note)
-		col := partnerCol{Name: pr.Name, Note: kind, Ready: pr.Parts.Accepted, Total: pr.Parts.Total}
+		col := partnerCol{Name: pr.Name, Ready: pr.Parts.Accepted, Total: pr.Parts.Total}
 		var dollars *contract.Dollars
 		if pr.Dollars != nil {
 			col.Dollars = wholeMoney(pr.Dollars.Accepted) + " of " + wholeMoney(pr.Dollars.Total) + " list"
@@ -542,22 +592,11 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			profileJQ(pr.Name)+" | {parts: .parts.accepted, of: .parts.total, dollars: .dollars.accepted}",
 			map[string]any{"parts": pr.Parts.Accepted, "of": pr.Parts.Total, "dollars": dollars})
 		// The vehicle in the partner's language: the first row that
-		// reaches it, else the first vehicle rule's fix.
-		for ri, row := range a.Rows {
+		// reaches it.
+		for _, row := range a.Rows {
 			if kv := entriesKV(row.Verdicts[i].Vehicle); len(kv) > 0 {
 				col.Vehicle = kv
-				col.VehicleFig = figs.add("This vehicle in "+pr.Name+"'s language", key,
-					".rows["+strconv.Itoa(ri)+"].verdicts[] | select(.profile == "+strconv.Quote(pr.Name)+") | .vehicle", row.Verdicts[i].Vehicle)
 				break
-			}
-		}
-		if col.Vehicle == nil {
-			for _, row := range a.Rows {
-				for _, hit := range append(slices.Clone(row.Verdicts[i].Reasons), row.Verdicts[i].Undecided...) {
-					if hit.Field == "vin" && col.VehicleFix == "" {
-						col.VehicleFix = hit.Fix
-					}
-				}
 			}
 		}
 		p.Partners = append(p.Partners, col)

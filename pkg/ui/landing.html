@@ -112,6 +112,13 @@ describes it. */}}
 {{end}}</div>
 </section>{{end}}
 
+{{with .ScoreHref}}<section class="ready" aria-labelledby="ready-h">
+<div class="sec-head">
+<h2 id="ready-h">Ready to send, partner by partner</h2>
+<p>A stock source is read where it is loaded, so it is scored when you ask, not on every visit. <a href="{{.}}">Score every part of {{$.Input.Label}}</a>.</p>
+</div>
+</section>{{end}}
+
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
 </main>
 <footer class="foot">
@@ -252,15 +259,13 @@ each figure's path in the answer. */}}
 {{with .Body}}<h4>The request</h4>
 <pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 {{with .BodyHref}}<p>The body is long: <a href="{{.}}">download request.json</a>, every row, its columns mapped to row fields.</p>{{end}}
-<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.Curl}}</code></pre>
-<h4>MCP</h4>
-<pre tabindex="0"><code>{{.MCP}}</code></pre>
+{{with .Curl}}<h4>HTTP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
+{{with .MCP}}<h4>MCP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 {{with .Figures}}<h4>Where each figure is in the answer</h4>
 <table class="figs"><thead><tr><th scope="col">Figure</th><th scope="col">Path (jq)</th></tr></thead>
 <tbody>{{range .}}<tr><td>{{.What}}</td><td><code>{{.Path}}</code></td></tr>{{end}}</tbody></table>{{end}}
-{{with .Links}}<h4>Also asked</h4>
-<ul>{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
 </div>
 {{- end}}
 

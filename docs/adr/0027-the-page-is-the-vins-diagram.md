@@ -1,5 +1,5 @@
 ---
-status: accepted; superseded for `/` by ADR 0031, it holds for `/?from.vin=`
+status: accepted; superseded by ADR 0031 for `/` when the server or browser has an inventory; it holds for `/?from.vin=`
 ---
 
 # The page is the VIN's diagram, and takes a VIN alone

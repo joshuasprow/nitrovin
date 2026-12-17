@@ -151,6 +151,22 @@ func TestWorkerInventory(t *testing.T) {
 	if at := tb.at(); at != "/ui/inventory?file=my-yard.csv" {
 		t.Fatalf("after the pick: at %s", at)
 	}
+	// Home, with a file held: the worker opens / on the file (#430),
+	// its choices the Demo Yard and the file, and the server never
+	// draws it.
+	since := len(wire.all())
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.wait("section.lanes")
+	if s := tb.html(".scoring"); !strings.Contains(s, "<strong>my-yard.csv</strong>") || !strings.Contains(s, `href="/?demo=demo-yard"`) || !strings.Contains(s, `href="/?file=my-yard.csv"`) {
+		t.Errorf("/ with a file held:\n%s", s)
+	}
+	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" || strings.HasPrefix(r.target, "/ui/landing/") }) {
+		t.Error("/ with a file held: the server drew it; want the worker")
+	}
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
+	tb.wait(`.choices a[href="/?demo=demo-yard"][aria-current]`)
+	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory?file=my-yard.csv"))
+	tb.wait("#score-h")
 	header := eval[[]string](tb, `[...document.querySelectorAll(".column-map tbody th label")].map(l => l.textContent)`)
 	got := columns(tb)
 	for i, hdr := range header {

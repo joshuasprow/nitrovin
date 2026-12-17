@@ -37,9 +37,20 @@ The ground rules below bind those pages too.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
-  worker draws it, as it draws that file's inventory page. The plate's
-  pages are the worker's whenever the browser holds a file (ADR 0027). A
-  visitor's file is never uploaded.
+  worker draws it, as it draws that file's inventory page, and a bare `/`
+  too once the browser holds an inventory file: it opens on that file.
+  The plate's pages are the worker's whenever the browser holds a file
+  (ADR 0027). A visitor's file is never uploaded, and nothing on its
+  landing offers a command that would send it or its name.
+- **A visit costs the lanes.** The Demo Yard's acceptance, the whole
+  yard's and each vehicle's, is scored once while the server runs; a part
+  asked for by `row=` is read from it, and a `row` that is no number from
+  0 is refused before anything is scored. A visitor's file is scored in
+  the browser at each load. A stock source, which may be a live
+  connector, is never scored by the landing: its landing is the lanes
+  alone, and "Score every part of …" opens its inventory page, where it is
+  scored on request. A lane's field, a pick or a filter longer than 256
+  bytes is refused (400).
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   its `/v1` call, its MCP call and the figure's path in the answer (jq).
@@ -58,7 +69,8 @@ One column, at most 80 rem wide, in this order:
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
    another part (one ready everywhere, one that needs a fix, one that
    needs its trim or engine).
-4. **Ready to send, partner by partner**: a card per partner.
+4. **Ready to send, partner by partner**: a card per partner; for a stock
+   source, a link to its counts on its inventory page instead.
 5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard only.
 6. **The foot**: Developers, which opens the whole inventory's request,
    and the release and data month.

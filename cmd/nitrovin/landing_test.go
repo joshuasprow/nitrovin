@@ -110,6 +110,22 @@ func TestLanding(t *testing.T) {
 		tb.wait(`.lane.st-decode[data-lane="demo-aces-shaped"]`)
 		audit(tb, "the part that needs its trim or engine", `.lane.st-decode[data-lane="demo-aces-shaped"]`)
 
+		// The yard read from the marketplace holds two choices; a click
+		// on an option's words picks that option, in its own choice.
+		yard := `.lane[data-lane="yard"]`
+		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=1&lanes=demo-ymm-marketplace,yard,demo-interchange,demo-aces-shaped"))
+		tb.wait(yard + " details.choice")
+		if n := tb.count(yard + " details.choice"); n != 2 {
+			t.Fatalf("the yard's lane holds %d choices; want 2", n)
+		}
+		tb.do(chromedp.Click(chromedp.CSS(yard+" .slot:nth-child(1) details.choice > summary")), chromedp.Click(chromedp.CSS(yard+" .slot:nth-child(2) details.choice > summary")))
+		tb.wait(yard + ` details.choice[open] input[name="pick.yard.demo-interchange-parts"]`)
+		tb.do(chromedp.Click(chromedp.CSS(yard + ` label.opt:has(input[name="pick.yard.demo-interchange-parts"]) .chip-v`)))
+		if n := tb.count(yard + ` input[name="pick.yard.demo-interchange-parts"]:checked`); n != 1 || tb.count(yard+` input[name="pick.yard.demo-yard-codes"]:checked`) != 0 {
+			t.Errorf("a click on an interchange number: %d of them checked, and a part code checked too: %t", n, tb.count(yard+` input[name="pick.yard.demo-yard-codes"]:checked`) != 0)
+		}
+		audit(tb, "the yard read from a partner, both its choices open", yard+" details.choice")
+
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(".vcard h3 a")))
