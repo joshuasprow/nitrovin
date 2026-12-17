@@ -781,7 +781,7 @@ synthetic source:
 | `dsn_env` | the environment variable holding the DSN (`postgres://user:password@host/db` or `key=value` form, with libpq's `PG*` variables and `.pgpass` as defaults). The file carries no secret, and no answer, `/v1/info` included, shows a DSN, host or user |
 | `statement_timeout_ms` | each query's bound, default 1000 |
 | `connect_timeout_ms` | each connection's bound, default 2000 |
-| `max_connections` | the most connections held open at once, default 4 |
+| `max_connections` | the most connections held open at once, default 4; acceptance's readings take at most all but one of them (one when it is 1) |
 
 A connector's header has no `as_of` and no `release`: its rows carry
 their own. Any line after the header, and any other member (a DSN among
@@ -981,6 +981,31 @@ connector's `connector`, `relation` and latest `status`:
 ```sh
 NITROVIN_STOCK_DSN=postgres://… nitrovin --vocab testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock/live serve
 ```
+
+**Read whole, for acceptance.** An [acceptance](api/README.md#acceptance-acceptance)
+that names a connector scores every row of its relation with an `id`
+and a `location`, read as of one moment: a `REPEATABLE READ`, `READ
+ONLY` transaction with a cursor over the relation, which reads 1,000
+rows a page, each page one `FETCH` under the statement timeout. A sync
+that changes the relation meanwhile is not seen, so no row counts twice
+or goes missing. The cursor reads the relation once, in the order its
+plan reads the rows, with no sort and no index; unchanged rows are read
+in the same order each time while the relation's plan and physical
+layout are unchanged, so an acceptance's pages hold. An `ANALYZE` that
+re-plans a view's join, or a `VACUUM FULL`, `CLUSTER` or `pg_repack`
+that rewrites a table under it, may change that order. Rows sharing
+an `id` are each scored. A page that fails, the statement timeout
+among the reasons, makes the source `unavailable` for that answer, and
+none of its rows is scored. A reading holds one of the source's
+`max_connections` until the acceptance ends, and a snapshot that long:
+on a hot standby a long reading can be cancelled by a conflict with
+recovery (`max_standby_streaming_delay`), which answers `unavailable`
+too. At most `max_connections` less one readings are open at once (one
+when `max_connections` is 1), so lookups always keep a connection when
+it is 2 or more: a reading past that waits its turn, bounded by the
+connect and statement timeouts, then answers the source `unavailable`,
+`all 3 of the readings of its rows it allows at once were open until
+this one's deadline`. It needs no grant beyond the lookups' `SELECT`.
 
 **Where it runs.** The `nitrovin` binary's `serve`, stdio, CLI and MCP
 read a connector; its driver, `pgx` (MIT, [`pkg/stock/pg`](../pkg/stock/pg)),

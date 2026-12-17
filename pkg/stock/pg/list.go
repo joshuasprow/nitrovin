@@ -1,0 +1,195 @@
+package pg
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"sync"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/joshuasprow/nitrovin/pkg/stock"
+)
+
+var _ stock.Lister = (*Source)(nil)
+
+// reasonEnded is a page asked of a reading after its Close; reasonBroken
+// a page whose read stopped with no answer, a panic in it.
+const (
+	reasonEnded  = "the reading of its rows was closed"
+	reasonBroken = "a page of the reading of its rows broke off, which ended the reading"
+)
+
+// List opens a reading of the relation's every row (stock.Lister), at
+// most limit rows a page, in the order the relation's plan reads them,
+// each row as a lookup serves it, a shelf row with its part type or its
+// fitment's. A row with a null id or location is never listed.
+//
+// The reading is a REPEATABLE READ, READ ONLY transaction on one
+// connection, held until Close, and a cursor in it over the relation
+// (ADR 0020). The cursor's snapshot is taken when it opens and every page
+// reads it, so the rows a scoreboard sums are the relation's at one
+// moment, whatever a sync changes meanwhile, and no row is read twice or
+// missed. Each page is one FETCH under the statement timeout, bounded as
+// a lookup is, reading on from where the last stopped: the reading reads
+// the relation once, with no sort, and needs no index. Synchronized scans
+// are off in it, and a cursor never runs in parallel, so two readings
+// read unchanged rows in the same order while the relation's plan and
+// physical layout are unchanged: an ANALYZE that re-plans a join, or a
+// VACUUM FULL, CLUSTER or pg_repack that rewrites the relation, may
+// change it. A page that fails ends the reading.
+//
+// The reading holds one of the source's connections until Close, and
+// Close of the source waits for it. At most max(1, MaxConnections-1)
+// readings are open at once, so that a lookup always has a connection
+// of its own when there are two or more: a reading waits for its turn
+// under ctx, bounded as a connection is, and answers unavailable when
+// none comes.
+func (s *Source) List(ctx context.Context, limit int) (stock.Pages, error) {
+	q, pool, err := s.ready(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bctx, cancel := context.WithTimeout(ctx, s.c.ConnectTimeout+s.c.StatementTimeout)
+	defer cancel()
+	select {
+	case s.readings <- struct{}{}:
+	case <-bctx.Done():
+		if ctx.Err() != nil {
+			return nil, &stock.Unavailable{Reason: reasonCancelled}
+		}
+		return nil, &stock.Unavailable{Reason: fmt.Sprintf("all %d of the readings of its rows it allows at once were open until this one's deadline", cap(s.readings))}
+	}
+	conn, err := pool.Acquire(bctx)
+	if err != nil {
+		<-s.readings
+		return nil, s.acquireFailed(ctx, pool, err)
+	}
+	// One round trip: with no arguments, Exec sends the statements as one
+	// simple query.
+	if _, err := conn.Exec(bctx, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL synchronize_seqscans = off; DECLARE nitrovin_rows NO SCROLL CURSOR FOR "+q.list); err != nil {
+		conn.Release() // in a failed transaction, which the pool destroys
+		<-s.readings
+		return nil, s.unavailable(ctx, err)
+	}
+	return &pages{s: s, q: q, fetch: "FETCH " + strconv.Itoa(max(limit, 1)) + " FROM nitrovin_rows", conn: conn}, nil
+}
+
+// pages is a reading of a Source's rows.
+type pages struct {
+	s     *Source
+	q     *queries
+	fetch string
+
+	mu sync.Mutex
+	// conn is the reading's, nil once it has ended.
+	conn *pgxpool.Conn
+	// busy is true while a page is read, and closed once Close is
+	// called: the page's read ends the reading then.
+	busy, closed bool
+	// done is true once a page has read the last row; err is the failure
+	// that ended the reading.
+	done bool
+	err  error
+}
+
+// Next answers the next page.
+func (p *pages) Next(ctx context.Context) (rows []stock.Row, _ stock.Meta, err error) {
+	p.mu.Lock()
+	switch {
+	case p.err != nil:
+		defer p.mu.Unlock()
+		return nil, stock.Meta{}, p.err
+	case p.closed:
+		p.mu.Unlock()
+		return nil, stock.Meta{}, &stock.Unavailable{Reason: reasonEnded}
+	case p.done:
+		p.mu.Unlock()
+		return []stock.Row{}, stock.Meta{}, nil
+	}
+	p.busy = true
+	p.mu.Unlock()
+
+	// However the read ends, a panic in it too, the page is read: a read
+	// that answers no page, err set before it, ends the reading, as does a
+	// Close meanwhile.
+	err = &stock.Unavailable{Reason: reasonBroken}
+	defer func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.busy = false
+		switch {
+		case err != nil:
+			p.err = err
+			p.end()
+		case p.closed:
+			p.end()
+		}
+		p.done = err == nil && len(rows) == 0
+	}()
+	if rows, err = p.read(ctx); err != nil {
+		return nil, stock.Meta{}, err
+	}
+	return rows, stock.Meta{}, nil
+}
+
+// read fetches one page, bounded as a lookup is.
+func (p *pages) read(ctx context.Context) ([]stock.Row, error) {
+	s := p.s
+	bctx, cancel := context.WithTimeout(ctx, s.c.ConnectTimeout+s.c.StatementTimeout)
+	defer cancel()
+	// FETCH names a cursor of this transaction alone, so it is never
+	// prepared: sent as a simple query, its rows come as text.
+	res, err := p.conn.Query(bctx, p.fetch, pgx.QueryExecModeSimpleProtocol)
+	if err != nil {
+		return nil, s.unavailable(ctx, err)
+	}
+	out := make([]stock.Result, 1)
+	if _, err := scan(res, p.q, s.order, s.info.Holds, stock.MatchedVehicle, out); err != nil {
+		return nil, s.unavailable(ctx, err)
+	}
+	rows := out[0].Rows
+	if s.info.Holds == stock.Shelf {
+		// A numbered row matches by its fitment, whose type is its part
+		// type; one with no number by its part type and vehicle.
+		for i := range rows {
+			r := &rows[i]
+			switch {
+			case r.Fitment != nil:
+				r.Matched, r.PartTypes = stock.MatchedFitment, []string{r.Fitment.Type}
+			case r.PartType != "":
+				r.PartTypes = []string{r.PartType}
+			}
+			r.PartType = ""
+		}
+	}
+	return rows, nil
+}
+
+// Close ends the reading: at once, or, while a page is read, when that
+// read returns.
+func (p *pages) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	if !p.busy {
+		p.end()
+	}
+}
+
+// end rolls the reading's transaction back, which closes its cursor, and
+// gives its connection and its turn back. A rollback that fails leaves
+// the connection in its transaction, and the pool destroys it rather than
+// reuse it.
+func (p *pages) end() {
+	if p.conn == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), p.s.c.StatementTimeout)
+	defer cancel()
+	_, _ = p.conn.Exec(ctx, "ROLLBACK") // read only: nothing to keep, and the pool handles a failure
+	p.conn.Release()
+	p.conn = nil
+	<-p.s.readings
+}

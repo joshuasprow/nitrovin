@@ -157,6 +157,34 @@ func TestOtherKind(t *testing.T) {
 	}
 }
 
+// TestUnpriced: a connector whose header declares fields without price
+// declares its rows unpriced, as a stock file's does, so an acceptance
+// scores no dollars for it; one declaring price, or no fields, is priced.
+func TestUnpriced(t *testing.T) {
+	for _, c := range []struct {
+		fields   string
+		unpriced bool
+	}{{"", false}, {`"fields":["stock_number","price"],`, false}, {`"fields":["stock_number"],`, true}} {
+		dir := t.TempDir()
+		header := `{"format":1,"kind":"stock","name":"shelf-live","version":"1","source":"shelf","catalog":"parts-catalog",` + c.fields + `"connector":{"postgres":{"relation":"stock.shelf_stock","dsn_env":"DSN"}}}`
+		if err := os.WriteFile(dir+"/shelf-live.jsonl", []byte(header+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files, err := vocab.Open("../../../testdata/vocab/fitment", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		byName := map[string]*vocab.File{}
+		for _, f := range files {
+			byName[f.Name] = f
+		}
+		s := New(stock.Declared{File: byName["shelf-live"], Catalog: byName["parts-catalog"], Vehicles: byName["catalog-models"]}, "")
+		if got := s.Info().Unpriced; got != c.unpriced {
+			t.Errorf("header %s: unpriced %t, want %t", header, got, c.unpriced)
+		}
+	}
+}
+
 // TestReasons: a database's error becomes a fixed reason, whatever its
 // message holds, and only the statement timeout's names a number.
 func TestReasons(t *testing.T) {

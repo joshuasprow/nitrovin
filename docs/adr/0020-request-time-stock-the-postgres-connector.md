@@ -243,3 +243,74 @@ connector: its view ran past the statement timeout for vehicles with many rows.
 ADR 0029 lists what such a file must do to answer as the connector does, and
 `TestExportParityPostgres` holds it to that. The connector is unchanged, and stays
 the way to rows that must be as fresh as the request.
+
+## Amendment (2026-12-17): acceptance reads a relation whole, through a cursor in one snapshot
+
+[#441](https://github.com/joshuasprow/nitrovin/issues/441): an acceptance scores a
+source whole, so a connector lists its every row with an `id` and a `location`
+(`stock.Lister`), a page at a time, holding no more than a page.
+
+- **One snapshot a reading.** The reading is one `REPEATABLE READ`, `READ ONLY`
+  transaction, held until the acceptance has scored the last page, and every page
+  reads the snapshot taken when it opened. A scoreboard sums dollars, so its rows
+  have to be the relation's at one moment: pages read one at a time, each in its
+  own snapshot, count a row twice or not at all when a sync moves it between them,
+  and mix a reprice before and after. A stable key bound (the rows at or below the
+  greatest `id` when the reading opened) keeps no row from being counted twice, but
+  still mixes rows changed between pages, and a relation's `id`s need not be
+  unique.
+- **A cursor, not a keyset.** The reading declares a cursor over the relation, with
+  no `ORDER BY`, and each page is one `FETCH` of 1,000 rows under the statement
+  timeout. Synchronized scans are off in the transaction, and a cursor never runs
+  in parallel, so two readings of unchanged rows read them in the same order while
+  the relation's plan and physical layout are unchanged, and an acceptance's pages
+  hold from one request to the next. That is all the order promises: an `ANALYZE`
+  that re-plans a view's join (a hash join where a nested loop was), or a `VACUUM
+  FULL`, `CLUSTER` or `pg_repack` that rewrites a table under it, may read the
+  same rows in another order, and pages from before the change do not hold after it.
+- **Lookups keep a connection.** A source holds at most
+  `max(1, max_connections - 1)` readings open at once, a token each, taken under
+  the request's context before the reading asks the pool for a connection and
+  given back when it ends.
+  Readings are as long as an acceptance, so without the bound concurrent ones
+  could take every connection and leave fit, stock and stocked lookups waiting
+  them out. A reading that finds no token by its bound (the connect and statement
+  timeouts, as a lookup's connection) answers the source `unavailable`, `all N of
+  the readings of its rows it allows at once were open until this one's deadline`.
+  At `max_connections` 1 the one connection serves both, as before.
+- **Why not a keyset.** The first build paged by `id`, `WHERE id > $last ORDER BY
+  id FETCH FIRST 1000 ROWS WITH TIES`, a query a page, for an index on `id` to
+  answer. Postgres never flattens a `security_barrier` view, so no index orders the
+  view's rows: each page sorted every row after the last one (an external merge
+  sort, since `WITH TIES` allows no bounded sort), and a reading cost the relation's
+  size squared over the page. Measured on a barrier view of 135,000 rows over a
+  150,000-row table (Postgres 17, as the role that reads it, cold after a restart,
+  then warm), each 1,000-row page: 55 ms and 59 ms for the first, 33 ms for one
+  halfway; about 4 s for the reading's 135 pages, by those, and, extrapolated,
+  past the 1 s statement timeout per page at a few million rows. An ordered cursor
+  sorts once, at its first `FETCH`: 148 ms and 139 ms. `OFFSET` paging reads every
+  row before the page, every page.
+- **Measured as built**, on the same view and on the worked yard view over 150,000
+  vehicles, as that role, through `List` and `Next` from Go: the shelf's 135 pages
+  in 285 ms cold and 241 to 280 ms warm, the slowest page 8 ms cold and 3 ms warm;
+  the yard's 150 pages in 321 ms cold and 262 to 300 ms warm. Opening the reading
+  takes under 1 ms.
+- **The plan is tested by what the scan reads.** A cursor's pages have no plan of
+  their own, so `TestListPlansPostgres` asks the reading's own transaction how many
+  of the table's rows its scans have returned after each page, through the worked
+  view's barrier: no more than the pages listed, the view's other shelf among them,
+  and one page more. A sort of the view, or an offset, returns them all at the first
+  page.
+
+### Consequences
+
+- A reading holds one of the source's `max_connections` for the whole acceptance,
+  and the source's `Close` waits for it; all but one of them at most are readings.
+- A reading holds its snapshot as long: it holds back vacuum on a primary, and on a
+  hot standby a long one can be cancelled by a conflict with recovery
+  (`max_standby_streaming_delay`), which answers the source `unavailable`.
+- A page that fails, the statement timeout among the reasons, ends the reading, and
+  the acceptance scores none of the source's rows: a source counts whole or not at
+  all.
+- The reading needs no index and no grant beyond the lookups' `SELECT`; the
+  connection's role makes no temporary table and no function.

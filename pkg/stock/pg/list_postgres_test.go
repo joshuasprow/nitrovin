@@ -1,0 +1,485 @@
+package pg
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/stock"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
+)
+
+// listedRows is a shelf for the listing tests: three rows of one id (a
+// relation's ids need not be unique), one row with no id and one with no
+// location, and nvtest.gated, the same
+// rows behind a gate: a query on it waits while another session holds
+// advisory lock 441.
+const listedRows = `DROP SCHEMA IF EXISTS nvtest CASCADE;
+CREATE SCHEMA nvtest;
+CREATE TABLE nvtest.listed (id text, location text, type text, number text, side text, part_type text,
+  vehicle_make text, vehicle_model text, year smallint, fields jsonb, as_of timestamptz);
+INSERT INTO nvtest.listed VALUES
+  ('L-1', 'north', 'mirror', 'MR-1001', 'left', NULL, NULL, NULL, NULL, '{"price": 129.5}', '2026-11-01 08:00:00+00'),
+  ('L-2', 'north', NULL, NULL, NULL, 'mirror', 'Dodge', 'Ram 1500', 2010, '{}', NULL),
+  ('L-3', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '{"n": 1}', NULL),
+  ('L-3', 'south', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '{"n": 2}', NULL),
+  ('L-3', 'east', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '{"n": 3}', NULL),
+  ('L-4', 'north', 'engine', 'EN-57', NULL, NULL, NULL, NULL, NULL, '{}', NULL),
+  ('L-5', 'north', 'engine', 'EN-57', NULL, NULL, NULL, NULL, NULL, '{}', NULL),
+  ('L-6', 'north', 'engine', 'EN-57', NULL, NULL, NULL, NULL, NULL, '{}', NULL),
+  (NULL, 'north', 'engine', 'EN-57', NULL, NULL, NULL, NULL, NULL, '{}', NULL),
+  ('L-7', NULL, 'engine', 'EN-57', NULL, NULL, NULL, NULL, NULL, '{}', NULL);
+CREATE FUNCTION nvtest.gate() RETURNS boolean LANGUAGE sql VOLATILE AS
+  $$ SELECT pg_advisory_lock_shared(441); SELECT pg_advisory_unlock_shared(441) $$;
+CREATE VIEW nvtest.gated AS SELECT * FROM nvtest.listed WHERE nvtest.gate()`
+
+// listed is a row as a listing test writes it: its id, location, how it
+// matches, its part types and fields.
+func listed(r stock.Row) string {
+	return fmt.Sprintf("%s %s %s %v %s", r.ID, r.Location, r.Matched, r.PartTypes, r.Fields)
+}
+
+// TestListPostgres: a connector lists every row with an id and a
+// location once, ids shared or not, a page of at most the limit at a
+// time; each shelf row with its part types, as a lookup serves it
+// otherwise. A reading sees the relation as it was when it opened,
+// whatever changes meanwhile; the next reading sees the changes, and a
+// third, of unchanged rows, reads them in the same order. A page past the
+// statement timeout ends the reading, unavailable, and gives its
+// connection back; Close with a page under way returns at once, and the
+// page gives its connection back when it ends. With every reading the
+// source allows open, one fewer than its connections, another reading is
+// unavailable and a fit lookup still answers. A page that panics ends
+// its reading and gives its connection and its turn back.
+func TestListPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, listedRows)
+	t.Cleanup(func() { exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE`) })
+	ctx := context.Background()
+
+	// read lists s three rows a page, calling between after the first
+	// page: the rows, written by listed, and each page's size.
+	read := func(t *testing.T, s *Source, between func()) ([]string, []int) {
+		t.Helper()
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		var out []string
+		var sizes []int
+		for {
+			rows, _, err := p.Next(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				return out, sizes
+			}
+			for _, r := range rows {
+				out = append(out, listed(r))
+			}
+			sizes = append(sizes, len(rows))
+			if len(sizes) == 1 && between != nil {
+				between()
+			}
+		}
+	}
+	s := connector(t, "nvtest.listed", u.String(), "")
+	want := []string{
+		`L-1 north fitment [mirror] {"price": 129.5}`, `L-2 north vehicle [mirror] {}`,
+		`L-3 north fitment [mirror] {"n": 1}`, `L-3 south fitment [mirror] {"n": 2}`, `L-3 east fitment [mirror] {"n": 3}`,
+		`L-4 north fitment [engine] {}`, `L-5 north fitment [engine] {}`, `L-6 north fitment [engine] {}`,
+	}
+	changed := false
+	got, sizes := read(t, s, func() {
+		exec(t, conn, `DELETE FROM nvtest.listed WHERE id = 'L-5';
+INSERT INTO nvtest.listed (id, location, type, number, fields) VALUES ('L-45', 'north', 'engine', 'EN-57', '{}');
+UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
+		changed = true
+	})
+	if !changed || !slices.Equal(got, want) || !slices.Equal(sizes, []int{3, 3, 2}) {
+		t.Errorf("rows %q in pages of %v\nwant %q in pages of 3, 3, 2, as the reading opened on them", got, sizes, want)
+	}
+	want[5], want[6] = `L-4 north fitment [engine] {"price": 1}`, `L-45 north fitment [engine] {}`
+	slices.Sort(want)
+	got, _ = read(t, s, nil)
+	if sorted := slices.Sorted(slices.Values(got)); !slices.Equal(sorted, want) {
+		t.Errorf("the next reading's rows %q\nwant %q", sorted, want)
+	}
+	if again, _ := read(t, s, nil); !slices.Equal(again, got) {
+		t.Errorf("a reading of unchanged rows %q\nwant the last reading's order %q", again, got)
+	}
+	p, err := s.List(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := p.Next(ctx)
+	p.Close()
+	if err != nil || rows[0].AsOf != "2026-11-01T08:00:00Z" || rows[0].Fitment == nil || rows[0].Fitment.Side != vocab.SideLeft ||
+		rows[1].Vehicle == nil || rows[1].Vehicle.Entry["model"] != "Ram 1500" || *rows[1].Year != 2010 || rows[1].Fitment != nil {
+		t.Errorf("rows %+v, %v; want L-1 with its as_of and fitment, L-2 with its vehicle and year", rows, err)
+	}
+
+	gate := func(lock bool) {
+		t.Helper()
+		if lock {
+			exec(t, conn, `SELECT pg_advisory_lock(441)`)
+		} else {
+			exec(t, conn, `SELECT pg_advisory_unlock(441)`)
+		}
+	}
+	t.Run("statement timeout", func(t *testing.T) {
+		s := connector(t, "nvtest.gated", u.String(), `,"statement_timeout_ms":300`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		var pages int
+		for ; pages < 2; pages++ {
+			if rows, _, err := p.Next(ctx); err != nil || len(rows) == 0 {
+				t.Fatalf("page %d: %d rows, %v", pages, len(rows), err)
+			}
+		}
+		gate(true)
+		defer gate(false)
+		start := time.Now()
+		_, _, err = p.Next(ctx)
+		u, _ := errors.AsType[*stock.Unavailable](err)
+		if want := "the query ran past its statement timeout, 300 ms"; u == nil || u.Reason != want {
+			t.Errorf("the page past the timeout: %v; want unavailable, %q", err, want)
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Errorf("the page took %v with a 300 ms statement timeout", took)
+		}
+		if _, _, again := p.Next(ctx); again != err {
+			t.Errorf("a page after the failure: %v; want the failure again", again)
+		}
+		if n := s.pool.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("%d connections held after the reading failed; want none", n)
+		}
+	})
+
+	t.Run("close", func(t *testing.T) {
+		s := connector(t, "nvtest.gated", u.String(), `,"statement_timeout_ms":10000`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gate(true)
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := p.Next(ctx)
+			done <- err
+		}()
+		for i := 0; ; i++ {
+			var n int
+			if err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE 'FETCH % FROM nitrovin_rows'`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 1 {
+				break
+			}
+			if i == 40 {
+				t.Fatal("the page never waited at the gate")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		start := time.Now()
+		p.Close()
+		if took := time.Since(start); took > 500*time.Millisecond {
+			t.Errorf("Close took %v with a page under way", took)
+		}
+		gate(false)
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("the page: %v", err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the page did not end 3 s after the gate opened")
+		}
+		if n := s.pool.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("%d connections held after the closed reading's page ended; want none", n)
+		}
+		if _, _, err := p.Next(ctx); err == nil {
+			t.Error("a page after Close answered")
+		}
+	})
+
+	t.Run("lookups keep a connection", func(t *testing.T) {
+		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":3,"connect_timeout_ms":200,"statement_timeout_ms":200`)
+		var open []stock.Pages
+		defer func() {
+			for _, p := range open {
+				p.Close()
+			}
+		}()
+		for range 2 {
+			p, err := s.List(ctx, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open = append(open, p)
+			if _, _, err := p.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		third, err := s.List(ctx, 3)
+		if third != nil {
+			open = append(open, third)
+		}
+		un, _ := errors.AsType[*stock.Unavailable](err)
+		if want := "all 2 of the readings of its rows it allows at once were open until this one's deadline"; un == nil || un.Reason != want {
+			t.Errorf("a third reading of 3 connections: %v; want unavailable, %q", err, want)
+		}
+		if rs, _, err := s.ShelfByFitment(ctx, mirrorKey, stock.Page{Limit: 10}); err != nil || len(rs[0].Rows) != 1 || rs[0].Rows[0].ID != "L-1" {
+			t.Errorf("a fit lookup with two readings open: %+v, %v; want L-1", rs, err)
+		}
+		open[0].Close()
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatalf("a reading after one closed: %v", err)
+		}
+		open = append(open, p)
+	})
+
+	t.Run("a page that panics", func(t *testing.T) {
+		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":2,"connect_timeout_ms":200,"statement_timeout_ms":200`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		if _, _, err := p.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		p.(*pages).q = nil // scan reads the queries' vehicle columns first
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the page with no queries did not panic")
+				}
+			}()
+			_, _, _ = p.Next(ctx)
+		}()
+		_, _, err = p.Next(ctx)
+		un, _ := errors.AsType[*stock.Unavailable](err)
+		if un == nil || un.Reason != reasonBroken {
+			t.Errorf("a page after the panic: %v; want unavailable, %q", err, reasonBroken)
+		}
+		// The one reading 2 connections allow, and its connection, are free.
+		again, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatalf("a reading after the panic: %v", err)
+		}
+		defer again.Close()
+		var n int
+		for {
+			rows, _, err := again.Next(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				break
+			}
+			n += len(rows)
+		}
+		if n != 8 {
+			t.Errorf("the reading after the panic listed %d rows; want 8", n)
+		}
+	})
+}
+
+// TestListPlansPostgres: through the security_barrier views of
+// testdata/vocab/stock/live/views.sql, filled with 3,000 rows a table, as
+// the role that reads them, a reading reads each table once, a page at a
+// time: after each page the table's scans have returned no more of its
+// rows than the pages listed, the shelf view's other shelf among them,
+// and one page more. A query per page that sorts the view, as a keyset
+// or an ordered query over a barrier view does, or one that counts its
+// way to an offset, returns every row of the table at the first page.
+func TestListPlansPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, resetViews)
+	views, err := os.ReadFile("../../../testdata/vocab/stock/live/views.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, conn, string(views))
+	t.Cleanup(func() { exec(t, conn, resetViews) })
+	exec(t, conn, `INSERT INTO parts.shelf (shelf, stock_id, bin, part_class, catalog_no, hand, attrs)
+SELECT CASE WHEN g % 10 = 0 THEN 'annex' ELSE 'main' END, 'S-' || md5(g::text), 'bin-' || g % 40, 'class-' || g % 50, 'NO-' || g, 'left', jsonb_build_object('price', g)
+FROM generate_series(1, 3000) g;
+INSERT INTO yard.vehicles (stock_id, lot, vpic_make, vpic_model, vpic_year, make, model, model_year, attrs)
+SELECT 'Y-' || md5(g::text), 'lot-' || g % 30, 474, 1000 + g % 200, 1990 + g % 35, 'Make', 'Model', 1990 + g % 35, '{}'
+FROM generate_series(1, 3000) g;
+ANALYZE parts.shelf, yard.vehicles`)
+	ctx := context.Background()
+
+	const fixtures = "../../../testdata/vocab"
+	files, err := vocab.Open(fixtures+"/fitment", fixtures+"/stock/live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*vocab.File{}
+	for _, f := range files {
+		byName[f.Name] = f
+	}
+	reader := withUser(u, "nitrovin_stock", "stock-reader")
+	for _, r := range []struct {
+		source, table string
+		listed        int // of the table's 3,000 rows
+	}{
+		{"shelf-stock", "parts.shelf", 2700},
+		{"yard-stock", "yard.vehicles", 3000},
+	} {
+		t.Run(r.source, func(t *testing.T) {
+			var table uint32
+			if err := conn.QueryRow(ctx, `SELECT $1::regclass::oid`, r.table).Scan(&table); err != nil {
+				t.Fatal(err)
+			}
+			s := New(stock.Declared{File: byName[r.source], Catalog: byName["parts-catalog"], Vehicles: byName["catalog-models"]}, reader)
+			t.Cleanup(s.Close)
+			const limit = 100
+			p, err := s.List(ctx, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.Close()
+			// read is how many of the table's rows the reading's scans
+			// have returned, asked in the reading's own transaction.
+			read := func() int {
+				t.Helper()
+				var n int
+				if err := p.(*pages).conn.QueryRow(ctx, `SELECT pg_stat_get_xact_tuples_returned($1) + pg_stat_get_xact_tuples_fetched($1)`, table).Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+			listed := 0
+			for {
+				rows, _, err := p.Next(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(rows) == 0 {
+					break
+				}
+				listed += len(rows)
+				if n, most := read(), listed*3000/r.listed+limit; n > most {
+					t.Fatalf("after %d rows listed, the scans have returned %d of %s's rows; want at most %d", listed, n, r.table, most)
+				}
+			}
+			if n := read(); listed != r.listed || n < listed || n > 3000+limit {
+				t.Errorf("listed %d rows, the scans returned %d of %s's 3000; want %d listed and the table read once", listed, n, r.table, r.listed)
+			}
+		})
+	}
+}
+
+// TestAcceptancePostgres: acceptance scores the connectors over the
+// views of testdata/vocab/stock/live/views.sql, holding the rows of
+// testdata/vocab/stock's shelf and yard, read as their role, exactly as
+// it scores the same rows loaded as files: every verdict, every
+// scoreboard, the same rows in the same order; each source block says
+// kind live, its connector and relation, and no version or as_of.
+func TestAcceptancePostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, resetViews)
+	views, err := os.ReadFile("../../../testdata/vocab/stock/live/views.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, conn, string(views))
+	t.Cleanup(func() { exec(t, conn, resetViews) })
+
+	d, err := nitrovin.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fixtures = "../../../testdata/vocab"
+	committed, err := vocab.Open(fixtures, fixtures+"/fitment", fixtures+"/stock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, f := range committed {
+		switch f.Name {
+		case "shelf-stock":
+			seed(t, conn, d, f, "main", dir)
+		case "yard-stock":
+			seed(t, conn, d, f, "", dir)
+		}
+	}
+	scoring := []string{fixtures, fixtures + "/fitment", fixtures + "/profile", fixtures + "/acceptance"}
+	live := open(t, d, map[string]string{"NITROVIN_STOCK_DSN": withUser(u, "nitrovin_stock", "stock-reader")}, append(scoring, fixtures+"/stock/live")...)
+	t.Cleanup(live.Close)
+	files := open(t, d, nil, append(scoring, dir)...)
+	t.Cleanup(files.Close)
+
+	req := contract.AcceptanceRequest{Stock: []string{"shelf-stock", "yard-stock"}, Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange"}, Now: fitNow}
+	answer := func(tr *nitrovin.Translator) map[string]any {
+		t.Helper()
+		a, err := tr.Acceptance(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	a, b := answer(live), answer(files)
+	for _, src := range a["sources"].([]any) {
+		block := src.(map[string]any)
+		if block["kind"] != "live" || block["connector"] != "postgres" || block["relation"] == nil || block["status"] != "available" || block["as_of"] != nil {
+			t.Errorf("live source %v", block)
+		}
+		for _, k := range []string{"kind", "connector", "relation"} {
+			delete(block, k)
+		}
+	}
+	for _, src := range b["sources"].([]any) {
+		block := src.(map[string]any)
+		delete(block, "kind")
+		delete(block, "as_of")   // a file's header time; the views keep no as_of
+		delete(block, "version") // a file's own; a live source has none
+	}
+	for _, ans := range []map[string]any{a, b} {
+		for _, p := range ans["profiles"].([]any) {
+			for _, src := range p.(map[string]any)["sources"].([]any) {
+				delete(src.(map[string]any), "kind")
+			}
+		}
+	}
+	if total := a["total"]; total != float64(9) {
+		t.Errorf("live total %v; want the 9 rows of shelf-stock and yard-stock", total)
+	}
+	if !reflect.DeepEqual(a, b) {
+		la, _ := json.Marshal(a)
+		lb, _ := json.Marshal(b)
+		t.Errorf("live\n%s\nfiles\n%s", la, lb)
+	}
+	var ids []string
+	for _, r := range a["rows"].([]any) {
+		ids = append(ids, r.(map[string]any)["id"].(string))
+	}
+	if !slices.Equal(ids, []string{"S-1", "S-2", "S-3", "S-4", "S-5", "Y-1", "Y-2", "Y-3", "Y-4"}) {
+		t.Errorf("rows %q; want every row of each source once, in id order", ids)
+	}
+}

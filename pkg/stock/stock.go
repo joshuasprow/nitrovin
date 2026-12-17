@@ -119,7 +119,7 @@ type Row struct {
 	// PartType is a shelf row's part type when it has no number: the one
 	// the lookup asked for.
 	PartType string
-	// PartTypes are a listed shelf row's part types (Lister): its
+	// PartTypes are a listed shelf row's part types (Pages): its
 	// fitment's type, or every one its part reaches; nil from a lookup.
 	PartTypes []string
 	// Vehicle and Year are the catalog vehicle and year a row names, when
@@ -203,14 +203,28 @@ type Stocker interface {
 }
 
 // Lister is a Source that lists every one of its rows, so that they can
-// be scored whole (#428's acceptance): Rows answers the rows after the
-// first offset, at most limit of them, in the source's order, how many it
-// holds, and the Meta it read. A caller pages through a large source, so
-// it never holds more than a page. It is beside Source, not in it: a
-// connector is not one yet, and is answered as a source that cannot list
-// its rows.
+// be scored whole (#428's acceptance). List opens one reading of them,
+// Pages, at most limit rows a page, so a caller never holds more than a
+// page of a large source. ctx bounds the opening only. Its error makes
+// the source unavailable; return *Unavailable to say why. It is beside
+// Source, not in it: a Source need not be one, and one that is not is
+// answered as a source that cannot list its rows.
 type Lister interface {
-	Rows(ctx context.Context, offset, limit int) ([]Row, int, Meta, error)
+	List(ctx context.Context, limit int) (Pages, error)
+}
+
+// Pages is one reading of a Lister's rows: each row once, in the source's
+// order, as of one moment, so a row changed while it is read is neither
+// counted twice nor missed. Next answers the next page of them, at most
+// the limit List was given, each shelf row with its PartTypes, and the
+// Meta it read; no rows once every row has been answered. ctx bounds the
+// page as it bounds a lookup. Its error ends the reading; return
+// *Unavailable to say why. Close ends the reading and releases what it
+// holds; it may be called while a Next whose caller stopped waiting is
+// under way, and more than once.
+type Pages interface {
+	Next(ctx context.Context) ([]Row, Meta, error)
+	Close()
 }
 
 // Unavailable is the error a Source returns when it cannot answer. Reason
@@ -260,6 +274,8 @@ type Connect func(d Declared) Live
 // connector's file loaded where no Connect is, such as the C library.
 func Down(info Info, reason string) Live { return down{info, &Unavailable{Reason: reason}} }
 
+var _ Lister = down{}
+
 type down struct {
 	info Info
 	err  *Unavailable
@@ -280,6 +296,8 @@ func (d down) ShelfByVehicle(context.Context, []ShelfVehicle, Page) ([]Result, M
 func (d down) Yard(context.Context, []YardQuery, Page) ([]Result, Meta, error) {
 	return nil, Meta{}, d.err
 }
+
+func (d down) List(context.Context, int) (Pages, error) { return nil, d.err }
 
 // Source is one stock source. Each lookup answers several lists at once,
 // one Result per list in order, each list's rows once each in the
