@@ -18,7 +18,8 @@ import (
 // vocabulary and filed-under vocabulary (a vpic catalog to every extension
 // set); a part vocabulary to its spine; a vocabulary or extension set to
 // the extension sets it references; a stock file to its catalog and the
-// vocabularies and spines its rows name. Each unchecked file gets one
+// vocabularies and spines its rows name; a profile to the vocabularies
+// and spine it speaks. Each unchecked file gets one
 // SeverityUnchecked finding, at line 0, after its faults, saying which
 // file has the faults.
 //
@@ -194,6 +195,11 @@ func (c *checker) linksOf(n *checked) []string {
 		if h.FiledUnder != "" {
 			links = append(links, h.FiledUnder)
 		}
+	case KindProfile:
+		if h.Profile.Vehicles.Name != Reserved {
+			links = append(links, h.Profile.Vehicles.Name)
+		}
+		links = append(links, h.Profile.Parts.Name)
 	case KindStock:
 		if h.Holds == StockShelf {
 			links = append(links, h.StockCatalog)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/joshuasprow/nitrovin/blob/main/docs/api/vocabulary.schema.json",
   "title": "Vocabulary file line",
-  "description": "One line of a vocabulary, extension set, declared spine, catalog or stock file (JSON Lines, loaded with --vocab or $NITROVIN_VOCAB). Line 1 is a header; every later line is a line type its header's kind names: Entry for a vocabulary, Extension for an extension set, SpineEntry for a spine, and FitmentLine, RedirectLine or RetiredLine, in any order, for a catalog, and ShelfRow or YardRow for a stock file, as its source says. Rules a single line cannot state (one kind per file, vehicle mappings only in vehicle vocabularies, part mappings only in part vocabularies, entry fields exactly the header's fields, unique entries, ids, fitment keys and retired numbers, a fitment's applications unique, at most one catalog, a catalog's part types in its spine, its vehicles named by exactly its vehicle vocabulary's fields, a retired number never a live fitment and pointing at one) are checked at load. Every object is closed: a field this schema does not name refuses the file. Decisions: ADR 0009, ADR 0010, ADR 0011, ADR 0016, ADR 0017.",
+  "description": "One line of a vocabulary, extension set, declared spine, catalog, stock or profile file (JSON Lines, loaded with --vocab or $NITROVIN_VOCAB). Line 1 is a header; every later line is a line type its header's kind names: Entry for a vocabulary, Extension for an extension set, SpineEntry for a spine, and FitmentLine, RedirectLine or RetiredLine, in any order, for a catalog, and ShelfRow or YardRow for a stock file, as its source says, and Rule for a profile. Rules a single line cannot state (one kind per file, vehicle mappings only in vehicle vocabularies, part mappings only in part vocabularies, entry fields exactly the header's fields, unique entries, ids, fitment keys and retired numbers, a fitment's applications unique, at most one catalog, a catalog's part types in its spine, its vehicles named by exactly its vehicle vocabulary's fields, a retired number never a live fitment and pointing at one, a profile's reason codes and rules unique and the vocabularies it speaks loaded) are checked at load. Every object is closed: a field this schema does not name refuses the file. Decisions: ADR 0009, ADR 0010, ADR 0011, ADR 0016, ADR 0017.",
   "oneOf": [
     { "$ref": "#/$defs/VocabularyHeader" },
     { "$ref": "#/$defs/ExtensionSetHeader" },
@@ -16,7 +16,9 @@
     { "$ref": "#/$defs/RetiredLine" },
     { "$ref": "#/$defs/StockHeader" },
     { "$ref": "#/$defs/ShelfRow" },
-    { "$ref": "#/$defs/YardRow" }
+    { "$ref": "#/$defs/YardRow" },
+    { "$ref": "#/$defs/ProfileHeader" },
+    { "$ref": "#/$defs/Rule" }
   ],
   "$defs": {
     "Format": {
@@ -27,7 +29,7 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._-]*$",
       "not": { "const": "vpic" },
-      "description": "The file's name. One namespace across vocabularies, extension sets, spines, catalogs and stock sources: two loaded files with one name refuse to load. A spine's name is also the name of the vocabulary of its entries' names. 'vpic' is reserved for the vehicle spine (ADR 0012)."
+      "description": "The file's name. One namespace across vocabularies, extension sets, spines, catalogs, stock sources and profiles: two loaded files with one name refuse to load. A spine's name is also the name of the vocabulary of its entries' names. 'vpic' is reserved for the vehicle spine (ADR 0012)."
     },
     "Version": {
       "type": "string",
@@ -331,6 +333,76 @@
       },
       "anyOf": [{ "required": ["decoded"] }, { "required": ["vin"] }, { "required": ["vehicle", "year"] }],
       "dependentRequired": { "vehicle": ["year"], "year": ["vehicle"] }
+    },
+    "ProfileHeader": {
+      "type": "object",
+      "description": "A trading partner's profile (#427): the vocabularies it speaks and, on the lines after, the rules it drops a row, or a row's field, by. Data, not code: loaded, named, versioned and checked like a vocabulary. Each file it names must be loaded beside it.",
+      "required": ["format", "kind", "name", "version", "vehicles", "parts"],
+      "additionalProperties": false,
+      "properties": {
+        "format": { "$ref": "#/$defs/Format" },
+        "kind": { "const": "profile" },
+        "name": { "$ref": "#/$defs/Name" },
+        "version": { "$ref": "#/$defs/Version" },
+        "note": { "type": "string", "description": "Passed through, never interpreted." },
+        "vehicles": {
+          "$ref": "#/$defs/ProfileRef",
+          "description": "The vehicle vocabulary the partner names vehicles in, or vpic for vPIC's own makes and models (its version is the data month)."
+        },
+        "parts": {
+          "allOf": [{ "$ref": "#/$defs/ProfileRef" }, { "properties": { "name": { "$ref": "#/$defs/Name" } } }],
+          "description": "The part vocabulary, or declared spine, the partner names part types in."
+        }
+      }
+    },
+    "ProfileRef": {
+      "type": "object",
+      "description": "A file a profile speaks, by name, and the version the profile was written against. Another version loaded is drift (vocabulary-version), never a fault.",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "RowField": {
+      "enum": ["stock_number", "vin", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"],
+      "description": "A field of an inventory row, the fixed set a rule names."
+    },
+    "Rule": {
+      "type": "object",
+      "description": "One rule of a profile: what it tests of a row, the reason code a row it finds is reported under, the row field to fix and the fix in plain words. required drops a row without field; one-of drops a row with none of fields; unmapped-vehicle and unmapped-part drop a row whose vehicle or part has no mapped entry in the profile's vehicle or part vocabulary; not-carried keeps the row and drops field. placeholder drops a row whose field holds one of values, a value that stands for none (a price of 99999): price compared as a number, any other field after trimming white space. Reason codes are unique in a profile; two rules of one kind on the same fields (an unmapped rule's kind alone), or a field both required and not carried, refuse the file.",
+      "required": ["rule", "reason", "field", "fix"],
+      "additionalProperties": false,
+      "properties": {
+        "rule": { "enum": ["required", "one-of", "unmapped-vehicle", "unmapped-part", "not-carried", "placeholder"] },
+        "reason": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "description": "Stable across the profile's versions: what a caller keys on." },
+        "field": { "$ref": "#/$defs/RowField", "description": "The field required, or not carried, or to fix; a one-of rule's is one of its fields." },
+        "fields": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/RowField" }, "description": "A one-of rule's fields, and only a one-of rule's." },
+        "part_types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Scopes the rule to rows whose part reaches one of these ids of the spine the profile's part vocabulary is on. Absent: every row. Refused on unmapped-part." },
+        "values": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "A placeholder rule's placeholders, and only a placeholder rule's; for price, each a decimal number (^[0-9]+(\\.[0-9]+)?$)." },
+        "fix": { "type": "string", "minLength": 1, "description": "What to change, in plain words." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rule": { "const": "one-of" } } },
+          "then": { "required": ["fields"] },
+          "else": { "not": { "required": ["fields"] } }
+        },
+        {
+          "if": { "properties": { "rule": { "const": "unmapped-part" } } },
+          "then": { "not": { "required": ["part_types"] } }
+        },
+        {
+          "if": { "properties": { "rule": { "const": "placeholder" } } },
+          "then": { "required": ["values"] },
+          "else": { "not": { "required": ["values"] } }
+        },
+        {
+          "if": { "required": ["values"], "properties": { "field": { "const": "price" } } },
+          "then": { "properties": { "values": { "items": { "pattern": "^[0-9]+(\\.[0-9]+)?$" } } } }
+        }
+      ]
     },
     "FitmentKey": {
       "type": "object",

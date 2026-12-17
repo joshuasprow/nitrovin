@@ -1748,7 +1748,7 @@
           },
           "vocabularies": {
             "type": "array",
-            "description": "The vocabularies, extension sets, declared spines, catalog and stock sources loaded beside the data (--vocab, NITROVIN_VOCAB), in load order; empty when none are. Decisions: ADR 0011, ADR 0012, ADR 0017, ADR 0019.",
+            "description": "The vocabularies, extension sets, declared spines, catalog, stock sources and profiles loaded beside the data (--vocab, NITROVIN_VOCAB), in load order; empty when none are. Decisions: ADR 0011, ADR 0012, ADR 0017, ADR 0019.",
             "items": {
               "type": "object",
               "required": [
@@ -1770,7 +1770,8 @@
                     "extension-set",
                     "spine",
                     "catalog",
-                    "stock"
+                    "stock",
+                    "profile"
                   ]
                 },
                 "version": {
@@ -2003,7 +2004,7 @@
                 },
                 "drift": {
                   "type": "array",
-                  "description": "The file's drift against the data month and the files loaded with it, by kind, only the kinds it has, in the order make, model, qualifier, extension, model-years, vehicle, redirect, model-qualifier, orphan, personal-field, filed-under, unfiled; empty when it agrees. Drift is served, never refused. A catalog's drift is one finding per vehicle, vPIC id, qualifier value or model-year range, at the first line naming it, one per redirect, one per filed-under entry at the first line naming it, and one finding at the first unfiled fitment; a stock source's, one per orphan row and one per personal-looking field name, at the first row with it.",
+                  "description": "The file's drift against the data month and the files loaded with it, by kind, only the kinds it has, in the order make, model, qualifier, extension, model-years, vehicle, redirect, model-qualifier, orphan, personal-field, filed-under, unfiled, vocabulary-version; empty when it agrees. Drift is served, never refused. A catalog's drift is one finding per vehicle, vPIC id, qualifier value or model-year range, at the first line naming it, one per redirect, one per filed-under entry at the first line naming it, and one finding at the first unfiled fitment; a stock source's, one per orphan row and one per personal-looking field name, at the first row with it.",
                   "items": {
                     "type": "object",
                     "required": [
@@ -2025,9 +2026,10 @@
                           "orphan",
                           "personal-field",
                           "filed-under",
-                          "unfiled"
+                          "unfiled",
+                          "vocabulary-version"
                         ],
-                        "description": "make, model: a vPIC id the month lacks. qualifier: an element the month lacks, a value of the wrong type for it, or a value its decode never produces. extension: an extension named like a vPIC make, or a vPIC model under the same make. model-years: a mapping's, or a vpic catalog application's, first–last partly or wholly outside its vPIC model's model years. vehicle: a catalog's vehicle its vehicle vocabulary lacks, or lists without a mapping. redirect: a catalog's redirect whose target part type has no application for its vehicle and years. model-qualifier: a qualifier value, on a mapping to a vPIC model or a vpic catalog application, that the month decodes but the model never does (ADR 0015). orphan: a shelf row whose number its catalog lacks, current or retired. personal-field: a stock field name that looks personal (email, phone, name, address, license). filed-under: an entry a catalog's fitment is filed under that its filed_under vocabulary lacks, or lists without a mapping. unfiled: a fitment filed under no entry, in a catalog that names a filed_under vocabulary (ADR 0024)."
+                        "description": "make, model: a vPIC id the month lacks. qualifier: an element the month lacks, a value of the wrong type for it, or a value its decode never produces. extension: an extension named like a vPIC make, or a vPIC model under the same make. model-years: a mapping's, or a vpic catalog application's, first–last partly or wholly outside its vPIC model's model years. vehicle: a catalog's vehicle its vehicle vocabulary lacks, or lists without a mapping. redirect: a catalog's redirect whose target part type has no application for its vehicle and years. model-qualifier: a qualifier value, on a mapping to a vPIC model or a vpic catalog application, that the month decodes but the model never does (ADR 0015). orphan: a shelf row whose number its catalog lacks, current or retired. personal-field: a stock field name that looks personal (email, phone, name, address, license). filed-under: an entry a catalog's fitment is filed under that its filed_under vocabulary lacks, or lists without a mapping. unfiled: a fitment filed under no entry, in a catalog that names a filed_under vocabulary (ADR 0024). vocabulary-version: a vocabulary, spine or vpic a profile names at a version, loaded at another (vpic's version is the data month)."
                       },
                       "count": {
                         "type": "integer",
@@ -2271,7 +2273,8 @@
                         "enum": [
                           "vocabulary",
                           "extension-set",
-                          "spine"
+                          "spine",
+                          "profile"
                         ]
                       }
                     }

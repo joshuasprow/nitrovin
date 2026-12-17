@@ -13,10 +13,12 @@ import (
 type Set struct {
 	month Month
 	// files are the vocabularies, extension sets and spines; fitments is
-	// the catalog, nil when none is loaded; stock the stock files.
+	// the catalog, nil when none is loaded; stock the stock files;
+	// profiles the profiles.
 	files    []*File
 	fitments *Catalog
 	stock    []*File
+	profiles []*File
 	byName   map[string]*File
 	// lists holds, per declared spine and extension set, its entries in
 	// list order, built on first use.
@@ -76,6 +78,9 @@ func NewSet(m Month, files []*File) (*Set, error) {
 			continue
 		case KindStock:
 			s.stock = append(s.stock, f)
+			continue
+		case KindProfile:
+			s.profiles = append(s.profiles, f)
 			continue
 		}
 		s.files = append(s.files, f)
@@ -150,6 +155,9 @@ func (s *Set) Catalog() *Catalog { return s.fitments }
 // Stock are the stock files loaded with the files, in load order
 // (ADR 0019).
 func (s *Set) Stock() []*File { return s.stock }
+
+// Profiles are the profiles loaded with the files, in load order (#427).
+func (s *Set) Profiles() []*File { return s.profiles }
 
 // File is the loaded file named name, the catalog included, nil when
 // nothing loaded has that name.

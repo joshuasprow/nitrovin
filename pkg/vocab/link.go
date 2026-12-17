@@ -14,7 +14,9 @@ import (
 // spine, and at most one catalog, its spine and vehicle vocabulary loaded,
 // its part types in that spine and its vehicles named by exactly that
 // vocabulary's fields; and of each stock source, a shelf's catalog
-// loaded, every part and vehicle its rows name resolved (linkStock). The
+// loaded, every part and vehicle its rows name resolved (linkStock); and
+// of each profile, the vocabularies it speaks loaded and every part type
+// a rule is scoped to in its part vocabulary's spine (linkProfile). The
 // error is Faults.
 func Link(files []*File) error {
 	var faults Faults
@@ -76,6 +78,8 @@ func Link(files []*File) error {
 			}
 			catalog = f
 			faults = append(faults, linkCatalog(f, byName, ext)...)
+		case KindProfile:
+			faults = append(faults, linkProfile(f, byName)...)
 		}
 	}
 	for _, f := range files {

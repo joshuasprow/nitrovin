@@ -373,13 +373,13 @@
         },
         "vocabularies": {
           "type": "array",
-          "description": "The vocabularies, extension sets, declared spines, catalog and stock sources loaded beside the data (--vocab, NITROVIN_VOCAB), in load order; empty when none are. Decisions: ADR 0011, ADR 0012, ADR 0017, ADR 0019.",
+          "description": "The vocabularies, extension sets, declared spines, catalog, stock sources and profiles loaded beside the data (--vocab, NITROVIN_VOCAB), in load order; empty when none are. Decisions: ADR 0011, ADR 0012, ADR 0017, ADR 0019.",
           "items": {
             "type": "object",
             "required": ["name", "kind", "version", "blake3", "path", "drift"],
             "properties": {
               "name": { "type": "string", "minLength": 1 },
-              "kind": { "enum": ["vocabulary", "extension-set", "spine", "catalog", "stock"] },
+              "kind": { "enum": ["vocabulary", "extension-set", "spine", "catalog", "stock", "profile"] },
               "version": { "type": "string", "minLength": 1 },
               "release": { "type": "string", "minLength": 1, "description": "A catalog's publisher's release, or a shelf stock source's catalog release, when its header gives one; absent for every other kind." },
               "blake3": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The hex blake3 hash of the file's bytes. A compiled catalog's is the hash its header records: of its bytes with that hash's own 32 bytes zero (ADR 0021)." },
@@ -433,14 +433,14 @@
               "reason": { "type": "string", "minLength": 1, "description": "Why an unavailable connector is, naming no connection detail; absent otherwise." },
               "drift": {
                 "type": "array",
-                "description": "The file's drift against the data month and the files loaded with it, by kind, only the kinds it has, in the order make, model, qualifier, extension, model-years, vehicle, redirect, model-qualifier, orphan, personal-field, filed-under, unfiled; empty when it agrees. Drift is served, never refused. A catalog's drift is one finding per vehicle, vPIC id, qualifier value or model-year range, at the first line naming it, one per redirect, one per filed-under entry at the first line naming it, and one finding at the first unfiled fitment; a stock source's, one per orphan row and one per personal-looking field name, at the first row with it.",
+                "description": "The file's drift against the data month and the files loaded with it, by kind, only the kinds it has, in the order make, model, qualifier, extension, model-years, vehicle, redirect, model-qualifier, orphan, personal-field, filed-under, unfiled, vocabulary-version; empty when it agrees. Drift is served, never refused. A catalog's drift is one finding per vehicle, vPIC id, qualifier value or model-year range, at the first line naming it, one per redirect, one per filed-under entry at the first line naming it, and one finding at the first unfiled fitment; a stock source's, one per orphan row and one per personal-looking field name, at the first row with it.",
                 "items": {
                   "type": "object",
                   "required": ["kind", "count", "examples"],
                   "properties": {
                     "kind": {
-                      "enum": ["make", "model", "qualifier", "extension", "model-years", "vehicle", "redirect", "model-qualifier", "orphan", "personal-field", "filed-under", "unfiled"],
-                      "description": "make, model: a vPIC id the month lacks. qualifier: an element the month lacks, a value of the wrong type for it, or a value its decode never produces. extension: an extension named like a vPIC make, or a vPIC model under the same make. model-years: a mapping's, or a vpic catalog application's, first–last partly or wholly outside its vPIC model's model years. vehicle: a catalog's vehicle its vehicle vocabulary lacks, or lists without a mapping. redirect: a catalog's redirect whose target part type has no application for its vehicle and years. model-qualifier: a qualifier value, on a mapping to a vPIC model or a vpic catalog application, that the month decodes but the model never does (ADR 0015). orphan: a shelf row whose number its catalog lacks, current or retired. personal-field: a stock field name that looks personal (email, phone, name, address, license). filed-under: an entry a catalog's fitment is filed under that its filed_under vocabulary lacks, or lists without a mapping. unfiled: a fitment filed under no entry, in a catalog that names a filed_under vocabulary (ADR 0024)."
+                      "enum": ["make", "model", "qualifier", "extension", "model-years", "vehicle", "redirect", "model-qualifier", "orphan", "personal-field", "filed-under", "unfiled", "vocabulary-version"],
+                      "description": "make, model: a vPIC id the month lacks. qualifier: an element the month lacks, a value of the wrong type for it, or a value its decode never produces. extension: an extension named like a vPIC make, or a vPIC model under the same make. model-years: a mapping's, or a vpic catalog application's, first–last partly or wholly outside its vPIC model's model years. vehicle: a catalog's vehicle its vehicle vocabulary lacks, or lists without a mapping. redirect: a catalog's redirect whose target part type has no application for its vehicle and years. model-qualifier: a qualifier value, on a mapping to a vPIC model or a vpic catalog application, that the month decodes but the model never does (ADR 0015). orphan: a shelf row whose number its catalog lacks, current or retired. personal-field: a stock field name that looks personal (email, phone, name, address, license). filed-under: an entry a catalog's fitment is filed under that its filed_under vocabulary lacks, or lists without a mapping. unfiled: a fitment filed under no entry, in a catalog that names a filed_under vocabulary (ADR 0024). vocabulary-version: a vocabulary, spine or vpic a profile names at a version, loaded at another (vpic's version is the data month)."
                     },
                     "count": { "type": "integer", "minimum": 1 },
                     "examples": {
@@ -485,7 +485,7 @@
                 }
               },
               {
-                "if": { "properties": { "kind": { "enum": ["vocabulary", "extension-set", "spine"] } } },
+                "if": { "properties": { "kind": { "enum": ["vocabulary", "extension-set", "spine", "profile"] } } },
                 "then": { "not": { "required": ["release"] } }
               }
             ]

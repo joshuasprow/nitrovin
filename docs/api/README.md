@@ -473,11 +473,15 @@ loaded included, is an answer with its `status`, exit 0.
 
 ## Vocabularies (`--vocab`)
 
-Vocabularies, extension sets, declared spines, catalogs and stock files
-(ADR 0009, 0010, 0011, 0016, 0017, 0019) are JSON Lines files: a header,
-then one line per entry, extension, spine entry, a catalog's fitment,
-redirect or retired number, or a stock source's row, each as [`vocabulary.schema.json`](vocabulary.schema.json)
-specifies.
+Vocabularies, extension sets, declared spines, catalogs, stock files and
+profiles (ADR 0009, 0010, 0011, 0016, 0017, 0019, #427) are JSON Lines
+files: a header, then one line per entry, extension, spine entry, a
+catalog's fitment, redirect or retired number, a stock source's row, or a
+profile's rule, each as [`vocabulary.schema.json`](vocabulary.schema.json)
+specifies. A profile is data: what one trading partner speaks and the
+rules it drops a row, or a row's field, by
+([A profile](../vocabularies.md#a-profile)); it is loaded and checked here,
+and nothing answers from it yet.
 
 - **Loading.** `--vocab <file|dir>` names them, on the root or any command,
   repeatable; a directory loads every `*.jsonl` directly in it, in name
@@ -561,7 +565,23 @@ specifies.
   `schema.name` in unquoted lower case; a missing `relation` or `dsn_env`,
   a `dsn_env` that is no environment variable's name, any other member
   (a DSN among them); a yard's `release_relation`; a timeout or
-  `max_connections` that is not a positive integer.
+  `max_connections` that is not a positive integer. A profile adds: a
+  missing `vehicles` or `parts`, or either not `{"name", "version"}`;
+  `parts` named `vpic`; its vehicle vocabulary not loaded or not a
+  vehicle vocabulary (`vpic` is always loaded); its part vocabulary or
+  spine not loaded or neither; a rule of an unknown kind; a `field` or
+  one of `fields` that is not a row field (`stock_number`, `vin`,
+  `part_code`, `interchange`, `oe_number`, `grade`, `price`, `location`,
+  `side`); `fields` on a rule other than `one-of`, or fewer than two, or
+  a `field` not among them; `values` on a rule other than `placeholder`,
+  or none on one, or a placeholder price that is no decimal number; a
+  reason code that is not lower-case letters, digits, `.`, `_` and `-`,
+  or that two rules share; two rules of one kind on the same fields (an
+  unmapped rule's kind alone); a field both required and not carried;
+  `part_types` on an `unmapped-part` rule, or naming an id the spine of
+  its part vocabulary lacks; an empty `fix`
+  (`--vocab: /srv/partner.jsonl:3: /reason: duplicate reason "no-price":
+  line 2 has it too`).
 - **Drift warns and serves.** Measured against the loaded data month: a
   vPIC make or model id it lacks; a qualifier its decode cannot satisfy (an
   element that is not one of its public elements, a value of the wrong type
@@ -601,7 +621,9 @@ specifies.
   ([ADR 0024](../adr/0024-the-codes-a-fitment-is-filed-under.md)) adds an
   entry a fitment is filed under that the vocabulary lacks or lists without
   a mapping (`filed-under`), and one finding at the first fitment filed
-  under no entry, its detail ending `(and N more)` (`unfiled`). Each
+  under no entry, its detail ending `(and N more)` (`unfiled`). A profile adds a vocabulary, spine or `vpic` it names at a
+  `version` other than the one loaded, vpic's version being the data
+  month (`vocabulary-version`, at its header). Each
   finding but `model-qualifier` is one line on stderr at load,
   `{"file", "line", "severity": "drift", "detail", "kind"}` as `vocab
   check` prints it, and the files are
@@ -619,7 +641,7 @@ specifies.
   records, of its bytes with the hash's own 32 bytes zero), `path`
   (absolute) and `drift`, a count per kind of drift the file has (`make`,
   `model`, `qualifier`, `extension`, `model-years`, `vehicle`, `redirect`,
-  `model-qualifier`, `orphan`, `personal-field`, `filed-under`, `unfiled`, in that order) with its first three findings as
+  `model-qualifier`, `orphan`, `personal-field`, `filed-under`, `unfiled`, `vocabulary-version`, in that order) with its first three findings as
   `{"line", "detail"}`; the first request measures `model-qualifier`, so it
   may take a fraction of a second longer. A catalog adds its `release`,
   when its header gives one, its `spine`, its `vehicles` (its vehicle
@@ -664,7 +686,7 @@ specifies.
   `{"file", "line", "severity": "fault"|"drift"|"unchecked", "detail"}`,
   on a drift its `kind`: `make`, `model`, `qualifier`, `extension`, `model-years`,
   `vehicle`, `redirect`, `model-qualifier`, `orphan`, `personal-field`,
-  `filed-under` or `unfiled`,
+  `filed-under`, `unfiled` or `vocabulary-version`,
   the kinds `/v1/info` counts (a fault has no `kind`), and on a finding
   about a line that read the entry or id it holds
   ([ADR 0025](../adr/0025-checks-at-scale.md)): `entry`, a vocabulary
@@ -680,7 +702,8 @@ specifies.
   `filed_under` vocabulary (a `vpic` catalog to every extension set); a
   part vocabulary to its spine; a vocabulary or extension set to the
   extension sets it references; a stock file to its catalog and the
-  vocabularies and spines its rows name. Each unchecked file gets one line,
+  vocabularies and spines its rows name; a profile to the vocabularies or
+  spine it speaks. Each unchecked file gets one line,
   after its faults, at line 0, with `"severity":"unchecked"` and a
   `detail` of `its drift was not measured: it has faults`, `… it links to
   <file>, which has faults`, or `… it links through <file> to <file>,
@@ -795,8 +818,8 @@ MCP and C surfaces carry the same object.
   order, each a `CatalogEntry`: `name`, `kind` (vPIC is a `spine`),
   `version` (vPIC's is the data month), `subject` (`vehicle` or `part`), a
   vocabulary's `fields`, and the `spine` a vocabulary or extension set
-  routes through. A loaded catalog (ADR 0017) and a stock source
-  (ADR 0019) are in `/v1/info`, not here.
+  routes through. A loaded catalog (ADR 0017), a stock source
+  (ADR 0019) and a profile are in `/v1/info`, not here.
 - **A catalog's fitments** (ADR 0018): `of` naming the loaded catalog
   pages through its fitments in key order (part type, side, number), each a
   `FitmentLine`, the fitment line as the file has it (`fitment`, `note`,

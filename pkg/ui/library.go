@@ -540,6 +540,9 @@ func (l *Library) list(s *shelf, hs []*held) []StoredFile {
 		if f := h.file; f != nil {
 			out[i].Kind, out[i].Version = string(f.Kind), f.Version
 			out[i].Lines = len(f.Entries) + len(f.Extensions) + len(f.SpineEntries) + len(f.Stock)
+			if p := f.Profile; p != nil {
+				out[i].Lines += len(p.Rules)
+			}
 			out[i].Holds, out[i].StockCatalog = string(f.Holds), f.StockCatalog
 			if c := f.Catalog(); c != nil {
 				out[i].Fitments = c.Info().Fitments

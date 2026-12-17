@@ -365,6 +365,11 @@ func TestVocabCheckDriftKinds(t *testing.T) {
 		`{"fitment":{"type":"mirror","number":"MR-9002","side":"left"},"applications":[{"vehicle":{"make":"Dodge","model":"Ram 1500"},"first":2009,"last":2012,"options":""}]}`)
 	copyWith(filepath.Join(stockFixture, "drift", "shelf-orphans.jsonl"),
 		`{"id":"O-3","location":"south","type":"mirror","number":"MR-1001","side":"left","fields":{"seller_email":"x"}}`)
+	profile := `{"format":1,"kind":"profile","name":"partner","version":"1","vehicles":{"name":"catalog-models","version":"2026.10"},"parts":{"name":"part-types"}}` + "\n" +
+		`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "partner.jsonl"), []byte(profile), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	r := cli(t, nil, "", "vocab", "check", driftFixture, dir)
 	kinds := map[string]bool{}
@@ -379,7 +384,7 @@ func TestVocabCheckDriftKinds(t *testing.T) {
 		}
 		kinds[kind] = true
 	}
-	want := []string{"extension", "filed-under", "make", "model", "model-qualifier", "model-years", "orphan", "personal-field", "qualifier", "redirect", "unfiled", "vehicle"}
+	want := []string{"extension", "filed-under", "make", "model", "model-qualifier", "model-years", "orphan", "personal-field", "qualifier", "redirect", "unfiled", "vehicle", "vocabulary-version"}
 	if got := slices.Sorted(maps.Keys(kinds)); r.exit != 1 || !slices.Equal(got, want) {
 		t.Errorf("vocab check's drift kinds: exit %d, %q; want %q\nstdout:\n%s", r.exit, got, want, r.stdout)
 	}

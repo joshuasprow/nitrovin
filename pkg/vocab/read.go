@@ -309,6 +309,8 @@ func parse(name string, data []byte, cases caseOf) (*File, error) {
 		f.Fitments = make([]Fitment, slots)
 	case KindStock:
 		f.Stock = make([]StockRow, slots)
+	case KindProfile:
+		f.Profile.Rules = make([]Rule, slots)
 	}
 	inParallel(chunks, func() func(*chunk) {
 		r := newReader(f)
@@ -441,6 +443,11 @@ func (r *reader) read(c *chunk, header int, keys []string) {
 			if row, err = f.stockRow(n, line); err == nil {
 				f.Stock[slot] = row
 			}
+		case KindProfile:
+			var rl Rule
+			if rl, err = rule(n, line); err == nil {
+				f.Profile.Rules[slot] = rl
+			}
 		}
 		if err != nil {
 			c.faults = append(c.faults, fault(f.Path, n, "%v", err))
@@ -475,6 +482,9 @@ func (f *File) index(chunks []*chunk, keys []string) Faults {
 	case KindStock:
 		f.stockIDs = make(map[string]int, len(f.Stock))
 		f.Stock, faults = keep(f.Path, chunks, f.Stock, func(r *StockRow) int { return r.Line }, f.addStockRow, nil)
+	case KindProfile:
+		p := f.Profile
+		p.Rules, faults = keep(f.Path, chunks, p.Rules, func(r *Rule) int { return r.Line }, p.addRule, nil)
 	}
 	return faults
 }
@@ -683,7 +693,7 @@ func nameAt(raw []byte, ptr string) (string, error) {
 }
 
 // headerNames are a header's fields; headerFields picks each kind's.
-var headerNames = []string{"format", "kind", "name", "version", "data_month", "subject", "fields", "spine", "vehicles", "release", "source", "as_of", "catalog", "connector", "filed_under", "case", "pin"}
+var headerNames = []string{"format", "kind", "name", "version", "data_month", "subject", "fields", "spine", "vehicles", "release", "source", "as_of", "catalog", "connector", "filed_under", "case", "pin", "parts", "note"}
 
 // headerFields are the indexes in headerNames of each kind's header
 // fields.
@@ -693,6 +703,7 @@ var headerFields = map[Kind][]int{
 	KindVocabulary:   {0, 1, 2, 3, 4, 5, 6, 7, 15},
 	KindCatalog:      {0, 1, 2, 3, 4, 7, 8, 9, 14},
 	KindStock:        {0, 1, 2, 3, 6, 9, 10, 11, 12, 13, 16},
+	KindProfile:      {0, 1, 2, 3, 8, 17, 18},
 }
 
 // header reads line 1.
@@ -701,7 +712,7 @@ func (f *File) header(line []byte) error {
 	if err != nil {
 		return err
 	}
-	var v, scratch [17][]byte
+	var v, scratch [19][]byte
 	if _, _, ok := members(raw, headerNames, v[:]); !ok {
 		return errAt("", "must be an object")
 	}
@@ -721,7 +732,7 @@ func (f *File) header(line []byte) error {
 	f.Kind = Kind(kind)
 	names, known := headerFields[f.Kind]
 	if !known {
-		return errAt("/kind", "unknown kind %q: vocabulary, extension-set, spine, catalog or stock", kind)
+		return errAt("/kind", "unknown kind %q: vocabulary, extension-set, spine, catalog, stock or profile", kind)
 	}
 	allowed := make([]string, len(names))
 	for i, j := range names {
@@ -741,6 +752,8 @@ func (f *File) header(line []byte) error {
 		if v[13] == nil {
 			required = append(required, 11) // as_of: a connector's rows carry their own
 		}
+	case KindProfile:
+		required = append(required, 8, 17) // vehicles, parts
 	}
 	for _, i := range required {
 		if v[i] == nil {
@@ -766,6 +779,8 @@ func (f *File) header(line []byte) error {
 		return f.catalogHeader(v[7], v[8], v[9], v[14])
 	case KindStock:
 		return f.stockHeader(v[10], v[11], v[12], v[9], v[13], v[6], v[16])
+	case KindProfile:
+		return f.profileHeader(v[8], v[17], v[18])
 	case KindVocabulary:
 	default:
 		return nil

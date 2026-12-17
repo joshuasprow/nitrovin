@@ -63,6 +63,9 @@ const (
 	// DriftUnfiled: a fitment filed under no entry, in a catalog whose
 	// header names a filed-under vocabulary (ADR 0024).
 	DriftUnfiled DriftKind = "unfiled"
+	// DriftVocabularyVersion: a vocabulary, spine or vpic a profile names
+	// at a version, loaded at another (#427).
+	DriftVocabularyVersion DriftKind = "vocabulary-version"
 )
 
 // Finding is one fault or drift, about one line of one file: a line of
