@@ -110,7 +110,9 @@ type File struct {
 	// ServerOnly is the header's "server_only": true (#440), which a
 	// vocabulary, extension set, spine or profile may give: the file
 	// answers on the server that loads it and never leaves it as a file,
-	// so no file route, browser or list gives it out.
+	// so no file route, browser or list gives it out. A catalog may give
+	// it too (#443), and a compiled catalog records it: list then refuses
+	// its lines. Set.ServerOnly adds what a catalog links.
 	ServerOnly bool
 
 	// Subject, Fields and Spine are a vocabulary's: what its mappings name,

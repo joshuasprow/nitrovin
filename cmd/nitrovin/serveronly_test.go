@@ -177,3 +177,107 @@ func serverOnlyCatalog(t *testing.T) string {
 	}
 	return dir
 }
+
+// markedCatalog is testdata/vocab/fitment copied to a directory, its
+// catalog's header marked server-only (#443), the files it links not.
+// With compiled set, the catalog is left out, for a compiled one beside.
+func markedCatalog(t *testing.T, compiled bool) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"catalog-models", "catalog", "part-codes", "part-types"} {
+		if name == "catalog" && compiled {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(fitmentFixture, name+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "catalog" {
+			head, rest, _ := strings.Cut(string(b), "\n")
+			b = []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestServerOnlyCatalog: a catalog marked server-only, the same catalog
+// compiled, and an unmarked catalog on a server-only spine and heading
+// vocabulary (#443) are each marked in info, refused by list on the CLI
+// and stdio, and still answer fit.
+func TestServerOnlyCatalog(t *testing.T) {
+	compiled := filepath.Join(t.TempDir(), "catalog.compiled")
+	if r := cli(t, nil, "", "vocab", "compile", "-o", compiled, markedCatalog(t, false)); r.exit != 0 {
+		t.Fatalf("vocab compile: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	for _, tc := range []struct {
+		name  string
+		vocab []string
+	}{
+		{"marked", []string{"--vocab", markedCatalog(t, false)}},
+		{"compiled", []string{"--vocab", markedCatalog(t, true), "--vocab", compiled}},
+		{"on a server-only spine", []string{"--vocab", serverOnlyCatalog(t)}},
+	} {
+		r := cli(t, nil, "", append(tc.vocab, "info")...)
+		var info contract.Info
+		if err := json.Unmarshal([]byte(r.stdout), &info); r.exit != 0 || err != nil {
+			t.Fatalf("%s: info: exit %d, %v, stderr %q", tc.name, r.exit, err, r.stderr)
+		}
+		for _, v := range info.Vocabularies {
+			if v.Kind == "catalog" && !v.ServerOnly {
+				t.Errorf("%s: info's catalog %+v is not server-only", tc.name, v)
+			}
+		}
+		r = cli(t, nil, "", append(tc.vocab, "list", "parts-catalog")...)
+		if p := problem(t, r); r.exit != 2 || r.stdout != "" || p.Type != contract.InvalidRequest || p.Pointer != "/of" || !strings.Contains(p.Detail, "server-only") {
+			t.Errorf("%s: list parts-catalog: exit %d, stdout %q, problem %+v; want #invalid-request at /of, server-only", tc.name, r.exit, r.stdout, p)
+		}
+		r = cli(t, nil, `{"id":1,"op":"list","of":"parts-catalog","where":{"type":"mirror"}}`+"\n", append(tc.vocab, "stdio")...)
+		if !strings.Contains(r.stdout, "invalid-request") || !strings.Contains(r.stdout, "server-only") || strings.Contains(r.stdout, "MR-1001") {
+			t.Errorf("%s: stdio list: exit %d, stdout %q; want a server-only refusal", tc.name, r.exit, r.stdout)
+		}
+		r = cli(t, nil, `{"from":{"fitment":{"type":"mirror","number":"MR-1001","side":"left"}}}`+"\n", append(tc.vocab, "fit", "-")...)
+		if r.exit != 0 || !strings.Contains(r.stdout, "MR-1001") {
+			t.Errorf("%s: fit from a fitment: exit %d, stderr %q\n%s", tc.name, r.exit, r.stderr, r.stdout)
+		}
+	}
+}
+
+// TestServeServerOnlyCatalog: serve refuses a server-only catalog's
+// lines (#443) on /v1 and its entries page, marks it in /v1/info, and
+// still fits from it.
+func TestServeServerOnlyCatalog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("signals")
+	}
+	s := startServe(t, nil, "--vocab", markedCatalog(t, false), "--addr", "127.0.0.1:0")
+	base := "http://127.0.0.1:" + s.port
+	get := func(path string) (int, string) {
+		t.Helper()
+		res, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, string(b)
+	}
+	if status, body := get("/v1/info"); status != 200 || !strings.Contains(body, `"server_only":true`) {
+		t.Errorf("/v1/info: %d\n%s", status, body)
+	}
+	if status, body := get("/v1/vocabularies/parts-catalog/entries?where.type=mirror&limit=1"); status != 400 || !strings.Contains(body, "server-only") || strings.Contains(body, "MR-1001") {
+		t.Errorf("the catalog's entries: %d\n%s", status, body)
+	}
+	if status, body := get("/ui/vocabularies/parts-catalog"); status == 200 || strings.Contains(body, "MR-1001") {
+		t.Errorf("the catalog's entries page: %d\n%s", status, body)
+	}
+	if status, body := get("/v1/fit?from.fitment.type=mirror&from.fitment.number=MR-1001&from.fitment.side=left"); status != 200 || !strings.Contains(body, "MR-1001") {
+		t.Errorf("fit from the server-only catalog: %d\n%s", status, body)
+	}
+	s.stop(t)
+}

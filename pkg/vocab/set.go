@@ -163,6 +163,28 @@ func (s *Set) Profiles() []*File { return s.profiles }
 // nothing loaded has that name.
 func (s *Set) File(name string) *File { return s.byName[name] }
 
+// ServerOnly reports whether the loaded file named name is server-only:
+// its header marks it (#440), or it is a catalog whose spine, vehicle
+// vocabulary or filed-under vocabulary is marked (#443), since its lines
+// carry their ids and codes. false when nothing so named is loaded.
+func (s *Set) ServerOnly(name string) bool {
+	f := s.byName[name]
+	switch {
+	case f == nil:
+		return false
+	case f.ServerOnly:
+		return true
+	case f.Kind != KindCatalog:
+		return false
+	}
+	for _, n := range []string{f.Spine, f.Vehicles, f.FiledUnder} {
+		if g := s.byName[n]; g != nil && g.ServerOnly {
+			return true
+		}
+	}
+	return false
+}
+
 // normalized is values, each normalized as c has it.
 func normalized(values []string, c Case) []string {
 	out := make([]string, len(values))

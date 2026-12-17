@@ -698,8 +698,10 @@ type workerConfig struct {
 // (catalogLines); and its filed-under vocabulary, whose headings the part
 // types dialog takes (headingVocabulary). Holds is a stock source's kind,
 // shelf or yard, and Fields the fields its header declares, which the
-// page prints as columns (#390). Each is "", and absent, for every other
-// file, and URL for a file the server does not publish.
+// page prints as columns (#390). ServerOnly is a server-only catalog's
+// (#443), whose lines the pages neither link nor ask for. Each is "", and
+// absent, for every other file, and URL for a file the server does not
+// publish.
 type workerFile struct {
 	Name       string   `json:"name"`
 	Kind       string   `json:"kind"`
@@ -712,13 +714,14 @@ type workerFile struct {
 	Holds      string   `json:"holds,omitempty"`
 	Fields     []string `json:"fields,omitempty"`
 	Pin        []string `json:"pin,omitempty"`
+	ServerOnly bool     `json:"server_only,omitempty"`
 }
 
 // configFile is f, a file as /v1/info lists it, as the worker's config
 // carries it, without a URL. It and served are one pair: a field the
 // pages read of a server's file is added to both, here.
 func configFile(f contract.VocabularyFile) workerFile {
-	w := workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version, Blake3: f.Blake3, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder}
+	w := workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version, Blake3: f.Blake3, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder, ServerOnly: f.ServerOnly}
 	if f.StockCounts != nil {
 		w.Holds, w.Fields, w.Pin = f.Source, f.Fields, f.Pin
 	}
@@ -728,7 +731,7 @@ func configFile(f contract.VocabularyFile) workerFile {
 // served is w as /v1/info lists the file, of kind kind: configFile's
 // inverse, over the fields the config carries.
 func (w workerFile) served(kind vocab.Kind) contract.VocabularyFile {
-	f := contract.VocabularyFile{Name: w.Name, Kind: string(kind), Version: w.Version, Blake3: w.Blake3, Spine: w.Spine, Vehicles: w.Vehicles, FiledUnder: w.FiledUnder}
+	f := contract.VocabularyFile{Name: w.Name, Kind: string(kind), Version: w.Version, Blake3: w.Blake3, Spine: w.Spine, Vehicles: w.Vehicles, FiledUnder: w.FiledUnder, ServerOnly: w.ServerOnly}
 	if kind == vocab.KindStock {
 		f.StockCounts = &contract.StockCounts{Source: w.Holds, Fields: w.Fields, Pin: w.Pin}
 	}

@@ -543,9 +543,10 @@ const serverTypeAsks = 8
 // serverTypeAsks at a time. Known is false when any ask failed; a failed
 // ask is not kept, so a later page asks again. It asks nothing, and
 // knows nothing, while the catalog's spine is server-only (#440): one
-// ask per type would page the spine out.
+// ask per type would page the spine out; nor while the catalog is
+// (#443), whose lines the server refuses to list.
 func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
-	if slices.ContainsFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == l.serverCatalog.Spine }) {
+	if l.serverCatalog.ServerOnly || slices.ContainsFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == l.serverCatalog.Spine }) {
 		return nil, false
 	}
 	var (

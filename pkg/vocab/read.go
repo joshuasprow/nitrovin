@@ -716,7 +716,7 @@ var headerFields = map[Kind][]int{
 	KindSpine:        {0, 1, 2, 3, 19},
 	KindExtensionSet: {0, 1, 2, 3, 4, 19},
 	KindVocabulary:   {0, 1, 2, 3, 4, 5, 6, 7, 15, 19},
-	KindCatalog:      {0, 1, 2, 3, 4, 7, 8, 9, 14},
+	KindCatalog:      {0, 1, 2, 3, 4, 7, 8, 9, 14, 19},
 	KindStock:        {0, 1, 2, 3, 6, 9, 10, 11, 12, 13, 16},
 	KindProfile:      {0, 1, 2, 3, 8, 17, 18, 19},
 }

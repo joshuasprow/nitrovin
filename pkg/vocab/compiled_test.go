@@ -1143,3 +1143,57 @@ func TestCompiledFiledUnderLinked(t *testing.T) {
 		t.Errorf("drift about RO beside a vocabulary that lacks it: %q; want one", lacks)
 	}
 }
+
+// TestCompiledServerOnly: a catalog's "server_only" mark (#443) survives
+// compiling, an unmarked catalog compiles with no mark, and Set.ServerOnly
+// marks a catalog whose spine is server-only.
+func TestCompiledServerOnly(t *testing.T) {
+	// marked is testdata/vocab/fitment with the file of kind k marked.
+	marked := func(k Kind) []*File {
+		t.Helper()
+		files, err := Open("../../testdata/vocab/fitment")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		for _, f := range files {
+			b, err := os.ReadFile(f.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.Kind == k {
+				head, rest, _ := strings.Cut(string(b), "\n")
+				b = []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
+			}
+			if err := os.WriteFile(filepath.Join(dir, filepath.Base(f.Path)), b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if files, err = Open(dir); err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	set := func(files []*File) *Set {
+		t.Helper()
+		s, err := NewSet(fixtureMonth{}, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	plain := marked("")
+	if s := set(swapCatalog(t, plain, compile(t, fixtureMonth{}, plain))); s.Catalog().File().ServerOnly || s.ServerOnly("parts-catalog") {
+		t.Error("an unmarked compiled catalog is server-only")
+	}
+	catalog := marked(KindCatalog)
+	if !set(catalog).ServerOnly("parts-catalog") {
+		t.Error("a marked JSON Lines catalog is not server-only")
+	}
+	if s := set(swapCatalog(t, catalog, compile(t, fixtureMonth{}, catalog))); !s.Catalog().File().ServerOnly || !s.ServerOnly("parts-catalog") {
+		t.Error("compiling lost the catalog's server-only mark")
+	}
+	if s := set(marked(KindSpine)); !s.ServerOnly("parts-catalog") || s.Catalog().File().ServerOnly {
+		t.Error("a catalog on a server-only spine is not server-only, or was marked itself")
+	}
+}

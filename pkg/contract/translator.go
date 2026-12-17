@@ -155,7 +155,7 @@ func (t Translator) TranslateBatch(reqs []TranslateRequest) ([]Translation, erro
 // neither listed nor in the catalog: an Of naming one is an
 // InvalidRequest, so its entries are never paged out in bulk.
 func (t Translator) List(req ListRequest) (List, error) {
-	if f := t.Set.File(req.Of); f != nil && f.ServerOnly {
+	if t.Set.ServerOnly(req.Of) {
 		return List{}, NewProblem(InvalidRequest, "/of", fmt.Sprintf("%q is server-only: it answers translate and fit on this nitrovin, and list never pages it", req.Of))
 	}
 	l, err := t.ListAll(req)

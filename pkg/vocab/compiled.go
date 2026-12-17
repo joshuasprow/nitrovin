@@ -56,7 +56,8 @@ import (
 //	        vocabularies (ADR 0026), the source's blake3, the files it was
 //	        linked against, the writer, the data month its drift was
 //	        measured against and those findings, the drift kinds it did
-//	        not measure, and its counts
+//	        not measure, its counts, and a 1 when its header said
+//	        "server_only": true (#443), nothing when it did not
 //	dict    the part types, in byte order (a type's id is its index):
 //	        each one's name and whether a fitment or redirect names it;
 //	        the vehicles, in the order of the first line naming each (a
@@ -351,6 +352,12 @@ func (c *compiled) readMeta(f *File, b []byte) error {
 		Name: f.Name, Version: f.Version, Release: f.Release, DataMonth: f.DataMonth, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder,
 		VehiclesCase: f.VehiclesCase, FiledUnderCase: f.FiledUnderCase, Hash: m.SourceHash,
 		Fitments: int(d.uint()), Applications: int(d.uint()), Redirects: int(d.uint()), Retired: int(d.uint()), Filings: int(d.uint()),
+	}
+	if d.err == nil && len(d.b) > 0 {
+		if d.uint() != 1 {
+			d.fail("a server-only mark that is not 1")
+		}
+		f.ServerOnly = true
 	}
 	if d.err == nil && len(d.b) > 0 {
 		d.fail("%d bytes after the meta", len(d.b))
