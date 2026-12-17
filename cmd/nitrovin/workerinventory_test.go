@@ -330,6 +330,82 @@ func TestWorkerInventory(t *testing.T) {
 	}
 }
 
+// TestWorkerInventoryOutdated: an inventory file's page, its worker of
+// one release (v0.3.2), while the server at the same address moves on to
+// the next (v0.3.3). The page's htmx requests then reach the server: the
+// first passed on by the worker as it hears of the deploy, the next by
+// the outdated worker. None names the file, in HX-Current-URL or any
+// other header, its Referer, URL or body; and the file's own page, asked
+// again, is refused by the worker in words that say what to do there.
+func TestWorkerInventoryOutdated(t *testing.T) {
+	path := chromePath()
+	if path == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("no Chrome or Chromium to run the worker in: set NITROVIN_CHROME")
+		}
+		t.Skip("no Chrome or Chromium: set NITROVIN_CHROME to run the worker in a browser")
+	}
+	if testing.Short() {
+		t.Skip("builds the module and runs it in a browser")
+	}
+	fixtureData(t)
+	module := buildWorker(t)
+	classics := filepath.Join(fixture, "classics.jsonl")
+	old, _ := releaseServer(t, module, "v0.3.2", classics)
+	next, _ := releaseServer(t, module, "v0.3.3", classics)
+	dep := &deploy{}
+	dep.current.Store(old)
+	wire := &wireLog{h: dep}
+	srv := httptest.NewServer(wire)
+	t.Cleanup(srv.Close)
+
+	const name = "secret-yard"
+	mine := filepath.Join(t.TempDir(), name+".csv")
+	if err := os.WriteFile(mine, []byte("Stock #,VIN\nA1,1D7RV1GT5AS123456\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.vocabularies()
+	tb.wait("#inventory-file")
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{mine}))
+	tb.wait("#inventory-read")
+	page := "/ui/inventory?file=" + name + ".csv"
+	if at := tb.at(); at != page {
+		t.Fatalf("after the pick: at %s; want %s", at, page)
+	}
+
+	// The deploy, then the dialog's requests from the file's page.
+	dep.current.Store(next)
+	since := len(wire.all())
+	for _, r := range [][2]string{{"GET", "/ui/files"}, {"POST", "/ui/files/remove"}, {"GET", "/ui/files"}} {
+		eval[bool](tb, `htmx.ajax(`+jsString(r[0])+`, `+jsString(r[1])+`, {target: "#ui-main", swap: "none", values: {name: "x"}}).then(() => true, () => true)`)
+	}
+	reached := 0
+	for _, r := range wire.all()[since:] {
+		if strings.HasPrefix(r.target, "/ui/files") {
+			reached++
+		}
+	}
+	if reached != 3 {
+		t.Fatalf("the server got %d of the page's 3 requests after the deploy; want them passed on", reached)
+	}
+	refused := eval[string](tb, `fetch(`+jsString(page)+`).then(r => r.text().then(t => r.status + " " + t))`)
+	if want := "503 This inventory file is read in this browser alone: the translator in this browser is nitrovin v0.3.2, and this server now runs nitrovin v0.3.3. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again."; refused != want {
+		t.Errorf("the file's page, outdated: %q; want %q", refused, want)
+	}
+	for _, r := range wire.all() {
+		if strings.Contains(r.target, name) || strings.Contains(r.referer, name) || strings.Contains(r.data, name) {
+			t.Errorf("the server got %s %s (Referer %q) naming %s", r.method, r.target, r.referer, name)
+		}
+		for k, vs := range r.header {
+			if slices.ContainsFunc(vs, func(v string) bool { return strings.Contains(v, name) }) {
+				t.Errorf("the server got %s %s with %s %q, naming %s", r.method, r.target, k, vs, name)
+			}
+		}
+	}
+}
+
 // TestWorkerInventoryScale holds a 10,000-row inventory to
 // NITROVIN_INVENTORY_BUDGET (say 5s), from the pick to its score drawn:
 // the Demo Yard five times over, each copy's vehicles under other

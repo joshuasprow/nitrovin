@@ -82,8 +82,22 @@ function heard(res, path) {
   return res;
 }
 
+// CURRENT_URL is the header htmx names the page's URL in, on every request
+// it sends. The URL can name a file only this browser holds, and nothing
+// on the server reads it: plate.js leaves it out, and the worker drops it
+// from what it passes to the server as well (sent).
+const CURRENT_URL = 'HX-Current-URL';
+
+// sent is req as it goes to the server: without CURRENT_URL.
+function sent(req) {
+  if (!req.headers.has(CURRENT_URL)) return req;
+  const headers = new Headers(req.headers);
+  headers.delete(CURRENT_URL);
+  return new Request(req, { headers });
+}
+
 // network is the server's answer to req.
-const network = (req) => fetch(req).then((res) => heard(res, new URL(req.url).pathname));
+const network = (req) => fetch(sent(req)).then((res) => heard(res, new URL(req.url).pathname));
 
 // current resolves whether the server runs this worker's release, asking
 // its /sw.js (a HEAD, whose answer names it), one question at a time. A
@@ -155,18 +169,19 @@ async function kept(req, make) {
     const res = await (making || make());
     if (!outdated) return res;
   } else if (making) making.catch(() => {});
-  return new Response('This inventory file is read in this browser alone: ' + stale(),
+  return new Response('This inventory file is read in this browser alone: ' + skew() +
+    '. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again.',
     { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Referrer-Policy': 'no-referrer' } });
 }
 
-// stale says in words that the server runs another release than this
-// worker's, and what to do.
-function stale() {
+// skew says in words that the server runs another release than this
+// worker's; stale says what to do too, on a page that offers Update now.
+function skew() {
   const mine = config.release.split('/')[0], theirs = outdated.split('/')[0];
   const now = outdated.includes('/') && theirs !== mine ? 'nitrovin ' + theirs : 'another release of nitrovin';
-  return 'the translator in this browser is nitrovin ' + mine + ', and this server now runs ' + now +
-    '. Update it (Update now, or close every nitrovin tab), then try again.';
+  return 'the translator in this browser is nitrovin ' + mine + ', and this server now runs ' + now;
 }
+const stale = () => skew() + '. Update it (Update now, or close every nitrovin tab), then try again.';
 
 self.addEventListener('install', (e) => {
   // Every page's request goes to the fetch handler, never to the network
@@ -300,9 +315,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (outdated) {
-    // The server answers this one; whether it still runs another release
-    // is asked beside it.
+    // The server answers this one, without CURRENT_URL; whether it still
+    // runs another release is asked beside it.
     e.waitUntil(again());
+    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
     return;
   }
   if (url.pathname.startsWith(config.assets + '/')) {
@@ -344,7 +360,10 @@ self.addEventListener('fetch', (e) => {
   }
   // An entry list is the module's when the file is this browser's.
   const list = '/ui/vocabularies/';
-  if (!url.pathname.startsWith(list)) return;
+  if (!url.pathname.startsWith(list)) {
+    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
+    return;
+  }
   const name = decodeURIComponent(url.pathname.slice(list.length));
   e.respondWith(storedNames().then((stored) => (stored.has(name) ? own(e.request, () => serve(e.request)) : network(e.request))));
 });
