@@ -1458,7 +1458,8 @@ field, else `part_code`.
 
 **Dollars.** A row counts its price, a whole number of cents, written
 with two decimals (`129.50`): $0 when it has none, and $0 for a profile
-whose placeholder rule finds its price, never the placeholder's value.
+whose placeholder rule matches its price, never the placeholder's value,
+even where the rule is undecided for the row and counts it unknown.
 A source declares itself **unpriced**: the request's own rows with
 `unpriced`, a stock file whose header declares `fields` without `price`.
 Its rows have no dollars, absent rather than $0, and no rule on price

@@ -1116,6 +1116,9 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		if !drops && !carried && why == "" {
 			continue // decides nothing, in scope or out
 		}
+		// A placeholder price it matches counts $0, whether the rule drops
+		// the row or is undecided for it: never the placeholder's value.
+		matched := drops && rule.Kind == vocab.RulePlaceholder && rule.Field == "price"
 		// A scoped rule holds for rows whose part types it names. When the
 		// row's are unknown, a rule that would drop it (or could not tell)
 		// is undecided; one that would only drop a field decides nothing.
@@ -1133,6 +1136,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 				continue
 			}
 		}
+		placeholder = placeholder || matched
 		switch {
 		case why != "":
 			hit.Why = why
@@ -1141,7 +1145,6 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 			v.NotCarried, v.notCarried = append(v.NotCarried, rule.Field), append(v.notCarried, i)
 		case drops:
 			v.Reasons, v.drops = append(v.Reasons, hit), append(v.drops, i)
-			placeholder = placeholder || rule.Kind == vocab.RulePlaceholder && rule.Field == "price"
 		}
 	}
 	switch {

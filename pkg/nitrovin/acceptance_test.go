@@ -166,6 +166,7 @@ func TestAcceptanceScope(t *testing.T) {
 		"probe-side": {
 			`{"format":1,"kind":"profile","name":"probe-side","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"listing"}}`,
 			`{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}`,
+			`{"rule":"placeholder","field":"price","values":["99999"],"part_types":["fender-lf","fender-rf"],"reason":"placeholder-price","fix":"Replace a fender's placeholder price."}`,
 		},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
@@ -187,6 +188,7 @@ func TestAcceptanceScope(t *testing.T) {
 		{Fields: map[string]string{"part_code": "Fenders", "price": "10", "grade": "A", "side": "left"}},     // a fender
 		{Fields: map[string]string{"part_code": "Fenders", "price": "10000000.01"}},                          // over the ceiling
 		{Fields: map[string]string{"part_code": "Fenders", "price": "10000000.00", "side": "right"}},         // at it
+		{Fields: map[string]string{"part_code": "Mystery Box", "price": "99999.00", "side": "left"}},         // unknown, a placeholder price
 	}
 	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Rows: rows, Vocabularies: map[string]string{"part_code": "listing"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)})
 	if err != nil {
@@ -208,6 +210,8 @@ func TestAcceptanceScope(t *testing.T) {
 		{1, "probe-side", "unknown", "", "no-side:no-part-type", "", "10.00"},
 		{2, "probe-side", "accepted", "", "", "", "10.00"},
 		{3, "probe-side", "dropped", "no-side", "", "", "0.00"},
+		{5, "probe-side", "unknown", "", "placeholder-price:no-part-type", "", "0.00"},
+		{5, "probe-grade", "accepted", "", "", "", "99999.00"},
 	} {
 		v := verdictOf(a, c.row, c.profile)
 		d, _ := json.Marshal(v.Dollars)
@@ -221,6 +225,9 @@ func TestAcceptanceScope(t *testing.T) {
 	}
 	if nc := a.Profiles[0].NotCarried; len(nc) != 1 || nc[0].Parts != 1 {
 		t.Errorf("probe-grade's not carried %+v; want the one fender's grade", nc)
+	}
+	if d := a.Profiles[1].Dollars; d == nil || d.Unknown != 1000 {
+		t.Errorf("probe-side's dollars %+v; want $10.00 unknown, the placeholder counting $0", d)
 	}
 }
 
