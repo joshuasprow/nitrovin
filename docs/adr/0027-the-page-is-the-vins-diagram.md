@@ -251,3 +251,11 @@ The page still takes a VIN alone or a part number alone. The plate's second
 mode (#325) is the control of its own that "The plate takes a VIN and
 nothing else" left room for, and a URL is one mode. No parameter of the
 page's URL changes.
+
+## Amendment (2026-12-16): the page opens on an inventory, and this is its drill-down
+
+ADR 0030 makes the page's front view an inventory and its partners'
+scoreboard, for owners first and integrators second. The plate, its second
+mode and the counter under the vehicle's block are kept, as the drill-down a
+row of the inventory opens. ADR 0030 quotes each sentence of this ADR it
+amends.
