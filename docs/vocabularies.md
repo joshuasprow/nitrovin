@@ -64,8 +64,17 @@ publishes it on the file route (`404`), never sends it to a browser,
 and `list` neither names it in the catalog nor pages it (an
 `#invalid-request` at `/of`). `/v1/info` still names it, its kind and
 version, with `"server_only": true`, so you can check what is kept back.
-`false`, or no field, publishes the file as before; a catalog and stock
-are never published anyway, and take no such field. Mark a file built from
+`false`, or no field, publishes the file as before. Stock is never
+published anyway, and takes no such field. A catalog is never published
+either, but `list` pages its fitment lines, so a catalog's header may say
+`"server_only": true` too (#443): it answers fit, stocked and acceptance
+as before, and `list` refuses it, as does its entries page at
+`/ui/vocabularies/<name>`. A catalog is server-only without the mark
+when its spine, vehicle vocabulary or `filed_under` vocabulary is, or
+when its vehicles name an extension (`ext:<set>/<id>`) of a server-only
+extension set, since its lines carry their ids, codes and names;
+`/v1/info` marks it
+`"server_only": true` either way. Mark a file built from
 licensed data (an interchange catalog's names, a yard system's codes, a
 spine a licensed catalog defines): access control decides who opens the
 page, not what they can take from it. The mark stops bulk copying, not
@@ -254,7 +263,8 @@ the part vocabulary its fitments are filed under (`part-codes`).
   vehicle vocabulary, or is `vpic` when the catalog's vehicles are vPIC
   makes and models and extensions. `release` is the publisher's own
   release, separate from your `version`; it is optional, as is
-  `data_month`.
+  `data_month`. `"server_only": true` keeps `list` from paging its lines
+  ([The six kinds](#the-six-kinds)).
 - **A fitment** is one part: its key is the part type (an id of the
   spine), the catalog's `number` and an optional `side` (`left`, `right`
   or `both`). One number on two sides is two fitments, as `MR-1001` is
@@ -392,6 +402,8 @@ milliseconds with a few MB, read in place, answering exactly as its source.
 It is compiled format 5 ([ADR 0026](adr/0026-case-exact-vocabularies.md)),
 recording whether its vehicle and `filed_under` vocabularies were
 case-exact, since that decides which spellings are one vehicle or entry,
+and whether its header said `"server_only": true` (#443), so a compiled
+catalog keeps the mark (a nitrovin older than #443 refuses a marked one),
 carrying each fitment's entries and an index on (entry, number), and
 clustered by vehicle: a vehicle's part types and candidates are two or
 three reads of the file, and its related vehicles one plus one for about

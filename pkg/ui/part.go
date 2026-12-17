@@ -339,10 +339,11 @@ func (h *Handler) partHome(r *http.Request, q url.Values, info contract.Info, pa
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	voc := headingVocabulary(cat, loaded.Spine, loaded.FiledUnder)
-	if serverOnly(info, loaded.Spine) || (voc != nil && serverOnly(info, voc.Name)) {
+	if loaded.ServerOnly || serverOnly(info, loaded.Spine) || (voc != nil && serverOnly(info, voc.Name)) {
 		// Drawing every part type, or every heading, of a server-only
 		// file would copy it out whole (#440): the dialog searches, and
-		// no type is asked of the catalog one by one (catalogTypes).
+		// no type is asked of the catalog one by one (catalogTypes),
+		// whose lines a server-only catalog's list refuses (#443).
 		p.Find = findTypes(types, q.Get(findParam), p.Number, p.Side)
 		if p.Type == "" && p.Find.Query != "" {
 			p.Blank = p.Find.Said

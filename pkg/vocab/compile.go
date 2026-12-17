@@ -1084,6 +1084,12 @@ func (c *compiler) meta(drift []Finding) []byte {
 	for _, n := range []int{c.fitments, c.applications, c.redirects, c.retired, c.filings} {
 		e.uint(uint64(n))
 	}
+	// The mark (#443) is a trailing 1, only on a marked catalog: an
+	// unmarked one compiles to the bytes it always did, and a reader
+	// older than the mark refuses a marked one rather than list it.
+	if f.ServerOnly {
+		e.uint(1)
+	}
 	return e.b
 }
 

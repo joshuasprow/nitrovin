@@ -137,6 +137,8 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 				ci := c.Info()
 				v.Release, v.FiledUnder, v.Spine, v.Vehicles = ci.Release, ci.FiledUnder, ci.Spine, ci.Vehicles
 				v.CatalogCounts = &contract.CatalogCounts{Fitments: ci.Fitments, Applications: ci.Applications, Redirects: ci.Redirects, Retired: ci.Retired, Filings: ci.Filings}
+				// Marked, or on a server-only file (#443).
+				v.ServerOnly = set.ServerOnly(f.Name)
 			}
 			if cc := f.Compiled(); cc != nil {
 				v.Compiled = &contract.CompiledCatalog{Format: cc.Format, SourceBlake3: hex.EncodeToString(cc.SourceHash[:]), Writer: cc.Writer,

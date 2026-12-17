@@ -25,6 +25,10 @@ type Set struct {
 	lists map[*File]func() []row
 	// makes is vPIC's makes in list order, built on first use.
 	makes func() []row
+	// catalogExt reports, built on first use, whether the catalog's
+	// vehicles name an extension of a server-only extension set (#443);
+	// nil with no catalog.
+	catalogExt func() bool
 	// modelRows holds, per vPIC make id, its models in list order, built
 	// on first use. It holds only makes that have models.
 	modelRows sync.Map
@@ -75,6 +79,17 @@ func NewSet(m Month, files []*File) (*Set, error) {
 		switch f.Kind {
 		case KindCatalog:
 			s.fitments = f.Catalog()
+			s.catalogExt = sync.OnceValue(func() bool {
+				for _, v := range s.fitments.Vehicles() {
+					if v.Ext == "" {
+						continue
+					}
+					if set, _ := splitExt(v.Ext); s.byName[set] != nil && s.byName[set].ServerOnly {
+						return true
+					}
+				}
+				return false
+			})
 			continue
 		case KindStock:
 			s.stock = append(s.stock, f)
@@ -162,6 +177,29 @@ func (s *Set) Profiles() []*File { return s.profiles }
 // File is the loaded file named name, the catalog included, nil when
 // nothing loaded has that name.
 func (s *Set) File(name string) *File { return s.byName[name] }
+
+// ServerOnly reports whether the loaded file named name is server-only:
+// its header marks it (#440), or it is a catalog whose spine, vehicle
+// vocabulary or filed-under vocabulary is marked, or whose vehicles name
+// an extension of a marked extension set (#443), since its lines carry
+// their ids, codes and names. false when nothing so named is loaded.
+func (s *Set) ServerOnly(name string) bool {
+	f := s.byName[name]
+	switch {
+	case f == nil:
+		return false
+	case f.ServerOnly:
+		return true
+	case f.Kind != KindCatalog:
+		return false
+	}
+	for _, n := range []string{f.Spine, f.Vehicles, f.FiledUnder} {
+		if g := s.byName[n]; g != nil && g.ServerOnly {
+			return true
+		}
+	}
+	return s.catalogExt != nil && s.fitments.File() == f && s.catalogExt()
+}
 
 // normalized is values, each normalized as c has it.
 func normalized(values []string, c Case) []string {

@@ -253,7 +253,10 @@ func (h *Handler) idleFit(info contract.Info) fitCard {
 		c.Blank, c.Add = "No catalog loaded.", true
 		return c
 	}
-	c.Lines = linesHref(c.Catalog, nil)
+	if !loaded.ServerOnly {
+		// A server-only catalog's lines page refuses it (#443).
+		c.Lines = linesHref(c.Catalog, nil)
+	}
 	c.Blank = "Part types turn up once the model is known."
 	return c
 }
@@ -314,13 +317,17 @@ func (h *Handler) fitVIN(ctx context.Context, d *diagram, dec *contract.VINDecod
 		return nil
 	case contract.FitNoVehicle:
 		c.Blank = c.Catalog + " has no " + d.Label + "."
-		c.Ways = []wayOn{{Text: "See the vehicles " + c.Catalog + " covers", Href: c.Lines}}
+		if c.Lines != "" {
+			c.Ways = []wayOn{{Text: "See the vehicles " + c.Catalog + " covers", Href: c.Lines}}
+		}
 		return nil
 	case contract.FitNoFitment:
 		names := modelNames(fit.Models, fields, true)
 		c.Blank = c.Catalog + " has the " + strings.Join(names, " and ") + ", and nothing in it fits " + yearWords(year) + "."
-		for i, m := range fit.Models {
-			c.Ways = append(c.Ways, wayOn{Text: "See " + c.Catalog + "'s " + names[i] + " lines", Href: linesHref(c.Catalog, vehicleWhere(m.Vehicle))})
+		if c.Lines != "" {
+			for i, m := range fit.Models {
+				c.Ways = append(c.Ways, wayOn{Text: "See " + c.Catalog + "'s " + names[i] + " lines", Href: linesHref(c.Catalog, vehicleWhere(m.Vehicle))})
+			}
 		}
 		return nil
 	}

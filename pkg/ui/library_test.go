@@ -1001,3 +1001,51 @@ func TestLibraryServerOnly(t *testing.T) {
 		t.Errorf("ServerCatalogTypes on a server-only spine: known %v, asked %q", known, s.gets[asked:])
 	}
 }
+
+// TestLibraryServerOnlyCatalog: a server-only catalog (#443). The
+// server's keeps its mark through the worker's config, and the browser
+// asks the server nothing of its part types. A visitor's own catalog on
+// their own server-only filed-under vocabulary is server-only in the
+// browser's info, its list refused; part mode searches and the fit card
+// offers no way to its lines.
+func TestLibraryServerOnlyCatalog(t *testing.T) {
+	s := server(t, "classics", "fleet")
+	s.info.Vocabularies = append(s.info.Vocabularies, contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "vpic", ServerOnly: true})
+	info := browserConfig(t, s.info).Info
+	if i := slices.IndexFunc(info.Vocabularies, func(v contract.VocabularyFile) bool { return v.Name == "parts-catalog" }); i < 0 || !info.Vocabularies[i].ServerOnly {
+		t.Errorf("the worker's config lost the catalog's mark: %+v", info.Vocabularies)
+	}
+	l := open(t, s, newDisk())
+	asked := len(s.gets)
+	if _, known := l.ServerCatalogTypes([]string{"engine", "mirror"}); !l.ServerCatalog().ServerOnly || known || len(s.gets) != asked {
+		t.Errorf("ServerCatalogTypes on a server-only catalog: known %v, asked %q", known, s.gets[asked:])
+	}
+
+	ds := newDecoderServer(t, embedded(t))
+	l = openWith(t, ds, newDisk())
+	head, rest, _ := strings.Cut(string(fitmentFile(t, "part-codes")), "\n")
+	codes := []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
+	if _, err := l.Load([]Picked{
+		{FileName: "part-types.jsonl", Data: fitmentFile(t, "part-types")},
+		{FileName: "catalog-models.jsonl", Data: fitmentFile(t, "catalog-models")},
+		{FileName: "part-codes.jsonl", Data: codes},
+	}, quiet); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compileFixture(t, l, fitmentFile(t, "catalog")); err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(l.Info().Vocabularies, func(v contract.VocabularyFile) bool { return v.Kind == "catalog" }); i < 0 || !l.Info().Vocabularies[i].ServerOnly {
+		t.Errorf("the browser's catalog on a server-only filed-under vocabulary is not server-only: %+v", l.Info().Vocabularies)
+	}
+	if _, err := l.List(contract.ListRequest{Of: "parts-catalog"}); err == nil || !strings.Contains(err.Error(), "server-only") {
+		t.Errorf("listing the browser's server-only catalog: %v", err)
+	}
+	h := NewInBrowser(l, BrowserConfig{Info: l.Info()}, log.New(io.Discard, "", 0))
+	if status, _, body := response(t, h, "GET", "/?from.fitment.number=", nil); status != 200 || !strings.Contains(body, `name="part.find"`) {
+		t.Errorf("part mode over a server-only catalog: %d, no search\n%s", status, body)
+	}
+	if s := fitSection(t, h, "/?from.vin=1HGCM82633A004352"); !strings.Contains(s, "parts-catalog has no") || strings.Contains(s, "/ui/vocabularies/parts-catalog") {
+		t.Errorf("the fit card of a vehicle the server-only catalog lacks:\n%s", s)
+	}
+}
