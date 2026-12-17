@@ -331,12 +331,13 @@ func TestWorkerInventory(t *testing.T) {
 }
 
 // TestWorkerInventoryOutdated: an inventory file's page, its worker of
-// one release (v0.3.2), while the server at the same address moves on to
-// the next (v0.3.3). The page's htmx requests then reach the server: the
-// first passed on by the worker as it hears of the deploy, the next by
-// the outdated worker. None names the file, in HX-Current-URL or any
-// other header, its Referer, URL or body; and the file's own page, asked
-// again, is refused by the worker in words that say what to do there.
+// one release (v0.3.2) and its panel drawn, while the server at the same
+// address moves on to the next (v0.3.3). The page's htmx requests then
+// reach the server: the first passed on by the worker as it hears of the
+// deploy, the next by the outdated worker. None names the file, in
+// HX-Current-URL or any other header, its Referer, URL or body; and the
+// file's own page, asked again, is refused by the worker in words that
+// say what to do there.
 func TestWorkerInventoryOutdated(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -374,6 +375,14 @@ func TestWorkerInventoryOutdated(t *testing.T) {
 	if at := tb.at(); at != page {
 		t.Fatalf("after the pick: at %s; want %s", at, page)
 	}
+	// The file's page draws the dialog's panel itself as it loads
+	// (vocab.js's GET /ui/files, from document.body), and the deploy waits
+	// for it. htmx holds a request behind one in flight from the same
+	// element, keeps only the last it holds and settles the promises of
+	// the others unsent; and the worker's question whether the server runs
+	// its release, asked before the deploy, would answer a request asked
+	// after it too.
+	tb.vocabularies()
 
 	// The deploy, then the dialog's requests from the file's page.
 	dep.current.Store(next)
