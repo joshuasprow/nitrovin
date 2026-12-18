@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -27,7 +26,6 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/serviceworker"
 	"github.com/chromedp/chromedp"
-	"github.com/joshuasprow/nitrovin-data/pkg/embedded"
 
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/ui"
@@ -169,10 +167,6 @@ func filesServer(t *testing.T, w *ui.Worker, files []*vocab.File) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	texts, err := errorTexts(embedded.Artifact())
-	if err != nil {
-		t.Fatal(err)
-	}
 	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
@@ -184,94 +178,81 @@ func filesServer(t *testing.T, w *ui.Worker, files []*vocab.File) http.Handler {
 }
 
 // mainOf is the outer HTML of a page's main, from a server asked as the
-// browser at base asks: the page's own URL is in it. Its clock is left
-// out (timeless).
-func mainOf(t *testing.T, h http.Handler, base, target string, htmx bool) string {
+// browser at base asks: the page's own URL is in it.
+func mainOf(t *testing.T, h http.Handler, base, target string) string {
 	t.Helper()
 	r := httptest.NewRequest("GET", base+target, nil)
-	if htmx {
-		r.Header.Set("HX-Request", "true")
-	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("%s: HTTP %d from the server", target, w.Code)
 	}
 	body := w.Body.String()
-	if htmx {
-		return timeless(body)
-	}
-	start, end := strings.Index(body, `<main id="ui-main" hx-history-elt hx-history="false">`), strings.Index(body, "</main>")
+	start, end := strings.Index(body, `<main id="main"`), strings.Index(body, "</main>")
 	if start < 0 || end < 0 {
 		t.Fatalf("%s: no main in %s", target, body)
 	}
-	return timeless(body[start : end+len("</main>")])
+	return body[start : end+len("</main>")]
 }
 
 // drawnMain is a function of a document, giving the outer HTML of its
-// main as the server drew it: without the copy buttons copy.js adds, and
-// without the plate's form and the VINs menu, which plate.js redraws.
+// main as the server drew it: without what files.js fills in the own
+// files' section, and without the mark of a page the worker drew.
 const drawnMain = `(doc => {
-	const main = doc.getElementById("ui-main").cloneNode(true);
-	main.querySelectorAll("button.copy, #vin-form, #vins").forEach(e => e.remove());
+	const main = doc.getElementById("main").cloneNode(true);
+	const own = main.querySelector("#files");
+	if (own) {
+		own.removeAttribute("data-drawn");
+		own.removeAttribute("data-state");
+		own.removeAttribute("class");
+		for (const id of ["own-panel", "own-state", "own-told"]) own.querySelector("#" + id).replaceChildren();
+		const start = own.querySelector("[data-own-start]");
+		if (start) start.hidden = true;
+	}
 	return main.outerHTML;
 })`
 
-// mainHTML is the page's main as the server drew it (drawnMain), its
-// clock left out (timeless).
+// mainHTML is the page's main as the server drew it (drawnMain).
 func mainHTML(tb *tab) string {
 	tb.t.Helper()
-	return timeless(eval[string](tb, drawnMain+`(document)`))
+	return eval[string](tb, drawnMain+`(document)`)
 }
 
 // mainAs is the main in html, a page or its main alone, as this browser
 // parses it, as the page's own is (mainHTML).
 func mainAs(tb *tab, html string) string {
 	tb.t.Helper()
-	return timeless(eval[string](tb, drawnMain+`(new DOMParser().parseFromString(`+jsString(html)+`, "text/html"))`))
+	return eval[string](tb, drawnMain+`(new DOMParser().parseFromString(`+jsString(html)+`, "text/html"))`)
 }
 
-// vocabularies opens the page's Vocabularies dialog, where the browser's
-// files are loaded and removed, and waits for the worker's panel in it:
-// the dialog's first opening starts the worker.
-func (tb *tab) vocabularies() {
+// ownFiles opens the landing's own files, where the browser's files are
+// loaded and removed, and waits for the worker's panel in it: its first
+// press starts the worker.
+func (tb *tab) ownFiles() {
 	tb.t.Helper()
-	if tb.count("#vocabularies:popover-open") == 0 {
-		tb.do(chromedp.Click(chromedp.CSS("button.open-vocabularies")))
-		tb.wait("#vocabularies:popover-open")
+	tb.wait("#files")
+	if eval[bool](tb, `(b => Boolean(b) && !b.closest("[hidden]"))(document.getElementById("own-open"))`) {
+		tb.do(chromedp.Click(chromedp.CSS("#own-open")))
 	}
 	tb.waitState("ready")
+	tb.wait("#own-csv")
 }
 
-// closeVocabularies closes the dialog, by its own button.
-func (tb *tab) closeVocabularies() {
+// stored are the names of the partner files the panel lists.
+func storedNames(tb *tab) []string {
 	tb.t.Helper()
-	tb.do(chromedp.Click(chromedp.CSS("#vocabularies .dialog-head button")))
-	tb.wait("#vocabularies:not(:popover-open)")
-}
-
-// pinned ends a /v1 query with a clock: its answer says when it was
-// asked, so two answers to compare are asked at one time.
-const pinned = "&now=2026-11-01T00:00:00Z"
-
-// nowValue is the value of a JSON object's now in a page, as the server
-// writes it and as a browser serializes it.
-var nowValue = regexp.MustCompile(`((?:&#34;|")now(?:&#34;|"): (?:&#34;|"))[0-9A-Z:.+-]+`)
-
-// timeless is a page's HTML without the instants its JSON was answered
-// at. The page takes no clock, so two answers to compare, the worker's
-// and a server's, are asked at different times and differ there alone.
-func timeless(html string) string {
-	return nowValue.ReplaceAllString(html, "${1}…")
+	return eval[[]string](tb, `[...document.querySelectorAll("#own-stored .own-item")].map(li => li.dataset.name)`)
 }
 
 // TestWorker runs the worker in a fresh profile against a server that has
 // loaded classics alone: the browser loads fleet (which maps into the
 // server's classics), the parts spine and the part vocabulary listing in
-// one batch, listing first, and a synthetic vocabulary of 150,000 entries.
-// What it answers is held to what a server that loaded the same files
-// answers. Set NITROVIN_COLD_START_BUDGET (say 1s) to hold the cold start
-// to a budget; it is reported either way.
+// one batch, listing first, and a synthetic vocabulary of 150,000
+// entries. The landing is then the worker's, never the server's, and
+// draws what a server that loaded the same files draws. The files never
+// reach the server. Set NITROVIN_COLD_START_BUDGET (say 1s) to hold the
+// cold start of the worker's panel, which opens every file, to a budget;
+// it is reported either way.
 func TestWorker(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -288,26 +269,22 @@ func TestWorker(t *testing.T) {
 	big := filepath.Join(t.TempDir(), "synthetic.jsonl")
 	const entries = 150_000
 	writeSynthetic(t, big, entries)
-	// The fixture's 2010 Ram, which the synthetic file and fleet have names
-	// for.
-	probe := "/?from.vin=1D7RV1GT5AS123456"
+	const probe = "/ui/landing/files"
 
 	wire := &wireLog{h: vocabServer(t, &module, filepath.Join(fixture, "classics.jsonl"))}
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
-	// The references: a server that loaded the same files, before the
-	// synthetic one is loaded and after.
 	same := vocabServer(t, nil, fixture)
 
-	tb := newTab(t, path, srv.URL, &requestLog{}, true)
-	// The page starts no worker until its Vocabularies dialog opens.
+	tb := newTab(t, path, srv.URL, true)
+	// The page starts no worker until Load your own files is pressed.
 	tb.do(chromedp.Navigate(srv.URL + "/"))
-	tb.wait("#browser")
-	if state := eval[string](tb, `new Promise(resolve => setTimeout(() => resolve(document.getElementById("browser").dataset.state || ""), 500))`); state != "" ||
+	tb.wait("#files")
+	if state := eval[string](tb, `new Promise(resolve => setTimeout(() => resolve(document.getElementById("files").dataset.state || ""), 500))`); state != "" ||
 		!eval[bool](tb, `navigator.serviceWorker.getRegistration("/").then(r => r === undefined)`) {
-		t.Errorf("the page alone: worker state %q, or a worker registered; want none before the dialog opens", state)
+		t.Errorf("the page alone: worker state %q, or a worker registered; want none before it is asked for", state)
 	}
-	tb.vocabularies()
+	tb.ownFiles()
 	if eval[bool](tb, `navigator.serviceWorker.controller === null`) {
 		t.Fatal("ready, yet no worker controls the page")
 	}
@@ -315,95 +292,60 @@ func TestWorker(t *testing.T) {
 	// One batch, in an order that only links as a whole: listing maps onto
 	// the parts spine, and fleet into the server's classics.
 	start := time.Now()
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#vocab-files"), []string{
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{
 		filepath.Join(fixture, "listing.jsonl"), filepath.Join(fixture, "fleet.jsonl"), filepath.Join(fixture, "parts.jsonl"),
 	}))
-	tb.waitPrefix("#load-status", "Loaded ")
+	tb.waitPrefix("#own-told", "Loaded ")
 	t.Logf("loaded the fixture batch in %v", time.Since(start).Round(time.Millisecond))
-	if got := eval[[]string](tb, `[...document.querySelectorAll("table.catalog tr[data-where=browser] th")].map(th => th.firstChild.textContent)`); !slices.Equal(got, []string{"fleet", "listing", "parts"}) {
+	tb.wait("#own-stored")
+	if got := storedNames(tb); !slices.Equal(got, []string{"fleet", "listing", "parts"}) {
 		t.Errorf("stored files %q; want fleet, listing, parts", got)
 	}
 
-	queries := []string{
-		"from.vin=1D7RV1GT5AS123456",
-		"from.vin=1GCVKREC6EZ123456",
-		"from.vin=" + ram2015,
-		"from.vin=JH2PC40066M200001",
-	}
-	same1 := func(step, target string) {
-		t.Helper()
-		// As a page the browser navigates to.
-		tb.do(chromedp.Navigate(srv.URL + target))
-		tb.wait("#ui-main")
-		// The server's main as this browser parses it, as the worker's is.
-		want := mainAs(tb, mainOf(t, same, srv.URL, target, false))
-		if got := mainHTML(tb); got != want {
-			t.Errorf("%s %s: the worker's page differs from the server's\nworker: %s\nserver: %s", step, target, got, want)
-		}
-		// As the fragment htmx asks for.
-		got := eval[[]string](tb, `fetch(`+jsString(target)+`, {headers: {"HX-Request": "true"}}).then(async r => [String(r.status), r.headers.get("Content-Security-Policy"), r.headers.get("Vary"), await r.text()])`)
-		if got[0] != "200" || got[1] != ui.CSP || got[2] != "HX-Request" {
-			t.Errorf("%s %s fragment: status %s, CSP %q, Vary %q", step, target, got[0], got[1], got[2])
-		}
-		if want := mainOf(t, same, srv.URL, target, true); timeless(got[3]) != want {
-			t.Errorf("%s %s: the worker's fragment differs from the server's\nworker: %s\nserver: %s", step, target, got[3], want)
-		}
-	}
-	// The page, and each VIN's, with its decode, which is the server's.
-	same1("the page", "/")
-	for _, q := range queries {
-		same1("lookup", "/?"+q)
-	}
-	same1("list", "/ui/vocabularies/fleet")
-	same1("list", "/ui/vocabularies/listing?limit=1")
-
-	// The page is the worker's once the browser holds a file, with a VIN
-	// on the plate or without: the server never draws it.
+	// The landing is the worker's once the browser holds a file, and
+	// draws what a server with the same files draws: the server never
+	// sees it.
 	since := len(wire.all())
-	for _, target := range []string{"/", "/?" + queries[1]} {
-		tb.do(chromedp.Navigate(srv.URL + target))
-		tb.wait("#vin-form.live")
-		if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == target }) {
-			t.Errorf("%s, files stored: the server answered it; want the worker", target)
-		}
-	}
-
-	// A stopped worker starts again on the next request and answers the same.
-	tb.stopWorkers()
-	same1("after a stop", "/?"+queries[0])
-
-	// A hard reload bypasses the worker: the page is paused.
 	tb.do(chromedp.Navigate(srv.URL + "/"))
 	tb.waitState("ready")
+	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" }) {
+		t.Error("/, files stored: the server answered it; want the worker")
+	}
+	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, same, srv.URL, "/")); got != want {
+		t.Errorf("the worker's landing differs from the server's\nworker: %s\nserver: %s", got, want)
+	}
+
+	// A hard reload bypasses the worker: its files are paused.
 	tb.call(func(ctx context.Context) error {
 		_, err := chromedp.Call(ctx, page.Reload, page.ReloadParams{IgnoreCache: new(true)})
 		return err
 	})
 	tb.waitState("paused")
-	if n := tb.count("#vocab-files"); n != 0 {
+	if n := tb.count("#own-csv"); n != 0 {
 		t.Errorf("hard reload: a file input with no worker to take the files")
 	}
 	tb.do(chromedp.Navigate(srv.URL + "/"))
-	tb.vocabularies()
+	tb.ownFiles()
 
 	// A load the worker never finishes (stopped mid-load) gives up after
 	// the stall time, here 3 s, and stores nothing.
-	eval[bool](tb, `(document.getElementById("browser").dataset.stall = "3000", true)`)
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#vocab-files"), []string{big}))
+	eval[bool](tb, `(document.getElementById("files").dataset.stall = "3000", true)`)
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{big}))
 	time.Sleep(300 * time.Millisecond)
 	tb.stopWorkers()
-	tb.waitPrefix("#load-status", "Nothing was loaded: The load stalled")
-	if got := eval[[]string](tb, `[...document.querySelectorAll("table.catalog tr[data-where=browser] th")].map(th => th.firstChild.textContent)`); !slices.Equal(got, []string{"fleet", "listing", "parts"}) {
+	tb.waitPrefix("#own-told", "Nothing was loaded: The load stalled")
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.ownFiles()
+	if got := storedNames(tb); !slices.Equal(got, []string{"fleet", "listing", "parts"}) {
 		t.Errorf("after a stalled load: stored files %q; want fleet, listing, parts", got)
 	}
 
-	// 150,000 entries, then cold starts: the worker stopped, a VIN the
-	// file has names for. The worker reads every file's stored index.
+	// 150,000 entries, then cold starts: the worker stopped, its panel
+	// asked for, which opens every file from its stored index.
 	start = time.Now()
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#vocab-files"), []string{big}))
-	tb.waitPrefix("#load-status", "Loaded ")
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{big}))
+	tb.waitPrefix("#own-told", "Loaded ")
 	t.Logf("loaded %d synthetic entries (%d bytes) in %v", entries, fileSize(t, big), time.Since(start).Round(time.Millisecond))
-	same = vocabServer(t, nil, fixture, big)
 	warm := tb.timeFetch(probe)
 	var cold []float64
 	for range 5 {
@@ -413,7 +355,7 @@ func TestWorker(t *testing.T) {
 		t.Logf("cold start: %.0f ms; worker: %s", f.MS, f.Timing)
 	}
 	sort.Float64s(cold)
-	t.Logf("a VIN's names from the 150,000-entry file, worker stopped first: cold start %.0f ms median (each %v); warm %.1f ms", cold[len(cold)/2], round(cold), warm.MS)
+	t.Logf("the panel over the 150,000-entry file, worker stopped first: cold start %.0f ms median (each %v); warm %.1f ms", cold[len(cold)/2], round(cold), warm.MS)
 	if b := os.Getenv("NITROVIN_COLD_START_BUDGET"); b != "" {
 		budget, err := time.ParseDuration(b)
 		if err != nil {
@@ -423,7 +365,6 @@ func TestWorker(t *testing.T) {
 			t.Errorf("cold start %v; budget %v", med, budget)
 		}
 	}
-	same1("cold, 150,000 entries", probe)
 
 	// A new worker of the same release (here, /sw.js with other bytes)
 	// installs beside the one in control and waits for this page to
@@ -440,7 +381,9 @@ func TestWorker(t *testing.T) {
 	if got := eval[string](tb, `document.documentElement.dataset.update || ""`); got != "" {
 		t.Errorf("a worker of the same release waiting: data-update %q; want no update offered", got)
 	}
-	same1("with an update waiting", "/?"+queries[0])
+	if f := tb.timeFetch(probe); f.MS <= 0 {
+		t.Error("with an update waiting, the worker does not answer")
+	}
 
 	// The files never reached the server: every request it got was a GET
 	// or HEAD with no body, and none but for a release's asset named a
@@ -491,14 +434,15 @@ func fileSize(t *testing.T, path string) int64 {
 	return st.Size()
 }
 
-// waitState waits, up to a minute, for #browser's data-state to be state.
+// waitState waits, up to a minute, for the own files' data-state to be
+// state.
 func (tb *tab) waitState(state string) {
 	tb.t.Helper()
 	got := eval[string](tb, `new Promise(resolve => {
 		const want = `+jsString(state)+`, start = Date.now();
 		(function poll() {
-			const el = document.getElementById("browser"), s = el ? el.dataset.state || "" : "(no #browser)";
-			if (s === want || Date.now() - start > 55000) resolve(s + ": " + (document.getElementById("browser-status") || {}).textContent); else setTimeout(poll, 50);
+			const el = document.getElementById("files"), s = el ? el.dataset.state || "" : "(no #files)";
+			if (s === want || Date.now() - start > 55000) resolve(s + ": " + (document.getElementById("own-state") || {}).textContent); else setTimeout(poll, 50);
 		})();
 	})`)
 	if !strings.HasPrefix(got, state+": ") {
@@ -544,12 +488,12 @@ type fetched struct {
 	Timing string  `json:"timing"`
 }
 
-// timeFetch times target as htmx asks for it.
+// timeFetch times target as files.js asks for it.
 func (tb *tab) timeFetch(target string) fetched {
 	tb.t.Helper()
 	return eval[fetched](tb, `(async () => {
 		const t0 = performance.now();
-		const r = await fetch(`+jsString(target)+`, {headers: {"HX-Request": "true"}});
+		const r = await fetch(`+jsString(target)+`, {cache: "no-store"});
 		await r.text();
 		if (r.status !== 200) throw new Error("HTTP " + r.status);
 		return {ms: performance.now() - t0, timing: r.headers.get("Server-Timing") || ""};

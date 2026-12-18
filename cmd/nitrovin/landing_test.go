@@ -75,7 +75,7 @@ func TestLanding(t *testing.T) {
 	}
 
 	t.Run("JavaScript off", func(t *testing.T) {
-		tb := newTab(t, path, srv.URL, &requestLog{}, false)
+		tb := newTab(t, path, srv.URL, false)
 		tb.window(1280, 900)
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("section.lanes")
@@ -151,7 +151,7 @@ func TestLanding(t *testing.T) {
 	})
 
 	t.Run("JavaScript on", func(t *testing.T) {
-		tb := newTab(t, path, srv.URL, &requestLog{}, true)
+		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("html.js section.lanes")

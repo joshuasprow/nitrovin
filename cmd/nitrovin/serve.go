@@ -144,7 +144,7 @@ func serve(e *env, addr, cors string) (err error) {
 		}
 		ph.close()
 	}()
-	t, _, err := e.load()
+	t, err := e.load()
 	if err != nil {
 		return err
 	}

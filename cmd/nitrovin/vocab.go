@@ -45,7 +45,7 @@ func vocabSetup(fs *flag.FlagSet) func(*env, []string) error {
 		case args[0] == "compile" && *out == "":
 			return usageError("vocab compile takes -o, the file to write")
 		}
-		d, _, err := e.loadData()
+		d, err := e.loadData()
 		if err != nil {
 			return err
 		}

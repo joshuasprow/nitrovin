@@ -61,17 +61,6 @@ func fixtureData(t *testing.T) {
 	})
 }
 
-// driftDetail is a drift finding's detail on testdata/vocab/drift as the
-// embedded month words it: format's %[1]s is the month, and a month other
-// than the files' own adds what they were built against.
-func driftDetail(format string) string {
-	s := fmt.Sprintf(format, embedded.Month)
-	if embedded.Month != fixtureMonth {
-		s += " (the file was built against " + fixtureMonth + ")"
-	}
-	return s
-}
-
 // epaSample is the EPA sample, cmd/nitrovin-epa/testdata/vehicles.jsonl,
 // as built against the embedded month (that package's TestBuild holds a
 // build to differ from it in the month alone, which its header names): a
