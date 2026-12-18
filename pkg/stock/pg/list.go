@@ -4,14 +4,17 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/stock"
 )
 
@@ -61,15 +64,16 @@ func (s *Source) List(ctx context.Context, limit int) (stock.Pages, error) {
 // ListFields is List, each row's fields holding only its members named
 // fields (stock.FieldLister): the reading selects each as a column of its
 // own, not the whole object, so the members no caller reads are never
-// sent (ADR 0020's amendment of 2026-12-18). A name with a NUL names no
-// member: jsonb holds none.
+// sent (ADR 0020's amendment of 2026-12-18). A name with a NUL, or that
+// is not UTF-8, names no member: jsonb holds none, and the database would
+// refuse the query that asked for it.
 func (s *Source) ListFields(ctx context.Context, limit int, fields []string) (stock.Pages, error) {
 	// jsonb's order of keys, by length, then bytes: the object of a row's
 	// members is the one jsonb would write of them.
 	members := slices.SortedFunc(slices.Values(fields), func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b))
 	})
-	members = slices.DeleteFunc(slices.Compact(members), func(m string) bool { return strings.IndexByte(m, 0) >= 0 })
+	members = slices.DeleteFunc(slices.Compact(members), func(m string) bool { return strings.IndexByte(m, 0) >= 0 || !utf8.ValidString(m) })
 	if members == nil {
 		members = []string{} // none: an empty object, not the whole one
 	}
@@ -143,11 +147,12 @@ type pages struct {
 }
 
 // page is one page read: its rows, or the failure, or the panic of the
-// read, which the Next answering it panics with.
+// read, which the Next answering it panics with, carrying the stack of
+// the read that panicked.
 type page struct {
 	rows  []stock.Row
 	err   error
-	panic any
+	panic *contract.LookupPanic
 }
 
 // Next answers the next page: the one read ahead, when there is one,
@@ -213,7 +218,12 @@ func (p *pages) start() {
 		got := page{err: &stock.Unavailable{Reason: reasonBroken}}
 		defer func() {
 			if v := recover(); v != nil {
-				got.panic = v
+				// The stack is the read's, here, still unwound to the frame that
+				// panicked: the Next that panics again with it runs elsewhere.
+				var ok bool
+				if got.panic, ok = v.(*contract.LookupPanic); !ok {
+					got.panic = &contract.LookupPanic{Value: v, Stack: debug.Stack()}
+				}
 			}
 			p.mu.Lock()
 			p.reading = false

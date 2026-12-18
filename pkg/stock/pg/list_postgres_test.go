@@ -342,8 +342,17 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 		p.(*pages).q = nil // scan reads the queries' vehicle columns first
 		func() {
 			defer func() {
-				if recover() == nil {
+				// The panic carries the stack of the read that panicked, though
+				// it was read apart from Next: its faulting frame is scan.
+				switch v := recover().(type) {
+				case nil:
 					t.Error("the page with no queries did not panic")
+				case *contract.LookupPanic:
+					if !strings.Contains(string(v.Stack), "pkg/stock/pg.scan(") {
+						t.Errorf("the panic's stack names no pg.scan, the frame that panicked:\n%s", v.Stack)
+					}
+				default:
+					t.Errorf("the page panicked with %T %v; want a *contract.LookupPanic with the read's stack", v, v)
 				}
 			}()
 			_, _, _ = p.Next(ctx)
@@ -755,7 +764,7 @@ CREATE VIEW nvtest.built AS SELECT id, location, type, number, side, part_type, 
 		`M-1 {"price": 129.50, "vin": "1D7RV1GT5AS123456", "zz": "Ünï \u0001", "q\"\\x": [1, {"b": null}], "grade": null}`,
 		`M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`,
 	}
-	if got := fields([]string{"vin", "price", "absent", `q"\x`, "grade", "zz", "price", "nul\x00"}); !slices.Equal(got, want) {
+	if got := fields([]string{"vin", "price", "absent", `q"\x`, "grade", "zz", "price", "nul\x00", "bad\xff"}); !slices.Equal(got, want) {
 		t.Errorf("the reading of some members: %q\nwant %q", got, want)
 	}
 	if got, want := fields([]string{}), []string{`M-1 {}`, `M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`}; !slices.Equal(got, want) {
