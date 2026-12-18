@@ -127,12 +127,12 @@ func TestWorkerUpdate(t *testing.T) {
 	// now shows in the header and reloads the page, which is then the
 	// next release's.
 	tb.wait("#files")
-	if got := eval[string](tb, `getComputedStyle(document.querySelector(".top li.update")).display`); got != "none" {
+	if got := eval[string](tb, `getComputedStyle(document.querySelector(".top li.update")).visibility`); got != "hidden" {
 		t.Errorf("no update: Update now is displayed %q; want none", got)
 	}
 	dep.current.Store(next)
 	eval[bool](tb, `(document.getElementById("files").dataset.recheck = "1", setTimeout(() => document.dispatchEvent(new Event("visibilitychange")), 20), true)`)
-	tb.until("Update now with no worker", `document.documentElement.dataset.update === "server" && getComputedStyle(document.querySelector(".top li.update")).display !== "none"`)
+	tb.until("Update now with no worker", `document.documentElement.dataset.update === "server" && getComputedStyle(document.querySelector(".top li.update")).visibility === "visible"`)
 	tb.audit("the header, Update now showing")
 	tb.do(chromedp.Click(chromedp.CSS("#update-now")))
 	tb.wait(`#files[data-release="` + ui.Release(nextInfo) + `"]`)
@@ -185,7 +185,7 @@ func TestWorkerUpdate(t *testing.T) {
 	// The page says so, and once the next release's worker waits, offers
 	// Update now; the page passes axe so.
 	tb.waitState("outdated")
-	tb.until("the update waiting", `document.documentElement.dataset.update === "waiting" && getComputedStyle(document.querySelector(".top li.update")).display !== "none"`)
+	tb.until("the update waiting", `document.documentElement.dataset.update === "waiting" && getComputedStyle(document.querySelector(".top li.update")).visibility === "visible"`)
 	if s := tb.html("#own-state"); !strings.Contains(s, "v0.3.2") || !strings.Contains(s, "v0.3.3") {
 		t.Errorf("outdated: the page names not both releases: %s", s)
 	}

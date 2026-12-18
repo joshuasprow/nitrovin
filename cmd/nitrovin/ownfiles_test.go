@@ -68,7 +68,7 @@ func TestOwnFiles(t *testing.T) {
 	tb.do(chromedp.Navigate(srv.URL + "/#files"))
 	tb.wait("#own-open")
 	if got := eval[string](tb, `document.documentElement.dataset.update || ""`); got != "" || tb.count("#update-now:not([hidden])") != 1 ||
-		eval[string](tb, `getComputedStyle(document.querySelector(".top li.update")).display`) != "none" {
+		eval[string](tb, `getComputedStyle(document.querySelector(".top li.update")).visibility`) != "hidden" {
 		t.Errorf("before any update: data-update %q, or Update now shown", got)
 	}
 	tb.audit("own files, not started")

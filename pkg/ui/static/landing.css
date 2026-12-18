@@ -104,9 +104,12 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .grip svg { fill: currentColor; }
 .grip:hover { color: var(--ink); background: var(--sunk); }
 /* The grip drags only with the script: without it the move buttons are
-   the way, and the head drops the grip's column. */
-html:not(.js) .grip { display: none; }
-html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
+   the way, and the head drops the grip's column. A media query, not a
+   class the script sets, so the first paint is the last. */
+@media (scripting: none) {
+  .grip { display: none; }
+  .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .lane.is-source .grip:hover { background: var(--bg); }
 .who { min-width: 0; }
 .who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -125,8 +128,15 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .field input:hover { border-color: var(--muted); }
 .field input:focus-visible { outline-offset: 0; border-color: var(--accent); }
 .hint { margin: .3rem 0 0; font-size: var(--t-small); color: var(--muted); }
+/* A source field's hint holds its line, said or not, so a hint said
+   later moves nothing. */
+.inputs .field .hint { min-block-size: 1lh; }
+/* A moved lane's button is brought into view clear of the edge. */
+.lane button[name="move"] { scroll-margin-block: 1rem; }
 .facts { margin: 0; font-size: var(--t-small); color: var(--muted); }
-.js .lane .go:not(.pick-go) { display: none; }
+@media (scripting: enabled) {
+  .lane .go:not(.pick-go) { display: none; }
+}
 
 /* A lane's names: a value, a choice, or a gap. */
 .slots { display: grid; gap: .75rem; }
@@ -161,7 +171,6 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .choice summary:hover .chip.ghost:nth-child(2) { transform: translate(.95rem, -.55rem) rotate(-4deg); }
 .choice summary:hover .chip.ghost:nth-child(3) { transform: translate(.4rem, -.25rem) rotate(2.5deg); }
 .choice summary:hover .choice-t { text-decoration-thickness: 2px; }
-.choice[open] .stack { display: none; }
 .choice fieldset { margin: .35rem 0 0; padding: 0; border: 0; min-width: 0; }
 .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)); gap: .5rem; max-height: 17.5rem; overflow: auto; padding: .35rem .25rem .5rem; overscroll-behavior: contain; }
 .opt { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: .35rem .6rem; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; line-height: 1.2; transition: transform .2s var(--ease-out), box-shadow .2s, border-color .2s; }
@@ -276,16 +285,8 @@ li.fix > * { grid-column: 2; margin: 0; }
 .fix-meta .code { font-size: var(--t-small); }
 .eg a { padding-block: .15rem; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
-@media (min-width: 60rem) {
-  /* A partner opened: every card takes a row, its figures on the left
-     and what holds the rest back beside them. */
-  .cards:has(details[open]) { grid-template-columns: minmax(0, 1fr); }
-  .cards:has(details[open]) .card { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); column-gap: 2.25rem; row-gap: .5rem; align-items: start; align-content: start; }
-  .cards:has(details[open]) .card > * { grid-column: 1; }
-  .cards:has(details[open]) .card > .why-not { grid-column: 2; grid-row: 1 / span 9; margin-top: 0; border-top: 0; }
-  .cards:has(details[open]) .why-not summary { padding-top: 0; min-height: 44px; }
-  .cards:has(details[open]) .fixes { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
-}
+/* A partner opened grows in place, in its column: nothing beside or
+   before it moves. */
 
 /* ---- Vehicles: a dot a part ----------------------------------------- */
 .vehicles { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; }
@@ -475,8 +476,17 @@ li.fix > * { grid-column: 2; margin: 0; }
 .own-start[hidden] { display: none; }
 .own-start .hint { margin: 0; }
 .lp .own-start button { font-size: var(--t-body); padding-inline: 1.25rem; }
+/* The translator's state holds its line while empty, so a state said
+   later moves nothing. */
 .own-state, .own-told { margin: .6rem 0 0; font-size: var(--t-small); color: var(--muted); }
-.own-state:empty, .own-told:empty { display: none; }
+.own-state { min-block-size: 1lh; }
+.own-told:empty { display: none; }
+/* How far a load is, in the card it was started from, on a line kept for
+   it. */
+.loader .loading { min-block-size: 1lh; margin: .3rem 0 0; font-size: var(--t-small); font-weight: 600; color: var(--ink); }
+/* The panel while the translator is of another release: kept, dimmed,
+   and inert. */
+.own-panel.paused { opacity: .55; }
 .own-told { color: var(--ink); font-weight: 600; }
 .loaders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .9rem; margin-top: 1rem; }
 .loader { position: relative; min-width: 0; padding: .9rem 1rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
@@ -511,8 +521,13 @@ li.fix > * { grid-column: 2; margin: 0; }
 }
 
 /* ---- Update now, and a page that says one thing --------------------- */
-.top li.update { display: none; }
-html[data-update] .top li.update { display: flex; align-items: center; }
+/* Update now floats over the page, out of the header's flow, so showing
+   it moves nothing: a pill at the top right, slid in. Its width holds
+   either label, "Update now" and "Updating…". */
+.top li.update { position: fixed; z-index: 5; inset-block-start: .75rem; inset-inline-end: max(.75rem, env(safe-area-inset-right)); display: flex; align-items: center; visibility: hidden; transform: translateY(calc(-100% - 1rem)); transition: transform .25s var(--ease-out), visibility 0s linear .25s; }
+html[data-update] .top li.update { visibility: visible; transform: none; transition: transform .25s var(--ease-out); }
+.top li.update button { min-inline-size: 9.5rem; box-shadow: var(--lift); }
+@media (prefers-reduced-motion: reduce) { .top li.update, html[data-update] .top li.update { transition: none; } }
 .msg { padding-block: clamp(1.25rem, 4vw, 3rem); max-width: 56rem; }
 .msg h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
 .msg .status { margin: 0 0 .25rem; font: 600 var(--t-small) var(--mono); color: var(--muted); }

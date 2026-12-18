@@ -207,6 +207,12 @@ const drawnMain = `(doc => {
 			if (a.name === "class" || a.name.startsWith("data-") && a.name !== "data-worker" && a.name !== "data-release") own.removeAttribute(a.name);
 		}
 		for (const id of ["own-panel", "own-state", "own-told"]) own.querySelector("#" + id).replaceChildren();
+		// What files.js sets on the panel: the height it holds, and its
+		// pause.
+		const panel = own.querySelector("#own-panel");
+		panel.removeAttribute("style");
+		panel.removeAttribute("inert");
+		panel.classList.remove("paused");
 		const start = own.querySelector("[data-own-start]");
 		if (start) start.hidden = true;
 	}

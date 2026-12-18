@@ -64,9 +64,29 @@
     section.dataset.state = state;
     status.textContent = text + update;
   };
-  // tell says how a load went, in #own-told, which no panel replaces.
+  // tell says how a load went, in #own-told, which no panel replaces;
+  // progress says how far one is, in the loader card used (card), on a
+  // line kept for it, else in #own-told.
+  let card = null;
   const tell = (text) => {
+    const line = card && card.isConnected && card.querySelector('.loading');
+    if (line) line.textContent = '';
     told.textContent = text;
+  };
+  const progress = (text) => {
+    const line = card && card.isConnected && card.querySelector('.loading');
+    if (line) line.textContent = text;
+    else told.textContent = text;
+  };
+  // The panel's height, kept from its last drawing, is held for it while
+  // the worker starts, so drawing it moves nothing.
+  const HEIGHT = 'nitrovin-panel-height';
+  const keepHeight = () => {
+    try {
+      localStorage.setItem(HEIGHT, String(panel.offsetHeight));
+    } catch {
+      // Storage refused: the next start holds no height.
+    }
   };
   try {
     const was = sessionStorage.getItem(TOLD);
@@ -84,7 +104,6 @@
   }
   const sw = navigator.serviceWorker;
   let registration = null;
-  if (opener) opener.hidden = false;
 
   // ask asks the worker in control msg on a MessageChannel, resolving with
   // its answer, or with null after ms without one: a worker of another
@@ -124,6 +143,10 @@
     if (!r.ok) throw new Error('the panel answered HTTP ' + r.status);
     const doc = new DOMParser().parseFromString(html, 'text/html');
     panel.replaceChildren(...doc.body.childNodes);
+    panel.inert = false;
+    panel.classList.remove('paused');
+    panel.removeAttribute('style');
+    keepHeight();
     if (opener) opener.hidden = true;
     usage().catch(() => {});
   };
@@ -227,7 +250,10 @@
     const server = mine && mine.server && mine.server.includes('/') ? mine.server : release;
     const what = mine && version(mine.release) !== version(server) ? version(mine.release) + ' in this browser, ' + version(server) + ' on the server' : 'another release in this browser';
     say('outdated', 'Your own files are paused until nitrovin updates in this browser: ' + what + '. Your files stay where they are.');
-    panel.replaceChildren();
+    // The panel stays, inert and dimmed: nothing moves, and nothing in it
+    // can be used until the files come back.
+    panel.inert = true;
+    panel.classList.add('paused');
     if (mine && mine.server) hear(mine.server.includes('/') ? mine.server : '');
     if (registration && !registration.waiting && !registration.installing) registration.update().catch(() => {});
     if (!retrying) retrying = setInterval(retry, Number(section.dataset.retry) || 15000);
@@ -311,7 +337,21 @@
     }
     return starting;
   };
-  sw.getRegistration('/').then((reg) => { if (reg) start(); });
+  // A browser with the worker installed starts it at once, holding the
+  // panel's last height; any other is offered Load your own files.
+  sw.getRegistration('/').then((reg) => {
+    if (reg) {
+      try {
+        const h = Number(localStorage.getItem(HEIGHT));
+        if (h > 0 && panel.childElementCount === 0) panel.style.minBlockSize = h + 'px';
+      } catch {
+        // Storage refused: no height to hold.
+      }
+      start();
+    } else if (opener) {
+      opener.hidden = false;
+    }
+  }, () => { if (opener) opener.hidden = false; });
   section.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('#own-open')) start();
   });
@@ -355,7 +395,7 @@
   // resolves with how the load went, {ok, message}.
   const load = async (what, picked) => {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    tell('Reading ' + what + '…');
+    progress('Reading ' + what + '…');
     const files = await Promise.all(picked.map(async (f) => ({ name: f.name, data: await f.read() })));
     const d = await new Promise((resolve) => {
       const ch = new MessageChannel();
@@ -370,7 +410,7 @@
           resolve(e.data);
           return;
         }
-        tell(e.data.progress);
+        progress(e.data.progress);
         wait();
       };
       wait();
@@ -412,7 +452,7 @@
   const compile = async (file) => {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     const keep = ' Keep this tab open until it is done.';
-    tell('Compiling ' + file.name + '…' + keep);
+    progress('Compiling ' + file.name + '…' + keep);
     const c = await ask({ op: 'compiler' }, 5000);
     if (!c || c.refused) {
       const message = c ? c.refused : 'the translator in this browser did not answer. Reload the page, then try again.';
@@ -427,7 +467,7 @@
       d = await new Promise((resolve) => {
         worker.onmessage = (e) => {
           if (e.data.done) resolve(e.data);
-          else tell(e.data.progress + keep);
+          else progress(e.data.progress + keep);
         };
         worker.onerror = (e) => resolve({ ok: false, message: 'the compiler in this browser stopped: ' + (e.message || 'an error') + '.' });
         worker.postMessage({ op: 'compile', config: c.config, file });
@@ -462,7 +502,7 @@
       return { ok: false, message };
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    tell('Reading ' + f.name + '…');
+    progress('Reading ' + f.name + '…');
     const data = await f.arrayBuffer().catch((err) => { throw new Error(f.name + ' could not be read (' + err.message + ').'); });
     const d = await new Promise((resolve) => {
       const ch = new MessageChannel();
@@ -518,7 +558,7 @@
       return;
     }
     const what = picked.map((f) => f.name).join(', ');
-    tell('Reading ' + what + '…');
+    progress('Reading ' + what + '…');
     const kinds = await Promise.all(picked.map(kindOf));
     if (kinds.includes('catalog')) {
       if (picked.length > 1) {
@@ -534,6 +574,7 @@
   section.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'own-csv' || t.id === 'own-jsonl' || t.dataset.refresh) {
+      card = t.closest('.loader, .own-item');
       loadFiles(t.files, t.dataset.refresh || '').catch(failed).finally(() => { t.value = ''; });
     }
   });
@@ -563,6 +604,7 @@
     e.preventDefault();
     over = 0;
     section.classList.remove('dropping');
+    card = null;
     loadFiles(e.dataTransfer.files).catch(failed);
   });
 
@@ -590,6 +632,7 @@
       tell('Nothing was loaded: ' + why());
       return;
     }
+    card = button.closest('.loader');
     load("EPA's vehicle names", [{ name: button.dataset.file, read: () => fetchAsset(button.dataset.url, "EPA's vehicle names") }]).catch(failed);
   });
 })();

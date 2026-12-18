@@ -209,7 +209,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>
 <input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Code}} autocapitalize="characters" autocorrect="off"{{else}} autocapitalize="words"{{end}}{{with .Mode}} inputmode="{{.}}"{{end}}{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
-{{if .Hint}}<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
+<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>
 </div>
 {{end}}</div>
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -585,16 +585,19 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 <input type="file" id="own-csv" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.Inputs.MaxBytesValue}}" aria-describedby="own-csv-hint">
 <label for="own-csv" class="pick">Choose an inventory CSV</label>
 <p id="own-csv-hint" class="hint">Stays in this browser, never uploaded: only its VINs go to the server, to be decoded · up to {{.Inputs.MaxBytes}} and {{.Inputs.MaxRows}} rows</p>
+<p class="loading" role="status"></p>
 </div>
 <div class="loader">
 <input type="file" id="own-jsonl" class="file-in" multiple accept=".jsonl,application/jsonl" aria-describedby="own-jsonl-hint">
 <label for="own-jsonl" class="pick">Choose profiles, vocabularies or a catalog</label>
 <p id="own-jsonl-hint" class="hint">.jsonl files · kept in this browser · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}}</p>
+<p class="loading" role="status"></p>
 </div>
 {{with .Offer}}<div class="loader">
 {{if .Held}}<p class="hint">EPA&#8217;s vehicle names {{.Version}} loaded</p>
 {{else}}<button type="button" class="pick" id="load-epa" data-url="{{.URL}}" data-file="{{.Name}}.jsonl" aria-describedby="load-epa-hint">Load EPA&#8217;s vehicle names</button>
 <p id="load-epa-hint" class="hint">{{.Name}} {{.Version}} · {{.SizeText}}{{with .Replaces}} · replaces {{.}}{{end}}</p>
+<p class="loading" role="status"></p>
 {{end}}</div>{{end}}
 </div>
 {{with .Inputs.Files}}<h3 class="own-h">Your inventories</h3>
