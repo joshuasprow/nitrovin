@@ -205,3 +205,16 @@ the worker rule for a server with no inventory) no longer hold.
 - **Considered:** keeping the vocabulary entry pages beside the landing (the API lists a server's
   file, and a browser's file is the visitor's own, which they hold already); a `404` for every
   old URL (it breaks public links with no word of where the content went).
+
+## Amendment (2026-12-18): each thing is said once, and a mark says what it can
+
+A section-by-section review of [#456](https://github.com/joshuasprow/nitrovin/issues/456)'s
+landing found the same fact said two to nine times, and prose where a mark would do.
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **Lanes.** What a lane needs is said once: each rule leads with the field it needs as a chip,
+  and the Needs row is gone. "Reads <lane>" is shown only where no arrow joins two lanes, and
+  stays for screen readers. A choice's summary is its count and what it is ("2 base vehicle
+  ids"), its full sentence hidden text. A name carried as it was is a pass-through mark ("=")
+  with hidden words. A move or Back slides the lanes to their new places (at most 0.35 s, none
+  under reduced motion). The links to another part are led by their state's mark.

@@ -73,8 +73,8 @@ One column, at most 80 rem wide, in this order:
    show **No inventory to read yet**, the ways to add one, in place of
    sections 3 to 5.
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
-   another part (one ready everywhere, one that needs a fix, one that
-   needs its trim or engine).
+   another part, each led by its state's mark (Another part, ready
+   everywhere; One that needs a fix; One that needs its trim or engine).
 4. **Ready to send, partner by partner** (`#ready`): a card per partner;
    for a stock source not scored yet, Score it instead, and once scored the
    cards and how long it took.
@@ -143,8 +143,12 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
 A lane's head is its name (a partner's in the data face), what it is
 (with "invented" for a synthetic partner, as its card says), its place as
 a number, and, with a script, the grip; without one the grip is not drawn,
-since it would do nothing. Its foot holds the move buttons and its API
-call, which lists every request that gave its values, in order.
+since it would do nothing. Which lane it reads, "Reads demo-interchange",
+is the drawn arrow's and the place numbers' to see; the words are shown
+only where no arrow joins two lanes (two columns, a lane that starts a
+row) and are a screen reader's everywhere. Its foot holds the move
+buttons and its API call, which lists every request that gave its
+values, in order.
 
 A drag carries the lane within the list's box; the others make room by
 the dragged lane's own size (in two columns, each moves into its
@@ -155,13 +159,19 @@ worked out again as it scrolls, so a lane taller than a phone's screen
 still moves several places. The move buttons stay the way that needs no
 drag.
 
+A move, by a move button, a drag or Back, slides each lane from its old
+place to its new one (FLIP: the lane is put back with a transform, then
+let go over 0.32 s, ease-out); under reduced motion the lanes jump.
+
 ### Slots
 
 Each of a reading lane's names is a slot:
 
 - **A value**: the name in the data face, what it reads as on the spine,
-  and where it came from ("From interchange number DEMO-12186", "As it
-  was").
+  and where it came from ("From interchange number DEMO-12186"). A name
+  carried as it was is a pass-through mark, "=", in `--muted`, its words
+  ("As it was") hidden for a screen reader, with what more there is to
+  say ("the same list, demo-interchange-parts").
 - **A gap**: a dashed box, "Not reached", "Not listed" or "Not read", and
   why ("Waits on a pick in demo-aces-shaped").
 - **No lane is blank.** A partner whose part or vehicle file no lane
@@ -173,11 +183,12 @@ Each of a reading lane's names is a slot:
   ("… writes it on vPIC, which no lane reads from"). The yard's lane, read
   from a partner, with no part list of its own, says so the same way.
 - **A choice**: a name that read as several, drawn as a stack of chips with
-  its count, "One of 44 interchange numbers: pick one". It opens to one
+  its count as a badge, and under it "44 interchange numbers" (a screen
+  reader hears "One of 44 interchange numbers: pick one"). It opens to one
   radio a candidate. An open choice stops that name for the lanes after
   it until a pick is made.
 - **A filter**, on a choice of more than eight: a labelled search field
-  ("Narrow the 44 interchange numbers"), a live count ("Showing 6 of 44",
+  ("Narrow the interchange numbers"), a live count ("Showing 6 of 44",
   `role="status"`), and, without a script, a Narrow button. It hides the
   options whose value and name do not hold what is typed, case aside;
   the pick made always stays in view.
@@ -191,19 +202,19 @@ mark:
 | --- | --- | --- |
 | Ready to send | filled dot, green | the profile accepts what reached it |
 | Ready once you pick | filled dot, blue | accepted, with a choice still open |
-| Ready after a fix | ring, amber | a rule drops it; Needs lists the fields |
+| Ready after a fix | ring, amber | a rule drops it; its rules name the fields |
 | Can't tell yet | dashed ring, grey | a rule is undecided |
 | Needs trim or engine | dotted ring, violet | undecided `no-decode`: the vehicle came without a VIN, and the partner lists it only by what a decode says |
 
-**Needs** lists each field to fix as a dashed chip; `no-decode` adds a
-dotted violet "Trim / engine" chip with a gear. Under it, each rule that
-holds the part back is in the partner's own words, as its card says it
-(the card and the lane share one template, `rule`, and one set of words,
-`ruleWords`; a vehicle's page takes an undecided rule's why from the same
-words): the rule's fix sentence, then its reason
-code and the field, or, for an undecided rule, why it could not be
-decided. **Sent without** names the fields the partner does not carry,
-which the lanes after it lose.
+What the lane needs is said once: under the state, each rule that holds
+the part back leads with the field it needs, a dashed chip in the state's
+colour (none for `no-decode`, which the violet state says), then is in
+the partner's own words, as its card says it (the card and the lane share
+one set of words, `ruleWords`; a vehicle's page takes an undecided rule's
+why from the same words): the rule's fix sentence, then its reason code,
+and, for an undecided rule, why it could not be decided. The card says the
+field after the reason code, since it has no chip. **Sent without** names
+the fields the partner does not carry, which the lanes after it lose.
 
 ## The partner card
 
@@ -347,7 +358,7 @@ The page reads, draws and takes the Tab key in one order at every width:
    fields, then in each reading lane its choices (the summary, then the
    filter, the options and Go on with this pick), then its two move
    buttons and API call.
-4. Show another part, and the other part links.
+4. Another part, and the other part links.
 5. Each partner card: What would make N more ready, its example parts,
    its API call.
 6. The vehicles: Find a vehicle, the makes, each card's heading and its
@@ -383,6 +394,7 @@ region.
 
 ## Motion
 
-A lane moving, a chip lifting and a fix list's chevron turning each take
-at most 0.35 s, ease-out. Under `prefers-reduced-motion` none of them
-animate. Under `forced-colors` the marks and dots take `CanvasText`.
+A lane moving (a drag, or sliding to its new place after a move or Back),
+a chip lifting and a fix list's chevron turning each take at most 0.35 s,
+ease-out. Under `prefers-reduced-motion` none of them animate. Under
+`forced-colors` the marks and dots take `CanvasText`.

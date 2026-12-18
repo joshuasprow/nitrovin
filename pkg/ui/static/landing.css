@@ -120,6 +120,10 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .reads .arrow { flex: none; color: var(--muted); }
 .reads strong { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
 .reads.src { color: var(--ink); font-weight: 600; }
+/* What a lane reads is the drawn arrow and the place numbers' to see:
+   its words are a screen reader's, but where no arrow joins it (two
+   columns, a lane that starts a row; below). */
+.lane .reads:not(.src) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The source's fields. */
 .inputs { display: grid; gap: .7rem; }
@@ -146,6 +150,8 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .slot-v { font: 650 var(--t-body)/1.3 var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .slot-n { font-size: var(--t-body); }
 .slot-from { margin-top: .2rem !important; font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
+/* A name carried as it was: a pass-through mark, its words hidden. */
+.slot-from .same { vertical-align: -.2em; }
 .slot.is-gap .slot-gap { display: flex; flex-direction: column; gap: .1rem; margin-top: .2rem; padding: .55rem .7rem; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--sunk); }
 .gap-t { font-weight: 650; font-size: var(--t-body); color: var(--muted); }
 .gap-why { font-size: var(--t-small); color: var(--muted); }
@@ -201,17 +207,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* no-decode: the vehicle is known, but not its trim or engine. */
 .state.decode { color: var(--decode); background: var(--decode-bg); }
 .state.decode .dot { background: transparent; border: 2px dotted currentColor; }
-.needs li.need-decode { display: inline-flex; align-items: center; gap: .3rem; border-style: dotted; border-color: var(--decode); color: var(--decode); background: var(--decode-bg); }
-.st-decode .needs li:not(.need-decode) { border-color: var(--unknown); color: var(--unknown); }
 .lane.st-decode { border-color: color-mix(in srgb, var(--decode) 45%, var(--line)); }
-.needs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .4rem; }
-.needs-k { margin: 0; font-size: var(--t-small); font-weight: 650; color: var(--muted); }
-.needs ul { display: contents; list-style: none; }
-.needs li { font-size: var(--t-small); font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
-.st-maybe .needs li { border-color: var(--unknown); color: var(--unknown); }
-/* Why, in the partner's words: each rule's fix as its card says it. */
+/* Why, in the partner's words: each rule's fix as its card says it, led
+   by the field it needs, a dashed chip: what the lane needs, said once. */
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border-left: 3px solid var(--held); }
+.rule .need { display: inline-block; margin: 0 0 .3rem; font-size: var(--t-small); font-weight: 600; padding: .1rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
+.st-maybe .rule .need, .st-decode .rule .need { border-color: var(--unknown); color: var(--unknown); }
 .st-maybe .rule, .st-decode .rule { border-left-style: dashed; border-left-color: var(--unknown); }
 .rule p { margin: 0; overflow-wrap: anywhere; }
 .rule .fix-do { font-size: var(--t-small); font-weight: 600; }
@@ -225,7 +227,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp button.mv:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 43.99rem) { .mv svg { transform: rotate(90deg); } }
 .lanes .more { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
-.lanes .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.lanes .more a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-weight: 600; }
 .lanes[aria-busy="true"] .lane:not(.is-source) { opacity: .72; transition: opacity .2s .15s; }
 
 @media (min-width: 44rem) and (max-width: 63.99rem) {
@@ -238,6 +240,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
   .lane:nth-child(even)::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
   .lane:nth-child(even)::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
   .lane:nth-child(odd)::before, .lane:nth-child(odd)::after { content: none; }
+  .lane:nth-child(odd) .reads:not(.src) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 }
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across. */
@@ -312,6 +315,7 @@ li.fix > * { grid-column: 2; margin: 0; }
 .dot.accepted { background: var(--ready); }
 .dot.dropped { border: 2px solid var(--held); }
 .dot.unknown { border: 2px dashed var(--unknown); }
+.dot.decode { border: 2px dotted var(--decode); }
 .vcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .vcard { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem .8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .2rem; transition: border-color .15s; }
 .vcard:hover { border-color: var(--line-strong); }

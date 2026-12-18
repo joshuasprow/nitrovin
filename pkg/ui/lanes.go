@@ -318,20 +318,22 @@ type laneView struct {
 	// State is the class of its readiness (ok, pick, wait, maybe), "" for
 	// a lane no profile judges; StateText its words.
 	State, StateText string
-	Needs            []needView
 	// Rules are what its partner's profile says of each rule that holds
-	// the part back, in the cards' words (ruleWords).
-	Rules   []ruleWords
+	// the part back, in the cards' words (ruleWords), each led by the
+	// field it needs: what the lane needs, said once.
+	Rules   []laneRule
 	Without string
 	Problem string
 	API     laneAPI
 }
 
-// needView is one thing a lane needs: a field, or a decode's trim or
-// engine (no-decode), drawn as its own state.
-type needView struct {
-	Label  string
-	Decode bool
+// laneRule is one rule that holds a lane's part back: its words, led by
+// Need, the field it needs in the lane's own words; "" for a rule that
+// waits on a decode's trim or engine (no-decode), which the lane's state
+// says.
+type laneRule struct {
+	ruleWords
+	Need string
 }
 
 // laneInput is one of the source lane's fields. Mode is its inputmode,
@@ -360,9 +362,11 @@ type hiddenField struct{ Name, Value string }
 type slotView struct {
 	Kind, Label string
 	Value, Name string
-	// From says where it came from: the name it was translated from, or
-	// that it was carried as it was.
+	// From says where it came from: the name it was translated from.
+	// Same marks a name carried as it was (drawn as a pass-through
+	// mark), From then holding only what more there is to say.
 	From string
+	Same bool
 	// Gap says nothing reached it, and Why why.
 	Gap, Why string
 	Choice   *choiceView
@@ -1033,18 +1037,18 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		vehicleAt = len(v.Slots) - 1
 	}
 	if s.ID == yardLane {
-		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, From: "As it was: a VIN rides along every lane"}
+		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, Same: true, From: "a VIN rides along every lane"}
 		if in.vin == "" {
 			vin = slotView{Kind: "vehicle", Label: fieldLabel("vin"), Gap: "Not reached", Why: "No partner's language names a VIN"}
 		}
 		v.Slots = append(v.Slots, vin)
 	}
 	if run.out.year != "" {
-		from := "As it was"
+		year := slotView{Kind: "year", Label: "Year", Value: run.out.year, Same: true}
 		if in.year == "" {
-			from = "From its vehicle's one year"
+			year.Same, year.From = false, "From its vehicle's one year"
 		}
-		v.Slots = append(v.Slots, slotView{Kind: "year", Label: "Year", Value: run.out.year, From: from})
+		v.Slots = append(v.Slots, year)
 	}
 
 	if !s.Profile {
@@ -1132,7 +1136,26 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
 		v.Slots[vehicleAt].named(verdict.Vehicle, s.UnreadVehicles.words())
 	}
-	v.Rules = verdictWords(verdict)
+	// Each rule leads with the field it needs, in this lane's words.
+	need := func(field string) string {
+		switch {
+		case field == "part_code" && len(s.Parts) > 0:
+			return s.Parts[0].label()
+		case field == "vehicle" && s.Vehicles != nil:
+			return "Vehicle"
+		}
+		return fieldLabel(field)
+	}
+	for _, hit := range verdict.Reasons {
+		v.Rules = append(v.Rules, laneRule{dropWords(hit.Reason, hit.Field, hit.Fix), need(hit.Field)})
+	}
+	for _, hit := range verdict.Undecided {
+		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field)}
+		if hit.Why != contract.UndecidedNoDecode {
+			r.Need = need(hit.Field)
+		}
+		v.Rules = append(v.Rules, r)
+	}
 	noDecode := slices.ContainsFunc(verdict.Undecided, func(hit contract.AcceptanceRuleHit) bool { return hit.Why == contract.UndecidedNoDecode })
 	switch {
 	case verdict.Verdict == contract.VerdictUnknown && noDecode:
@@ -1145,20 +1168,6 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		v.State, v.StateText = "wait", "Ready after a fix"
 	default:
 		v.State, v.StateText = "maybe", "Can’t tell yet"
-	}
-	for _, hit := range append(slices.Clone(verdict.Reasons), verdict.Undecided...) {
-		need := needView{Label: fieldLabel(hit.Field)}
-		switch {
-		case hit.Why == contract.UndecidedNoDecode:
-			need = needView{Label: "Trim / engine", Decode: true}
-		case hit.Field == "part_code" && len(s.Parts) > 0:
-			need.Label = s.Parts[0].label()
-		case hit.Field == "vehicle" && s.Vehicles != nil:
-			need.Label = "Vehicle"
-		}
-		if !slices.ContainsFunc(v.Needs, func(n needView) bool { return n.Label == need.Label }) {
-			v.Needs = append(v.Needs, need)
-		}
 	}
 	var without []string
 	for k, x := range in.facts {
@@ -1194,7 +1203,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	}()
 	if carried != nil {
 		e := *carried
-		slot.Value, slot.Name, slot.From = entryText(t.Fields, e.Entry), e.Name, "As it was: the same list, "+t.Name
+		slot.Value, slot.Name, slot.Same, slot.From = entryText(t.Fields, e.Entry), e.Name, true, "the same list, "+t.Name
 		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
 	}

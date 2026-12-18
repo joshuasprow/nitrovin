@@ -181,7 +181,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <p>Each lane writes the part in its partner&#8217;s words, reading only the lane before it. Type or paste a part into the first lane. Drag a lane, or move it, to change who reads whom.</p>
 </div>
 {{template "lanes-form" .}}
-{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}">Show another part</a>{{end}}{{with .Mixed}}<a href="{{.}}">Show a part that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}">Show a part that needs its trim or engine</a>{{end}}</p>{{end}}
+{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another part</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot decode" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
 <p class="vh" role="status" data-live>{{.Status}}</p>
 </section>
 {{- end}}
@@ -220,8 +220,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{range .Slots}}{{template "slot" .}}{{end}}</div>
 {{with .Problem}}<p class="refusal">{{.}}</p>{{end}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
-{{with .Needs}}<div class="needs"><p class="needs-k">Needs</p><ul>{{range .}}<li{{if .Decode}} class="need-decode"{{end}}>{{if .Decode}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2M3.4 3.4l1.6 1.6M11 11l1.6 1.6M3.4 12.6 5 11M11 5l1.6-1.6" stroke="currentColor" stroke-width="1.6"/></svg>{{end}}{{.Label}}</li>{{end}}</ul></div>{{end}}
-{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{template "rule" .}}</li>{{end}}</ul>{{end}}
+{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p><p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Why}} · {{.}}{{end}}</p></li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
 {{end}}<div class="lane-foot">
 <div class="moves">
@@ -241,7 +240,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{if .Choice}}{{template "choice" .}}
 {{else if .Gap}}<p class="slot-gap"><span class="gap-t">{{.Gap}}</span>{{with .Why}}<span class="gap-why">{{.}}</span>{{end}}</p>
 {{else}}<p class="slot-v">{{.Value}}</p>{{with .Name}}<p class="slot-n">{{.}}</p>{{end}}
-{{end}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}
+{{end}}{{if .Same}}<p class="slot-from"><svg class="same" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5.5h10M3 10.5h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="vh">As it was{{if .From}}:{{end}}</span> {{.From}}</p>{{else}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}{{end}}
 </div>
 {{end}}
 
@@ -254,12 +253,12 @@ live count of those shown. landing.js narrows as it is typed. */}}
 {{$c := .Choice}}<details class="choice"{{if $c.Open}} open{{end}}>
 <summary>
 <span class="stack" aria-hidden="true">{{range $c.Behind}}<span class="chip ghost"></span>{{end}}{{with $c.Top}}<span class="chip top"><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</span>{{else}}<span class="chip top ask"><span class="chip-v">Pick one</span></span>{{end}}<span class="badge">{{$c.N}}</span></span>
-<span class="choice-t">{{if $c.Picked}}Your pick, one of {{$c.N}}{{else}}One of {{$c.N}} {{$c.What}}: pick one{{end}}</span>
+<span class="choice-t">{{if $c.Picked}}<span class="vh">Your pick, one of</span>{{else}}<span class="vh">One of</span>{{end}} {{$c.N}} {{$c.What}}{{if not $c.Picked}}<span class="vh">: pick one</span>{{end}}</span>
 </summary>
 <fieldset>
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
-<label for="{{.ID}}">Narrow the {{$c.N}} {{$c.What}}</label>
+<label for="{{.ID}}">Narrow the {{$c.What}}</label>
 <div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
 <p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
 </div>

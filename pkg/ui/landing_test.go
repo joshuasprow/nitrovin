@@ -29,7 +29,7 @@ import (
 // hrefOf is the URL of the link whose text is text in body, unescaped; ""
 // for none.
 func hrefOf(body, text string) string {
-	m := regexp.MustCompile(`href="([^"]*)"[^>]*>` + regexp.QuoteMeta(text) + `<`).FindStringSubmatch(body)
+	m := regexp.MustCompile(`href="([^"]*)"[^>]*>(?:<span[^>]*></span>)?` + regexp.QuoteMeta(text) + `<`).FindStringSubmatch(body)
 	if m == nil {
 		return ""
 	}
@@ -254,17 +254,17 @@ func TestLandingLanes(t *testing.T) {
 	if l := laneOf(body, "demo-aces-shaped"); !strings.Contains(l, `<p class="without">Sent without: Grade</p>`) {
 		t.Error("the ACES-shaped lane does not say it sends no grade")
 	}
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Ready after a fix</p>`) || !strings.Contains(l, `<li>Grade</li>`) {
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Ready after a fix</p>`) || !strings.Contains(l, `<p class="need">Grade</p>`) {
 		t.Errorf("the marketplace, after a lane that drops the grade\n%s", l)
 	}
-	for _, text := range []string{"Show another part", "Show a part that needs a fix", "Show a part that needs its trim or engine"} {
+	for _, text := range []string{"Another part", "One that needs a fix", "One that needs its trim or engine"} {
 		if hrefOf(body, text) == "" {
 			t.Errorf("no %s", text)
 		}
 	}
 
 	// A move: a redirect to the moved chain, announced.
-	chain := hrefOf(body, "Show another part")
+	chain := hrefOf(body, "Another part")
 	u, err := url.Parse(chain)
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +335,7 @@ func TestLandingLanes(t *testing.T) {
 	order := "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
 	base := "/?demo=demo-yard&lanes=" + order
 	long := laneOf(get(t, h, base), "demo-interchange")
-	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the (\d+) interchange numbers</label>`).FindStringSubmatch(long)
+	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)role="status">Showing all (\d+)</p>`).FindStringSubmatch(long)
 	if m == nil {
 		t.Fatalf("the marketplace's category reads as several interchange numbers, with no filter\n%.2000s", long)
 	}
@@ -361,15 +361,17 @@ func TestLandingLanes(t *testing.T) {
 	}
 
 	// The part that needs its trim or engine.
-	decode := get(t, h, hrefOf(body, "Show a part that needs its trim or engine"))
+	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	aces := laneOf(decode, "demo-aces-shaped")
 	if !regexp.MustCompile(`<li class="lane st-decode" id="lane\d" data-lane="demo-aces-shaped"`).MatchString(decode) {
 		t.Error("the ACES-shaped lane of a part with no VIN is not drawn as needing its trim or engine")
 	}
 	for _, want := range []string{
 		`<p class="state decode"><span class="dot" aria-hidden="true"></span>Needs trim or engine</p>`,
-		`<li class="need-decode">`,
-		`One of 2 base vehicle ids: pick one`,
+		// The rule that waits on the decode leads with no field: the
+		// state says it.
+		`<li class="rule"><p class="fix-do">`,
+		`<span class="vh">One of</span> 2 base vehicle ids<span class="vh">: pick one</span>`,
 	} {
 		if !strings.Contains(aces, want) {
 			t.Errorf("the ACES-shaped lane of a part with no VIN lacks %s\n%s", want, aces)
@@ -647,15 +649,18 @@ func TestLandingReasons(t *testing.T) {
 	body := get(t, h, "/")
 	// The marketplace, reading a lane that drops the grade, needs it.
 	grade := fixOf("demo-ymm-marketplace", "grade")
-	rule := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, rule) {
-		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", rule, l)
+	// The lane leads the rule with the field it needs; the card says the
+	// field after the reason.
+	lane := `<p class="need">Grade</p><p class="fix-do">` + html.EscapeString(grade.Fix) + `</p><p class="fix-meta"><span class="code">` + grade.Reason + `</span></p>`
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, lane) {
+		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", lane, l)
 	}
-	if !strings.Contains(body, rule) || strings.Count(body, rule) < 2 {
-		t.Errorf("the card and the lane do not say the grade's fix alike: %d times", strings.Count(body, rule))
+	card := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
+	if !strings.Contains(body, card) {
+		t.Errorf("the card does not say the grade's fix as the lane does: want %s", card)
 	}
 	// The part that needs its trim or engine says why it is undecided.
-	decode := get(t, h, hrefOf(body, "Show a part that needs its trim or engine"))
+	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	why := whyText(contract.UndecidedNoDecode, "vehicle")
 	if l := laneOf(decode, "demo-aces-shaped"); !strings.Contains(l, " · "+html.EscapeString(why)+"</p>") {
 		t.Errorf("the ACES-shaped lane does not say why it cannot judge the part (%q)\n%s", why, l)
