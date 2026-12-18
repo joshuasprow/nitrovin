@@ -288,6 +288,28 @@ func (r *rng) pick(weights []int) int {
 	panic("pick: unreachable")
 }
 
+// The check digit (49 CFR 565.15): each character's value, each
+// position's weight.
+const vinWeights = "8765432X098765432" // X is 10; position 9, the digit itself, weighs 0
+
+func vinValue(c byte) (int, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0'), true
+	case c >= 'A' && c <= 'H':
+		return int(c-'A') + 1, true
+	case c >= 'J' && c <= 'N':
+		return int(c-'J') + 1, true
+	case c == 'P':
+		return 7, true
+	case c == 'R':
+		return 9, true
+	case c >= 'S' && c <= 'Z':
+		return int(c-'S') + 2, true
+	}
+	return 0, false
+}
+
 // vinCheck is a VIN's check digit, position 9 (49 CFR 565.15).
 func vinCheck(vin string) byte {
 	sum := 0

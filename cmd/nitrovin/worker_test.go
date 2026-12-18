@@ -173,7 +173,7 @@ func filesServer(t *testing.T, w *ui.Worker, files []*vocab.File) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, texts, "")
+	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
 	}

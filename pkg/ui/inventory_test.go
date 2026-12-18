@@ -85,27 +85,48 @@ func demoYardBytes(t *testing.T) []byte {
 	return b
 }
 
-// answerOf is the acceptance a page shows, read back from its JSON.
-func answerOf(t *testing.T, name, body string) contract.Acceptance {
+// scoreboardOf is each partner card's figures on a landing, a line a
+// card by the partner's name: ready, total, after a fix, and the dollars
+// ready.
+func scoreboardOf(t *testing.T, name, body string) []string {
 	t.Helper()
-	pres := regexp.MustCompile(`(?s)<pre class="wrap">(.*?)</pre>`).FindAllStringSubmatch(body, -1)
-	if len(pres) < 2 {
-		t.Fatalf("%s: no answer's JSON on the page\n%s", name, body)
+	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span>.*?<p class="of">of ([0-9,]+) parts</p>.*?<span class="sw b-held" aria-hidden="true"></span>([0-9,]+) after a fix</li>(.*?)</article>`)
+	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
+	var out []string
+	for _, m := range card.FindAllStringSubmatch(body, -1) {
+		dollars := ""
+		if d := money.FindStringSubmatch(m[5]); d != nil {
+			dollars = d[1]
+		}
+		out = append(out, strings.Join(append(m[1:5], dollars), " "))
 	}
-	var a contract.Acceptance
-	if err := json.Unmarshal([]byte(html.UnescapeString(pres[len(pres)-1][1])), &a); err != nil {
-		t.Fatalf("%s: the answer's JSON: %v", name, err)
+	if len(out) == 0 {
+		t.Fatalf("%s: no partner card on the page\n%.600s", name, body)
 	}
-	return a
+	slices.Sort(out)
+	return out
 }
 
-// sameProfiles fails unless got's scoreboards are want's, byte for byte.
-func sameProfiles(t *testing.T, name string, got, want contract.Acceptance) {
+// scoreboardOfAnswer is a's scoreboards as scoreboardOf reads them off a
+// card.
+func scoreboardOfAnswer(a contract.Acceptance) []string {
+	var out []string
+	for _, p := range a.Profiles {
+		money := ""
+		if d := p.Dollars; d != nil {
+			money = html.EscapeString(wholeMoney(d.Accepted) + " of " + wholeMoney(d.Total) + " list price is ready")
+		}
+		out = append(out, strings.Join([]string{p.Name, count(p.Parts.Accepted), count(p.Parts.Total), count(p.Parts.Dropped), money}, " "))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sameScoreboards fails unless got's lines are want's.
+func sameScoreboards(t *testing.T, name string, got, want []string) {
 	t.Helper()
-	g, _ := json.Marshal(got.Profiles)
-	w, _ := json.Marshal(want.Profiles)
-	if !bytes.Equal(g, w) {
-		t.Errorf("%s: the page's scoreboards\n%.600s\nwant\n%.600s", name, g, w)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: the page's scoreboards\n%q\nwant\n%q", name, got, want)
 	}
 }
 
@@ -140,53 +161,45 @@ func demoYardRequest(t *testing.T, csvText []byte) contract.AcceptanceRequest {
 	return req
 }
 
-// TestInventoryInputs: the server offers the inventory's inputs in the
-// Vocabularies dialog and on /ui/inventory, each a GET that works without
-// JavaScript: the Demo Yard where the server loaded the seed, each stock
-// source of its own, and a note that a visitor's own file loads with
-// JavaScript. A server without the seed offers no Demo Yard, and its link
-// says why; a link to a visitor's file says the file stays in the browser.
+// TestInventoryInputs: the server's landing offers the inventory's
+// inputs, each a link that works without JavaScript: the Demo Yard where
+// the server loaded the seed, and each stock source of its own; a
+// visitor's own file is the worker's, which the server's section says
+// needs JavaScript, drawing no loader. A server without the seed offers
+// no Demo Yard, and its link says why; a link to a visitor's file says
+// the file stays in the browser.
 func TestInventoryInputs(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, true)
-	for _, target := range []string{"/?from.vin=", inventoryPath} {
-		status, _, body := response(t, h, "GET", target, nil)
-		if status != http.StatusOK {
-			t.Fatalf("GET %s: %d", target, status)
-		}
-		for _, want := range []string{
-			`<button type="submit" id="score-demo-yard"`,
-			`<input type="hidden" name="source" value="demo-shelf">`,
-			`<input type="hidden" name="source" value="demo-yard-stock">`,
-			`id="inventory-needs-js"`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Errorf("GET %s: lacks %s", target, want)
-			}
-		}
-		if strings.Contains(body, `id="inventory-file"`) {
-			t.Errorf("GET %s: the server draws a file loader, which needs the worker", target)
+	body := get(t, h, "/")
+	for _, want := range []string{
+		`<li><a href="/?demo=demo-yard" aria-current="page">The Demo Yard <small>invented, 2,000 parts</small></a></li>`,
+		`<li><a href="/?source=demo-shelf">demo-shelf <small>stock source on the server</small></a></li>`,
+		`<li><a href="/?source=demo-yard-stock">demo-yard-stock <small>stock source on the server</small></a></li>`,
+		`<li><a href="#files">Your own CSV <small>read in this browser, never uploaded</small></a></li>`,
+		`<noscript><p class="note">Your own files need JavaScript: they are read in this browser and never uploaded.</p></noscript>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the landing lacks %s", want)
 		}
 	}
-
-	status, _, body := response(t, h, "GET", inventoryPath+"?source=demo-yard-stock", nil)
-	if status != http.StatusOK || !strings.Contains(body, "Scored: stock source demo-yard-stock") {
-		t.Errorf("a stock source: %d\n%s", status, body)
+	if strings.Contains(body, `id="own-csv"`) || strings.Contains(body, `type="file"`) {
+		t.Error("the server draws a file loader, which needs the worker")
 	}
-	if !strings.Contains(body, `<select id="vocab-part-code" name="part_code">`) {
-		t.Errorf("a stock source's page offers no part vocabulary to read its part codes by\n%s", body)
+	body = get(t, h, "/?source=demo-yard-stock")
+	if !strings.Contains(body, `<select id="vocab-part-code"`) && !strings.Contains(body, "Score it") {
+		t.Errorf("a stock source's landing offers no score\n%s", body)
 	}
-	status, _, body = response(t, h, "GET", inventoryPath+"?file=yard.csv", nil)
+	status, _, body := response(t, h, "GET", "/?file=yard.csv", nil)
 	if status != http.StatusNotFound || !strings.Contains(body, "kept in your browser") {
 		t.Errorf("a visitor's file on the server: %d\n%s", status, body)
 	}
 
 	bare := demoPages(t, false).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-	_, _, body = response(t, bare, "GET", "/", nil)
-	if strings.Contains(body, "score-demo-yard") {
+	if body := get(t, bare, "/"); strings.Contains(body, "demo=demo-yard") {
 		t.Error("a server without the seed offers the Demo Yard")
 	}
-	status, _, body = response(t, bare, "GET", inventoryPath+"?demo=demo-yard", nil)
+	status, _, body = response(t, bare, "GET", "/?demo=demo-yard", nil)
 	if status != http.StatusNotFound || !strings.Contains(body, "loaded the seed") {
 		t.Errorf("the Demo Yard without the seed: %d\n%s", status, body)
 	}
@@ -195,35 +208,23 @@ func TestInventoryInputs(t *testing.T) {
 // TestInventoryDemoYard: the Demo Yard scores on the server without
 // JavaScript, its columns placed as docs/vocabularies.md maps them and
 // its part codes and interchange numbers read through the seed's
-// vocabularies: the page shows what /v1/acceptance answers for the same
-// rows, every value said invented.
+// vocabularies: the landing's cards say what /v1/acceptance answers for
+// the same rows, every value said invented.
 func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
-	status, hdr, body := response(t, h, "GET", inventoryPath+"?demo=demo-yard", nil)
-	if status != http.StatusOK {
-		t.Fatalf("the Demo Yard: %d\n%s", status, body)
-	}
-	checkHTMLOf(t, "the Demo Yard", hdr, Release(tr.Info()))
-	for _, want := range []string{"<title>The Demo Yard · nitrovin</title>", "Every value in it is invented.", `<p class="inventory-read" id="inventory-read">2,000 rows read`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the Demo Yard's page lacks %s", want)
-		}
+	body := get(t, h, "/?demo=demo-yard")
+	if !strings.Contains(body, "Every value in it, and every partner here, is invented.") {
+		t.Error("the Demo Yard is not said invented")
 	}
 	want, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := answerOf(t, "the Demo Yard", body)
-	sameProfiles(t, "the Demo Yard", got, want)
-	if len(got.Profiles) != 3 {
-		t.Fatalf("scored against %d profiles; want the seed's 3", len(got.Profiles))
+	if len(want.Profiles) != 3 {
+		t.Fatalf("scored against %d profiles; want the seed's 3", len(want.Profiles))
 	}
-	for _, p := range got.Profiles {
-		if !strings.Contains(body, `<td>`+money(p.Dollars.Dropped)+`</td>`) {
-			t.Errorf("%s: the page does not say its dropped dollars, %s", p.Name, money(p.Dollars.Dropped))
-		}
-	}
+	sameScoreboards(t, "the Demo Yard", scoreboardOf(t, "the Demo Yard", body), scoreboardOfAnswer(want))
 }
 
 // columnsOf are the fields the column map's selects hold, by column, and
@@ -298,15 +299,17 @@ func TestLibraryInventory(t *testing.T) {
 	if partCode != "demo-yard-codes" || interchange != "demo-interchange-parts" || vehicle != "demo-yard-vehicles" {
 		t.Errorf("part codes of %q, interchange numbers of %q, vehicles of %q; want demo-yard-codes, demo-interchange-parts and demo-yard-vehicles", partCode, interchange, vehicle)
 	}
-	for _, want := range []string{"What each column holds, guessed", "from its header", "not placed: ignored"} {
+	for _, want := range []string{"Its columns, guessed: check them", "from its header", "not placed: ignored", `<p class="read" id="inventory-read">2,000 rows read</p>`,
+		"is kept in this browser and read there: it is never uploaded, and only its VINs go to the server, to be decoded."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the column map lacks %q", want)
 		}
 	}
-	_, _, demo := response(t, server, "GET", inventoryPath+"?demo=demo-yard", nil)
-	byServer := answerOf(t, "the server's Demo Yard", demo)
-	inBrowser := answerOf(t, "the browser's file", body)
-	sameProfiles(t, "the browser's file", inBrowser, byServer)
+	_, _, demo := response(t, server, "GET", "/?demo=demo-yard", nil)
+	sameScoreboards(t, "the browser's file", scoreboardOf(t, "the browser's file", body), scoreboardOf(t, "the server's Demo Yard", demo))
+	if regexp.MustCompile(`curl[^<]*my-yard`).MatchString(body) || strings.Contains(body, landingRequestPath) {
+		t.Error("the landing on a visitor's file offers a command that sends it, or its name")
+	}
 
 	// What reached the server: VINs to decode, nothing else of a row.
 	if len(s.posts) == 0 {
@@ -343,10 +346,10 @@ func TestLibraryInventory(t *testing.T) {
 	if !strings.Contains(body, "kept for this header") {
 		t.Error("the map sent is not said kept")
 	}
-	unpriced := answerOf(t, "price ignored", body)
-	for i, p := range unpriced.Profiles {
-		if p.Dollars.Total != 0 || p.Dollars.Total == inBrowser.Profiles[i].Dollars.Total {
-			t.Errorf("%s, price ignored: $%s in all; want none", p.Name, money(p.Dollars.Total))
+	unpriced := scoreboardOf(t, "price ignored", body)
+	for _, line := range unpriced {
+		if !strings.HasSuffix(line, " $0 of $0 list price is ready") {
+			t.Errorf("price ignored: %s; want no dollars", line)
 		}
 	}
 	reqNoPrice := demoYardRequest(t, yard)
@@ -356,7 +359,7 @@ func TestLibraryInventory(t *testing.T) {
 	if want, err := tr.Acceptance(context.Background(), reqNoPrice); err != nil {
 		t.Fatal(err)
 	} else {
-		sameProfiles(t, "price ignored", unpriced, want)
+		sameScoreboards(t, "price ignored", unpriced, scoreboardOfAnswer(want))
 	}
 
 	// A later export with the same header reuses the map.
@@ -514,9 +517,9 @@ func TestLibraryInventoryFiles(t *testing.T) {
 	if !strings.Contains(body, `id="inventory-read">2 rows read</p>`) {
 		t.Error("dollars.csv: a price formatted as money is not read")
 	}
-	for _, p := range answerOf(t, "dollars.csv", body).Profiles {
-		if p.Dollars == nil || p.Dollars.Total != 136400 {
-			t.Errorf("dollars.csv, %s: %v in all; want $1,364.00", p.Name, p.Dollars)
+	for _, line := range scoreboardOf(t, "dollars.csv", body) {
+		if !strings.HasSuffix(line, " of $1,364 list price is ready") {
+			t.Errorf("dollars.csv: %s; want $1,364 in all", line)
 		}
 	}
 

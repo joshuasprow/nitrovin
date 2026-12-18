@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the browser's Service Worker module (cmd/nitrovin-sw, ADR 0013):
-# package ui's vocabulary pages for js/wasm, with Go's toolchain, and the
+# package ui's pages for js/wasm, with Go's toolchain, and the
 # wasm_exec.js of the same Go. `nitrovin serve` embeds them from
 # cmd/nitrovin/sw (the default <dir>) and publishes them under
 # /ui/r/<release>/; a build without them serves its page without the

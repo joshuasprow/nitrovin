@@ -1045,7 +1045,7 @@ func faultCases() []apiCase {
 
 // faultyServer is the API on faulty, in-process, its CORS origin cors.
 func faultyServer(t *testing.T, cors string) string {
-	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, nil, cors)
+	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, cors)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1403,7 +1403,7 @@ func TestServeFitNoCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(translating(t, d, files...), log.New(io.Discard, "", 0), io.Discard, nil, "")
+	a, err := newAPI(translating(t, d, files...), log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1453,7 +1453,7 @@ func TestServeFitEncoding(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := translating(t, d, files...)
-	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, nil, "")
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
 	}

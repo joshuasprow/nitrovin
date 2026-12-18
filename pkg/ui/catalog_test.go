@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,9 +22,6 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
-
-// fitNow is the clock of every fit a test asks for.
-var fitNow = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 
 // fitmentPath is testdata/vocab/fitment/name.jsonl, the fixture catalog
 // and the files beside it.
@@ -199,26 +195,6 @@ func (s *decoderServer) serve(t *testing.T, name string, data []byte) {
 	s.files[FilePath(s.info, v)] = data
 }
 
-// serverTranslator is the server with the fitment fixture loaded,
-// catalog.jsonl as JSON Lines among it: the answers a browser's catalog
-// must give.
-func serverTranslator(t *testing.T, d *nitrovin.Decoder) *nitrovin.Translator {
-	t.Helper()
-	var paths []string
-	for _, n := range []string{"part-types", "part-codes", "catalog-models", "catalog"} {
-		paths = append(paths, fitmentPath(n))
-	}
-	files, err := vocab.Open(paths...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr, err := nitrovin.NewTranslator(d, files...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tr
-}
-
 // compileFixture compiles the fixture's catalog.jsonl into l, sorting in a
 // temporary directory, as a picked file.
 func compileFixture(t *testing.T, l *Library, data []byte) (StoredFile, error) {
@@ -240,68 +216,6 @@ func embedded(t *testing.T) *nitrovin.Decoder {
 	return d
 }
 
-// TestLibraryCatalogFit: a catalog compiled in the browser, its spine the
-// server's and its vehicle vocabulary the browser's, answers fit exactly
-// as the server does with the same files loaded, its catalog as JSON
-// Lines: every kind of request (part types, candidates directly and
-// through a redirect, related vehicles, a fitment's vehicles directly and
-// through a retired number), from VINs the server decodes, vocabulary
-// entries and spine entries, in and across years, on every side, a page
-// at a time and whole; and again once the browser opens its files anew,
-// as after a reload.
-func TestLibraryCatalogFit(t *testing.T) {
-	d := embedded(t)
-	srv := serverTranslator(t, d)
-	s, disk := newDecoderServer(t, d, "part-types", "part-codes"), newDisk()
-	l := openWith(t, s, disk)
-	if _, err := l.Load([]Picked{{FileName: "catalog-models.jsonl", Data: fitmentFile(t, "catalog-models")}}, quiet); err != nil {
-		t.Fatal(err)
-	}
-	f, err := compileFixture(t, l, fitmentFile(t, "catalog"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Name != "parts-catalog" || !f.Catalog || f.Fitments != 5 || f.Fault != "" || f.FileName != "catalog.jsonl" || disk.catalog == nil || int(f.Size) != len(disk.catalogData) {
-		t.Fatalf("compiled %+v", f)
-	}
-	// The spine bundle has no model years and no model values: the file
-	// records what it skipped, which /v1/info's compiled says too.
-	if !slices.Equal(f.Skipped, []string{"model-years", "model-qualifier"}) {
-		t.Errorf("skipped %q", f.Skipped)
-	}
-	opened, err := vocab.OpenCompiled("catalog.compiled", bytes.NewReader(disk.catalogData), int64(len(disk.catalogData)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cc := opened.Compiled(); hex.EncodeToString(cc.SourceHash[:]) != hex.EncodeToString(blake3Of(fitmentFile(t, "catalog"))) || cc.DriftMonth != d.Info().DataMonth {
-		t.Errorf("the compiled file records source %x, drift month %s", cc.SourceHash, cc.DriftMonth)
-	}
-
-	found := sameFits(t, srv, l)
-	t.Logf("%d answers found", found)
-	if found < 50 {
-		t.Fatalf("%d answers found; want many", found)
-	}
-	// A reload opens the files again: the catalog is read in place from
-	// the disk, and answers the same.
-	again := openWith(t, s, disk)
-	if got := stored(again); !slices.Equal(got, []string{"catalog-models", "parts-catalog"}) {
-		t.Fatalf("after a reload: %q", got)
-	}
-	if n := sameFits(t, srv, again); n != found {
-		t.Errorf("after a reload %d answers found; before, %d", n, found)
-	}
-
-	// Kept in parts, as IndexedDB keeps it in a browser, of a size that
-	// cuts records and sections: read across them, it answers the same.
-	disk.partBytes = 97
-	parted := openWith(t, s, disk)
-	if n := sameFits(t, srv, parted); n != found || disk.spanning == 0 {
-		t.Errorf("in parts %d answers found, %d reads across parts; before, %d", n, disk.spanning, found)
-	}
-	t.Logf("in parts: %d reads across parts", disk.spanning)
-}
-
 // openWith opens a Library on s, as open does on a fakeServer.
 func openWith(t *testing.T, s *decoderServer, d Disk) *Library {
 	t.Helper()
@@ -310,114 +224,6 @@ func openWith(t *testing.T, s *decoderServer, d Disk) *Library {
 		t.Fatal(err)
 	}
 	return l
-}
-
-func blake3Of(b []byte) []byte {
-	f, err := vocab.Read("x.jsonl", bytes.NewReader(b))
-	if err != nil {
-		panic(err)
-	}
-	return f.Hash[:]
-}
-
-// sameFits asks every request of the fixture of both, a page at a time,
-// and fails unless they answer alike: the same JSON, or the same refusal.
-// Each request is asked again with each of stock's stock and locations.
-// It returns how many answers were found.
-func sameFits(t *testing.T, srv *nitrovin.Translator, l *Library, stock ...stockAsk) int {
-	t.Helper()
-	entry := func(vocabulary string, fields ...string) contract.FitFrom {
-		e := map[string]string{}
-		for i := 0; i < len(fields); i += 2 {
-			e[fields[i]] = fields[i+1]
-		}
-		return contract.FitFrom{Vocabulary: vocabulary, Entry: e}
-	}
-	model := func(id int32) contract.FitFrom { return contract.FitFrom{SpineRef: contract.SpineRef{Model: id}} }
-	froms := []contract.FitFrom{
-		{VIN: "1D7RV1GT5AS123456"}, {VIN: "1GCEK19J07Z123456"}, model(1938), model(1850), model(13620),
-		entry("catalog-models", "make", "Dodge", "model", "Ram 1500"), entry("catalog-models", "make", "Chevrolet", "model", "Silverado 1500"),
-		entry("catalog-models", "make", "Dodge", "model", "Dakota"),
-	}
-	parts := []*contract.FitPart{nil}
-	for _, id := range []string{"mirror", "brake-rotor-front", "brake-rotor-rear", "engine"} {
-		parts = append(parts, &contract.FitPart{Spine: "part-types", ID: id})
-	}
-	parts = append(parts, &contract.FitPart{Vocabulary: "part-codes", Entry: map[string]string{"code": "ROT"}})
-	keys := []contract.FitmentKey{
-		{Type: "mirror", Number: "MR-1001", Side: "left"}, {Type: "mirror", Number: "MR-1001", Side: "right"},
-		{Type: "brake-rotor-front", Number: "BR-2001"}, {Type: "brake-rotor-front", Number: "BR-2002"}, {Type: "engine", Number: "EN-57"},
-		{Type: "brake-rotor-front", Number: "BR-1999"}, {Type: "mirror", Number: "none"},
-	}
-	years := []contract.Null[int32]{{}, contract.Value[int32](2008), contract.Value[int32](2010), contract.Value[int32](2013)}
-	tos := [][]string{nil, {"catalog-models"}}
-	found := 0
-	for _, from := range froms {
-		for _, year := range years {
-			for _, to := range tos {
-				for _, part := range parts {
-					for _, side := range []string{"", "left", "right", "both"} {
-						for _, limit := range []int{0, 1} {
-							found += sameFitStock(t, srv, l, stock, contract.FitRequest{From: from, ModelYear: year, Part: part, Side: side, To: to, Limit: limit})
-						}
-					}
-				}
-				for _, limit := range []int{0, 1} {
-					found += sameFitStock(t, srv, l, stock, contract.FitRequest{From: from, ModelYear: year, To: to, Related: true, Limit: limit})
-				}
-			}
-		}
-	}
-	for _, k := range keys {
-		for _, year := range years {
-			for _, to := range tos {
-				for _, limit := range []int{0, 1} {
-					found += sameFitStock(t, srv, l, stock, contract.FitRequest{From: contract.FitFrom{Fitment: &k}, ModelYear: year, To: to, Limit: limit})
-				}
-			}
-		}
-	}
-	return found
-}
-
-// stockAsk is the stock a request asks for, and where.
-type stockAsk struct {
-	stock, location []string
-}
-
-// sameFitStock is sameFit of req, and of req asking each of asks.
-func sameFitStock(t *testing.T, srv *nitrovin.Translator, l *Library, asks []stockAsk, req contract.FitRequest) int {
-	t.Helper()
-	found := sameFit(t, srv, l, req)
-	for _, a := range asks {
-		req.Stock, req.Location = a.stock, a.location
-		found += sameFit(t, srv, l, req)
-	}
-	return found
-}
-
-// sameFit asks req of both, and of every page after the first.
-func sameFit(t *testing.T, srv *nitrovin.Translator, l *Library, req contract.FitRequest) int {
-	t.Helper()
-	req.Now = fitNow
-	found := 0
-	for page := 1; ; page++ {
-		want, werr := srv.Fit(context.Background(), req)
-		got, gerr := l.Fit(context.Background(), req)
-		wb, _ := json.Marshal(want)
-		gb, _ := json.Marshal(got)
-		if (werr == nil) != (gerr == nil) || werr != nil && werr.Error() != gerr.Error() || !bytes.Equal(wb, gb) {
-			rb, _ := json.Marshal(req)
-			t.Fatalf("fit %s, page %d:\nbrowser %s (%v)\nserver %s (%v)", rb, page, gb, gerr, wb, werr)
-		}
-		if werr == nil && want.Status == contract.FitFound {
-			found++
-		}
-		if werr != nil || want.Next == "" {
-			return found
-		}
-		req.After = want.Next
-	}
 }
 
 // TestLibraryCatalogRefusals: one catalog per nitrovin, counting the server
@@ -476,20 +282,25 @@ func TestLibraryCatalogRefusals(t *testing.T) {
 	}
 
 	// The server gains a catalog since: the browser's is left out, listed
-	// with the reason and no "recompile", and goes on Remove; fit answers
-	// no catalog in the browser (the worker sends it to the server).
+	// with the reason and no "recompile", and goes on Remove; the browser
+	// links no catalog.
 	s.info.Vocabularies = append(s.info.Vocabularies, contract.VocabularyFile{Name: "their-catalog", Kind: "catalog", Blake3: "ab12"})
 	l = openWith(t, s, disk)
 	got := stored(l)
-	if len(got) != 1 || got[0] != "parts-catalog: this server has a catalog now, their-catalog; one catalog per nitrovin, so fit answers from the server's. Remove this browser's." {
+	if len(got) != 1 || got[0] != "parts-catalog: this server has a catalog now, their-catalog; one catalog per nitrovin, so the server's is the one. Remove this browser's." {
 		t.Errorf("the server gained a catalog: %q", got)
 	}
-	if f, err := l.Fit(context.Background(), contract.FitRequest{From: contract.FitFrom{SpineRef: contract.SpineRef{Model: 1938}}, Now: fitNow}); err != nil || f.Status != contract.FitNoCatalog {
-		t.Errorf("fit beside the server's catalog: %v, %s", err, f.Status)
+	if linksCatalog(l) {
+		t.Errorf("beside the server's catalog, the browser links its own")
 	}
 	if err := l.Remove([]string{"parts-catalog"}, false); err != nil || disk.catalog != nil {
 		t.Errorf("removing it: %v, %v", err, disk.catalog)
 	}
+}
+
+// linksCatalog reports whether l links a catalog: its Info lists one.
+func linksCatalog(l *Library) bool {
+	return slices.ContainsFunc(l.Info().Vocabularies, func(f contract.VocabularyFile) bool { return f.Kind == string(vocab.KindCatalog) })
 }
 
 // TestCatalogPrivateWindow: a browser that stores no Blob in IndexedDB, as
@@ -504,7 +315,7 @@ func TestCatalogPrivateWindow(t *testing.T) {
 // TestLibraryCatalogStale: a stored catalog this release cannot open, or
 // whose spine or vehicle vocabulary changed since it was compiled, is
 // listed with the reason and "pick the source again to recompile", and
-// left out: fit answers no catalog. It is removed like any file, and a
+// left out: the browser links no catalog. It is removed like any file, and a
 // file it links to goes only with it.
 func TestLibraryCatalogStale(t *testing.T) {
 	d := embedded(t)
@@ -518,9 +329,8 @@ func TestLibraryCatalogStale(t *testing.T) {
 	}
 	noCatalog := func(l *Library) {
 		t.Helper()
-		f, err := l.Fit(context.Background(), contract.FitRequest{From: contract.FitFrom{SpineRef: contract.SpineRef{Model: 1938}}, Now: fitNow})
-		if err != nil || f.Status != contract.FitNoCatalog {
-			t.Errorf("fit without a linked catalog: %v, %s", err, f.Status)
+		if linksCatalog(l) {
+			t.Errorf("a stale catalog is linked")
 		}
 	}
 
@@ -599,45 +409,4 @@ func TestLibraryCatalogStale(t *testing.T) {
 	if disk2.catalog != nil || len(disk2.records) != 0 || len(stored(l)) != 0 {
 		t.Errorf("after removing all: %v, %v, %q", disk2.catalog, disk2.records, stored(l))
 	}
-}
-
-// TestJSONText: the page's JSON is the bytes json.MarshalIndent writes,
-// escaped as html/template escapes a string, written in one pass.
-func TestJSONText(t *testing.T) {
-	d := embedded(t)
-	srv := serverTranslator(t, d)
-	for _, req := range []contract.FitRequest{
-		{From: contract.FitFrom{SpineRef: contract.SpineRef{Model: 1938}}, Related: true, Now: fitNow},
-		{From: contract.FitFrom{Fitment: &contract.FitmentKey{Type: "brake-rotor-front", Number: "BR-1999"}}, Now: fitNow},
-	} {
-		fit, err := srv.Fit(context.Background(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want, err := json.MarshalIndent(fit, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := jsonText(fit)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != htmlEscaped(string(want)) {
-			t.Errorf("jsonText differs from MarshalIndent, escaped:\n%s\n%s", got, want)
-		}
-	}
-	if got, _ := jsonText(map[string]string{"a": "<b> & 'c' + \"d\""}); got != `{
-  &#34;a&#34;: &#34;\u003cb\u003e \u0026 &#39;c&#39; &#43; \&#34;d\&#34;&#34;
-}` {
-		t.Errorf("escaping: %s", got)
-	}
-}
-
-// htmlEscaped is s as html/template escapes a string in an element's text.
-func htmlEscaped(s string) string {
-	var b strings.Builder
-	if err := template.Must(template.New("").Parse(`{{.}}`)).Execute(&b, s); err != nil {
-		panic(err)
-	}
-	return b.String()
 }

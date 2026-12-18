@@ -12,23 +12,24 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
-// The landing (#430, ADR 0031): GET / with no question of the plate's
-// opens on one part of an inventory handed lane to lane, each lane a
-// partner's language reading the lane to its left (lanes.go), then each
-// partner's readiness over the whole inventory, each count opening what
-// holds the rest back, then the Demo Yard's vehicles, a dot a part
-// (vehicles.go). Every figure is one press from the request that answered
-// it: a popover with the request on /v1 and on MCP, and each figure's
-// path in the answer. The inventory is the Demo Yard, a stock source of
-// the server's, or a visitor's file in the browser, chosen as
-// /ui/inventory chooses it (demo, source, file). The page computes no
-// totals: every count is the acceptance's own. The plate moves to
-// /?from.vin= (ADR 0027 still draws it there).
+// The landing (#430, ADR 0031): GET / opens on one part of an inventory
+// handed lane to lane, each lane a partner's language reading the lane to
+// its left (lanes.go), then each partner's readiness over the whole
+// inventory, each count opening what holds the rest back, then the
+// inventory's vehicles, a dot a part (vehicles.go), then the visitor's
+// own files (files.go). Every figure is one press from the request that
+// answered it: a popover with the request on /v1 and on MCP, and each
+// figure's path in the answer. The inventory is the Demo Yard, a stock
+// source of the server's, or a visitor's file in the browser (demo,
+// source, file). The page computes no totals: every count is the
+// acceptance's own. A server with no inventory and no profile, in a
+// browser that holds none, opens on what would give it one.
 
 const (
 	// landingRequestPath is the acceptance request a landing's scoreboard
@@ -46,14 +47,15 @@ const (
 
 // landingKeys are the query keys the landing reads, and landingPrefixes
 // those of its lanes' fields and choices: a query of none but these is
-// the landing's, any other the plate's. worker.js keeps the same lists.
+// the landing's, any other a link to a page that is gone (page.go).
+// worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
-// isLanding reports whether q asks the landing: it names nothing the
-// plate reads.
+// isLanding reports whether q asks the landing: it names no key but the
+// landing's.
 func isLanding(q url.Values) bool {
 	for k := range q {
 		if !slices.Contains(landingKeys, k) && !slices.ContainsFunc(landingPrefixes, func(p string) bool { return strings.HasPrefix(k, p) }) {
@@ -65,14 +67,27 @@ func isLanding(q url.Values) bool {
 
 // landingInput is the inventory a landing scores: what it is, in words,
 // the query that names it, and its acceptance request, scoreboards alone.
-// local marks a visitor's file, which only this browser holds.
+// local marks a visitor's file, which only this browser holds, and Map
+// is its column map. score marks a stock source asked to be scored whole
+// (scoreParam), which no link the page draws carries on.
 type landingInput struct {
 	Label, What string
 	Invented    bool
 	local       bool
+	score       bool
 	query       url.Values
 	req         contract.AcceptanceRequest
+	Map         *mapView
 }
+
+// scoreParam asks a stock source's landing to score the source whole:
+// the press of its Score it, never a plain visit (ADR 0031, "What a visit
+// costs").
+const scoreParam = "score"
+
+// stock reports whether the input is a stock source of the server's,
+// which the landing reads where it is loaded, not as rows.
+func (in *landingInput) stock() bool { return in.req.Rows == nil }
 
 // maxLaneValue is the most bytes a lane's field, a pick or a filter may
 // hold: no vocabulary entry, VIN or price comes near it.
@@ -117,15 +132,19 @@ type landingScored struct {
 	total    int
 	rows     []contract.AcceptanceRowResult
 	row      *contract.AcceptanceRowResult
+	// took is how long a stock source's score took, 0 for any other.
+	took time.Duration
 }
 
 // landingScore scores input for the landing, reading row want (-1: none)
 // directly. The Demo Yard is scored once, while the server runs
 // (yardScore); a visitor's file in the browser, at each load, a page of
 // it, and its row want alone when that is past the page. A stock source
-// is not scored at all: it may be a live connector, which a home page
-// must not read whole on every visit, so its landing is the lanes alone
-// and its counts are on its inventory page, one press away.
+// may be a live connector, which a home page must not read whole on
+// every visit: its landing is the lanes alone, and it is scored whole,
+// every row a page at a time, only when Score it asks (input.score), the
+// time it took measured. Its parts open in the lanes by their fields,
+// never by a row, which would read the source whole again.
 func (h *Handler) landingScore(ctx context.Context, input *landingInput, want int) (landingScored, error) {
 	notFound := func(total int) error {
 		return &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("%s has no row %d: it holds %s.", input.Label, want, count(total))}
@@ -144,12 +163,30 @@ func (h *Handler) landingScore(ctx context.Context, input *landingInput, want in
 			s.row = &s.rows[want]
 		}
 		return s, nil
-	case input.req.Rows == nil:
+	case input.stock():
 		if want >= 0 {
-			return landingScored{}, &pageError{Status: http.StatusBadRequest, Message: "A stock source's landing opens on no row: type or paste a part into the first lane, or score the source on its inventory page."}
+			return landingScored{}, &pageError{Status: http.StatusBadRequest, Message: "A stock source's landing opens on no row: its parts open in the lanes by their fields. Type or paste a part into the first lane, or score the source and open one of its parts."}
 		}
-		a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
-		return landingScored{profiles: a.Profiles}, err
+		if !input.score {
+			a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
+			return landingScored{profiles: a.Profiles}, err
+		}
+		start := h.now()
+		req := input.req
+		req.Limit = contract.Value(landingPage)
+		a, err := h.p.Acceptance(ctx, req)
+		if err != nil {
+			return landingScored{}, err
+		}
+		for next := a.Next; next != ""; {
+			req.After = next
+			b, err := h.p.Acceptance(ctx, req)
+			if err != nil {
+				return landingScored{}, err
+			}
+			a.Rows, next = append(a.Rows, b.Rows...), b.Next
+		}
+		return landingScored{profiles: a.Profiles, scored: true, total: a.Total, rows: a.Rows, took: h.now().Sub(start)}, nil
 	}
 	page := input.req
 	page.Limit = contract.Value(landingPage)
@@ -180,6 +217,14 @@ func (h *Handler) landingScore(ctx context.Context, input *landingInput, want in
 	return s, nil
 }
 
+// now is the handler's clock.
+func (h *Handler) now() time.Time {
+	if h.clock != nil {
+		return h.clock()
+	}
+	return time.Now()
+}
+
 // href is the landing for this input, opening on row (-1: its own pick).
 func (in *landingInput) href(row int) string {
 	q := url.Values{}
@@ -206,25 +251,50 @@ type landingChoice struct {
 type landingView struct {
 	Input   *landingInput
 	Choices []landingChoice
-	// OwnFile is the page that loads a visitor's own CSV, "" where the
-	// server has no worker to read one in the browser.
-	OwnFile string
-	Error   string
-	Total   string
-	Lanes   *lanesView
-	Cards   []partnerCard
-	// ScoreHref is a stock source's inventory page, where it is scored on
-	// request: its landing shows no counts (landingScore).
-	ScoreHref string
-	// Vehicles are the Demo Yard's, nil for another inventory.
+	// Empty says how to give the server an inventory, when neither it nor
+	// the browser holds one: the landing then holds nothing else but the
+	// visitor's own files.
+	Empty *emptyView
+	Error string
+	Total string
+	Lanes *lanesView
+	Cards []partnerCard
+	// Score is a stock source's Score it, and Scored what its score
+	// found, nil for another inventory.
+	Score  *scoreAsk
+	Scored *scoredStock
+	// Vehicles are the Demo Yard's, or a scored stock source's; nil for
+	// another inventory.
 	Vehicles *vehiclesView
+	// Files is the visitor's own files' section, nil where none can load.
+	Files *ownFilesView
 	// Dev is the Developers popover: the scoreboard's request in full.
 	Dev apiView
-	// PartMode and APIDocs are the links to the plate's part search and
-	// the API's documentation.
-	PartMode, APIDocs string
+	Nav landingNav
 	// Version, VersionURL and DataMonth are the foot's.
 	Version, VersionURL, DataMonth string
+}
+
+// emptyView is the landing of a server with no inventory and no
+// profile: what each way of adding one is, and where it is described.
+type emptyView struct {
+	Profiles, Files bool
+	Docs            string
+}
+
+// scoreAsk is a stock source's Score it: a GET form of the source's
+// query and scoreParam.
+type scoreAsk struct {
+	Hidden []hiddenField
+	Label  string
+}
+
+// scoredStock is what a stock source's score found: its parts, the time
+// it took, and when.
+type scoredStock struct {
+	Parts, Took, At string
+	// Again is Score it again, the same form.
+	Again *scoreAsk
 }
 
 // partnerCard is one partner's readiness over the whole inventory.
@@ -308,11 +378,12 @@ type figure struct{ What, Path string }
 
 // landingInputOf is the inventory q names, else the first the handler
 // offers: the Demo Yard, a stock source, a file this browser keeps; nil
-// when it offers none and q names none.
-func (h *Handler) landingInputOf(q url.Values, in inventoryInputs) (*landingInput, error) {
+// when it offers none and q names none. sent is a column map the visitor
+// sent for q's file and was refused, nil for none.
+func (h *Handler) landingInputOf(q url.Values, in inventoryInputs, sent *mapView) (*landingInput, error) {
 	switch {
 	case q.Has("file"):
-		return h.landingFile(q.Get("file"))
+		return h.landingFile(q.Get("file"), sent)
 	case q.Has("source"):
 		return h.landingSource(q, in)
 	case q.Has("demo"):
@@ -322,17 +393,23 @@ func (h *Handler) landingInputOf(q url.Values, in inventoryInputs) (*landingInpu
 	case len(in.Files) > 0:
 		// In the browser, a visitor's own file before a source the
 		// browser cannot read.
-		return h.landingFile(in.Files[0].Name)
+		return h.landingFile(in.Files[0].Name, nil)
 	case len(in.Sources) > 0:
 		return h.landingSource(url.Values{"source": {in.Sources[0].Name}}, in)
 	}
 	return nil, nil
 }
 
-// landingDemo is the Demo Yard, as /ui/inventory?demo= scores it.
+// landingDemo is the Demo Yard: its columns mapped as their headers say,
+// its part codes, interchange numbers and vehicles read through the
+// seed's vocabularies, against every profile loaded.
 func (h *Handler) landingDemo(name string) (*landingInput, error) {
 	if name != demoYard || !h.demoYardOffered() || h.yard == nil {
-		return nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin offers no inventory named " + strconv.Quote(name) + "."}
+		msg := "This nitrovin offers no inventory named " + strconv.Quote(name) + "."
+		if name == demoYard {
+			msg = "The Demo Yard scores on a server that loaded the seed's profiles and vocabularies: nitrovin serve --seed. This one did not."
+		}
+		return nil, &pageError{Status: http.StatusNotFound, Message: msg}
 	}
 	y, err := h.theYard()
 	if err != nil {
@@ -347,7 +424,8 @@ func (h *Handler) landingDemo(name string) (*landingInput, error) {
 }
 
 // landingSource is a stock source of the server's, its part codes and
-// interchange numbers read through the vocabularies q names.
+// interchange numbers read through the vocabularies q names, scored
+// whole when q asks (scoreParam).
 func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput, error) {
 	name := q.Get("source")
 	if !slices.ContainsFunc(in.Sources, func(f contract.VocabularyFile) bool { return f.Name == name }) {
@@ -361,100 +439,84 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 		}
 	}
 	return &landingInput{
-		Label: "stock source " + name, What: "scored where it is loaded, on this nitrovin's server",
+		Label: "stock source " + name, What: "read where it is loaded, on this nitrovin's server",
+		score: q.Get(scoreParam) != "",
 		query: query,
 		req:   contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))},
 	}, nil
 }
 
 // landingFile is a visitor's file, the browser's, read with its kept
-// column map, else the guess /ui/inventory makes.
-func (h *Handler) landingFile(name string) (*landingInput, error) {
-	if h.lib == nil {
-		return nil, &pageError{Status: http.StatusNotFound, Message: "An inventory file you load is kept in your browser and read there, never uploaded: this server holds none. Open this link in the browser that holds " + name + ", with JavaScript."}
-	}
-	f, rec, err := h.lib.inventory(name)
+// column map, else a guess (fileMap), or with sent, a map refused.
+func (h *Handler) landingFile(name string, sent *mapView) (*landingInput, error) {
+	m, req, err := h.fileMap(name, sent)
 	if err != nil {
 		return nil, err
 	}
-	cat, err := h.catalog()
-	if err != nil {
-		return nil, err
-	}
-	offered, vehicles := fieldVocabularies(cat), vehicleChoices(cat)
-	m, err := h.lib.columnMapOf(rec.Key)
-	if err != nil {
-		return nil, err
-	}
-	var columns []string
-	var choice vocabChoice
-	unpriced := false
-	if m != nil && len(m.Columns) == len(f.Header) {
-		columns, unpriced = m.Columns, m.Unpriced
-		choice.PartCode, choice.Interchange, choice.Vehicle = m.Vocabularies["part_code"], m.Vocabularies["interchange"], m.Vocabularies["vehicle"]
-	} else {
-		choice.Vehicle = h.lib.guessVehicleVocabulary(f, vehicles)
-		columns, _ = guessColumns(f, vehicleFields(choice.Vehicle, vehicles))
-		choice.PartCode = h.lib.guessVocabulary(f, columns, "part_code", offered)
-		choice.Interchange = h.lib.guessVocabulary(f, columns, "interchange", offered)
-	}
-	for _, c := range []*string{&choice.PartCode, &choice.Interchange} {
-		if !slices.ContainsFunc(offered, func(p fieldVocabulary) bool { return p.Name == *c }) {
-			*c = ""
-		}
-	}
-	vehicle := vehicleFields(choice.Vehicle, vehicles)
-	if vehicle == nil {
-		choice.Vehicle = ""
-	}
-	rows, _ := f.rows(columns, vehicle)
 	return &landingInput{
-		Label: name, What: count(len(rows)) + " parts, kept in this browser", local: true,
+		Label: name, What: count(len(req.Rows)) + " parts, kept in this browser", local: true,
 		query: url.Values{"file": {name}},
-		req:   contract.AcceptanceRequest{Rows: rows, Vocabularies: choice.vocabularies(), Unpriced: unpriced, Limit: contract.Value(int32(0))},
+		req:   req,
+		Map:   m,
 	}, nil
 }
 
-// landing is GET / asking nothing of the plate: ok is false when the
-// handler has no inventory to open on, and the plate answers instead.
-func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err error) {
+// landing is GET /: the inventory q names, else the first the handler
+// offers, else what would give the server one.
+func (h *Handler) landing(r *http.Request, q url.Values) (view, error) {
+	return h.landingWith(r, q, nil)
+}
+
+// landingSent is the landing on a visitor's file name with sent, the
+// column map the visitor sent, refused: it is drawn open with its
+// problem, and nothing was kept.
+func (h *Handler) landingSent(r *http.Request, name string, sent *mapView) (view, error) {
+	v, err := h.landingWith(r, url.Values{"file": {name}}, sent)
+	if err == nil && v.location == "" {
+		v.status = http.StatusUnprocessableEntity
+	}
+	return v, err
+}
+
+func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (view, error) {
 	if q.Has(vehicleParam) {
-		v, err := h.vehicle(r, q.Get(vehicleParam))
-		return v, true, err
+		return h.vehicle(r, q.Get(vehicleParam))
 	}
 	info := h.info()
-	if len(q) == 0 && !slices.ContainsFunc(info.Vocabularies, func(f contract.VocabularyFile) bool { return f.Kind == string(vocab.KindProfile) }) {
-		// No partner to read the part in: the plate.
-		return view{}, false, nil
-	}
 	// What the query asks is checked before anything is scored.
 	want, err := landingRow(q)
 	if err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
 	if err := checkLaneValues(q); err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
 	in, err := h.inventoryInputsOf()
 	if err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
-	input, err := h.landingInputOf(q, in)
-	if err != nil || input == nil {
-		return view{}, err != nil, err
+	input, err := h.landingInputOf(q, in, sent)
+	if err != nil {
+		return view{}, err
 	}
-	lv := &landingView{Input: input, PartMode: partModeHref, Version: info.DecoderVersion, DataMonth: info.DataMonth}
-	lv.APIDocs = apiDocs(&info)
+	lv := &landingView{Input: input, Nav: landingNav{APIDocs: apiDocs(&info), Files: h.worker != nil || h.lib != nil}, Files: h.ownFilesOf(info), Version: info.DecoderVersion, DataMonth: info.DataMonth}
 	if tag := releaseTagOf(info.DecoderVersion); tag != "" {
 		lv.VersionURL = repoURL + "/releases/tag/" + tag
 	}
+	v := view{title: "One inventory, every partner's language", template: "landing", data: lv}
+	if input == nil {
+		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
+		lv.Empty = &emptyView{
+			Profiles: slices.ContainsFunc(info.Vocabularies, func(f contract.VocabularyFile) bool { return f.Kind == string(vocab.KindProfile) }),
+			Files:    lv.Files != nil,
+			Docs:     repoURL + "/blob/" + ref + "/docs/vocabularies.md",
+		}
+		v.title = "No inventory yet"
+		return v, nil
+	}
 	if lv.Choices, err = h.landingChoices(in, input); err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
-	if in.Worker {
-		lv.OwnFile = inventoryPath
-	}
-	v = view{title: "One inventory, every partner's language", template: "landing", data: lv, layout: "landing-page"}
 
 	if want >= 0 && hasFields(q) {
 		// The fields are the part: the row only named where they came from.
@@ -462,59 +524,85 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 	}
 	s, err := h.landingScore(r.Context(), input, want)
 	if pe := (*pageError)(nil); errors.As(err, &pe) {
-		return view{}, true, err
+		return view{}, err
 	}
 	if err != nil {
 		_, words, fault := refusal(err)
 		if fault != nil {
-			return view{}, true, fault
+			return view{}, fault
 		}
 		lv.Error = words
-		return v, true, nil
+		return v, nil
 	}
 	if len(s.profiles) == 0 {
-		if len(q) == 0 {
-			return view{}, false, nil
-		}
-		lv.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in Vocabularies."
-		return v, true, nil
+		lv.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in this browser, in Your own files below."
+		return v, nil
 	}
 	origin := requestOrigin(r)
 	body, err := acceptanceJSON(input.req)
 	if err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
 	bodyHref := ""
-	if input.req.Rows != nil {
+	if !input.stock() {
 		bodyHref = landingRequestPath + "?" + input.query.Encode()
 	}
 	if input.local {
 		// The file is this browser's: no command sends it, or its name.
 		body, bodyHref = nil, ""
 	}
+	specs, err := h.laneSpecs(input, s.profiles)
+	if err != nil {
+		return view{}, err
+	}
+	partHref := func(r contract.AcceptanceRowResult) string {
+		if !input.stock() {
+			return input.href(r.Row)
+		}
+		return input.fieldsHref(r.Fields, specs)
+	}
+	if input.stock() {
+		ask := &scoreAsk{Label: "Score it"}
+		for k, vs := range input.query {
+			ask.Hidden = append(ask.Hidden, hiddenField{k, vs[0]})
+		}
+		slices.SortFunc(ask.Hidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
+		ask.Hidden = append(ask.Hidden, hiddenField{scoreParam, "1"})
+		if s.scored {
+			again := *ask
+			again.Label = "Score it again"
+			lv.Scored = &scoredStock{Parts: count(s.total), Took: tookText(s.took), At: h.now().UTC().Format("15:04 UTC, 2 January 2006"), Again: &again}
+		} else {
+			lv.Score = ask
+		}
+	}
 	if s.scored {
 		lv.Total = count(s.total)
 		for i, p := range s.profiles {
-			lv.Cards = append(lv.Cards, newPartnerCard(i, p, s.rows, input, origin, body, bodyHref))
+			lv.Cards = append(lv.Cards, newPartnerCard(i, p, s.rows, partHref, origin, body, bodyHref))
 		}
-	} else {
-		// The inventory page names the vehicle vocabulary vehicle, which
-		// on the landing opens a vehicle's page.
-		sq := url.Values{}
-		for k, v := range input.query {
-			if k == "vehicle_vocabulary" {
-				k = "vehicle"
-			}
-			sq[k] = v
-		}
-		lv.ScoreHref = inventoryPath + "?" + sq.Encode()
 	}
 	lv.Dev = scoreAPI("api-dev", "Every figure on this page", "Each partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance.", origin, body, bodyHref, ".total")
 	lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
 
-	if input.query.Get("demo") == demoYard && h.vehiclesOffered() {
-		if lv.Vehicles, err = h.newVehicles(r, q); err != nil {
-			return view{}, true, err
+	switch {
+	case input.query.Get("demo") == demoYard && h.vehiclesOffered():
+		set, err := h.yardVehicles(r)
+		if err != nil {
+			return view{}, err
+		}
+		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
+			return view{}, err
+		}
+	case input.stock() && s.scored && h.b != nil:
+		set, err := h.stockVehicles(r, input, s.rows, specs)
+		if err != nil {
+			return view{}, err
+		}
+		if len(set.groups) > 0 {
+			if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
+				return view{}, err
+			}
 		}
 	}
 
@@ -522,7 +610,7 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 	// first ready for every partner.
 	rows, row := s.rows, s.row
 	at := -1
-	if row == nil && want < 0 {
+	if row == nil && want < 0 && !hasFields(q) {
 		if at = pickHero(rows, -1); at >= 0 {
 			row = &rows[at]
 		}
@@ -531,10 +619,10 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 	}
 	lanes, loc, err := h.newLanes(r, q, input, s.profiles, row, homePath)
 	if err != nil {
-		return view{}, true, err
+		return view{}, err
 	}
 	if loc != "" {
-		return view{location: loc, status: http.StatusSeeOther}, true, nil
+		return view{location: loc, status: http.StatusSeeOther}, nil
 	}
 	lv.Lanes = lanes
 	order := url.Values{lanesParam: {lanes.Order}}
@@ -559,8 +647,8 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 	}
 	if row != nil && len(rows) > 0 {
 		link := func(keep func(contract.AcceptanceRowResult) bool) string {
-			if n := nextRow(rows, max(at, 0), keep); n >= 0 && n != row.Row {
-				return input.href(n) + "&" + order.Encode() + "#part"
+			if n := nextRow(rows, max(at, 0), keep); n >= 0 && rows[n].Row != row.Row {
+				return partHref(rows[n]) + "&" + order.Encode() + "#part"
 			}
 			return ""
 		}
@@ -568,7 +656,34 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 		lanes.Mixed = link(withVIN(mixed))
 		lanes.Decode = link(needsDecode)
 	}
-	return v, true, nil
+	return v, nil
+}
+
+// fieldsHref is the landing for this input, a stock source, on the part
+// whose fields are f, in the yard lane's words (specs' yard lane): a
+// part of a source opens in the lanes by its fields, which reads nothing
+// of the source.
+func (in *landingInput) fieldsHref(f map[string]string, specs []*laneSpec) string {
+	q := url.Values{}
+	for k, v := range in.query {
+		q[k] = v
+	}
+	fields, _ := carried(f)
+	if i := slices.IndexFunc(specs, func(s *laneSpec) bool { return s.ID == yardLane }); i >= 0 {
+		for k, v := range rowFields(fields, specs[i]) {
+			q[k] = v
+		}
+	}
+	return homePath + "?" + q.Encode()
+}
+
+// tookText is d in words, to a tenth of a second: "1.2 s"; under one, in
+// milliseconds: "340 ms".
+func tookText(d time.Duration) string {
+	if d < time.Second {
+		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
+	}
+	return strconv.FormatFloat(d.Seconds(), 'f', 1, 64) + " s"
 }
 
 // landingOffered reports whether the server opens / on its own inventory:
@@ -649,20 +764,20 @@ func needsDecode(r contract.AcceptanceRowResult) bool {
 	})
 }
 
-// nextRow is the first row of rows after index i, wrapping, that keep
-// holds; -1 for none.
+// nextRow is the index of the first row of rows after index i,
+// wrapping, that keep holds; -1 for none.
 func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.AcceptanceRowResult) bool) int {
 	for k := 1; k < len(rows); k++ {
 		if j := (i + k) % len(rows); keep(rows[j]) {
-			return rows[j].Row
+			return j
 		}
 	}
 	return -1
 }
 
 // newPartnerCard is profile i's readiness, its fixes' examples from
-// rows, the page's verdicts.
-func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, input *landingInput, origin string, body []byte, bodyHref string) partnerCard {
+// rows, the page's verdicts, each opening in the lanes at partHref.
+func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, partHref func(contract.AcceptanceRowResult) string, origin string, body []byte, bodyHref string) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
 		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented,
@@ -703,7 +818,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 				why = undecidedWords(hits[0].Reason, hits[0].Fix, hits[0].Why, hits[0].Field).Why
 			}
 			label := cmp.Or(r.Fields["stock_number"], "row "+strconv.Itoa(r.Row))
-			out = append(out, exampleLink{label, input.href(r.Row) + "#part"})
+			out = append(out, exampleLink{label, partHref(r) + "#part"})
 		}
 		return out, why
 	}
@@ -799,7 +914,7 @@ func (h *Handler) landingRequest(r *http.Request) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	input, err := h.landingInputOf(r.URL.Query(), in)
+	input, err := h.landingInputOf(r.URL.Query(), in, nil)
 	if err != nil {
 		return view{}, err
 	}

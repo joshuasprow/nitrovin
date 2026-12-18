@@ -327,7 +327,7 @@ func measureStock(m vocab.Month, f, catalog *vocab.File) []vocab.Finding {
 
 // admitStock refuses f, a stock file picked as fileName, when this
 // browser cannot load it: a connector's; a yard while the server holds
-// the catalog, whose fit reads the server's stock; and a shelf whose
+// the catalog, beside which stock is the server's; and a shelf whose
 // catalog the browser does not hold, linked, among cur's files.
 func (l *Library) admitStock(f *vocab.File, fileName string, cur *shelf) error {
 	if f.Connector != nil {

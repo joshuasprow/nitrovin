@@ -1,9 +1,12 @@
-{{/* The landing (landing.go, lanes.go, vehicles.go; #430, ADR 0031): its
-own layout, landing.css, and landing.js, which only enhances it. Without
-JavaScript the lanes are one GET form, their move buttons and a long
-choice's Narrow its submit buttons, and popovers and details open as they
-are. No inline script or style: CSP refuses both. docs/design/page.md
-describes it. */}}
+{{/* The landing (landing.go, lanes.go, vehicles.go, files.go; #430,
+#456, ADR 0031): the one layout, landing.css, landing.js, which only
+enhances the lanes, and files.js, which loads the visitor's own files into
+the browser. Without JavaScript the lanes are one GET form, their move
+buttons and a long choice's Narrow its submit buttons, and popovers and
+details open as they are; only the visitor's own files need a script. No
+inline script or style: CSP refuses both. The referrer meta keeps a page's
+URL, which can name a file only this browser holds, out of every request
+it makes (#429). docs/design/page.md describes it. */}}
 {{define "landing-page" -}}
 <!doctype html>
 <html lang="en">
@@ -16,6 +19,7 @@ describes it. */}}
 {{- if .Assets}}
 <link rel="stylesheet" href="{{.Assets}}/landing.css">
 <script src="{{.Assets}}/landing.js" defer></script>
+<script src="{{.Assets}}/files.js" defer></script>
 {{- end}}
 </head>
 <body class="lp">
@@ -30,39 +34,51 @@ describes it. */}}
 <a class="brand" href="/">nitrovin</a>
 <nav aria-label="Tools">
 <ul>
-<li><a href="/?from.vin=">Decode a VIN</a></li>
-<li><a href="{{.PartMode}}">Find a part by number</a></li>
-<li><a href="/ui/inventory">Inventories</a></li>
-<li><a href="{{.APIDocs}}">API</a></li>
+{{if .Files}}<li><a href="/#files">Your own files</a></li>
+{{end}}<li><a href="{{.APIDocs}}">API</a></li>
+{{if .Files}}<li class="update"><button type="button" id="update-now">Update now</button></li>
+{{end}}
 </ul>
 </nav>
 </header>
 {{- end}}
 
 {{define "landing" -}}
-{{template "lp-top" .}}
+{{template "lp-top" .Nav}}
 <main id="main">
 <section class="intro" aria-labelledby="lp-h">
 <h1 id="lp-h">One inventory, in every partner&#8217;s language.</h1>
 <p class="lede">nitrovin reads the stock a yard already has, writes each part the way each partner names it, and shows how much is ready to send to each, and what would make more of it ready.</p>
-<div class="scoring">
-<p>Showing <strong>{{.Input.Label}}</strong>, {{.Input.What}}.{{if .Input.Invented}} Every value in it, and every partner here, is invented.{{end}}</p>
-{{if or (gt (len .Choices) 1) .OwnFile}}<nav class="choices" aria-label="Inventory">
+{{with .Input}}<div class="scoring">
+<p>Showing <strong>{{.Label}}</strong>, {{.What}}.{{if .Invented}} Every value in it, and every partner here, is invented.{{end}}</p>
+{{if or (gt (len $.Choices) 1) $.Files}}<nav class="choices" aria-label="Inventory">
 <ul>
-{{range .Choices}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <small>{{.Hint}}</small></a></li>
-{{end}}{{with .OwnFile}}<li><a href="{{.}}">Your own CSV <small>read in this browser, never uploaded</small></a></li>{{end}}
+{{range $.Choices}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <small>{{.Hint}}</small></a></li>
+{{end}}{{if $.Files}}<li><a href="#files">Your own CSV <small>read in this browser, never uploaded</small></a></li>{{end}}
 </ul>
 </nav>{{end}}
-</div>
+</div>{{end}}
 </section>
+{{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
+{{with .Input}}{{with .Map}}{{template "column-map" .}}{{end}}{{end}}
 
 {{with .Lanes}}{{template "lanes" .}}{{end}}
 
-{{with .Cards}}<section class="ready" aria-labelledby="ready-h">
+{{with .Score}}<section class="ready" id="ready" aria-labelledby="ready-h">
+<div class="sec-head">
+<h2 id="ready-h">Ready to send, partner by partner</h2>
+<p>A stock source is read where it is loaded, which may be a live database, so it is scored when you ask, never on a plain visit. Scoring reads every part of {{$.Input.Label}} once.</p>
+</div>
+{{template "score-ask" .}}
+</section>{{end}}
+
+{{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
 <p>All {{$.Total}} parts of {{$.Input.Label}}, checked against each partner&#8217;s rules. Open a partner to see what would make more of them ready.</p>
+{{with $.Scored}}<p class="took" role="status">Scored {{.Parts}} parts in {{.Took}}, at {{.At}}. The source may have changed since.</p>
+{{template "score-ask" .Again}}{{end}}
 </div>
 <div class="cards">
 {{range .}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
@@ -110,20 +126,40 @@ describes it. */}}
 {{end}}</div>
 </section>{{end}}
 
-{{with .ScoreHref}}<section class="ready" aria-labelledby="ready-h">
-<div class="sec-head">
-<h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>A stock source is read where it is loaded, so it is scored when you ask, not on every visit. <a href="{{.}}">Score every part of {{$.Input.Label}}</a>.</p>
-</div>
-</section>{{end}}
-
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
+{{with .Files}}{{template "own-files" .}}{{end}}
 </main>
 <footer class="foot">
-<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
-<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>
+{{if .Dev.ID}}<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
+{{end}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>
 </footer>
-{{template "api-pop" .Dev}}
+{{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
+{{- end}}
+
+{{/* score-ask is a stock source's Score it: a GET form of the source's
+own query and score, which reads the source whole once. */}}
+{{define "score-ask" -}}
+<form class="score-ask" method="get" action="/#ready">
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<button type="submit" class="go">{{.Label}}</button>
+</form>
+{{- end}}
+
+{{/* empty is the landing of a server with no inventory, in a browser that
+holds none: the ways of giving it one. */}}
+{{define "empty" -}}
+<section class="none-yet" aria-labelledby="empty-h">
+<div class="sec-head">
+<h2 id="empty-h">No inventory to read yet</h2>
+<p>This nitrovin holds no inventory{{if not .Profiles}} and no partner&#8217;s profile{{end}}, so there is no part to read lane by lane. Give it one:</p>
+</div>
+<ol class="ways">
+<li><p class="way-t">The Demo Yard, an invented yard and its partners</p><p>Start the server with the seed built in:</p><pre tabindex="0"><code>nitrovin serve --seed</code></pre></li>
+<li><p class="way-t">Your yard&#8217;s stock and your partners&#8217; profiles</p><p>Load them on the server, a stock file or a connector beside the profiles:</p><pre tabindex="0"><code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code></pre><p><a href="{{.Docs}}">How to write a profile and a stock file</a></p></li>
+{{if .Files}}<li><p class="way-t">Your own CSV, in this browser</p><p>Load an inventory export and your partners&#8217; profiles in <a href="#files">Your own files</a>, below. They stay in this browser.</p></li>
+{{end}}
+</ol>
+</section>
 {{- end}}
 
 {{/* rule is one rule of a profile in words (ruleWords): the same on a
@@ -281,7 +317,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
 <dl class="rq-dl">
-<div><dt>Request</dt><dd><code>POST /v1/acceptance</code> with <a href="{{.Body}}">this body</a></dd></div>
+<div><dt>Request</dt><dd><code>POST /v1/acceptance</code>{{if .Body}} with <a href="{{.Body}}">this body</a>{{else}} with this body:<pre tabindex="0"><code>{{.Inline}}</code></pre>{{end}}</dd></div>
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
@@ -304,7 +340,8 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
 </div>
 <form class="find" method="get" action="/#vehicles" role="search">
-{{with .Make}}<input type="hidden" name="make" value="{{.}}">{{end}}
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}{{with .Make}}<input type="hidden" name="make" value="{{.}}">{{end}}
 <label for="find-q">Find a vehicle</label>
 <div class="row"><input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"><button type="submit">Find</button></div>
 </form>
@@ -318,7 +355,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>Not ready yet</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span></p>
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
-<h3><a href="{{.Href}}">{{.Label}}</a></h3>
+<h3><a href="{{.Href}}">{{.Label}}{{if .InLanes}}<span class="vh">: its VIN, read lane by lane</span>{{end}}</a></h3>
 <p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
 {{with .VIN}}<p class="vin">{{.}}</p>{{end}}
 <ul class="dotrows" aria-label="Ready, by partner">
@@ -353,7 +390,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div class="vhead-side">
 <p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> parts ready for every partner: its request</span></button> <span>ready for every partner</span></p>
 {{template "yard-fig" .ReadyAllFig}}
-{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode</a></p>{{end}}
+{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode (JSON)</a></p>{{end}}
 </div>
 </header>
 
@@ -448,4 +485,170 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <footer class="foot">
 <p>Every vehicle, part and partner on this page is invented: the seed&#8217;s Demo Yard, scored by this nitrovin as you load it.</p>
 </footer>
+{{- end}}
+
+{{/* column-map is how the landing reads a visitor's file (#429, #456):
+each column with its first values and the field it holds, guessed or kept
+for its header, a vehicle's field among them; the fields no column holds;
+the vocabularies; and whether it carries prices. A press keeps the map for
+the file's header and scores the file with it. Open while it is a guess or
+was refused; the worker draws it, as it draws the landing on the file. */}}
+{{define "column-map" -}}
+<section class="colmap" id="columns" aria-labelledby="columns-h">
+<div class="sec-head">
+<h2 id="columns-h">How nitrovin reads <span class="code">{{.File}}</span></h2>
+<p>{{.File}}, {{.Size}}, is kept in this browser and read there: it is never uploaded, and only its VINs go to the server, to be decoded.</p>
+<p class="read" id="inventory-read">{{.Read.Text}}</p>
+</div>
+<details class="map"{{if or .Saved.IsZero .Problem}} open{{end}}>
+<summary>{{if .Saved.IsZero}}Its columns, guessed: check them{{else}}Its columns, kept for this header {{.Saved.Format "2006-01-02 15:04"}} UTC{{end}}</summary>
+<form method="post" action="/ui/landing/inventory/map" class="map-form">
+<input type="hidden" name="file" value="{{.File}}">
+{{with .Problem}}<p class="refusal" role="alert">{{.}}</p>
+{{end}}<ol class="cols" aria-label="Its columns, in order">
+{{range .Columns}}{{$col := .}}<li class="col">
+<label for="column-{{.Index}}" class="col-h">{{.Header}}</label>
+<p class="col-v" id="column-{{.Index}}-v">{{range $i, $v := .Values}}{{if $i}}, {{end}}{{$v}}{{else}}No value in its first rows{{end}}</p>
+<select id="column-{{.Index}}" name="column" aria-describedby="column-{{.Index}}-v column-{{.Index}}-how" data-how="{{.How}}">
+<option value=""{{if eq .Field ""}} selected{{end}}>Ignore</option>
+{{range .FieldsOffered}}<option value="{{.Field}}"{{if eq .Field $col.Field}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+<p id="column-{{.Index}}-how" class="hint">{{.HowText}}</p>
+</li>
+{{end}}</ol>
+{{with .Unfilled}}<p class="unfilled" id="unfilled">No column holds: {{range $i, $f := .}}{{if $i}}, {{end}}{{$f}}{{end}}.</p>
+{{end}}<div class="vocabs">
+{{template "vocab-choice" .Vocab}}
+<div class="check"><input type="checkbox" id="map-unpriced" name="unpriced" value="true"{{if .Unpriced}} checked{{end}}><label for="map-unpriced">It carries no prices</label></div>
+</div>
+<button type="submit" class="go" id="score-map">Score with these columns</button>
+</form>
+</details>
+<form method="post" action="/ui/landing/inventory/remove" class="remove-own">
+<input type="hidden" name="file" value="{{.File}}"><button type="submit" class="quiet">Remove {{.File}} from this browser</button>
+</form>
+</section>
+{{- end}}
+
+{{/* vocab-choice is the part vocabularies the part codes and the
+interchange numbers are entries of, and the vehicle vocabulary the
+vehicles are. */}}
+{{define "vocab-choice" -}}
+{{$c := .}}<div class="field"><label for="vocab-part-code">Part codes are entries of</label>
+<select id="vocab-part-code" name="part_code"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.PartCode}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+<div class="field"><label for="vocab-interchange">Interchange numbers are entries of</label>
+<select id="vocab-interchange" name="interchange"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+<div class="field"><label for="vocab-vehicle">Vehicles are entries of</label>
+<select id="vocab-vehicle" name="vehicle"><option value="">No vocabulary</option>
+{{range .Vehicles}}<option value="{{.Name}}"{{if eq .Name $c.Vehicle}} selected{{end}}>{{.Name}} ({{.FieldsText}})</option>
+{{end}}</select></div>
+{{- end}}
+
+{{/* own-files is the visitor's own files' section as the page draws it:
+what it is for and where a file goes, said with or without a script.
+files.js shows Load your own files, starts the browser's translator on
+its press, or at once where it is installed, and fills #own-panel with
+the worker's panel; #own-state says the translator's state and
+#own-told how a load went. */}}
+{{define "own-files" -}}
+<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js" data-release="{{.Release}}"{{if .InBrowser}} data-drawn="browser"{{end}}>
+<div class="sec-head">
+<h2 id="files-h">Your own files</h2>
+<p>Read your own inventory in your partners&#8217; languages. A file you load stays in this browser: nitrovin reads it there, as WebAssembly in a Service Worker, and never uploads it. Only an inventory&#8217;s VINs go to the server, to be decoded.</p>
+</div>
+<noscript><p class="note">Your own files need JavaScript: they are read in this browser and never uploaded.</p></noscript>
+<div class="own-start" data-own-start hidden>
+<button type="button" class="go" id="own-open">Load your own files</button>
+<p class="hint">Starts nitrovin&#8217;s translator in this browser, about 12 MB, once.</p>
+</div>
+<p class="own-state" id="own-state" role="status"></p>
+<p class="own-told" id="own-told" role="status"></p>
+<div class="own-panel" id="own-panel"></div>
+</section>
+{{- end}}
+
+{{/* own-panel is the worker's panel (GET /ui/landing/files), which
+files.js puts in the section: the loaders, EPA's vocabulary to load, the
+inventories this browser keeps with Refresh and Remove, the partners'
+files with Remove, and what the server holds. files.js fills #own-usage. */}}
+{{define "own-panel" -}}
+<div class="loaders">
+<div class="loader">
+<input type="file" id="own-csv" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.Inputs.MaxBytesValue}}" aria-describedby="own-csv-hint">
+<label for="own-csv" class="pick">Choose an inventory CSV</label>
+<p id="own-csv-hint" class="hint">Stays in this browser, never uploaded: only its VINs go to the server, to be decoded · up to {{.Inputs.MaxBytes}} and {{.Inputs.MaxRows}} rows</p>
+</div>
+<div class="loader">
+<input type="file" id="own-jsonl" class="file-in" multiple accept=".jsonl,application/jsonl" aria-describedby="own-jsonl-hint">
+<label for="own-jsonl" class="pick">Choose profiles, vocabularies or a catalog</label>
+<p id="own-jsonl-hint" class="hint">.jsonl files · kept in this browser · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}} · no personal data in stock</p>
+</div>
+{{with .Offer}}<div class="loader">
+{{if .Held}}<p class="hint">EPA&#8217;s vehicle names {{.Version}} loaded</p>
+{{else}}<button type="button" class="pick" id="load-epa" data-url="{{.URL}}" data-file="{{.Name}}.jsonl" aria-describedby="load-epa-hint">Load EPA&#8217;s vehicle names</button>
+<p id="load-epa-hint" class="hint">{{.Name}} {{.Version}} · {{.SizeText}}{{with .Replaces}} · replaces {{.}}{{end}}</p>
+{{end}}</div>{{end}}
+</div>
+{{with .Inputs.Files}}<h3 class="own-h">Your inventories</h3>
+<ul class="own-list" id="own-inventories">
+{{range $i, $f := .}}<li class="own-item">
+<p class="own-name"><a href="{{.Href}}">{{.Name}}</a></p>
+<p class="hint">{{.RowsText}} rows, {{.SizeText}}, stored {{.Stored.Format "2006-01-02 15:04"}} UTC</p>
+<div class="own-acts">
+<input type="file" id="refresh-{{$i}}" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-refresh="{{.Name}}">
+<label for="refresh-{{$i}}" class="pick small">Refresh<span class="vh"> {{.Name}} with a newer export</span></label>
+<form method="post" action="/ui/landing/inventory/remove"><input type="hidden" name="file" value="{{.Name}}"><button type="submit" class="small">Remove<span class="vh"> {{.Name}}</span></button></form>
+</div>
+</li>
+{{end}}</ul>{{end}}
+{{with .Files}}<h3 class="own-h">Your partners&#8217; files</h3>
+<ul class="own-list" id="own-stored">
+{{range .}}{{$r := .}}<li class="own-item" data-name="{{.Name}}">
+<p class="own-name code">{{.Name}}</p>
+<p class="hint">{{with .What}}{{.}} · {{end}}{{.Version}} · {{.File.SizeText}}{{with .File}}{{if .Catalog}}{{if .Fitments}} · {{.FitmentsText}} fitments{{end}}{{else if .Holds}} · a {{.Holds}}{{with .StockCatalog}} of {{.}}{{end}}, {{.Lines}} rows{{else if .Lines}} · {{.Lines}} lines{{end}}{{end}}</p>
+<p class="own-status">{{if .Fault}}<span class="error">Left out: {{.Fault}}</span>{{else if .Drift}}Drift from data {{$.DataMonth}}: {{.DriftText}}{{else}}Linked, no drift{{end}}{{with .File.Skipped}} · not checked in a browser: {{$r.File.SkippedText}} drift, a server checks it{{end}}</p>
+{{with .DriftExamples}}<details class="drift"><summary>Where it drifts</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+<div class="own-acts">
+<form method="post" action="/ui/landing/files/remove"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="small">Remove<span class="vh"> {{.Name}}</span></button></form>
+</div>
+</li>
+{{end}}</ul>{{end}}
+<details class="own-more"><summary>On this server, and in this browser&#8217;s storage</summary>
+<p>vPIC is built in, data month {{.DataMonth}}.{{if .Server}} This server loaded {{range $i, $f := .Server}}{{if $i}}, {{end}}<span class="code">{{.Name}}</span>{{end}}.{{end}}</p>
+<p id="own-usage" class="hint"></p>
+<p class="hint">Release <code>{{.Release}}</code></p>
+</details>
+{{- end}}
+
+{{/* own-refused is a remove the browser refused: the files that link to
+what was asked would break. Remove all takes them too. */}}
+{{define "own-refused" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><a class="brand" href="/">nitrovin</a></header>
+<main id="main" class="msg">
+<h1>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}} cannot go alone</h1>
+<p>{{.Error}} Removing it would leave them unlinked.</p>
+<form method="post" action="/ui/landing/files/remove">
+{{range .Names}}<input type="hidden" name="name" value="{{.}}">
+{{end}}<input type="hidden" name="all" value="true">
+<button type="submit" class="go">Remove all of them</button>
+</form>
+<p><a href="{{.Back}}">Keep them, and go back to your files</a></p>
+</main>
+{{- end}}
+
+{{/* error-page is the one full-page error, unknown paths and the pages
+that are gone included. */}}
+{{define "error-page" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><a class="brand" href="/">nitrovin</a></header>
+<main id="main" class="msg">
+<h1>{{.Title}}</h1>
+<p>{{.Message}}</p>
+<p><a class="go-link" href="/">Go to nitrovin&#8217;s page</a></p>
+</main>
 {{- end}}

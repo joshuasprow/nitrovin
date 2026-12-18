@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// TestStylesheetBraces: every brace of ui.css closes one it opened. A
+// TestStylesheetBraces: every brace of landing.css closes one it opened. A
 // closing brace left behind when its block's opening line is deleted
 // makes a browser drop the rule after it, in silence.
 func TestStylesheetBraces(t *testing.T) {
-	src, err := os.ReadFile("static/ui.css")
+	src, err := os.ReadFile("static/landing.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,11 +29,11 @@ func TestStylesheetBraces(t *testing.T) {
 				depth--
 			}
 			if depth < 0 {
-				t.Fatalf("ui.css:%d: a closing brace with no block open", n+1)
+				t.Fatalf("landing.css:%d: a closing brace with no block open", n+1)
 			}
 		}
 	}
 	if depth != 0 {
-		t.Errorf("ui.css: %d block(s) never closed", depth)
+		t.Errorf("landing.css: %d block(s) never closed", depth)
 	}
 }

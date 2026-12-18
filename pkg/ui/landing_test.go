@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -65,12 +66,13 @@ func get(t *testing.T, h http.Handler, target string) string {
 	return body
 }
 
-// TestLanding (#430, ADR 0031): with the seed loaded, / opens on the Demo
-// Yard: one part read lane by lane, a card a profile whose figures are the
-// acceptance's own over the whole yard, and its vehicles. Its request is
-// the inventory's, and the worker's config sends the landing to the
-// server. A query that asks the plate anything, and a server with no
-// profile, get the plate.
+// TestLanding (#430, #456, ADR 0031): with the seed loaded, / opens on the
+// Demo Yard: one part read lane by lane, a card a profile whose figures
+// are the acceptance's own over the whole yard, and its vehicles. Its
+// request is the inventory's, and the worker's config sends the landing
+// to the server. A link to the plate that is gone moves to the landing
+// for good, its VIN in the yard lane; a server with no inventory and no
+// profile opens on how to add one, and tells its worker so.
 func TestLanding(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
@@ -83,18 +85,22 @@ func TestLanding(t *testing.T) {
 		"<title>One inventory, every partner&#39;s language · nitrovin</title>",
 		`<section class="lanes" id="part" aria-labelledby="part-h">`,
 		`<form class="chain" method="get" action="/#part" data-lanes`,
-		`<section class="ready" aria-labelledby="ready-h">`,
+		`<section class="ready" id="ready" aria-labelledby="ready-h">`,
 		`<section class="vehicles" id="vehicles" aria-labelledby="veh-h">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
 		`<li><a href="/?demo=demo-yard" aria-current="page">The Demo Yard <small>invented, 2,000 parts</small></a></li>`,
-		`<li><a href="/?from.vin=">Decode a VIN</a></li>`,
+		`<li><a href="/#files">Your own files</a></li>`,
+		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
+		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the landing lacks %s", want)
 		}
 	}
-	if strings.Contains(body, `id="vin-form"`) {
-		t.Error("the landing draws the plate")
+	for _, gone := range []string{`"/?from.vin`, "/ui/inventory", "/ui/vocabularies", "vin-form", "plate"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the landing names %s, of the pages that are gone", gone)
+		}
 	}
 
 	// Each partner's card says the acceptance's own counts.
@@ -146,25 +152,59 @@ func TestLanding(t *testing.T) {
 		t.Error("/sw.js does not say the server opens / on its own inventory")
 	}
 
-	// The plate, asked for, is the plate.
-	for _, target := range []string{"/?from.vin=", "/?from.vin=1FTEW1EG7FFA12345"} {
-		if body := get(t, h, target); strings.Contains(body, `class="lanes"`) || !strings.Contains(body, `<form id="vin-form" class="plate-form"`) {
-			t.Errorf("GET %s: not the plate", target)
+	// A link to the plate, or to a page before the landing, moves to it
+	// for good, with the VIN it named in the yard lane and nothing else.
+	for target, want := range map[string]string{
+		"/?from.vin=":                              "/",
+		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#part",
+		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#part",
+		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#part",
+		"/?from.fitment.number=X&surprise":         "/",
+		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#part",
+		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#part",
+		"/vocab":                       "/",
+		"/ui/inventory?demo=demo-yard": "/?demo=demo-yard",
+		"/ui/inventory?source=demo-shelf&vehicle=demo-yard-vehicles&part_code=demo-yard-codes": "/?part_code=demo-yard-codes&source=demo-shelf&vehicle_vocabulary=demo-yard-vehicles",
+		"/ui/inventory?file=my+yard.csv": "/?file=my+yard.csv",
+		"/ui/inventory":                  "/#files",
+		"/ui/vocabularies":               "/#files",
+		"/ui/files":                      "/#files",
+	} {
+		status, hdr, _ := response(t, h, "GET", target, nil)
+		if status != http.StatusMovedPermanently || hdr.Get("Location") != want {
+			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
-	if body := get(t, h, "/?from.fitment.number="); strings.Contains(body, `class="lanes"`) {
-		t.Error("part-number mode draws the landing")
+	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `value="1FTEW1EG7FFA12345"`) {
+		t.Error("a VIN moved to the yard lane is not in its field")
+	}
+	// The forms and a download of the pages that are gone, and a
+	// vocabulary's entries, are gone, whatever the method; the page links
+	// the landing.
+	for _, m := range []string{"POST /ui/inventory/map", "POST /ui/inventory/remove", "POST /ui/files/remove", "GET /ui/files/catalog", "GET /ui/vocabularies/demo-yard-codes"} {
+		method, target, _ := strings.Cut(m, " ")
+		status, _, body := response(t, h, method, target, nil)
+		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="/">`) {
+			t.Errorf("%s: %d; want 410 with a link to /\n%.400s", m, status, body)
+		}
 	}
 
-	// A server with no profile opens on the plate, and tells its worker so.
+	// A server with no inventory and no profile opens on how to add one,
+	// and tells its worker so.
 	bare, err := nitrovin.NewTranslator(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { bare.Close() })
 	plain := New(served{bare}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-	if body := get(t, plain, "/"); strings.Contains(body, `class="lanes"`) || !strings.Contains(body, `id="vin-form"`) {
-		t.Error("with no profile, / is not the plate")
+	body = get(t, plain, "/")
+	for _, want := range []string{"<title>No inventory yet · nitrovin</title>", "No inventory to read yet", "<code>nitrovin serve --seed</code>", "Your own CSV, in this browser", `id="files"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("with no inventory, / lacks %s", want)
+		}
+	}
+	if strings.Contains(body, `class="lanes"`) {
+		t.Error("with no inventory, / draws lanes")
 	}
 	if sw := get(t, plain, "/sw.js"); strings.Contains(sw, `"landing"`) {
 		t.Error("with no profile, /sw.js says the server opens / on an inventory")
@@ -359,24 +399,75 @@ func TestLandingLanes(t *testing.T) {
 	}
 }
 
-// TestLandingSource (#430): a stock source's landing is the lanes alone,
-// scored on no visit: a source may be a live connector. Its counts are
-// on its inventory page, one press away, and it opens on no row.
+// TestLandingSource (#430, #456): a stock source's landing is the lanes
+// alone on a visit, scored on none: a source may be a live connector. Its
+// Score it, a GET form, scores it whole once and says how long that took:
+// a card a profile, the acceptance's own over the source, and a card a
+// vehicle. Its parts open in the lanes by their fields, never by a row,
+// and no link the scored page draws carries the score on.
 func TestLandingSource(t *testing.T) {
 	d := embedded(t)
-	h, _ := seedServer(t, d, true)
+	h, tr := seedServer(t, d, true)
+	ticks := []time.Time{time.Date(2026, 12, 17, 14, 2, 0, 0, time.UTC), time.Date(2026, 12, 17, 14, 2, 1, 200_000_000, time.UTC)}
+	h.clock = func() time.Time {
+		now := ticks[0]
+		if len(ticks) > 1 {
+			ticks = ticks[1:]
+		}
+		return now
+	}
 	body := get(t, h, "/?source=demo-yard-stock")
 	if got := laneOrderOf(body); len(got) != 4 || got[0] != "yard" {
 		t.Fatalf("the source's lanes: %q", got)
 	}
-	if strings.Contains(body, `<section class="ready" aria-labelledby="ready-h">`+"\n"+`<div class="sec-head">`+"\n"+`<h2 id="ready-h">Ready to send, partner by partner</h2>`+"\n"+`<p>All `) || strings.Contains(body, `class="card"`) {
-		t.Error("a stock source's landing draws counts")
+	if strings.Contains(body, `class="card"`) || strings.Contains(body, `class="vcard"`) {
+		t.Error("a stock source's landing draws counts on a plain visit")
 	}
-	if !strings.Contains(body, `<a href="/ui/inventory?source=demo-yard-stock">Score every part of stock source demo-yard-stock</a>`) {
-		t.Error("a stock source's landing does not link its counts")
+	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`+"\n"+`<button type="submit" class="go">Score it</button>`) {
+		t.Errorf("a stock source's landing offers no Score it:\n%s", body)
 	}
 	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
 		t.Errorf("a stock source's row: %d; want 400", status)
+	}
+
+	body = get(t, h, "/?source=demo-yard-stock&score=1")
+	want, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{"demo-yard-stock"}, Limit: contract.Value(int32(0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, `<p class="took" role="status">Scored `+count(want.Total)+` parts in 1.2 s, at 14:02 UTC, 17 December 2026.`) {
+		t.Errorf("the scored source does not say how long it took:\n%s", body)
+	}
+	for i, p := range want.Profiles {
+		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
+			t.Errorf("no card for %s", p.Name)
+		}
+		if s := `<p class="big"><span class="n">` + count(p.Parts.Accepted) + `</span>`; !strings.Contains(body, s) {
+			t.Errorf("%s's card lacks %s", p.Name, s)
+		}
+	}
+	if n := strings.Count(body, `<li class="vcard">`); n == 0 {
+		t.Error("the scored source draws no vehicle")
+	}
+	for _, m := range regexp.MustCompile(`<h3><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
+		u, err := url.Parse(html.UnescapeString(m[1]))
+		if err != nil || u.Query().Get("source") != "demo-yard-stock" || u.Query().Get("f.vin") == "" || u.Query().Has("score") || u.Query().Has("row") {
+			t.Errorf("a vehicle card opens %s; want its VIN in the lanes, unscored", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`<p class="eg">See one: <a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
+		u, err := url.Parse(html.UnescapeString(m[1]))
+		if err != nil || u.Query().Has("row") || u.Query().Has("score") || !hasFields(u.Query()) {
+			t.Errorf("an example part opens %s; want it by its fields, unscored", m[1])
+		}
+		// The part opens in the lanes, reading nothing of the source.
+		if page := get(t, h, html.UnescapeString(m[1])); strings.Contains(page, `class="card"`) || !strings.Contains(page, `class="lanes"`) {
+			t.Errorf("%s: not the lanes alone", m[1])
+		}
+		break
+	}
+	if form := body[strings.Index(body, `<form class="chain"`):]; strings.Contains(form[:strings.Index(form, "</form>")], `name="score"`) {
+		t.Error("the lanes' form carries the score on")
 	}
 }
 
@@ -428,7 +519,7 @@ func TestLandingVehicles(t *testing.T) {
 	if n := strings.Count(page, `<th scope="row" class="c-part">`); n != len(req.Rows) {
 		t.Errorf("%s: %d parts drawn; want %d", href, n, len(req.Rows))
 	}
-	if !strings.Contains(page, `<a class="go-link" href="/?from.vin=`+vin+`">Its full decode</a>`) {
+	if !strings.Contains(page, `<a class="go-link" href="/v1/decode/`+vin+`">Its full decode (JSON)</a>`) {
 		t.Errorf("%s: no link to its decode", href)
 	}
 

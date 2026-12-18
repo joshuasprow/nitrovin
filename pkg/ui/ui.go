@@ -1,7 +1,7 @@
-// Package ui serves nitrovin's pages (ADR 0013): the page at /, the
-// Service Worker at /sw.js and everything under /ui, html/template pages
-// and htmx fragments. Like the routes, which are outside the /v1 contract
-// and openapi.yaml, its Go API is free to change.
+// Package ui serves nitrovin's page (ADR 0013, ADR 0031): the landing at
+// /, the Service Worker at /sw.js and everything under /ui, html/template
+// pages. Like the routes, which are outside the /v1 contract and
+// openapi.yaml, its Go API is free to change.
 //
 // `nitrovin serve` runs the Handler against its decoder and loaded files
 // (New); the browser's Service Worker runs the same pages, built with
@@ -10,27 +10,18 @@
 // package never imports the artifact, the decoder or pkg/nitrovin: what a
 // page answers from is an interface, and the package builds for js/wasm.
 //
-// Every route answers a fragment when the request carries HX-Request, and
-// a full page in the one layout when it doesn't or when htmx restores
-// history, so every page works without JavaScript and htmx only enhances
-// links and forms that already work. A fragment carries its page's title,
-// which htmx gives the document, and fills the layout's main, which is
-// also all that htmx keeps and restores as history: the vocabularies'
-// dialog, beside the main, is the whole page's. Every response varies by
-// HX-Request and carries CSP, script-src 'self' among it. Errors carry
-// real status codes: a page request gets the one full-page error
-// template, unknown paths included; an htmx request gets the error
-// fragment, which the layout's htmx configuration (responseHandling)
-// swaps into the page's error slot. A page that refuses with its own
-// content instead, as the page's controls show a refusal beside its
-// field, names the element it fills, and htmx is sent there
-// (HX-Retarget). The pages' assets, htmx (vendored, one pinned file), the
-// stylesheet, copy.js and map.js, are served under /ui/r/<release>/,
-// immutable for a year: a new release is a new URL. So are what a Service
-// Worker needs of the server to translate in the browser: the data
-// month's spine bundle (SpinePath), each file the server loaded
-// (FilePath), and EPA's vocabulary and the demo set (demo.go), which the
-// page offers to load into the browser (Offer).
+// Every route answers a whole page, so every page works without
+// JavaScript; landing.js and files.js only enhance links and forms that
+// already work, and landing.js swaps the lanes section in from its own
+// route. Every response carries CSP, script-src 'self' among it. Errors
+// carry real status codes, and a page request gets the one full-page
+// error template, unknown paths included. The page's assets, its
+// stylesheet and scripts, are served under /ui/r/<release>/, immutable
+// for a year: a new release is a new URL. So are what a Service Worker
+// needs of the server to translate in the browser: the data month's
+// spine bundle (SpinePath), each file the server loaded (FilePath), and
+// EPA's vocabulary, which the page offers to load into the browser
+// (Offer).
 package ui
 
 import (
@@ -48,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -58,27 +50,6 @@ import (
 // WebAssembly runs in the Service Worker, whose own script alone carries
 // 'wasm-unsafe-eval' (ADR 0013).
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-
-// htmxVersion is the vendored htmx: static/htmx.min.js is dist/htmx.min.js
-// of the npm package htmx.org at this version, byte for byte, and
-// TestHTMXPin holds its sha256. scripts/tools.sh outdated reports a newer
-// release in the weekly tools issue. To bump, replace the file from the
-// package, then this version and the test's hash.
-const htmxVersion = "2.0.11"
-
-// htmxConfig is the layout's htmx configuration (the htmx-config meta):
-// a 4xx or 5xx fragment is an error, swapped into the error slot; htmx
-// adds no inline style, which CSP refuses, and evaluates nothing. A swap
-// settles at once (no settle delay, which only serves CSS transitions the
-// pages have none of), so what a swap brings is live, its forms htmx's,
-// the moment the swap is done: a button clicked right away never posts
-// as a page. Settling carries no style attribute over from what a swap
-// replaces: one a script or an extension left, even empty, is an inline
-// style CSP refuses.
-const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"defaultSettleDelay":0,"attributesToSettle":["class","width","height"],"responseHandling":[` +
-	`{"code":"204","swap":false},` +
-	`{"code":"[23]..","swap":true},` +
-	`{"code":"[45]..","swap":true,"error":true,"target":"#ui-error","swapOverride":"innerHTML"}]}`
 
 // immutable is an asset's Cache-Control: its URL names its release, so it
 // never changes.
@@ -113,32 +84,23 @@ var static = func() map[string]asset {
 		return b
 	}
 	return map[string]asset{
-		"brushed.svg": {"image/svg+xml", read("brushed.svg")},
 		"landing.css": {"text/css; charset=utf-8", read("landing.css")},
 		"landing.js":  {"text/javascript; charset=utf-8", read("landing.js")},
+		"files.js":    {"text/javascript; charset=utf-8", read("files.js")},
 		"compile.js":  {"text/javascript; charset=utf-8", read("compile.js")},
-		"copy.js":     {"text/javascript; charset=utf-8", read("copy.js")},
 		"disk.js":     {"text/javascript; charset=utf-8", read("disk.js")},
-		"htmx.min.js": {"text/javascript; charset=utf-8", read("htmx.min.js")},
-		"paper.svg":   {"image/svg+xml", read("paper.svg")},
-		"plate.js":    {"text/javascript; charset=utf-8", read("plate.js")},
-		"ui.css":      {"text/css; charset=utf-8", read("ui.css")},
-		"vocab.js":    {"text/javascript; charset=utf-8", read("vocab.js")},
 		"worker.js":   {"text/javascript; charset=utf-8", read("worker.js")},
 	}
 }()
 
 // Pages is what the pages answer from, on the server and in the browser's
 // Service Worker alike. Info is GET /v1/info's answer, whose release
-// names the assets' URLs; Translate, List, Fit, Stocked and Acceptance
-// answer as /v1/translate, /v1/vocabularies, /v1/fit, /v1/stocked and
-// /v1/acceptance do.
+// names the assets' URLs; Translate, List and Acceptance answer as
+// /v1/translate, /v1/vocabularies and /v1/acceptance do.
 type Pages interface {
 	Info() contract.Info
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
-	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
-	Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error)
 	Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error)
 }
 
@@ -156,9 +118,7 @@ type listAller interface {
 }
 
 // listAll is what a page reads for the names its own answer carries:
-// the Pages' ListAll when it has one, else its List. A page that pages a
-// file's entries out (entries) reads List, which refuses a server-only
-// file.
+// the Pages' ListAll when it has one, else its List.
 func (h *Handler) listAll(req contract.ListRequest) (contract.List, error) {
 	if l, ok := h.p.(listAller); ok {
 		return l.ListAll(req)
@@ -167,8 +127,8 @@ func (h *Handler) listAll(req contract.ListRequest) (contract.List, error) {
 }
 
 // info is what a page that shows no drift reads: the Pages' LoadInfo when
-// it has one, else its Info. Only the page listing the files' drift reads
-// Info itself.
+// it has one, else its Info. Only the browser's files list, which shows
+// each file's drift, reads Info itself.
 func (h *Handler) info() contract.Info {
 	if l, ok := h.p.(loadInfoer); ok {
 		return l.LoadInfo()
@@ -177,16 +137,14 @@ func (h *Handler) info() contract.Info {
 }
 
 // Backend is what the server's pages answer from: its decoder and loaded
-// files. Decode answers as GET /v1/decode/{vin} does. ErrorTexts are the
-// data's error codes' texts by code, as NHTSA's ErrorText spells them ("1
-// - Check Digit (9th position) does not calculate properly").
+// files. Decode answers as GET /v1/decode/{vin} does: the Demo Yard's
+// vehicles are named by their VINs' decodes.
 //
 // SpineBundle and File are what the server publishes under /ui/r/: the
 // Service Worker forwards those paths to it.
 type Backend interface {
 	Pages
 	Decode(contract.Request) (contract.Decode, error)
-	ErrorTexts() map[int]string
 	// SpineBundle is the data month's spine bundle (vocab.WriteBundle),
 	// published at SpinePath. The Handler asks for it once.
 	SpineBundle() ([]byte, error)
@@ -268,47 +226,29 @@ type Handler struct {
 	// routes are the pages by path, and posts the forms that change
 	// something, by path.
 	routes, posts map[string]route
-	// dataRelease is the page's link to the data month's release in the
-	// browser, "" on the server, which derives it (links); errorTexts are
-	// the error codes' texts in the browser, the Backend's on the server.
-	dataRelease string
-	errorTexts  map[int]string
-	// stock is the VINs menu's stocked vehicles, kept (stocked.go).
-	stock stockedCache
 	// yard is the Demo Yard, read on first need, and yardScore its
 	// acceptance, scored once (vehicles.go); both nil in the browser,
 	// which never scores it.
 	yard      func() (*yardData, error)
 	yardScore func() (*yardScored, error)
-	// candidates is how many candidates the page shows at a time,
-	// candidatesPage when 0, and vehicles how many of a part's vehicles,
-	// vehiclesPage when 0.
-	candidates, vehicles int
+	// clock is the time a stock source's score is measured by (landing.go),
+	// time.Now when nil.
+	clock func() time.Time
 }
 
 // route answers one page: the view, or the error the page shows instead.
 type route func(r *http.Request) (view, error)
 
-// view is what a route answers: its fragment, a template of the package's
-// templates with its data, and the page's title and status (0 is 200).
-// target is the element the fragment fills, where htmx is sent even with a
-// 4xx status, "" for a fragment that only succeeds. A location other than
-// "" redirects there with status instead.
+// view is what a route answers: its body, a template of the package's
+// templates with its data, drawn in the layout (landing.html's
+// landing-page), and the page's title and status (0 is 200). A location
+// other than "" redirects there with status instead.
 type view struct {
 	title    string
 	template string
 	data     any
 	status   int
-	target   string
 	location string
-	// vocabDialog marks a page that shows the Vocabularies dialog behind
-	// its button; dialog is what ServeHTTP then draws beside the page's
-	// main, when the page is whole.
-	vocabDialog bool
-	dialog      *vocabDialog
-	// layout is the template the page is drawn in, "page" when "": the
-	// landing draws its own (landing.html).
-	layout string
 	// raw is a body answered as it is, of type rawType, in no template.
 	raw     []byte
 	rawType string
@@ -317,7 +257,7 @@ type view struct {
 // New is the server's handler of /, /sw.js and /ui answering from b. A
 // route's fault and a panic are logged to log.
 func New(b Backend, log *log.Logger) *Handler {
-	h := &Handler{p: b, b: b, errorTexts: b.ErrorTexts(), log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
+	h := &Handler{p: b, b: b, log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
 	h.yardScore = sync.OnceValues(h.scoreYard)
 	h.pageRoutes()
@@ -328,7 +268,7 @@ func New(b Backend, log *log.Logger) *Handler {
 // the browser holds and the server's it links (Library), with what the
 // server gave it (ReadWorkerConfig).
 func NewInBrowser(lib *Library, c BrowserConfig, log *log.Logger) *Handler {
-	h := &Handler{p: lib, lib: lib, offer: func() *Offer { return c.Offer }, dataRelease: c.DataRelease, errorTexts: c.ErrorTexts, log: log, routes: map[string]route{}, posts: map[string]route{}}
+	h := &Handler{p: lib, lib: lib, offer: func() *Offer { return c.Offer }, log: log, routes: map[string]route{}, posts: map[string]route{}}
 	h.pageRoutes()
 	return h
 }
@@ -354,12 +294,6 @@ func (h *Handler) offered() *Offer {
 	return h.offer()
 }
 
-// fragment reports whether r asks for a fragment: htmx sent it, and not to
-// restore history, which wants the page.
-func fragment(r *http.Request) bool {
-	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
-}
-
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", CSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -368,7 +302,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// (#429). The worker's answers are these too; the layout's meta
 	// says the same.
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	frag := fragment(r)
 	var known *contract.Info // the release answering, nil until it is known: the page then links no assets
 	defer func() {
 		if v := recover(); v != nil {
@@ -376,7 +309,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				panic(v)
 			}
 			h.log.Printf("panic serving %s %s: %v\n%s", r.Method, r.URL.EscapedPath(), v, debug.Stack())
-			h.fail(w, frag, known, &pageError{Status: http.StatusInternalServerError, Message: fmt.Sprint("nitrovin failed: ", v)})
+			h.fail(w, known, &pageError{Status: http.StatusInternalServerError, Message: fmt.Sprint("nitrovin failed: ", v)})
 		}
 	}()
 	info := h.info()
@@ -384,41 +317,42 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(ReleaseHeader, Release(info))
 
 	if rest, ok := strings.CutPrefix(r.URL.Path, assetsPrefix); ok && h.b != nil {
-		h.asset(w, r, frag, known, rest)
+		h.asset(w, r, known, rest)
 		return
 	}
 	if r.URL.Path == swPath && h.b != nil && h.worker != nil {
 		if !getOrHead(w, r) {
-			h.fail(w, frag, known, &pageError{Status: http.StatusMethodNotAllowed, Message: swPath + " takes GET, not " + r.Method + "."})
+			h.fail(w, known, &pageError{Status: http.StatusMethodNotAllowed, Message: swPath + " takes GET, not " + r.Method + "."})
 			return
 		}
 		if err := h.serviceWorker(w, info); err != nil {
-			h.fail(w, frag, known, h.pageError(err))
+			h.fail(w, known, h.pageError(err))
 		}
 		return
 	}
-	answer, ok := h.routes[r.URL.Path]
-	if strings.HasPrefix(r.URL.Path, vocabulariesPath+"/") {
-		answer, ok = h.entries, true
+	if isGone(r.URL.Path) {
+		h.fail(w, known, h.gone(r))
+		return
 	}
+	answer, ok := h.routes[r.URL.Path]
 	post, posted := h.posts[r.URL.Path]
 	switch {
 	case !ok && !posted:
-		h.fail(w, frag, known, &pageError{Status: http.StatusNotFound, Message: "There is no page at " + r.URL.Path + "."})
+		h.fail(w, known, &pageError{Status: http.StatusNotFound, Message: "There is no page at " + r.URL.Path + "."})
 		return
 	case posted && r.Method == http.MethodPost:
 		answer = post
 	case posted:
 		w.Header().Set("Allow", http.MethodPost)
-		h.fail(w, frag, known, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes POST, not " + r.Method + "."})
+		h.fail(w, known, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes POST, not " + r.Method + "."})
 		return
 	case !getOrHead(w, r):
-		h.fail(w, frag, known, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes GET, not " + r.Method + "."})
+		h.fail(w, known, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes GET, not " + r.Method + "."})
 		return
 	}
 	v, err := answer(r)
 	if err != nil {
-		h.fail(w, frag, known, h.pageError(err))
+		h.fail(w, known, h.pageError(err))
 		return
 	}
 	if v.location != "" {
@@ -431,15 +365,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(v.raw)
 		return
 	}
-	if v.vocabDialog && !frag {
-		d, err := h.newVocabDialog(info)
-		if err != nil {
-			h.fail(w, frag, known, h.pageError(err))
-			return
-		}
-		v.dialog = &d
-	}
-	h.render(w, frag, known, v, false)
+	h.render(w, known, v)
 }
 
 // getOrHead reports whether r is a GET or HEAD, else sets the Allow header
@@ -455,7 +381,7 @@ func getOrHead(w http.ResponseWriter, r *http.Request) bool {
 // asset serves rest, the path after /ui/r/: a file of info's release,
 // immutable. A file of another release is not found, so no cache ever
 // holds one under the wrong release.
-func (h *Handler) asset(w http.ResponseWriter, r *http.Request, frag bool, info *contract.Info, rest string) {
+func (h *Handler) asset(w http.ResponseWriter, r *http.Request, info *contract.Info, rest string) {
 	release := Release(*info)
 	var contentType string
 	var body func() ([]byte, error)
@@ -465,16 +391,16 @@ func (h *Handler) asset(w http.ResponseWriter, r *http.Request, frag bool, info 
 		contentType, body, e = h.published(*info, name, e)
 	}
 	if e != nil {
-		h.fail(w, frag, info, e)
+		h.fail(w, info, e)
 		return
 	}
 	if !getOrHead(w, r) {
-		h.fail(w, frag, info, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes GET, not " + r.Method + "."})
+		h.fail(w, info, &pageError{Status: http.StatusMethodNotAllowed, Message: r.URL.Path + " takes GET, not " + r.Method + "."})
 		return
 	}
 	b, err := body()
 	if err != nil {
-		h.fail(w, frag, info, h.pageError(err))
+		h.fail(w, info, h.pageError(err))
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
@@ -513,9 +439,6 @@ func (h *Handler) published(info contract.Info, name string, missing *pageError)
 	}
 	if o := h.offered(); o != nil && fileName == o.Name && hash == o.Blake3 {
 		return "application/jsonl", func() ([]byte, error) { return h.worker.EPA, nil }, nil
-	}
-	if b := demoPublished(fileName, hash); h.worker != nil && b != nil {
-		return "application/jsonl", func() ([]byte, error) { return b, nil }, nil
 	}
 	for _, f := range info.Vocabularies {
 		if f.Name != fileName {
@@ -570,37 +493,20 @@ func (h *Handler) pageError(err error) *pageError {
 	return &pageError{Status: http.StatusInternalServerError, Message: "nitrovin failed: " + err.Error()}
 }
 
-// fail answers e: the error fragment, or the error page. info is the
-// release answering, nil when it is not known. An error page draws no
-// Vocabularies dialog: its catalog reads Info, whose drift an unknown
-// path must never cost (loadInfoer). Its header's other links stand.
-func (h *Handler) fail(w http.ResponseWriter, frag bool, info *contract.Info, e *pageError) {
-	name := "error-page"
-	if frag {
-		name = "error"
-	}
-	h.render(w, frag, info, view{title: e.Title(), template: name, data: e, status: e.Status}, true)
+// fail answers e: the error page. info is the release answering, nil
+// when it is not known.
+func (h *Handler) fail(w http.ResponseWriter, info *contract.Info, e *pageError) {
+	h.render(w, info, view{title: e.Title(), template: "error-page", data: e, status: e.Status})
 }
 
-// layout is what the page template renders: the view's fragment in the
-// layout.
+// layout is what the layout template renders: the view's body, and what
+// the release answering links and says.
 type layout struct {
 	Title string
 	// Assets is the path of the release's assets, "" for a page that
 	// links none.
-	Assets     string
-	HTMXConfig string
-	// Version is the running release's decoder version, which the foot
-	// shows ("" when it is not known), and VersionURL its
-	// release on GitHub, "" for a build that is no tagged release.
-	Version, VersionURL string
-	// DataMonth is the data month the foot shows beside the version.
-	DataMonth string
-	Body      template.HTML
-	// VocabDialog is the Vocabularies dialog behind its button, beside the
-	// page's main, "" for a page without it; with it the page loads
-	// vocab.js, the browser files' script.
-	VocabDialog template.HTML
+	Assets string
+	Body   template.HTML
 }
 
 // apiDocs is the API's documentation for the build that answers info: at
@@ -615,68 +521,24 @@ func apiDocs(info *contract.Info) string {
 	return repoURL + "/blob/" + ref + "/docs/api/README.md"
 }
 
-// render writes v: its fragment alone, or the page around it. A fragment
-// that is no error starts with its page's title and clears the page's
-// error slot, and one with a target is sent there whatever its status.
-// A full page, and an error, is rendered whole before anything is
-// written, so a template's fault there is a clean 500; a fragment streams
-// (below), so a fault in its template is logged and its error follows
-// what was sent, under the status already sent.
-func (h *Handler) render(w http.ResponseWriter, frag bool, info *contract.Info, v view, failed bool) {
-	status := v.status
-	if status == 0 {
-		status = http.StatusOK
-	}
-	// A fragment, the page htmx swaps in, streams to w as it is drawn: a
-	// fit's related vehicles are MBs of HTML, which a buffer would hold
-	// whole, grown and copied, on every request (ADR 0023).
-	if frag && !failed {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Vary", "HX-Request")
-		if v.target != "" {
-			w.Header().Set("HX-Retarget", v.target)
-			w.Header().Set("HX-Reswap", "innerHTML")
-		}
-		w.WriteHeader(status)
-		for _, t := range []struct {
-			name string
-			data any
-		}{{"fragment-title", v.title}, {v.template, v.data}, {"clear-error", nil}} {
-			if err := tpl.ExecuteTemplate(w, t.name, t.data); err != nil {
-				panic(fmt.Errorf("template %s: %w", t.name, err))
-			}
-		}
-		return
-	}
+// render writes v, its body drawn in the layout, rendered whole before
+// anything is written, so a template's fault is a clean 500.
+func (h *Handler) render(w http.ResponseWriter, info *contract.Info, v view) {
+	status := cmp.Or(v.status, http.StatusOK)
 	var body bytes.Buffer
 	if err := tpl.ExecuteTemplate(&body, v.template, v.data); err != nil {
 		panic(fmt.Errorf("template %s: %w", v.template, err))
 	}
-	out := &body
-	if !frag {
-		out = new(bytes.Buffer)
-		page := layout{Title: v.title, HTMXConfig: htmxConfig, Body: template.HTML(body.String())}
-		if info != nil {
-			page.Assets, page.Version, page.DataMonth = assetsPath(Release(*info)), info.DecoderVersion, info.DataMonth
-			if tag := releaseTagOf(info.DecoderVersion); tag != "" {
-				page.VersionURL = repoURL + "/releases/tag/" + tag
-			}
-		}
-		if v.dialog != nil {
-			var dialog bytes.Buffer
-			if err := tpl.ExecuteTemplate(&dialog, "vocab-dialog", v.dialog); err != nil {
-				panic(fmt.Errorf("template vocab-dialog: %w", err))
-			}
-			page.VocabDialog = template.HTML(dialog.String())
-		}
-		name := cmp.Or(v.layout, "page")
-		if err := tpl.ExecuteTemplate(out, name, page); err != nil {
-			panic(fmt.Errorf("template %s: %w", name, err))
-		}
+	page := layout{Title: v.title, Body: template.HTML(body.String())}
+	if info != nil {
+		page.Assets = assetsPath(Release(*info))
+	}
+	var out bytes.Buffer
+	if err := tpl.ExecuteTemplate(&out, "landing-page", page); err != nil {
+		panic(fmt.Errorf("template landing-page: %w", err))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.Itoa(out.Len()))
-	w.Header().Set("Vary", "HX-Request")
 	w.WriteHeader(status)
 	_, _ = w.Write(out.Bytes())
 }

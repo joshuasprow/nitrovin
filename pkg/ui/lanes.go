@@ -1520,7 +1520,7 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	input, err := h.landingInputOf(q, in)
+	input, err := h.landingInputOf(q, in, nil)
 	if err != nil {
 		return view{}, err
 	}

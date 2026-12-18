@@ -1,5 +1,5 @@
-/* The landing's stylesheet (landing.html, #430, ADR 0031). It stands
-   alone: the landing loads it and nothing else. A quiet, plain page whose
+/* The landing's stylesheet (landing.html, #430, #456, ADR 0031). It
+   stands alone: every page loads it and nothing else. A quiet, plain page whose
    one loud thing is the part handed lane to lane: names are set in the
    data face, prose in the system's. Colour says only readiness: green
    ready, amber after a fix, grey not judged, violet a trim or engine to
@@ -418,6 +418,105 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
   .dotrows .dots { grid-column: 1 / -1; grid-row: 2; padding-bottom: .3rem; }
 }
 
+/* ---- No inventory yet, a stock source's score ----------------------- */
+.none-yet { margin-top: clamp(1.5rem, 4vw, 2.5rem); }
+.ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; counter-reset: way; }
+@media (min-width: 60rem) { .ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ways li { counter-increment: way; min-width: 0; padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.ways li p { margin: .5rem 0 0; }
+.ways .way-t { margin: 0; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.015em; }
+.ways .way-t::before { content: counter(way); display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .5rem; border-radius: 999px; border: 1px solid var(--line-strong); font: 700 var(--t-small)/1 var(--sans); color: var(--muted); vertical-align: .15em; }
+.ways pre, .msg pre { margin: .6rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-size: var(--t-small); }
+.ways a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.score-ask { margin: 1rem 0 0; }
+.took { margin: .6rem 0 0; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
+.lp .score-ask button { font-size: var(--t-body); padding-inline: 1.25rem; }
+.sec-head .score-ask button { background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.sec-head .score-ask button:hover { border-color: var(--accent); }
+
+/* ---- A visitor's file: how nitrovin reads its columns --------------- */
+.colmap { margin-top: clamp(1.5rem, 4vw, 2.5rem); scroll-margin-top: 1rem; }
+.colmap .sec-head h2 .code { letter-spacing: -.04em; overflow-wrap: anywhere; }
+.colmap .read { color: var(--ink); }
+.map { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.map summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .5rem 1.1rem; font-weight: 650; }
+.map summary::-webkit-details-marker { display: none; }
+.map summary::after { content: ""; flex: none; width: .55rem; height: .55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+.map[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.map summary:hover { color: var(--accent); }
+.map-form { padding: 0 1.1rem 1.1rem; border-top: 1px solid var(--line); }
+.map-form .refusal { margin: 1rem 0 0; }
+.cols { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; padding-top: 1rem; }
+.col { min-width: 0; padding: .7rem .8rem; border-radius: 10px; background: var(--sunk); display: flex; flex-direction: column; gap: .3rem; }
+.col-h { font: 700 var(--t-body)/1.25 var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.col-v { margin: 0; font: var(--t-small)/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.col .hint { margin: 0; }
+.lp select { width: 100%; min-height: 44px; padding: .4rem 2rem .4rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
+.lp select:hover { border-color: var(--muted); }
+.lp select:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.unfilled { margin: 1rem 0 0; color: var(--muted); }
+.vocabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-top: 1rem; align-items: end; }
+.check { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+.check input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+.check label { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+.map-form .go { margin-top: 1rem; font-size: var(--t-body); }
+.remove-own { margin: .75rem 0 0; }
+.lp button.quiet, .lp button.small, .lp .own-acts button { background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.lp button.quiet:hover, .lp button.small:hover, .lp .own-acts button:hover { border-color: var(--accent); }
+
+/* ---- Your own files ------------------------------------------------- */
+.own { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; padding: clamp(1rem, 3vw, 1.5rem); border: 1.5px dashed var(--line-strong); border-radius: var(--radius); }
+.own.dropping { border-color: var(--accent); background: var(--accent-bg); }
+.own .sec-head p { max-width: 62ch; }
+.note { margin: 0; padding: .75rem 1rem; border-radius: 10px; background: var(--sunk); }
+.own-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.own-start[hidden] { display: none; }
+.own-start .hint { margin: 0; }
+.lp .own-start button { font-size: var(--t-body); padding-inline: 1.25rem; }
+.own-state, .own-told { margin: .6rem 0 0; font-size: var(--t-small); color: var(--muted); }
+.own-state:empty, .own-told:empty { display: none; }
+.own-told { color: var(--ink); font-weight: 600; }
+.loaders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .9rem; margin-top: 1rem; }
+.loader { position: relative; min-width: 0; padding: .9rem 1rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.loader .hint { margin-top: .5rem; }
+/* A file input is drawn as its label, a button 44 px high; the input stays
+   in the page, so the keyboard and iOS's picker reach it, and its focus
+   shows on the label. */
+.file-in { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.lp .pick { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .45rem 1rem; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: 600 var(--t-body) var(--sans); cursor: pointer; text-align: center; }
+.lp .pick:hover { filter: brightness(1.08); }
+.file-in:focus-visible + .pick { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lp .pick.small, .lp button.small { font-size: var(--t-small); background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.lp .pick.small:hover { filter: none; border-color: var(--accent); }
+.own-h { margin: 1.75rem 0 .6rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
+.own-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.own-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem 1rem; padding: .7rem .9rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.own-item > :not(.own-acts) { grid-column: 1; margin: 0; }
+.own-item .own-acts { grid-column: 2; grid-row: 1 / span 4; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: end; }
+.own-acts form { margin: 0; }
+.own-name { font-weight: 700; overflow-wrap: anywhere; }
+.own-name a { display: inline-flex; align-items: center; min-height: 44px; }
+.own-name.code { font-size: var(--t-body); letter-spacing: -.01em; }
+.own-status { font-size: var(--t-small); }
+.own-status .error { color: var(--held); font-weight: 600; }
+.drift summary, .own-more summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--accent); }
+.drift ul { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
+.own-more { margin-top: 1.25rem; }
+.own-more p { margin: .4rem 0 0; }
+@media (max-width: 30rem) {
+  .own-item { grid-template-columns: minmax(0, 1fr); }
+  .own-item .own-acts { grid-column: 1; grid-row: auto; justify-content: start; margin-top: .3rem; }
+}
+
+/* ---- Update now, and a page that says one thing --------------------- */
+.top li.update { display: none; }
+html[data-update] .top li.update { display: flex; align-items: center; }
+.msg { padding-block: clamp(1.25rem, 4vw, 3rem); max-width: 56rem; }
+.msg h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+.msg p { margin: 1rem 0 0; max-width: 62ch; }
+.msg form { margin: 1.25rem 0 0; }
+.msg .go-link, .vhead .go-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
 /* ---- Buttons and the request popovers ------------------------------- */
 .lp button { font: 600 var(--t-small) var(--sans); min-height: 44px; padding: .45rem 1rem; border-radius: 10px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
 .lp button.api-btn, .lp button.close { background: transparent; color: var(--accent); border-color: var(--line-strong); }
@@ -455,7 +554,7 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .why-not summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
+  .why-not summary::after, .map summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
 }
 @media (forced-colors: active) {
   .dot.accepted, .st::before, .state .dot { background: CanvasText; }

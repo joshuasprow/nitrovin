@@ -1,75 +1,90 @@
-// The page's browser files (ADR 0013), behind its Vocabularies button:
-// registers the Service Worker (worker.js), says what state it is in,
-// swaps the worker's panel (the merged catalog, with the browser's files)
-// over the server's catalog in the dialog, and hands the files the visitor
-// picks or drops, EPA's vocabulary on a click and the demo set on another,
-// to the worker by postMessage. An inventory CSV (#429), picked in the
-// dialog's inventory loader or dropped on the page, goes to the worker
-// the same way, alone, and the page then opens its column map. A catalog
-// picked on its own, and the demo
-// set's, is compiled in a dedicated worker it starts (compile.js, ADR
-// 0023), the File handed over and read in place. Without this script the
-// dialog says that loading files needs JavaScript; everything else works.
+// The landing's own files (ADR 0013, #456): the visitor's inventory CSV
+// and the profiles, vocabularies and catalog its partners need, loaded
+// into this browser and kept there. Served from /ui/r/<release>/files.js
+// under script-src 'self'. It registers the Service Worker (worker.js),
+// says what state it is in, fills the section (#files) with the worker's
+// panel (/ui/landing/files), and hands the files the visitor picks or
+// drops, and EPA's vocabulary on a click, to the worker by postMessage:
+// no file's bytes are ever sent in a request. An inventory CSV goes to
+// the worker alone, and the page then opens the landing on it, its
+// columns first; a Refresh picks a newer export in its place, under its
+// name. A catalog picked on its own is compiled in a dedicated worker it
+// starts (compile.js, ADR 0023), the File handed over and read in place.
+// Remove is a form the worker answers. Without this script the section
+// says that its files need JavaScript; everything else works.
 //
-// The worker is the module's 12 MB, so a visitor who never opens the
-// dialog never gets it: it is registered when the dialog first opens or a
-// file is dropped on the page, and started at once only in a browser that
-// has it already.
+// The worker is the module's 12 MB, so a visitor who never asks for it
+// never gets it: it is registered on Load your own files, or a file
+// dropped on the section, and started at once only in a browser that has
+// it already.
 //
-// States, on #browser's data-state and in words in #browser-status:
-// none before the worker is asked for, then starting, ready (the worker
-// controls the page and its panel is in #browser-files), paused (an
-// installed worker does not control this page: a hard reload bypasses
-// it), outdated (the worker in control is of another release than the
-// page, #browser's data-release, or the server, or does not answer the
-// page at all: it answers nothing, so every page is the server's and the
+// States, on the section's data-state and in words in #own-state: none
+// before the worker is asked for, then starting, ready (the worker
+// controls the page and its panel is in #own-panel), paused (an installed
+// worker does not control this page: a hard reload bypasses it), outdated
+// (the worker in control is of another release than the page, the
+// section's data-release, or the server, or does not answer the page at
+// all: it answers nothing, so every page is the server's and the
 // visitor's files wait for the update), unsupported (no Service Workers),
 // and failed.
 //
-// A new release is offered in the header, outside the dialog: Update now
-// (#update-now, ui.html) shows while the document's data-update is set.
-// "waiting" is a new release's worker waiting for the old one's pages to
-// close, said beside the state too; Update now hands the page to it at
-// once and reloads. "server" is a server that runs another release than
-// the one that drew this page, with no worker waiting: Update now
-// reloads. The page learns the server's release from every answer htmx
-// gets, and asks /sw.js for it when the tab is shown again, five minutes
-// apart at most, so a tab left open hears of a deploy without a worker.
-// An outdated state is not final: a rollout's old container may answer
-// once after the new one. The page asks the worker again every fifteen
-// seconds, the worker asks the server, and the files come back without a
-// reload once the releases agree.
+// A new release is offered in the header: Update now (#update-now) shows
+// while the document's data-update is set. "waiting" is a new release's
+// worker waiting for the old one's pages to close, said beside the state
+// too; Update now hands the page to it at once and reloads. "server" is a
+// server that runs another release than the one that drew this page, with
+// no worker waiting: Update now reloads. The page learns the server's
+// release from the panel's answer, and asks /sw.js for it when the tab is
+// shown again, five minutes apart at most, so a tab left open hears of a
+// deploy without a worker. An outdated state is not final: a rollout's old
+// container may answer once after the new one. The page asks the worker
+// again every fifteen seconds, the worker asks the server, and the files
+// come back without a reload once the releases agree.
 'use strict';
 
 (() => {
-  const section = document.getElementById('browser');
+  const section = document.getElementById('files');
   if (!section || !section.dataset.worker) return;
-  const dialog = document.getElementById('vocabularies');
-  const status = document.getElementById('browser-status');
+  const status = document.getElementById('own-state');
+  const told = document.getElementById('own-told');
+  const panel = document.getElementById('own-panel');
+  const opener = section.querySelector('[data-own-start]');
   // release is the release that drew the page, which the worker in
   // control must be of.
   const release = section.dataset.release || '';
   const version = (r) => r.split('/')[0];
   // stall is how long a load may go without a word from the worker: a
-  // minute, or #browser's data-stall (milliseconds), which a test sets.
+  // minute, or the section's data-stall (milliseconds), which a test sets.
   const stall = () => Number(section.dataset.stall) || 60000;
+  // TOLD keeps what a load said across the reload that follows it.
+  const TOLD = 'nitrovin-told';
   let update = '';
 
   const say = (state, text) => {
     section.dataset.state = state;
     status.textContent = text + update;
   };
-  // tell says how a load went, in #load-status, which no swap replaces.
+  // tell says how a load went, in #own-told, which no panel replaces.
   const tell = (text) => {
-    document.getElementById('load-status').textContent = text;
+    told.textContent = text;
   };
+  try {
+    const was = sessionStorage.getItem(TOLD);
+    if (was) {
+      sessionStorage.removeItem(TOLD);
+      tell(was);
+    }
+  } catch {
+    // Storage refused: nothing was kept to say.
+  }
 
   if (!('serviceWorker' in navigator)) {
-    say('unsupported', 'No Service Workers in this browser: no own files');
+    say('unsupported', 'This browser runs no Service Workers, so it cannot keep your own files.');
     return;
   }
   const sw = navigator.serviceWorker;
   let registration = null;
+  if (opener) opener.hidden = false;
 
   // ask asks the worker in control msg on a MessageChannel, resolving with
   // its answer, or with null after ms without one: a worker of another
@@ -83,11 +98,6 @@
     };
     to.postMessage(msg, [ch.port2]);
   });
-
-  const showFiles = () => htmx.ajax('GET', '/ui/files', { target: '#browser-files', swap: 'innerHTML' });
-  // redraw asks for the page's main again: its answer is over the files
-  // loaded, which just changed.
-  const redraw = () => htmx.ajax('GET', location.pathname + location.search, { target: '#ui-main', swap: 'innerHTML' });
 
   // offer shows Update now in the header, or takes it back: waiting is a
   // new release's worker installed beside the one in control, heard the
@@ -105,9 +115,31 @@
     heard = r;
     offer();
   };
-  document.addEventListener('htmx:afterRequest', (e) => {
-    if (e.detail.xhr) hear(e.detail.xhr.getResponseHeader('Nitrovin-Release'));
-  });
+
+  // showFiles puts the worker's panel in the section.
+  const showFiles = async () => {
+    const r = await fetch('/ui/landing/files', { cache: 'no-store' });
+    hear(r.headers.get('Nitrovin-Release'));
+    const html = await r.text();
+    if (!r.ok) throw new Error('the panel answered HTTP ' + r.status);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    panel.replaceChildren(...doc.body.childNodes);
+    if (opener) opener.hidden = true;
+    usage().catch(() => {});
+  };
+  // drawnHere says the worker drew this page (the landing on a visitor's
+  // file, or a bare / once this browser holds one): a load changes what
+  // it shows, so the page is drawn again.
+  const drawnHere = () => section.dataset.drawn === 'browser';
+  const again = (text) => {
+    try {
+      sessionStorage.setItem(TOLD, text);
+    } catch {
+      // Storage refused: the reload says nothing of the load.
+    }
+    location.reload();
+  };
+
   // A tab shown again asks the server its release: no worker needed.
   let checked = Date.now();
   document.addEventListener('visibilitychange', () => {
@@ -193,8 +225,9 @@
   let retrying = 0;
   const outdated = (mine) => {
     const server = mine && mine.server && mine.server.includes('/') ? mine.server : release;
-    const what = mine && version(mine.release) !== version(server) ? version(mine.release) + ' here, ' + version(server) + ' on the server' : 'another release here';
-    say('outdated', 'Own files paused: ' + what);
+    const what = mine && version(mine.release) !== version(server) ? version(mine.release) + ' in this browser, ' + version(server) + ' on the server' : 'another release in this browser';
+    say('outdated', 'Your own files are paused until nitrovin updates in this browser: ' + what + '. Your files stay where they are.');
+    panel.replaceChildren();
     if (mine && mine.server) hear(mine.server.includes('/') ? mine.server : '');
     if (registration && !registration.waiting && !registration.installing) registration.update().catch(() => {});
     if (!retrying) retrying = setInterval(retry, Number(section.dataset.retry) || 15000);
@@ -207,8 +240,7 @@
     else if (registration && !registration.waiting && !registration.installing) registration.update().catch(() => {});
   };
   // resume is the way back from outdated: the worker in control and the
-  // server run the page's release after all. The files show again, and
-  // the page's main is drawn over them.
+  // server run the page's release after all. The files show again.
   const resume = async () => {
     if (section.dataset.state !== 'outdated') return;
     clearInterval(retrying);
@@ -218,8 +250,7 @@
     section.dataset.state = 'starting';
     try {
       await showFiles();
-      say('ready', 'Files stay in this browser');
-      redraw();
+      say('ready', 'Your files stay in this browser.');
     } catch (err) {
       say('failed', 'The translator in this browser could not start: ' + err + '.');
     }
@@ -256,13 +287,13 @@
   const start = () => {
     if (!starting) {
       starting = (async () => {
-        say('starting', 'Starting…');
+        say('starting', 'Starting the translator in this browser…');
         const before = await sw.getRegistration('/');
         if (before && before.active && !sw.controller) {
           // Installed, yet not in control: this load bypassed it (a hard reload).
           registration = before;
           watchUpdates(before);
-          say('paused', 'Own files paused by a hard reload: reload normally');
+          say('paused', 'Your own files are paused: a hard reload bypassed the translator in this browser. Reload the page normally.');
           return;
         }
         const reg = await sw.register(section.dataset.worker, { scope: '/' });
@@ -275,16 +306,15 @@
           return;
         }
         await showFiles();
-        say('ready', 'Files stay in this browser');
-        // The panel settled before the page was ready, so what a compile
-        // not finished left is dropped and said now.
-        usage().catch(() => {});
+        say('ready', 'Your files stay in this browser.');
       })().catch((err) => say('failed', 'The translator in this browser could not start: ' + err + '.'));
     }
     return starting;
   };
   sw.getRegistration('/').then((reg) => { if (reg) start(); });
-  dialog.addEventListener('toggle', (e) => { if (e.newState === 'open') start(); });
+  section.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('#own-open')) start();
+  });
 
   const ready = () => section.dataset.state === 'ready' && sw.controller;
   // why is why files cannot load now, by the state.
@@ -292,19 +322,14 @@
     outdated: 'the translator in this browser is of another release of nitrovin than this server\'s. Update it (Update now, or close every nitrovin tab), then load them again.',
     paused: 'a hard reload bypassed the translator in this browser for this page. Reload the page normally, then load them again.',
     failed: 'the translator in this browser could not start. Reload the page, then load them again.',
+    unsupported: 'this browser runs no Service Workers.',
   })[section.dataset.state] || 'files load once the translator in this browser is ready.';
 
-  // A file removed changes what the page's answer is over.
-  document.addEventListener('htmx:afterRequest', (e) => {
-    if (e.detail.successful && e.detail.pathInfo.requestPath === '/ui/files/remove') redraw();
-  });
-
-  // usage says, below the panel, how much this site keeps in the browser
-  // and whether the browser may clear it; and what a compile not finished
-  // keeps, which the worker drops (left) whenever no compile runs: one
-  // running in another tab, or this one, holds it until it is done.
+  // usage says how much this site keeps in the browser and whether the
+  // browser may clear it; and what a compile not finished keeps, which
+  // the worker drops (left) whenever no compile runs.
   const usage = async () => {
-    const line = document.getElementById('storage-usage');
+    const line = document.getElementById('own-usage');
     if (!line || !navigator.storage || !navigator.storage.estimate) return;
     const left = ready() && !compiling ? await ask({ op: 'left' }, 5000) : null;
     const { usage: used, quota } = await navigator.storage.estimate();
@@ -314,7 +339,15 @@
       (left && left.bytes > 0 ? ' A compile not finished keeps ' + (left.bytes / 1e6).toFixed(1) + ' MB of it, dropped once no compile runs.' : '');
     section.dataset.leftBytes = left ? String(left.bytes) : '';
   };
-  document.addEventListener('htmx:afterSettle', () => { usage().catch(() => {}); });
+
+  // done is how a load or a compile went: the panel shows what this
+  // browser holds now, and the page is drawn again where it shows them.
+  const done = async (d, refused) => {
+    const text = d.ok ? d.message : refused + d.message;
+    if (d.ok && drawnHere()) return again(text);
+    if (ready()) await showFiles();
+    tell(text);
+  };
 
   // load hands files to the worker as one batch: [{name, read}], read
   // giving each file's bytes, which go by postMessage (transferred, never
@@ -324,7 +357,7 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     tell('Reading ' + what + '…');
     const files = await Promise.all(picked.map(async (f) => ({ name: f.name, data: await f.read() })));
-    const done = await new Promise((resolve) => {
+    const d = await new Promise((resolve) => {
       const ch = new MessageChannel();
       let timer;
       const wait = () => {
@@ -343,10 +376,8 @@
       wait();
       sw.controller.postMessage({ op: 'load', files }, [ch.port2, ...files.map((f) => f.data)]);
     });
-    if (ready()) await showFiles();
-    tell(done.ok ? done.message : 'Nothing was loaded: ' + done.message);
-    if (done.ok) await redraw();
-    return done;
+    await done(d, 'Nothing was loaded: ');
+    return d;
   };
   const failed = (err) => tell('Nothing was loaded: ' + (err && err.message ? err.message : err));
 
@@ -391,9 +422,9 @@
     compiling = true;
     window.addEventListener('beforeunload', stay);
     const worker = new Worker(c.config.assets + '/compile.js');
-    let done;
+    let d;
     try {
-      done = await new Promise((resolve) => {
+      d = await new Promise((resolve) => {
         worker.onmessage = (e) => {
           if (e.data.done) resolve(e.data);
           else tell(e.data.progress + keep);
@@ -406,12 +437,10 @@
       window.removeEventListener('beforeunload', stay);
       worker.terminate();
     }
-    section.dataset.compileMemory = done.memory || '';
-    if (done.ok) await ask({ op: 'catalog' }, 5000);
-    if (ready()) await showFiles();
-    tell(done.ok ? done.message : 'Nothing was compiled: ' + done.message);
-    if (done.ok) await redraw();
-    return done;
+    section.dataset.compileMemory = d.memory || '';
+    if (d.ok) await ask({ op: 'catalog' }, 5000);
+    await done(d, 'Nothing was compiled: ');
+    return d;
   };
 
   // isInventory reports whether f, a picked or dropped file, is an
@@ -419,12 +448,12 @@
   const isInventory = (f) => /\.(csv|tsv|txt)$/i.test(f.name) || /^text\/(csv|tab-separated-values|plain)$/.test(f.type);
 
   // keepInventory hands f, an inventory file, to the worker, which reads
-  // it and keeps it in this browser, then opens its page: its column map
-  // and its score. A file over the limit the loader states
-  // (data-max-bytes) is refused before it is read. It resolves with how
-  // it went, {ok, message}.
-  const keepInventory = async (f) => {
-    const input = document.getElementById('inventory-file');
+  // it and keeps it in this browser as name (a Refresh keeps the name it
+  // replaces), then opens the landing on it, its columns first. A file
+  // over the limit the loader states (data-max-bytes) is refused before
+  // it is read. It resolves with how it went, {ok, message}.
+  const keepInventory = async (f, name = f.name) => {
+    const input = document.getElementById('own-csv');
     const max = Number(input && input.dataset.maxBytes) || 0;
     const mb = (n) => (n / 1e6).toFixed(1) + ' MB';
     if (max && f.size > max) {
@@ -435,29 +464,34 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     tell('Reading ' + f.name + '…');
     const data = await f.arrayBuffer().catch((err) => { throw new Error(f.name + ' could not be read (' + err.message + ').'); });
-    const done = await new Promise((resolve) => {
+    const d = await new Promise((resolve) => {
       const ch = new MessageChannel();
       const timer = setTimeout(() => resolve({ ok: false, message: 'no word from the translator in ' + stall() / 1000 + ' s. Nothing was stored; try again.' }), stall());
       ch.port1.onmessage = (e) => {
         clearTimeout(timer);
         resolve(e.data);
       };
-      sw.controller.postMessage({ op: 'inventory', name: f.name, data }, [ch.port2, data]);
+      sw.controller.postMessage({ op: 'inventory', name, data }, [ch.port2, data]);
     });
-    tell(done.ok ? done.message : 'Nothing was loaded: ' + done.message);
-    if (done.ok) location.assign(done.href);
-    return done;
+    if (!d.ok) {
+      tell('Nothing was loaded: ' + d.message);
+      return d;
+    }
+    try {
+      sessionStorage.setItem(TOLD, d.message);
+    } catch {
+      // Storage refused: the landing on the file says nothing of the load.
+    }
+    location.assign(d.href + '#columns');
+    return d;
   };
 
-  // loadFiles loads the files of list in the dialog, where a load is
-  // told, once the worker is ready. A catalog picked on its own is
-  // compiled instead, and an inventory picked on its own is kept, which
-  // inventory, the inventory loader's pick, says list is whatever its
-  // name.
-  const loadFiles = async (list, inventory = false) => {
+  // loadFiles loads the files of list once the worker is ready. A
+  // catalog picked on its own is compiled instead, and an inventory
+  // picked on its own is kept, as refresh names it when it replaces one.
+  const loadFiles = async (list, refresh = '') => {
     const picked = [...list];
     if (picked.length === 0) return;
-    if (!dialog.matches(':popover-open')) dialog.showPopover();
     await start();
     if (!ready()) {
       tell('Nothing was loaded: ' + why());
@@ -467,12 +501,12 @@
       tell('Nothing was loaded: a catalog is compiling in this tab. Wait until it is done, then load them again.');
       return;
     }
-    if (inventory || picked.some(isInventory)) {
+    if (refresh || picked.some(isInventory)) {
       if (picked.length > 1) {
-        tell('Nothing was loaded: ' + (picked.find(isInventory) || picked[0]).name + ' is an inventory. Drop it on its own: an inventory is scored, one file at a time, not loaded with other files.');
+        tell('Nothing was loaded: ' + (picked.find(isInventory) || picked[0]).name + ' is an inventory. Load it on its own: an inventory is read one file at a time, not loaded with other files.');
         return;
       }
-      await keepInventory(picked[0]);
+      await keepInventory(picked[0], refresh || picked[0].name);
       return;
     }
     const what = picked.map((f) => f.name).join(', ');
@@ -489,60 +523,39 @@
     await load(what, picked.map(fromDisk));
   };
 
-  document.addEventListener('change', (e) => {
-    if (e.target.id === 'vocab-files') loadFiles(e.target.files).catch(failed);
-    if (e.target.id === 'inventory-file') loadFiles(e.target.files, true).catch(failed);
+  section.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'own-csv' || t.id === 'own-jsonl' || t.dataset.refresh) {
+      loadFiles(t.files, t.dataset.refresh || '').catch(failed).finally(() => { t.value = ''; });
+    }
   });
 
-  // Files dropped anywhere on the page load as if picked: some browsers
+  // Files dropped on the section load as if picked: some browsers
   // (embedded ones among them) open no dialog for a file input.
   const carriesFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   let over = 0;
-  document.addEventListener('dragenter', (e) => {
+  section.addEventListener('dragenter', (e) => {
     if (!carriesFiles(e)) return;
     over++;
     section.classList.add('dropping');
   });
-  document.addEventListener('dragleave', (e) => {
+  section.addEventListener('dragleave', (e) => {
     if (carriesFiles(e) && --over <= 0) {
       over = 0;
       section.classList.remove('dropping');
     }
   });
-  document.addEventListener('dragover', (e) => {
+  section.addEventListener('dragover', (e) => {
     if (!carriesFiles(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   });
-  document.addEventListener('drop', (e) => {
+  section.addEventListener('drop', (e) => {
     if (!carriesFiles(e)) return;
     e.preventDefault();
     over = 0;
     section.classList.remove('dropping');
     loadFiles(e.dataTransfer.files).catch(failed);
-  });
-
-  // Download: the compiled catalog is the worker's, from IndexedDB, as a
-  // Blob (handed over by reference, never copied), saved from a blob URL.
-  // A browser may send a link's download to the server without asking
-  // the worker; the link stays for a page without this script.
-  document.addEventListener('click', async (e) => {
-    const a = e.target.closest && e.target.closest('a[href="/ui/files/catalog"]');
-    if (!a || !ready()) return;
-    e.preventDefault();
-    const got = await ask({ op: 'download' }, 10000);
-    if (!got || !got.blob) {
-      tell('The catalog could not be downloaded: ' + (got && got.message ? got.message : 'the translator in this browser did not answer. Reload the page, then try again.'));
-      return;
-    }
-    const url = URL.createObjectURL(got.blob);
-    const save = document.createElement('a');
-    save.href = url;
-    save.download = got.name;
-    document.body.append(save);
-    save.click();
-    save.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
   });
 
   // fetchAsset is one of this release's assets, url, as an ArrayBuffer;
@@ -562,65 +575,13 @@
   };
 
   // EPA's vocabulary, from this release's assets: one click.
-  document.addEventListener('click', (e) => {
+  section.addEventListener('click', (e) => {
     const button = e.target.closest && e.target.closest('#load-epa');
     if (!button) return;
     if (!ready()) {
       tell('Nothing was loaded: ' + why());
       return;
     }
-    load("EPA's vocabulary", [{ name: button.dataset.file, read: () => fetchAsset(button.dataset.url, "EPA's vocabulary") }]).catch(failed);
-  });
-
-  // loadDemo loads the demo set (pkg/ui's demo.go) from this release's
-  // assets, demo being the panel's {files: [{name, file, kind, url}],
-  // remove: [name]}: every file is fetched first; the demo files this
-  // browser holds from before (remove) go; then its vocabularies load as
-  // one batch, its catalog compiles here as a catalog picked on its own
-  // does, and its shelf and yard load as one batch, the yard's VINs alone
-  // going to the server to be decoded. A step that fails stops it, said.
-  const loadDemo = async (demo) => {
-    const t0 = performance.now();
-    tell('Reading the demo set…');
-    const got = await Promise.all(demo.files.map(async (f) => ({ ...f, data: await fetchAsset(f.url, 'The demo set') })));
-    if (demo.remove.length > 0) {
-      tell('Removing the demo this browser holds…');
-      const r = await fetch('/ui/files/remove', { method: 'POST', headers: { 'HX-Request': 'true' }, body: new URLSearchParams(demo.remove.map((n) => ['name', n])) });
-      if (!r.ok) {
-        // A refusal is the panel, naming the files that link to the demo's.
-        if (r.status === 409) htmx.swap('#browser-files', await r.text(), { swapStyle: 'innerHTML' });
-        tell('Nothing was loaded: the demo this browser holds could not be removed first' + (r.status === 409 ? ' (above).' : ': HTTP ' + r.status + '.'));
-        return;
-      }
-    }
-    const picked = (kinds) => got.filter((f) => kinds.includes(f.kind)).map((f) => ({ name: f.file, read: async () => f.data }));
-    const catalog = got.find((f) => f.kind === 'catalog');
-    const steps = [
-      () => load("the demo set's vocabularies", picked(['spine', 'vocabulary', 'extension-set'])),
-      () => compile(new File([catalog.data], catalog.file, { type: 'application/jsonl' })),
-      () => load("the demo set's shelf and yard", picked(['stock'])),
-    ];
-    const said = [];
-    for (const step of steps) {
-      const done = await step();
-      if (!done.ok) return;
-      said.push(done.message);
-    }
-    section.dataset.demoMs = String(Math.round(performance.now() - t0));
-    tell('Loaded the demo set in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s. ' + said.join(' '));
-  };
-  document.addEventListener('click', (e) => {
-    const button = e.target.closest && e.target.closest('#load-demo');
-    if (!button) return;
-    if (!ready()) {
-      tell('Nothing was loaded: ' + why());
-      return;
-    }
-    if (compiling) {
-      tell('Nothing was loaded: a catalog is compiling in this tab. Wait until it is done, then load the demo again.');
-      return;
-    }
-    button.disabled = true;
-    loadDemo(JSON.parse(button.dataset.demo)).catch(failed).finally(() => { button.disabled = false; });
+    load("EPA's vehicle names", [{ name: button.dataset.file, read: () => fetchAsset(button.dataset.url, "EPA's vehicle names") }]).catch(failed);
   });
 })();

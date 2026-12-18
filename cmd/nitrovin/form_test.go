@@ -62,7 +62,7 @@ func formServer(t *testing.T, version string) (*httptest.Server, *nitrovin.Decod
 	if version != "" {
 		svc = versioned{loaded{d, tr}, version}
 	}
-	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, texts, "")
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestPagesReadLoadInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(costlyInfo{loaded{d, tr}}, log.New(io.Discard, "", 0), io.Discard, nil, "")
+	a, err := newAPI(costlyInfo{loaded{d, tr}}, log.New(io.Discard, "", 0), io.Discard, "")
 	if err != nil {
 		t.Fatal(err)
 	}
