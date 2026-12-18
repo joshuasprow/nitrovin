@@ -1318,14 +1318,21 @@ type sharedVehicle struct {
 	bytes int
 }
 
-// The memo's sizes, about: a VIN kept, a shared vehicle, a value of a
-// decode, a reach and a name of one.
+// The memo's sizes, each at least what the heap holds for one (#476):
+// a VIN kept; a shared vehicle and its place in the memo; a VIN
+// vehicle's decode; a small map, as a decode's values, a vehicle's
+// reaches and each entry a reach names are (a Go map's header and first
+// group); a value of a decode; a reach; a spine entry it names; and a
+// field of an entry.
 const (
 	vinBytes     = 64
-	vehicleBytes = 160
+	vehicleBytes = 128
+	decodeBytes  = 96
+	mapBytes     = 320
 	valueBytes   = 48
-	reachBytes   = 96
-	nameBytes    = 64
+	reachBytes   = 128
+	spineBytes   = 160
+	fieldBytes   = 32
 )
 
 // vinVehicle is the vehicle decode d is, shared with every VIN of the
@@ -1383,7 +1390,10 @@ func (a *acceptor) vinVehicle(d *vocab.Decoded) *sharedVehicle {
 		}
 		c.Values[el] = vs
 	}
-	v := &sharedVehicle{key: string(b), decoded: c, bytes: vehicleBytes + 2*len(b) + n}
+	if len(values) > 0 {
+		n += mapBytes
+	}
+	v := &sharedVehicle{key: string(b), decoded: c, bytes: vehicleBytes + decodeBytes + 2*len(b) + n}
 	a.shared[v.key] = v
 	a.memo += v.bytes
 	return v
@@ -1420,16 +1430,17 @@ func (a *acceptor) filedVehicle(v *vocab.Vehicle, year *int) *sharedVehicle {
 func (a *acceptor) keep(v *sharedVehicle, target string, got *reach) {
 	n := reachBytes + len(target)
 	for _, e := range got.names.Entries {
-		n += nameBytes
+		n += mapBytes
 		for k, s := range e {
-			n += nameBytes + len(k) + len(s)
+			n += fieldBytes + len(k) + len(s)
 		}
 	}
 	for _, e := range got.names.Spine {
-		n += nameBytes + len(e.Name) + len(e.Ext) + len(e.Spine) + len(e.ID)
+		n += spineBytes + len(e.Name) + len(e.Ext) + len(e.Spine) + len(e.ID)
 	}
 	if v.reached == nil {
 		v.reached = map[string]*reach{}
+		n += mapBytes
 	}
 	v.reached[target] = got
 	v.bytes += n
