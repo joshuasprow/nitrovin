@@ -952,7 +952,15 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 		abandoned bool
 	)
 	_, _, err := lookup(a.ctx, src, stock.Page{}, func(ctx context.Context, _ stock.Source, _ stock.Page) ([]stock.Result, stock.Meta, error) {
-		p, err := lister.List(ctx, acceptanceChunk)
+		// A row's fields are read for the row fields alone (stockRow): a
+		// lister that can leaves the rest unread.
+		var p stock.Pages
+		var err error
+		if fl, ok := lister.(stock.FieldLister); ok {
+			p, err = fl.ListFields(ctx, acceptanceChunk, vocab.RowFields)
+		} else {
+			p, err = lister.List(ctx, acceptanceChunk)
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if abandoned && p != nil {

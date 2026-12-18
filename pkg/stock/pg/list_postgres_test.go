@@ -10,8 +10,12 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -666,5 +670,128 @@ func TestAcceptanceByVINPostgres(t *testing.T) {
 		if vin[id] != catalog[id] {
 			t.Errorf("%s by VIN: %s\nwant what it is by its catalog vehicle: %s", id, vin[id], catalog[id])
 		}
+	}
+}
+
+// TestListFieldsPostgres: a reading of some of fields' members answers
+// each row's fields as a whole reading does, less the other members: in
+// the header's order, then jsonb's, each member's text as jsonb gives it,
+// a member the row lacks absent, and an empty object for a row whose
+// fields are null or no object. A view that builds fields builds it once
+// a row, however many members are read.
+func TestListFieldsPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE;
+CREATE SCHEMA nvtest;
+CREATE TABLE nvtest.members (id text, location text, type text, number text, side text, part_type text,
+  vehicle_make text, vehicle_model text, year smallint, fields jsonb);
+INSERT INTO nvtest.members VALUES
+  ('M-1', 'north', 'mirror', 'MR-1001', 'left', NULL, NULL, NULL, NULL,
+   '{"vin": "1D7RV1GT5AS123456", "price": 129.50, "comments": "a long note", "q\"\\x": [1, {"b": null}], "grade": null, "zz": "Ünï \u0001"}'),
+  ('M-2', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '{"comments": "nothing read"}'),
+  ('M-3', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, NULL),
+  ('M-4', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '[1, 2]'),
+  ('M-5', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '"text"');
+CREATE FUNCTION nvtest.build(id text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS
+  $$ BEGIN RAISE NOTICE 'built'; RETURN jsonb_build_object('price', 1, 'vin', id, 'comments', 'x'); END $$;
+CREATE VIEW nvtest.built AS SELECT id, location, type, number, side, part_type, vehicle_make, vehicle_model, year,
+  nvtest.build(id) AS fields FROM nvtest.members`)
+	t.Cleanup(func() { exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE`) })
+	ctx := context.Background()
+
+	dir := t.TempDir()
+	header := `{"format":1,"kind":"stock","name":"shelf-live","version":"1","source":"shelf","catalog":"parts-catalog","fields":["price","vin"],"connector":{"postgres":{"relation":"nvtest.members","dsn_env":"DSN"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "shelf-live.jsonl"), []byte(header+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := vocab.Open("../../../testdata/vocab/fitment", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*vocab.File{}
+	for _, f := range files {
+		byName[f.Name] = f
+	}
+	s := New(stock.Declared{File: byName["shelf-live"], Catalog: byName["parts-catalog"], Vehicles: byName["catalog-models"]}, u.String())
+	t.Cleanup(s.Close)
+
+	// fields lists s, of the members named, or whole for nil: each row's
+	// id and fields.
+	fields := func(names []string) []string {
+		t.Helper()
+		var p stock.Pages
+		var err error
+		if names == nil {
+			p, err = s.List(ctx, 2)
+		} else {
+			p, err = s.ListFields(ctx, 2, names)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		var out []string
+		for {
+			rows, _, err := p.Next(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				return out
+			}
+			for _, r := range rows {
+				out = append(out, r.ID+" "+string(r.Fields))
+			}
+		}
+	}
+	whole := []string{
+		`M-1 {"price": 129.50, "vin": "1D7RV1GT5AS123456", "zz": "Ünï \u0001", "q\"\\x": [1, {"b": null}], "grade": null, "comments": "a long note"}`,
+		`M-2 {"comments": "nothing read"}`, `M-3 {}`, `M-4 {}`, `M-5 {}`,
+	}
+	if got := fields(nil); !slices.Equal(got, whole) {
+		t.Fatalf("the whole reading: %q\nwant %q", got, whole)
+	}
+	want := []string{
+		`M-1 {"price": 129.50, "vin": "1D7RV1GT5AS123456", "zz": "Ünï \u0001", "q\"\\x": [1, {"b": null}], "grade": null}`,
+		`M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`,
+	}
+	if got := fields([]string{"vin", "price", "absent", `q"\x`, "grade", "zz", "price", "nul\x00"}); !slices.Equal(got, want) {
+		t.Errorf("the reading of some members: %q\nwant %q", got, want)
+	}
+	if got, want := fields([]string{}), []string{`M-1 {}`, `M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`}; !slices.Equal(got, want) {
+		t.Errorf("the reading of no member: %q\nwant %q", got, want)
+	}
+
+	// The view's fields, built once a row: a reading of three of its
+	// members builds them five times for five rows, a notice each.
+	built := connector(t, "nvtest.built", u.String(), "")
+	q, _, err := built.ready(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgx.ParseConfig(u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notices atomic.Int32
+	cfg.OnNotice = func(*pgconn.PgConn, *pgconn.Notice) { notices.Add(1) }
+	nc, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close(ctx)
+	rows, err := nc.Query(ctx, q.listOf([]string{"vin", "price", "comments"}), pgx.QueryExecModeSimpleProtocol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if err := rows.Err(); err != nil || n != 5 {
+		t.Fatalf("the view's reading: %d rows, %v; want 5", n, err)
+	}
+	if got := notices.Load(); got != 5 {
+		t.Errorf("the view built fields %d times for 5 rows; want once a row", got)
 	}
 }

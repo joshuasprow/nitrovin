@@ -1,9 +1,12 @@
 package pg
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -12,7 +15,7 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/stock"
 )
 
-var _ stock.Lister = (*Source)(nil)
+var _ stock.FieldLister = (*Source)(nil)
 
 // reasonEnded is a page asked of a reading after its Close; reasonBroken
 // a page whose read stopped with no answer, a panic in it.
@@ -52,9 +55,37 @@ const (
 // under ctx, bounded as a connection is, and answers unavailable when
 // none comes.
 func (s *Source) List(ctx context.Context, limit int) (stock.Pages, error) {
+	return s.list(ctx, limit, nil)
+}
+
+// ListFields is List, each row's fields holding only its members named
+// fields (stock.FieldLister): the reading selects each as a column of its
+// own, not the whole object, so the members no caller reads are never
+// sent (ADR 0020's amendment of 2026-12-18). A name with a NUL names no
+// member: jsonb holds none.
+func (s *Source) ListFields(ctx context.Context, limit int, fields []string) (stock.Pages, error) {
+	// jsonb's order of keys, by length, then bytes: the object of a row's
+	// members is the one jsonb would write of them.
+	members := slices.SortedFunc(slices.Values(fields), func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b))
+	})
+	members = slices.DeleteFunc(slices.Compact(members), func(m string) bool { return strings.IndexByte(m, 0) >= 0 })
+	if members == nil {
+		members = []string{} // none: an empty object, not the whole one
+	}
+	return s.list(ctx, limit, members)
+}
+
+// list is List, of rows with only their fields' members named members
+// when it is not nil, in jsonb's order (ListFields).
+func (s *Source) list(ctx context.Context, limit int, members []string) (stock.Pages, error) {
 	q, pool, err := s.ready(ctx)
 	if err != nil {
 		return nil, err
+	}
+	read := q.list
+	if members != nil {
+		read = q.listOf(members)
 	}
 	bctx, cancel := context.WithTimeout(ctx, s.c.ConnectTimeout+s.c.StatementTimeout)
 	defer cancel()
@@ -73,20 +104,23 @@ func (s *Source) List(ctx context.Context, limit int) (stock.Pages, error) {
 	}
 	// One round trip: with no arguments, Exec sends the statements as one
 	// simple query.
-	if _, err := conn.Exec(bctx, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL synchronize_seqscans = off; DECLARE nitrovin_rows NO SCROLL CURSOR FOR "+q.list); err != nil {
+	if _, err := conn.Exec(bctx, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL synchronize_seqscans = off; DECLARE nitrovin_rows NO SCROLL CURSOR FOR "+read); err != nil {
 		conn.Release() // in a failed transaction, which the pool destroys
 		<-s.readings
 		return nil, s.unavailable(ctx, err)
 	}
 	rctx, stop := context.WithCancel(context.Background())
-	return &pages{s: s, q: q, fetch: "FETCH " + strconv.Itoa(max(limit, 1)) + " FROM nitrovin_rows", ctx: rctx, cancel: stop, conn: conn}, nil
+	return &pages{s: s, q: q, members: members, fetch: "FETCH " + strconv.Itoa(max(limit, 1)) + " FROM nitrovin_rows", ctx: rctx, cancel: stop, conn: conn}, nil
 }
 
 // pages is a reading of a Source's rows.
 type pages struct {
-	s     *Source
-	q     *queries
-	fetch string
+	s *Source
+	q *queries
+	// members are the fields' members the reading selects, nil for the
+	// whole object.
+	members []string
+	fetch   string
 	// ctx is the reading's own, which a page is read under: a page read
 	// ahead outlives the Next that started it. cancel stops the page
 	// under way when the Next waiting for it stops waiting.
@@ -213,7 +247,7 @@ func (p *pages) read() ([]stock.Row, error) {
 		return nil, s.unavailable(p.ctx, err)
 	}
 	out := make([]stock.Result, 1)
-	if _, err := scan(res, p.q, s.order, s.info.Holds, stock.MatchedVehicle, out); err != nil {
+	if _, err := scan(res, p.q, s.order, p.members, s.info.Holds, stock.MatchedVehicle, out); err != nil {
 		return nil, s.unavailable(p.ctx, err)
 	}
 	rows := out[0].Rows

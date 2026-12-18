@@ -219,6 +219,18 @@ type Lister interface {
 	List(ctx context.Context, limit int) (Pages, error)
 }
 
+// FieldLister is a Lister that lists its rows with only some of their
+// fields, so that a caller reading a few members of a row's fields is not
+// sent the rest (ADR 0020's amendment of 2026-12-18). ListFields is List,
+// but each row's Fields holds only its members named fields, in the order
+// List's would; a member the row lacks is absent, as it is from List's.
+// It is beside Lister, not in it: a Lister need not be one, and one that
+// is not is listed whole.
+type FieldLister interface {
+	Lister
+	ListFields(ctx context.Context, limit int, fields []string) (Pages, error)
+}
+
 // Pages is one reading of a Lister's rows: each row once, in the source's
 // order, as of one moment, so a row changed while it is read is neither
 // counted twice nor missed. Next answers the next page of them, at most

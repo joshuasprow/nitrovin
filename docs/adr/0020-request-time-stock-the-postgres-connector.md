@@ -337,3 +337,34 @@ in about half of the samples taken during an acceptance, and idle in the rest.
 - **Measured as built**, on a laptop, against Postgres 17 held to one CPU, scoring a
   167k-row shelf against two profiles with a deployer's vocabularies: 2.6 s before,
   1.6 s reading ahead, with the same CPU. The answers are the same, byte for byte.
+
+## Amendment (2026-12-18): a reading for acceptance selects only the row fields
+
+[#483](https://github.com/joshuasprow/nitrovin/issues/483): a reading selected every
+row's whole `fields` object as text, but acceptance reads only the row fields from it
+(`vocab.RowFields`: stock number, VIN, vehicle, year, part code, interchange, OE
+number, grade, price, location and side). A deployer's shelf of 167k rows carries 15
+members a row, so the reading sent 77 MB, half of it members acceptance never reads.
+
+- **A lister that can project.** A `stock.Lister` may also be a `stock.FieldLister`,
+  whose `ListFields` takes the names of the members its caller reads. Each row's
+  `fields` then holds only those of its members, in the order `List` would give them.
+  Acceptance lists through `ListFields` when a source has it, naming the row fields,
+  and through `List` when it does not; a stock file is read from memory and has no
+  need to.
+- **One column a member.** The connector's `ListFields` selects the key columns as
+  `List` does, with each named member as a column of its own: `(f -> 'price')::text`,
+  where `f` is `fields::jsonb`. A member the row lacks is `NULL` there, and absent
+  from the `fields` nitrovin rebuilds. Its value is the text jsonb gives it, so the
+  rebuilt object is the whole one less the other members. The names are SQL
+  literals in the query's text, which stays one simple query a page.
+- **`fields` is computed once a row.** `f` comes from a `LATERAL` subquery fenced
+  with `OFFSET 0`. Without the fence, Postgres puts a plain view's expression for
+  `fields` in place of every member's column, and a view that builds `fields` with
+  `jsonb_build_object` builds it once for each member. Measured on Postgres 17,
+  one CPU, 167k rows: 3.0 s against 0.39 s for the whole object; 0.50 s fenced.
+- **Measured as built.** With a `jsonb` column, the 167k rows took 0.22 s of the
+  database's time as whole objects and 0.24 s as eleven columns, and the reading
+  sent 36 MB rather than 77 MB.
+- **Lookups are unchanged.** Fit, stock and stocked lookups serve a row's `fields`
+  whole, as before; only acceptance's reading projects.
