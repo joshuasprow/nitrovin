@@ -4762,7 +4762,7 @@
           },
           "priced": {
             "type": "boolean",
-            "description": "False for a source that declares its rows carry no price: its dollars are absent, and no rule on price is scored for it."
+            "description": "False for a source that declares its rows carry no price, or a stock source that holds a yard: its dollars are absent, and no rule on price is scored for it."
           },
           "rows": {
             "type": "integer",

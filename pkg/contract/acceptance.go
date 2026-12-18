@@ -399,8 +399,8 @@ type AcceptanceSource struct {
 	AsOf      string `json:"as_of,omitempty"`
 	Connector string `json:"connector,omitempty"`
 	Relation  string `json:"relation,omitempty"`
-	// Priced is false for a source that declares its rows carry no price:
-	// its dollars are absent, and no rule on price is scored for it.
+	// Priced is false for a source that declares its rows carry no price,
+	// or a stock source that holds a yard: its dollars are absent, and no rule on price is scored for it.
 	Priced bool `json:"priced"`
 	// Rows is how many of its rows were scored.
 	Rows   int    `json:"rows"`
