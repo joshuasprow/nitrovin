@@ -131,7 +131,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 </main>
 <footer class="foot">
 {{if .Dev.ID}}<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
-{{end}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>
+{{end}}{{template "version" .}}
 </footer>
 {{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
 {{- end}}
@@ -651,4 +651,12 @@ that are gone included. */}}
 <p>{{.Message}}</p>
 <p><a class="go-link" href="/">Go to nitrovin&#8217;s page</a></p>
 </main>
+{{with .Version}}<footer class="foot">
+{{template "version" $}}
+</footer>
+{{end}}
 {{- end}}
+
+{{/* version is a foot's release: its version, linked to its release when
+it is one, and its data month. */}}
+{{define "version"}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>{{end}}

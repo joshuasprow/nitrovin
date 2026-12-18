@@ -222,7 +222,8 @@ type panicky struct{ backend }
 func (panicky) Info() contract.Info { panic("injected fault") }
 
 // TestPanic: a panic is the 500 error page, which links no assets and
-// names no release or version when the release is what failed.
+// names no release or version, and has no foot, when the release is what
+// failed.
 func TestPanic(t *testing.T) {
 	h := New(panicky{}, log.New(io.Discard, "", 0))
 	status, hdr, body := response(t, h, "GET", "/ui/nothing", nil)
@@ -231,13 +232,14 @@ func TestPanic(t *testing.T) {
 	}
 	checkHTMLOf(t, "panic", hdr, "")
 	if !strings.Contains(body, "<h1>Internal Server Error</h1>\n<p>nitrovin failed: injected fault</p>") || strings.Contains(body, "/ui/r/") ||
-		!strings.Contains(body, `<header class="top"><a class="brand" href="/">nitrovin</a></header>`) {
+		!strings.Contains(body, `<header class="top"><a class="brand" href="/">nitrovin</a></header>`) || strings.Contains(body, "<footer") {
 		t.Errorf("page:\n%s", body)
 	}
 }
 
-// TestVersion: the landing's foot shows the running release's version,
-// linked to its release on GitHub when it is a tagged release, and every
+// TestVersion: the foot of the landing and of the error page shows the
+// running release's version, linked to its release on GitHub when it is
+// a tagged release, and every
 // response names the release (ReleaseHeader), errors, assets and /sw.js
 // included.
 func TestVersion(t *testing.T) {
@@ -252,9 +254,9 @@ func TestVersion(t *testing.T) {
 		h := New(backend{info: info}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
 		for _, target := range []string{"/", "/ui/nothing"} {
 			_, hdr, body := response(t, h, "GET", target, nil)
-			// The release is the landing's foot's.
+			// The release is the foot's.
 			_, foot, _ := strings.Cut(body, `<footer class="foot">`)
-			if target == "/" && !strings.Contains(foot, "\n"+want) {
+			if !strings.Contains(foot, "\n"+want) {
 				t.Errorf("%s %s: the foot lacks %s\n%s", version, target, want, body)
 			}
 			if got := hdr.Get(ReleaseHeader); got != Release(info) {

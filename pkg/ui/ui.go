@@ -493,10 +493,17 @@ func (h *Handler) pageError(err error) *pageError {
 	return &pageError{Status: http.StatusInternalServerError, Message: "nitrovin failed: " + err.Error()}
 }
 
+// errorPage is what the error page renders: the error, and the foot of
+// the release answering.
+type errorPage struct {
+	*pageError
+	footView
+}
+
 // fail answers e: the error page. info is the release answering, nil
-// when it is not known.
+// when it is not known: its foot then names none.
 func (h *Handler) fail(w http.ResponseWriter, info *contract.Info, e *pageError) {
-	h.render(w, info, view{title: e.Title(), template: "error-page", data: e, status: e.Status})
+	h.render(w, info, view{title: e.Title(), template: "error-page", data: errorPage{e, footOf(info)}, status: e.Status})
 }
 
 // layout is what the layout template renders: the view's body, and what

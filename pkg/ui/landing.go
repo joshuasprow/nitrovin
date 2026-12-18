@@ -301,8 +301,25 @@ type landingView struct {
 	// Dev is the Developers popover: the scoreboard's request in full.
 	Dev apiView
 	Nav landingNav
-	// Version, VersionURL and DataMonth are the foot's.
+	footView
+}
+
+// footView is what a page's foot says of the release answering: its
+// version, linked to its release when it is one, and its data month.
+type footView struct {
 	Version, VersionURL, DataMonth string
+}
+
+// footOf is the foot of a page info answers; none when info is nil.
+func footOf(info *contract.Info) footView {
+	if info == nil {
+		return footView{}
+	}
+	f := footView{Version: info.DecoderVersion, DataMonth: info.DataMonth}
+	if tag := releaseTagOf(info.DecoderVersion); tag != "" {
+		f.VersionURL = repoURL + "/releases/tag/" + tag
+	}
+	return f
 }
 
 // emptyView is the landing of a server with no inventory and no
@@ -529,10 +546,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if err != nil {
 		return view{}, err
 	}
-	lv := &landingView{Input: input, Nav: landingNav{APIDocs: apiDocs(&info), Files: h.worker != nil || h.lib != nil}, Files: h.ownFilesOf(info), Version: info.DecoderVersion, DataMonth: info.DataMonth}
-	if tag := releaseTagOf(info.DecoderVersion); tag != "" {
-		lv.VersionURL = repoURL + "/releases/tag/" + tag
-	}
+	lv := &landingView{Input: input, Nav: landingNav{APIDocs: apiDocs(&info), Files: h.worker != nil || h.lib != nil}, Files: h.ownFilesOf(info), footView: footOf(&info)}
 	v := view{title: "One inventory, every partner's language", template: "landing", data: lv}
 	if input == nil {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
