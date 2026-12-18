@@ -275,7 +275,7 @@ func TestWorker(t *testing.T) {
 	wire := &wireLog{h: vocabServer(t, &module, filepath.Join(fixture, "classics.jsonl"))}
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
-	same := vocabServer(t, nil, fixture)
+	same := vocabServer(t, &module, fixture)
 
 	tb := newTab(t, path, srv.URL, true)
 	// The page starts no worker until Load your own files is pressed.

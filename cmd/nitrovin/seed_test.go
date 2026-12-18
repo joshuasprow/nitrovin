@@ -81,7 +81,7 @@ func TestServeSeed(t *testing.T) {
 		}
 		_, page := get("/")
 		status, _ = get("/?demo=demo-yard")
-		return strings.Contains(page, `href="/?demo=demo-yard"`), status
+		return strings.Contains(page, `<input type="hidden" name="demo" value="demo-yard">`), status
 	}
 	names := func(info contract.Info) []string {
 		var out []string
