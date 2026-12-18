@@ -420,6 +420,17 @@ yard's pins nothing: `TestStockPin` (`pkg/vocab`) refuses each fault at
 library's smoke hold `/v1/info` to reporting the shelf's pin and no
 other.
 
+`testdata/vocab/stock/vin/` is a shelf (`shelf-filed`) whose header says
+`"acceptance_vehicle":"vin"` (#466): three mirrors filed under a 2010 Ram,
+one with no VIN, one with a VIN and one with a `vehicle` field. A folder
+of its own for the same reason. `TestStockAcceptanceVehicle` (`pkg/vocab`)
+refuses each fault at `/acceptance_vehicle`, and `cmd/nitrovin`'s
+`TestVocabCheckAcceptanceVehicle` holds `vocab check` to it;
+`TestAcceptanceByVIN` (`pkg/nitrovin`) scores it beside the same rows
+under a header without the member and one saying `catalog`, and
+`TestAcceptanceByVINPostgres` a connector over the same rows; the C
+library's `vocab-requests.jsonl` scores it as `nitrovin stdio` does.
+
 A stock file is read again while `serve` runs
 ([ADR 0029](docs/adr/0029-a-stock-file-is-read-again-while-nitrovin-runs.md)),
 and its tests write copies of `yard-stock` and `shelf-stock` in a

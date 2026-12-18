@@ -344,6 +344,6 @@ jobs:
                    TestChangedPostgres TestPlansPostgres TestVPICPostgres TestColumnCheckPostgres \
                    TestCharacterPostgres TestLostPostgres TestNoCatalogPostgres TestStockedPostgres \
                    TestFieldOrderPostgres TestExportParityPostgres TestListPostgres TestListPlansPostgres \
-                   TestAcceptancePostgres; do
+                   TestAcceptancePostgres TestAcceptanceByVINPostgres; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/stock.log" || { echo "stock: $t did not pass" >&2; exit 1; }
           done

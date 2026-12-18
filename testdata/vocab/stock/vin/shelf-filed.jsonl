@@ -1,0 +1,4 @@
+{"format":1,"kind":"stock","name":"shelf-filed","version":"2026.12.01","source":"shelf","as_of":"2026-12-01","catalog":"parts-catalog","acceptance_vehicle":"vin"}
+{"id":"F-1","location":"north","part":{"vocabulary":"part-codes","entry":{"code":"MIR"}},"vehicle":{"make":"Dodge","model":"Ram 1500"},"year":2010,"fields":{"stock_number":"F100","part_code":"Mirrors","price":39.5,"comments":"aftermarket: filed under the Ram it was bought for"}}
+{"id":"F-2","location":"north","part":{"vocabulary":"part-codes","entry":{"code":"MIR"}},"vehicle":{"make":"Dodge","model":"Ram 1500"},"year":2010,"fields":{"stock_number":"F101","part_code":"Mirrors","price":45,"vin":"1D7RV1GT5AS123456"}}
+{"id":"F-3","location":"south","part":{"vocabulary":"part-codes","entry":{"code":"MIR"}},"vehicle":{"make":"Dodge","model":"Ram 1500"},"year":2010,"fields":{"stock_number":"F102","part_code":"Mirrors","price":45,"vehicle":"make=DODGE&model=RAM+1500","year":2010}}

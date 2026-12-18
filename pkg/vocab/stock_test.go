@@ -256,6 +256,69 @@ func TestStockPin(t *testing.T) {
 	}
 }
 
+// TestStockAcceptanceVehicle: a shelf's header, a file's or a connector's,
+// says how an acceptance reads its rows' vehicles (#466): catalog, the
+// default, or vin. Any other value is refused at /acceptance_vehicle, and
+// so is the member on a yard, whose row is the vehicle itself.
+func TestStockAcceptanceVehicle(t *testing.T) {
+	const file = `{"format":1,"kind":"stock","name":"s","version":"1","source":"shelf","catalog":"parts-catalog","as_of":"2026-11-01"`
+	const connector = `{"format":1,"kind":"stock","name":"s","version":"1","source":"shelf","catalog":"parts-catalog","connector":{"postgres":{"relation":"stock.shelf","dsn_env":"DSN"}}`
+	const yard = `{"format":1,"kind":"stock","name":"y","version":"1","source":"yard","as_of":"2026-11-01"`
+	write := func(t *testing.T, header string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "stock.jsonl"), []byte(header+"}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	for _, head := range []struct{ name, head string }{{"a file's", file}, {"a connector's", connector}} {
+		for _, tc := range []struct {
+			name, extra string
+			want        StockAcceptanceVehicle
+		}{
+			{"none", "", AcceptanceVehicleCatalog},
+			{"catalog", `,"acceptance_vehicle":"catalog"`, AcceptanceVehicleCatalog},
+			{"vin", `,"acceptance_vehicle":"vin"`, AcceptanceVehicleVIN},
+		} {
+			files, err := Open("../../testdata/vocab/fitment", write(t, head.head+tc.extra))
+			if err != nil {
+				t.Fatalf("%s header, %s: %v", head.name, tc.name, err)
+			}
+			if got := files[len(files)-1].AcceptanceVehicle; got != tc.want {
+				t.Errorf("%s header, %s: acceptance vehicle %q; want %q", head.name, tc.name, got, tc.want)
+			}
+		}
+		for _, tc := range []struct{ name, extra, want string }{
+			{"an unknown value", `,"acceptance_vehicle":"vehicle"`, `:1: /acceptance_vehicle: unknown acceptance vehicle "vehicle": catalog or vin`},
+			{"another case", `,"acceptance_vehicle":"VIN"`, `:1: /acceptance_vehicle: unknown acceptance vehicle "VIN": catalog or vin`},
+			{"empty", `,"acceptance_vehicle":""`, `:1: /acceptance_vehicle: unknown acceptance vehicle "": catalog or vin`},
+			{"a boolean", `,"acceptance_vehicle":true`, `:1: /acceptance_vehicle: must be a string`},
+			{"null", `,"acceptance_vehicle":null`, `:1: /acceptance_vehicle: must be a string`},
+		} {
+			t.Run(head.name+" "+tc.name, func(t *testing.T) {
+				_, err := Open("../../testdata/vocab/fitment", write(t, head.head+tc.extra))
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("got %v\nwant a fault with %q", err, tc.want)
+				}
+			})
+		}
+	}
+	for _, value := range []string{"catalog", "vin"} {
+		_, err := Open(write(t, yard+`,"acceptance_vehicle":"`+value+`"`))
+		if want := `:1: /acceptance_vehicle: a yard's row is the vehicle itself`; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("a yard's acceptance_vehicle %q: got %v\nwant a fault with %q", value, err, want)
+		}
+	}
+	files, err := Open(write(t, yard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := files[0].AcceptanceVehicle; got != AcceptanceVehicleCatalog {
+		t.Errorf("a yard: acceptance vehicle %q; want the default, %q", got, AcceptanceVehicleCatalog)
+	}
+}
+
 // TestStockDrift: an orphan shelf row, whose number the catalog lacks
 // current or retired, is drift, and a retired number is not; a field name
 // that looks personal (any of the five words in its name, nested fields

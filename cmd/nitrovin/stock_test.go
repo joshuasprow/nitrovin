@@ -9,6 +9,8 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -260,5 +262,28 @@ func TestServeStockPanic(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), "faultySource.ShelfByFitment") {
 		t.Errorf("the log has not the stack the panic happened on:\n%s", logged.String())
+	}
+}
+
+// TestVocabCheckAcceptanceVehicle: `vocab check` accepts a shelf whose
+// header says acceptance_vehicle (#466), testdata/vocab/stock/vin's, and
+// refuses one saying a value other than catalog or vin: a fault at
+// /acceptance_vehicle, the file unchecked, exit 1.
+func TestVocabCheckAcceptanceVehicle(t *testing.T) {
+	fixtureData(t)
+	vinFixture := abs("../../testdata/vocab/stock/vin")
+	if r := cli(t, nil, "", "vocab", "check", fitmentFixture, vinFixture); r.exit != 0 || r.stdout != "" || r.stderr != "" {
+		t.Errorf("vocab check on testdata/vocab/stock/vin: exit %d, stdout %q, stderr %q; want exit 0 and nothing", r.exit, r.stdout, r.stderr)
+	}
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "shelf-bad.jsonl")
+	header := `{"format":1,"kind":"stock","name":"shelf-bad","version":"1","source":"shelf","as_of":"2026-12-01","catalog":"parts-catalog","acceptance_vehicle":"donor"}`
+	if err := os.WriteFile(bad, []byte(header+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := cli(t, nil, "", "vocab", "check", fitmentFixture, dir)
+	if fs := findings(t, r.stdout); r.exit != 1 || r.stderr != "" || len(fs) != 2 || fs[0].File != bad || fs[0].Line != 1 || fs[0].Severity != vocab.SeverityFault ||
+		!strings.Contains(fs[0].Detail, `/acceptance_vehicle: unknown acceptance vehicle "donor": catalog or vin`) || fs[1].Severity != vocab.SeverityUnchecked {
+		t.Errorf("vocab check on acceptance_vehicle donor: exit %d, stdout %q, stderr %q; want exit 1, one fault at line 1 and the file unchecked", r.exit, r.stdout, r.stderr)
 	}
 }

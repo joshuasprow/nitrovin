@@ -670,6 +670,48 @@ that declares no `fields` still fills the columns another declares:
 none, the rotor `BR-2001`'s print has every shelf's condition and price
 in those columns.
 
+**The vehicle an acceptance reads.** A shelf row with no number names
+the vehicle its part is filed under, which is not always the part's own:
+new aftermarket stock, or a used part whose donor VIN is unknown, is
+filed under one vehicle and fits a range of them. A shelf's header may
+say how an acceptance reads its rows' vehicles
+([#466](https://github.com/joshuasprow/nitrovin/issues/466)), with
+`acceptance_vehicle`:
+
+```json
+{"format":1,"kind":"stock","name":"shelf-filed","version":"2026.12.01","source":"shelf","as_of":"2026-12-01","catalog":"parts-catalog","acceptance_vehicle":"vin"}
+```
+
+| `acceptance_vehicle` | A row's vehicle, to a partner's vehicle rules |
+| --- | --- |
+| `catalog`, the default | its VIN, else its catalog vehicle and year, else its `vehicle` field |
+| `vin` | its VIN, else its `vehicle` field, never its catalog vehicle: a row with neither is undecided, `no-field` |
+
+It changes only an acceptance ([Acceptance](api/README.md#acceptance-acceptance)):
+a fit and `stocked` match the row by its catalog vehicle as before, and a
+header without the member, or saying `catalog`, answers byte for byte as
+it did. Any other value is a fault at `/acceptance_vehicle`, and so is
+the member in a yard's header, whose row is the vehicle itself. A
+connector's header says it the same way. In Go, it is the stock file's
+`vocab.File.AcceptanceVehicle`, and a source's
+`stock.Info.AcceptanceVehicle`. `testdata/vocab/stock/vin` is such a
+shelf: three mirrors filed under a 2010 Ram, `F-1` with no VIN, `F-2`
+with one and `F-3` with a `vehicle` field, so the marketplace leaves
+`F-1` undecided on `unmapped-model` and reads the others' vehicles:
+
+```sh
+echo '{"stock":["shelf-filed"],"vocabularies":{"part_code":"listing","interchange":"interchange","vehicle":"yard-vehicles"}}' |
+  nitrovin --vocab testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock/vin \
+    --vocab testdata/vocab/profile --vocab testdata/vocab/acceptance acceptance - |
+  jq -c '.rows[] | {id, undecided: [.verdicts[0].undecided[] | .reason + ":" + .why]}'
+```
+
+```json
+{"id":"F-1","undecided":["no-side:no-part-type","unmapped-model:no-field"]}
+{"id":"F-2","undecided":["no-side:no-part-type"]}
+{"id":"F-3","undecided":["no-side:no-part-type"]}
+```
+
 A shelf whose catalog is not loaded, a row in neither form, a duplicate
 id, a part the catalog's spine lacks, and a vehicle its vehicle
 vocabulary has no entry for are faults. `serve` publishes no stock; a
@@ -1086,8 +1128,9 @@ row's part code and interchange number reach a profile's part
 vocabulary through the part vocabularies the request names for them; an
 `unmapped-part` rule reads the row by its own `field`. An
 `unmapped-vehicle` rule reads the row's vehicle whatever field it names:
-its VIN, else a stock row's catalog vehicle, else its `vehicle`, an
-entry of the vehicle vocabulary the request names, at its `year` or,
+its VIN, else a stock row's catalog vehicle (unless its shelf's header
+says `"acceptance_vehicle":"vin"`, [Stock](#stock)), else its `vehicle`,
+an entry of the vehicle vocabulary the request names, at its `year` or,
 without one, at every year the entry maps to. A row of a stock source
 that holds a yard is a vehicle, not a pulled part, so only the rules about
 the vehicle alone judge it: `unmapped-vehicle`, and a rule of any other

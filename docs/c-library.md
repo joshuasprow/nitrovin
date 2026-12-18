@@ -178,18 +178,21 @@ arm64. On each, 42 requests (decodes, and a fit with no catalog) must give byte 
 handle must not disturb the first
 ([#44](https://github.com/joshuasprow/nitrovin/issues/44)). Then a handle
 from `nitrovin_open_vocab` with `testdata/vocab`, the synthetic catalog
-in `testdata/vocab/fitment`, its stock in `testdata/vocab/stock` and
-`testdata/vocab/stock/order`, and the partners in `testdata/vocab/profile`
-and `testdata/vocab/acceptance` must give the replies `nitrovin --vocab
-testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock
---vocab testdata/vocab/stock/order --vocab testdata/vocab/profile --vocab
-testdata/vocab/acceptance stdio` gives to decodes, translations,
-lists, fits (with stock among them), acceptances (rows naming their
-vehicle by VIN, and by make, model and year, among them) and refused
+in `testdata/vocab/fitment`, its stock in `testdata/vocab/stock`,
+`testdata/vocab/stock/order` and `testdata/vocab/stock/vin`, and the
+partners in `testdata/vocab/profile` and `testdata/vocab/acceptance` must
+give the replies `nitrovin --vocab testdata/vocab --vocab
+testdata/vocab/fitment --vocab testdata/vocab/stock --vocab
+testdata/vocab/stock/order --vocab testdata/vocab/stock/vin --vocab
+testdata/vocab/profile --vocab testdata/vocab/acceptance stdio` gives to
+decodes, translations, lists, fits (with stock among them), acceptances
+(rows naming their vehicle by VIN, and by make, model and year, and a
+shelf whose header says `acceptance_vehicle` among them) and refused
 lines, in order and from 8
 threads, and a stock row's `fields` in the order its header declares
 ([#138](https://github.com/joshuasprow/nitrovin/issues/138),
 [#241](https://github.com/joshuasprow/nitrovin/issues/241),
 [#243](https://github.com/joshuasprow/nitrovin/issues/243),
 [#390](https://github.com/joshuasprow/nitrovin/issues/390),
-[#452](https://github.com/joshuasprow/nitrovin/issues/452)).
+[#452](https://github.com/joshuasprow/nitrovin/issues/452),
+[#466](https://github.com/joshuasprow/nitrovin/issues/466)).

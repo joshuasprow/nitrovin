@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -481,5 +483,116 @@ func TestAcceptancePostgres(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"S-1", "S-2", "S-3", "S-4", "S-5", "Y-1", "Y-2", "Y-3", "Y-4"}) {
 		t.Errorf("rows %q; want every row of each source once, in id order", ids)
+	}
+}
+
+// TestAcceptanceByVINPostgres: a connector's header that says
+// acceptance_vehicle vin (#466), over the rows of
+// testdata/vocab/stock/vin's shelf in the view stock.shelf_stock, is
+// scored as that file is: every verdict and scoreboard alike. Beside the
+// same connector without the member, its row with no VIN and no vehicle
+// field is unknown on the marketplace's unmapped-model, no-field, where
+// the other reaches the row's catalog vehicle; its rows with a VIN or a
+// vehicle field get every profile's verdict they do there.
+func TestAcceptanceByVINPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, resetViews)
+	views, err := os.ReadFile("../../../testdata/vocab/stock/live/views.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, conn, string(views))
+	t.Cleanup(func() { exec(t, conn, resetViews) })
+
+	d, err := nitrovin.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fixtures = "../../../testdata/vocab"
+	committed, err := vocab.Open(fixtures, fixtures+"/fitment", fixtures+"/stock/vin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(committed, func(f *vocab.File) bool { return f.Name == "shelf-filed" })
+	if i < 0 || committed[i].AcceptanceVehicle != vocab.AcceptanceVehicleVIN {
+		t.Fatal("testdata/vocab/stock/vin has no shelf-filed saying acceptance_vehicle vin")
+	}
+	seed(t, conn, d, committed[i], "main", t.TempDir())
+	connector := func(member string) string {
+		dir := t.TempDir()
+		header := `{"format":1,"kind":"stock","name":"shelf-filed","version":"2026.12.01","source":"shelf","catalog":"parts-catalog",` + member +
+			`"connector":{"postgres":{"relation":"stock.shelf_stock","dsn_env":"NITROVIN_STOCK_DSN"}}}` + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "shelf-filed.jsonl"), []byte(header), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	scoring := []string{fixtures, fixtures + "/fitment", fixtures + "/profile", fixtures + "/acceptance"}
+	env := map[string]string{"NITROVIN_STOCK_DSN": withUser(u, "nitrovin_stock", "stock-reader")}
+	byVIN := open(t, d, env, append(scoring, connector(`"acceptance_vehicle":"vin",`))...)
+	t.Cleanup(byVIN.Close)
+	byCatalog := open(t, d, env, append(scoring, connector(""))...)
+	t.Cleanup(byCatalog.Close)
+	file := open(t, d, nil, append(scoring, fixtures+"/stock/vin")...)
+	t.Cleanup(file.Close)
+
+	req := contract.AcceptanceRequest{Stock: []string{"shelf-filed"}, Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange", "vehicle": "yard-vehicles"}, Now: fitNow}
+	answer := func(tr *nitrovin.Translator) (map[string]any, map[string]string) {
+		t.Helper()
+		a, err := tr.Acceptance(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verdicts := map[string]string{}
+		for _, r := range a.Rows {
+			b, err := json.Marshal(r.Verdicts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			verdicts[r.ID] = string(b)
+		}
+		b, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range out["sources"].([]any) {
+			block := src.(map[string]any)
+			if block["status"] != "available" {
+				t.Fatalf("source %v", block)
+			}
+			for _, k := range []string{"kind", "connector", "relation", "as_of", "version"} {
+				delete(block, k)
+			}
+		}
+		for _, p := range out["profiles"].([]any) {
+			for _, src := range p.(map[string]any)["sources"].([]any) {
+				delete(src.(map[string]any), "kind")
+			}
+		}
+		return out, verdicts
+	}
+	live, vin := answer(byVIN)
+	fromFile, _ := answer(file)
+	if !reflect.DeepEqual(live, fromFile) {
+		la, _ := json.Marshal(live)
+		lb, _ := json.Marshal(fromFile)
+		t.Errorf("live\n%s\nfile\n%s", la, lb)
+	}
+	_, catalog := answer(byCatalog)
+	if len(vin) != 3 || len(catalog) != 3 {
+		t.Fatalf("%d and %d rows scored; want shelf-filed's 3", len(vin), len(catalog))
+	}
+	const unknown = `{"reason":"unmapped-model","field":"vin","fix":"Map the vehicle's model in the fleet vocabulary.","why":"no-field"}`
+	if !strings.Contains(vin["F-1"], unknown) || strings.Contains(catalog["F-1"], `"unmapped-model"`) {
+		t.Errorf("F-1, no VIN, filed under a 2010 Ram: by VIN %s\nby catalog %s\nwant unmapped-model undecided, no-field, by VIN alone, and the catalog vehicle mapped", vin["F-1"], catalog["F-1"])
+	}
+	for _, id := range []string{"F-2", "F-3"} {
+		if vin[id] != catalog[id] {
+			t.Errorf("%s by VIN: %s\nwant what it is by its catalog vehicle: %s", id, vin[id], catalog[id])
+		}
 	}
 }

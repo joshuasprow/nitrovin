@@ -33,6 +33,23 @@ const (
 	StockYard  StockHolds = "yard"
 )
 
+// StockAcceptanceVehicle is how an acceptance reads the vehicle of a
+// shelf's row (#466), as its header's acceptance_vehicle says.
+// AcceptanceVehicleCatalog, the default, reads the row's VIN, else its
+// catalog vehicle and year, else its vehicle field.
+// AcceptanceVehicleVIN reads its VIN, else its vehicle field, never its
+// catalog vehicle: the vehicle a part is filed under need not be its own
+// (new aftermarket stock, a used part whose donor is unknown), so a row
+// without either is undecided on vehicle rules. Fit and stocked read the
+// catalog vehicle either way.
+type StockAcceptanceVehicle string
+
+// How an acceptance reads a shelf row's vehicle.
+const (
+	AcceptanceVehicleCatalog StockAcceptanceVehicle = "catalog"
+	AcceptanceVehicleVIN     StockAcceptanceVehicle = "vin"
+)
+
 // StockRow is one line of a stock file: a shelf part or a yard vehicle.
 // nitrovin interprets its id, location and route; Fields pass through.
 type StockRow struct {
@@ -123,7 +140,7 @@ var (
 )
 
 // stockHeader reads a stock header's own fields.
-func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pin []byte) error {
+func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pin, acceptanceVehicle []byte) error {
 	s, err := stringAt(source, "/source")
 	if err != nil {
 		return err
@@ -131,6 +148,20 @@ func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pi
 	f.Holds = StockHolds(s)
 	if f.Holds != StockShelf && f.Holds != StockYard {
 		return errAt("/source", "unknown source %q: shelf or yard", s)
+	}
+	f.AcceptanceVehicle = AcceptanceVehicleCatalog
+	if acceptanceVehicle != nil {
+		if f.Holds == StockYard {
+			return errAt("/acceptance_vehicle", "a yard's row is the vehicle itself: only a shelf says how an acceptance reads its rows' vehicles")
+		}
+		how, err := stringAt(acceptanceVehicle, "/acceptance_vehicle")
+		if err != nil {
+			return err
+		}
+		f.AcceptanceVehicle = StockAcceptanceVehicle(how)
+		if f.AcceptanceVehicle != AcceptanceVehicleCatalog && f.AcceptanceVehicle != AcceptanceVehicleVIN {
+			return errAt("/acceptance_vehicle", "unknown acceptance vehicle %q: catalog or vin", how)
+		}
 	}
 	if fields != nil {
 		if f.Fields, err = fieldNames(fields); err != nil {

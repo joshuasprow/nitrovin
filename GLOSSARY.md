@@ -469,6 +469,17 @@ One part a source has on a shelf, tied to a fitment by its catalog number, or to
 a part type and an exact vehicle and year when it has none.
 _Avoid_: item
 
+**Acceptance vehicle**:
+How an **acceptance** reads a shelf's rows' vehicles, as its stock header's
+`acceptance_vehicle` says (#466): `catalog`, the default, by a row's VIN,
+else the catalog vehicle and year it is filed under, else its **row
+vehicle**; `vin`, by its VIN, else its row vehicle, never the catalog
+vehicle, for a shelf whose parts are filed under a vehicle that need not
+be their own (new aftermarket stock, a used part whose donor is unknown).
+Fit and `stocked` read the catalog vehicle either way.
+_Avoid_: donor vehicle (the vehicle a used part came from, which such a
+shelf may not know), fitment vehicle
+
 **Stock row**:
 One shelf part or yard vehicle as its source supplies it: a stock file's line,
 or a connector's relation row; in an answer, the row with its source's name,
@@ -489,7 +500,8 @@ _Avoid_: unmatched part, missing part
 **Stock file**:
 A file of `kind: "stock"` loaded with `--vocab`, or in a browser's Vocabularies
 dialog (ADR 0023): one stock source's header
-(`source`, `as_of`, and a shelf's `catalog` and `release`), then one row a line,
+(`source`, `as_of`, and a shelf's `catalog`, `release` and **acceptance
+vehicle**), then one row a line,
 each a shelf part or a yard vehicle. A row is the line, or a connector's relation
 row, a part or vehicle comes from. It is the one kind of file `serve` reloads.
 _Avoid_: inventory file, stock feed

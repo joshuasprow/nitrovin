@@ -103,6 +103,7 @@ jobs:
                   "testdata/vocab/fitment/*.jsonl",
                   "testdata/vocab/stock/*.jsonl",
                   "testdata/vocab/stock/order/*.jsonl",
+                  "testdata/vocab/stock/vin/*.jsonl",
                   "testdata/vocab/profile/*.jsonl",
                   "testdata/vocab/acceptance/*.jsonl",
                   "go.mod",
