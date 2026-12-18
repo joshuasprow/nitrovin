@@ -276,6 +276,13 @@ mappings (origin `curated`). Rules run only in a builder, never in a
 translation. `cmd/nitrovin-epa` builds EPA's.
 _Avoid_: importer (that builds the artifact), generator
 
+**Reviewer**:
+A person, on the side of whoever authors a vocabulary, who sets or confirms
+its mappings. nitrovin knows a review only by a mapping's origin: `curated`,
+set by a person, counts as reviewed; `derived` and `seed` do not.
+_Avoid_: curator (`curated` says how a mapping was set, not who set it),
+approver, checker
+
 **Translation**:
 Resolving an entry of one vocabulary to entries of another through the
 spine. May be one-to-many in either direction.
@@ -692,3 +699,10 @@ One language on the landing (ADR 0031): the yard's, or a **partner**'s
 lane to its left, by translation, and is judged from what reached it, so
 the order of the lanes changes the answer.
 _Avoid_: column, track, step
+
+**Connection**:
+What joins a **lane** to the lane it reads: each of its names' way from
+that lane's names (a strand: taken, read on the spine, written), the lane's
+rules where the strands meet, and the **reviewer**'s part in the mappings
+crossed. A move changes it.
+_Avoid_: link, edge, route (a translation's)

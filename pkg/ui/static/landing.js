@@ -276,7 +276,8 @@ document.addEventListener("click", (e) => {
   });
 
   // draw swaps the form in, keeping what is being typed, where focus
-  // was, how far the lanes are scrolled and each description opened, and
+  // was, how far the lanes are scrolled, each description opened and a
+  // lane's connection dialog open (drawn again from its new lane before), and
   // announces a move or a change of readiness; a move's lanes slide to
   // their new places.
   function draw(html, restore, how, slide) {
@@ -290,6 +291,8 @@ document.addEventListener("click", (e) => {
     const caret = typing ? [typing.value, typing.selectionStart, typing.selectionEnd] : null;
     const opened = [...old.querySelectorAll("details[open]")].map((d) => d.closest(".lane").dataset.lane + "\u0000" + d.querySelector("input").name);
     const kinds = [...old.querySelectorAll(".lane.kind-open")].map((l) => l.dataset.lane);
+    const cx = old.querySelector(".pop.how:popover-open");
+    const cxLane = cx ? cx.closest(".lane").dataset.lane : null;
     const scrolled = old.querySelector("[data-scroll]").scrollLeft;
     old.replaceWith(document.adoptNode(next));
     const f = form();
@@ -300,6 +303,10 @@ document.addEventListener("click", (e) => {
       const b = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"] [data-kind-more]');
       if (b) b.click();
     }
+    // A lane moved first is the source, which reads none: its dialog
+    // stays closed.
+    const cxNext = cxLane && f.querySelector('.lane[data-lane="' + CSS.escape(cxLane) + '"] .pop.how');
+    if (cxNext) cxNext.showPopover();
     for (const key of opened) {
       const [lane, name] = key.split("\u0000");
       const d = f.querySelector('.lane[data-lane="' + CSS.escape(lane) + '"] input[name="' + CSS.escape(name) + '"]');

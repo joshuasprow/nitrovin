@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -364,6 +366,194 @@ type laneView struct {
 	Without string
 	Problem string
 	API     laneAPI
+	// How is how this lane's connection to the lane before it was made;
+	// nil for the source, which reads none.
+	How *connectionView
+}
+
+// connectionView is a reading lane's "How we made this connection": a
+// strand a name it holds, each the steps from the lane before it to this
+// lane's name; then where the strands meet, this lane's rules; then the
+// staff review of the mappings they crossed. A move redraws it from the
+// new lane before.
+type connectionView struct {
+	ID, From, To string
+	Strands      []strandView
+	Check        checkView
+	Review       reviewView
+}
+
+// strandView is one name's way through a connection.
+type strandView struct {
+	ID, Label string
+	Steps     []cxStep
+}
+
+// cxStep is one step of a strand: what was done, the name it gave, and
+// what more there is to say. Code marks a value in the data face; Gap a
+// step that stopped the strand.
+type cxStep struct {
+	What, Value, Detail string
+	Code, Gap           bool
+}
+
+// checkView is where a connection's strands meet: the lane's state from
+// its rules, what it needs and what it sends without; or, with no rules
+// run, why (Detail).
+type checkView struct {
+	What, State, StateText string
+	Needs, Without, Detail string
+}
+
+// reviewView is a connection's staff review: each mapping it crossed and
+// how it was set, read from the mapping's origin alone (GLOSSARY
+// "Reviewer"). Done marks a connection whose every mapping a person set.
+type reviewView struct {
+	Done     bool
+	Text     string
+	Mappings []cxMapping
+}
+
+// cxMapping is one mapping a connection crossed, in words: the name it
+// maps, the name it reaches, how it was set and its note.
+type cxMapping struct {
+	From, To, How, Note string
+	Set                 bool
+}
+
+// originWords is how a mapping was set, by its origin: only a person's
+// counts as reviewed.
+func originWords(origin string) string {
+	switch origin {
+	case "curated":
+		return "Set by a person"
+	case "derived":
+		return "Automatic: not reviewed"
+	case "seed":
+		return "Imported"
+	case "":
+		return "Its list does not say"
+	}
+	return origin
+}
+
+// connection is lane v's connection to the lane before it, left: its
+// slots' strands, its rules, and the review of the mappings crossed.
+func connection(v *laneView, left string) *connectionView {
+	cx := &connectionView{ID: "how-" + v.DOMID, From: left, To: v.Name}
+	var crossed []cxMapping
+	for _, s := range v.Slots {
+		if s.Kind == "year" {
+			continue
+		}
+		st := strandView{ID: fmt.Sprintf("%s-s%d", cx.ID, len(cx.Strands)), Label: s.Label, Steps: s.trail}
+		if len(st.Steps) == 0 {
+			switch {
+			case s.Gap != "":
+				st.Steps = []cxStep{{What: s.Gap, Detail: s.Why, Gap: true}}
+			case s.Same:
+				st.Steps = []cxStep{{What: "Carried as it was", Value: s.Value, Code: true, Detail: upperFirst(s.From)}}
+			default:
+				st.Steps = []cxStep{{What: "Named by its rules", Value: s.Value, Detail: s.From}}
+			}
+		}
+		cx.Strands = append(cx.Strands, st)
+		for _, m := range s.mapped {
+			if !slices.Contains(crossed, m) {
+				crossed = append(crossed, m)
+			}
+		}
+	}
+	switch {
+	case v.Problem != "":
+		cx.Check = checkView{What: "Not checked", Detail: v.Problem}
+	case v.State == "":
+		cx.Check = checkView{What: "Not checked", Detail: v.Name + " has no profile here, so no rules judge what reached it"}
+	default:
+		var needs []string
+		for _, r := range v.Rules {
+			if r.Need != "" && !slices.Contains(needs, r.Need) {
+				needs = append(needs, r.Need)
+			}
+		}
+		cx.Check = checkView{What: "Checked against " + v.Name + "’s rules", State: v.State, StateText: v.StateText, Needs: strings.Join(needs, ", "), Without: v.Without}
+	}
+	set := 0
+	for _, m := range crossed {
+		if m.Set {
+			set++
+		}
+	}
+	cx.Review = reviewView{Mappings: crossed, Done: len(crossed) > 0 && set == len(crossed)}
+	switch {
+	case len(crossed) == 0:
+		cx.Review.Text = "Nothing to review: no mapping made this connection"
+	case cx.Review.Done && set == 1:
+		cx.Review.Text = "Reviewed: its one mapping was set by a person"
+	case cx.Review.Done:
+		cx.Review.Text = "Reviewed: all " + strconv.Itoa(set) + " mappings were set by a person"
+	case set == 0:
+		cx.Review.Text = "Not reviewed: no mapping here says a person set it"
+	default:
+		cx.Review.Text = "Not reviewed: " + strconv.Itoa(set) + " of " + strconv.Itoa(len(crossed)) + " mappings were set by a person"
+	}
+	return cx
+}
+
+// upperFirst is s with its first letter a capital.
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+// spineMappings are the mappings translation tr crossed from its entry,
+// what, onto the spine.
+func spineMappings(tr contract.Translation, what string) []cxMapping {
+	var out []cxMapping
+	for _, s := range tr.Spine {
+		for _, via := range s.Via {
+			out = append(out, cxMapping{From: what, To: spineEntryName(tr, s.SpineRef), How: originWords(via.Origin), Note: via.Note, Set: via.Origin == "curated"})
+		}
+	}
+	return out
+}
+
+// entryMappings are the mappings entry e of translation tr reached it
+// by, from the spine; text is e in words.
+func entryMappings(tr contract.Translation, e contract.TranslatedEntry, text string) []cxMapping {
+	var out []cxMapping
+	for _, via := range e.Via {
+		out = append(out, cxMapping{From: spineEntryName(tr, via.SpineRef), To: text, How: originWords(via.Origin), Note: via.Note, Set: via.Origin == "curated"})
+	}
+	return out
+}
+
+// spineEntryName is spine entry r in words, as translation tr names it.
+func spineEntryName(tr contract.Translation, r contract.SpineRef) string {
+	for _, s := range tr.Spine {
+		if s.SpineRef == r && s.Name != "" {
+			if s.Under != nil {
+				if mk := spineEntryName(tr, *s.Under); mk != "" {
+					return mk + " " + s.Name
+				}
+			}
+			return s.Name
+		}
+	}
+	return cmp.Or(r.ID, r.Ext)
+}
+
+// spineWhere is the spine translation tr reached, in words.
+func spineWhere(tr contract.Translation) string {
+	for _, s := range tr.Spine {
+		if s.Spine != "" {
+			return s.Spine
+		}
+	}
+	return "vPIC"
 }
 
 // laneRule is one rule that holds a lane's part back: its words, led by
@@ -409,6 +599,10 @@ type slotView struct {
 	// Gap says nothing reached it, and Why why.
 	Gap, Why string
 	Choice   *choiceView
+	// trail is how it was reached, for the lane's connection; mapped the
+	// mappings it crossed. Empty for a gap and a name no request gave.
+	trail  []cxStep
+	mapped []cxMapping
 }
 
 // choiceView is a name that read as several: the visitor picks one. It
@@ -983,6 +1177,9 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 			v.Later = "Move " + s.Name + " after " + c.specs[c.order[i+1]].Name
 		}
 		v.API.ID = "api-" + v.DOMID
+		if i > 0 {
+			v.How = connection(v, runs[i-1].spec.Name)
+		}
 		runs = append(runs, run)
 	}
 	return runs, nil
@@ -1377,6 +1574,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	if carried != nil {
 		e := *carried
 		slot.Value, slot.Name, slot.Same, slot.From = entryText(t.Fields, e.Entry), e.Name, true, "the same list, "+t.Name
+		slot.trail = []cxStep{{What: "Carried as it was", Value: slot.Value, Code: true, Detail: "The same list, " + t.Name + ", so nothing changes it"}}
 		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
 	}
@@ -1410,6 +1608,36 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 		slot.Gap, slot.Why = "Not listed", "No "+strings.ToLower(t.label())+" for "+from.what
 		return slot, nil, false, steps
 	}
+	if tr.Vehicle != nil {
+		decoded := cmp.Or(vinName(tr), "No make or model")
+		slot.trail = []cxStep{
+			{What: "Took its VIN", Value: tr.From.VIN, Code: true, Detail: "A VIN rides along every lane and wins"},
+			{What: "Decoded", Value: decoded, Detail: "On vPIC, data month " + tr.DataMonth},
+		}
+	} else {
+		slot.trail = []cxStep{
+			{What: "Took", Value: upperFirst(from.what), Detail: "In " + from.q.Get("from.vocabulary")},
+			{What: "Read as", Value: spineNames(tr), Detail: "On " + spineWhere(tr)},
+		}
+		slot.mapped = spineMappings(tr, upperFirst(from.what))
+	}
+	defer func() {
+		// The step that wrote it, once the choice is known.
+		switch {
+		case got != nil && slot.Choice != nil:
+			slot.trail = append(slot.trail, cxStep{What: "Written as", Value: slot.Value, Code: true, Detail: "Your pick, one of " + strconv.Itoa(slot.Choice.N) + " in " + t.Name})
+		case got != nil:
+			slot.trail = append(slot.trail, cxStep{What: "Written as", Value: slot.Value, Code: true, Detail: "In " + t.Name})
+		default:
+			slot.trail = append(slot.trail, cxStep{What: "Waits on a pick", Value: "One of " + strconv.Itoa(slot.Choice.N) + " " + slot.Choice.What, Gap: true})
+			return
+		}
+		for _, e := range cands {
+			if entryKey(t.Fields, e.Entry) == entryKey(t.Fields, got.Entry) {
+				slot.mapped = append(slot.mapped, entryMappings(tr, e, slot.Value)...)
+			}
+		}
+	}()
 	entries := make([]heldEntry, len(cands))
 	for i, e := range cands {
 		entries[i] = heldEntry{Vocab: t.Name, Entry: e.Entry, Name: candidateName(e, tr), Year: entryYear(e)}
