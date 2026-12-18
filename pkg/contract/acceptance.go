@@ -399,8 +399,8 @@ type AcceptanceSource struct {
 	AsOf      string `json:"as_of,omitempty"`
 	Connector string `json:"connector,omitempty"`
 	Relation  string `json:"relation,omitempty"`
-	// Priced is false for a source that declares its rows carry no price:
-	// its dollars are absent, and no rule on price is scored for it.
+	// Priced is false for a source that declares its rows carry no price,
+	// or a stock source that holds a yard: its dollars are absent, and no rule on price is scored for it.
 	Priced bool `json:"priced"`
 	// Rows is how many of its rows were scored.
 	Rows   int    `json:"rows"`
@@ -522,8 +522,10 @@ type AcceptanceProfileSource struct {
 	Parts AcceptanceCounts `json:"parts"`
 	// Dollars is absent for an unpriced source.
 	Dollars *AcceptanceDollars `json:"dollars,omitempty"`
-	// NotScored are the reasons of the profile's rules on price, which an
-	// unpriced source's rows are not scored by.
+	// NotScored are the reasons of the profile's rules the source's rows
+	// are not scored by, in the profile's order: its rules on price for an
+	// unpriced source; for a yard source, every rule but those about the
+	// vehicle alone (vehicleRule).
 	NotScored []string `json:"not_scored,omitempty"`
 }
 
@@ -657,7 +659,7 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 		sources = append(sources, f.Stock[i]) // resolve found it
 	}
 	if req.Rows != nil {
-		a.addSource(AcceptanceSource{Kind: AcceptanceRows, Priced: !req.Unpriced, Status: StockAvailable})
+		a.addSource(AcceptanceSource{Kind: AcceptanceRows, Priced: !req.Unpriced, Status: StockAvailable}, false)
 		for lo := 0; lo < len(req.Rows); lo += acceptanceChunk {
 			chunk := make([]*scoringRow, 0, min(acceptanceChunk, len(req.Rows)-lo))
 			for i, row := range req.Rows[lo:min(lo+acceptanceChunk, len(req.Rows))] {
@@ -708,6 +710,7 @@ type scoredProfile struct {
 	partRoute  string
 	placeholds map[int][]*big.Rat // a placeholder price rule's values, by rule index
 	priceRules []string           // the reasons of the rules on price
+	partRules  []string           // the reasons of the rules a yard's row skips
 	out        AcceptanceProfile
 	reasons    []tally // by rule index
 	undecided  []tally
@@ -763,6 +766,9 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 			}
 			if namesPrice(r) {
 				sp.priceRules = append(sp.priceRules, r.Reason)
+			}
+			if !vehicleRule(r) {
+				sp.partRules = append(sp.partRules, r.Reason)
 			}
 			if r.Kind == vocab.RulePlaceholder && r.Field == "price" {
 				for _, v := range r.Values {
@@ -827,11 +833,13 @@ func namesPrice(r *vocab.Rule) bool {
 
 // addSource adds a source to the answer, and its column to every
 // profile's breakdown.
-func (a *acceptor) addSource(s AcceptanceSource) {
+func (a *acceptor) addSource(s AcceptanceSource, yard bool) {
 	a.out.Sources = append(a.out.Sources, s)
 	for _, sp := range a.profiles {
 		ps := AcceptanceProfileSource{Kind: s.Kind, Name: s.Name}
-		if s.Priced {
+		if yard {
+			ps.NotScored = sp.partRules
+		} else if s.Priced {
 			ps.Dollars = &AcceptanceDollars{}
 			if sp.out.Dollars == nil {
 				sp.out.Dollars = &AcceptanceDollars{}
@@ -851,14 +859,17 @@ func (a *acceptor) addSource(s AcceptanceSource) {
 // list's is.
 func (a *acceptor) scoreSource(src stock.Source) error {
 	info := src.Info()
-	s := AcceptanceSource{Kind: string(info.Kind), Name: info.Name, Version: info.Version, Connector: info.Connector, Relation: info.Relation, Priced: !info.Unpriced, Status: StockAvailable}
+	// A yard lists vehicles: never priced, so a vehicle's price never adds
+	// into parts' dollars (#460).
+	yard := info.Holds == stock.Yard
+	s := AcceptanceSource{Kind: string(info.Kind), Name: info.Name, Version: info.Version, Connector: info.Connector, Relation: info.Relation, Priced: !info.Unpriced && !yard, Status: StockAvailable}
 	lister, ok := src.(stock.Lister)
 	if !ok {
 		s.Status, s.Reason = StockUnavailable, AcceptanceCannotList
-		a.addSource(s)
+		a.addSource(s, yard)
 		return nil
 	}
-	a.addSource(s)
+	a.addSource(s, yard)
 	block := &a.out.Sources[len(a.out.Sources)-1]
 	unavailable := func(err error) {
 		block.Status, block.Reason = StockUnavailable, StockFailed
@@ -921,6 +932,7 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 		chunk := make([]*scoringRow, len(rows))
 		for i := range rows {
 			chunk[i] = a.stockRow(info.Name, n+i, &rows[i], spine)
+			chunk[i].yard = yard
 			if t := rows[i].AsOf; t != "" && (oldest == "" || t < oldest) {
 				oldest = t
 			}
@@ -995,6 +1007,9 @@ type scoringRow struct {
 	// partTypes are a stock row's own, on partSpine.
 	partTypes []string
 	partSpine string
+	// yard is true for a row of a stock source that holds a yard: a
+	// vehicle, not a pulled part, judged by vehicle rules alone (#460).
+	yard bool
 	// decoded is the row's vehicle by its source's decode or its VIN,
 	// nil for none; noModel is true for a VIN that decodes to no
 	// vehicle. vehicle is a stock row's catalog vehicle; year is its
@@ -1303,7 +1318,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 	placeholder := false
 	for i := range sp.p.Rules {
 		rule := &sp.p.Rules[i]
-		if !priced && namesPrice(rule) {
+		if !priced && namesPrice(rule) || r.yard && !vehicleRule(rule) {
 			continue
 		}
 		hit := AcceptanceRuleHit{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix}
@@ -1399,6 +1414,29 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		v.Part = got.names
 	}
 	return v, nil
+}
+
+// vehicleFields are the row fields a yard's vehicle has: what names it,
+// and its stock number and location.
+var vehicleFields = []string{"vin", "vehicle", "year", "stock_number", "location"}
+
+// vehicleRule reports whether rule r is about the vehicle alone, so it
+// judges a yard's row (#460): an unmapped-vehicle rule, or a rule of any
+// other kind whose every field is a vehicle field (a one-of of vin and
+// vehicle, a required vin or stock number, a placeholder year), and in
+// either case without part_types, since a yard's row has no part for a
+// scope to read.
+func vehicleRule(r *vocab.Rule) bool {
+	if r.PartTypes != nil {
+		return false
+	}
+	if r.Kind == vocab.RuleUnmappedVehicle {
+		return true
+	}
+	if !slices.Contains(vehicleFields, r.Field) {
+		return false
+	}
+	return !slices.ContainsFunc(r.Fields, func(f string) bool { return !slices.Contains(vehicleFields, f) })
 }
 
 // count adds v, a row of the answer's source src, to sp's tallies.
