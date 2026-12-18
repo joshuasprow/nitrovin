@@ -113,6 +113,26 @@ type laneHeld struct {
 	vin     string
 	year    string
 	facts   map[string]string
+	// long are the row's fields, in words, too long to carry: the form
+	// would send them and be refused (maxLaneValue), so the lane leaves
+	// them out and says so.
+	long []string
+}
+
+// carried is a row's fields as a lane can carry them, and those it
+// cannot, in words: longer than maxLaneValue.
+func carried(f map[string]string) (map[string]string, []string) {
+	out := make(map[string]string, len(f))
+	var long []string
+	for k, v := range f {
+		if len(v) > maxLaneValue {
+			long = append(long, fieldLabel(k))
+			continue
+		}
+		out[k] = v
+	}
+	slices.Sort(long)
+	return out, long
 }
 
 // heldEntry is one name: an entry of a vocabulary, and what it reads as on
@@ -579,7 +599,8 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		// leftmost lane's.
 		seed := *c
 		seed.order = append([]string{yardLane}, slices.DeleteFunc(slices.Clone(c.order), func(id string) bool { return id == yardLane })...)
-		src = sourceOf(rowFields(row.Fields, c.specs[yardLane]), c.specs[yardLane])
+		fields, long := carried(row.Fields)
+		src = sourceOf(rowFields(fields, c.specs[yardLane]), c.specs[yardLane])
 		if c.order[0] != yardLane {
 			runs, err := h.runLanes(r.Context(), &seed, src)
 			if err != nil {
@@ -587,6 +608,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 			}
 			src = runs[slices.Index(seed.order, c.order[0])].out
 		}
+		src.long = long
 	default:
 		src = laneHeld{facts: map[string]string{}}
 	}
@@ -787,6 +809,9 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 			}
 		}
 		facts = append(facts, fieldLabel(f)+" "+x)
+	}
+	for _, l := range src.long {
+		facts = append(facts, l+" too long to carry")
 	}
 	v.Facts = strings.Join(facts, " · ")
 	return run, nil

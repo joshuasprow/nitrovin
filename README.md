@@ -170,10 +170,10 @@ Type or paste a part into the first lane, and drag or move the lanes to
 change who reads whom. Every figure opens its `/v1` and MCP request
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
-The VIN decoder is at `/?from.vin=`, and is `/` itself on a server with
-no inventory: drawn as the VIN's diagram. Type a VIN on the plate, 17
-cells under the six groups of a VIN (maker, vehicle, check digit, model
-year, plant, serial): each
+The VIN decoder is at `/?from.vin=`, and is `/` itself when neither the
+server nor your browser holds an inventory: drawn as the VIN's diagram.
+Type a VIN on the plate, 17 cells under the six groups of a VIN (maker,
+vehicle, check digit, model year, plant, serial): each
 group's card fills as its characters are typed, a partial VIN included.
 A whole VIN gets the check digit's verdict, with its arithmetic behind a
 button, the decoder's error codes in NHTSA's words, and a suggested VIN

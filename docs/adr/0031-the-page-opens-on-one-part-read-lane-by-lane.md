@@ -83,9 +83,10 @@ for `/` with no question of the plate's.
 - **A query decides which page `/` is.** A query that names nothing the
   plate reads (none, or only the landing's keys: `demo`, `source`, `file`,
   `row`, `lanes`, `f.…`, `pick.…`, `filter.…`, `vehicle`, `make`, `q`,
-  `page` and the like) is the landing's, when the server has an inventory
-  to open on: the Demo Yard, or a stock source, with a profile loaded. Any
-  other query, or a server with none, is the plate's, as ADR 0027 draws it.
+  `page` and the like) is the landing's, when the server or the browser
+  has an inventory to open on, with a profile loaded: the server's Demo
+  Yard or a stock source, or a visitor's file. Any other query is the
+  plate's, as ADR 0027 draws it, and so is `/` when neither has one.
   `/?from.vin=` is the plate with nothing on it.
 - **The worker rule.** On a server whose landing opens on its own
   inventory, the landing is the server's answer: it scores the server's
@@ -93,8 +94,11 @@ for `/` with no question of the plate's.
   (`file=`) it is the worker's, as that file's inventory page is, and so
   is a bare `/` once the browser holds an inventory file: it opens on that
   file, with the server's Demo Yard and the other files one press away.
-  On a server with no inventory of its own, `/` is the plate, and ADR
-  0027's worker rule holds for it unchanged.
+  On a server with no inventory of its own, ADR 0027's worker rule holds
+  for `/` unchanged: the server's answer is the plate, and a browser
+  holding a file draws `/` itself, which is the landing on the visitor's
+  inventory file when the browser holds one and a profile is loaded, and
+  the plate otherwise.
 - **What a visit costs.** The Demo Yard and the profiles cannot change
   while the server runs (ADR 0011), so its acceptance, the whole yard's
   and each vehicle's, is scored once, on first need, and every later `/`

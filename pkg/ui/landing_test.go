@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"html"
 	"io"
@@ -425,6 +427,47 @@ func TestLandingVehicles(t *testing.T) {
 	for _, c := range regexp.MustCompile(`<h3><a href="/\?vehicle=[^"]+">([^<]+)</a></h3>`).FindAllStringSubmatch(only, -1) {
 		if !strings.Contains(c[1], mk[2]) {
 			t.Errorf("%s lists %s", mk[1], c[1])
+		}
+	}
+}
+
+// TestLandingLongValue (#430): a cell longer than a lane may carry
+// (maxLaneValue) is left out of the form, so the page never draws a
+// form it then refuses: the lane says it is too long to carry, and the
+// form sent again answers 200.
+func TestLandingLongValue(t *testing.T) {
+	d := embedded(t)
+	_, l, h := seedBrowser(t, d, newDisk())
+	lines, err := csv.NewReader(bytes.NewReader(demoYardBytes(t))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.Index(lines[0], "Location")
+	lines[1][at] = strings.Repeat("x", 310)
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	if err := w.WriteAll(lines[:3]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.LoadInventory("long.csv", b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	body := get(t, h, "/?file=long.csv&row=0")
+	yard := laneOf(body, "yard")
+	if strings.Contains(yard, `name="f.location"`) || !strings.Contains(yard, "Location too long to carry") {
+		t.Fatalf("a 310-byte location: carried, or not said\n%s", yard)
+	}
+	// The form as a browser sends it again.
+	q := url.Values{}
+	for _, m := range regexp.MustCompile(`<input (?:type="hidden" )?(?:id="[^"]*" )?name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		q.Add(html.UnescapeString(m[1]), html.UnescapeString(m[2]))
+	}
+	if q.Get("file") != "long.csv" || q.Get("f.stock_number") == "" {
+		t.Fatalf("the form's fields: %v", q)
+	}
+	for _, target := range []string{"/?" + q.Encode(), lanesPath + "?" + q.Encode()} {
+		if status, _, page := response(t, h, "GET", target, nil); status != http.StatusOK {
+			t.Errorf("the form sent again to %.40s: %d\n%.400s", target, status, page)
 		}
 	}
 }

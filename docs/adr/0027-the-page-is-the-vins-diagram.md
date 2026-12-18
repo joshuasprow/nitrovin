@@ -272,4 +272,5 @@ lane by lane. The plate is reached from the landing's header (Decode a
 VIN, `/?from.vin=`; Find a part by number, `/?from.fitment.number=`), and
 from a vehicle's page (Its full decode). Every rule above still holds for
 those pages, the worker rule included; on a server with no inventory of
-its own, `/` is still the plate.
+its own, `/` is still the plate, unless the browser holds an inventory
+file and a profile is loaded, when the worker draws the landing on it.

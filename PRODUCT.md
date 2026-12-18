@@ -88,7 +88,8 @@ Success is:
   it is the landing: one part read lane by lane, each partner's ready
   count, and on the Demo Yard its vehicles (ADR 0031). The VIN plate is at
   `/?from.vin=` and part-number mode at `/?from.fitment.number=`, drawn as
-  ADR 0027 has them; on a server with no inventory, `/` is the plate.
+  ADR 0027 has them; with no inventory on the server or in the browser,
+  `/` is the plate.
 - The inventory input is on `/ui/inventory` and in the Vocabularies dialog:
   a visitor's own CSV, kept in the browser, the seed's Demo Yard and a
   deployer's stock sources, each scored there in a plain table a partner,
