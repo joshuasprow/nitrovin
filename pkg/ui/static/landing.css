@@ -222,10 +222,13 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 @media (min-width: 44rem) and (max-width: 63.99rem) {
   /* Two columns, read left to right, then on down: a tablet's portrait,
      a phone on its side. A lane beside the one before it takes the row's
-     arrow; one under it, the column's. */
+     arrow from it; one that starts a row reads the last of the row above,
+     which no straight arrow joins, so it takes none: its "Reads" line
+     says what it reads. */
   .lane-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.6rem; }
   .lane:nth-child(even)::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
   .lane:nth-child(even)::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
+  .lane:nth-child(odd)::before, .lane:nth-child(odd)::after { content: none; }
 }
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across. */

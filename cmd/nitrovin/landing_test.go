@@ -241,8 +241,16 @@ func TestLanding(t *testing.T) {
 				return err
 			})
 		}
+		// Enter (a phone's Search key) takes the focus to the first
+		// option shown; Down does the same.
+		first := `document.activeElement === document.querySelector('` + lane + ` .opt:not([hidden]) input[type=radio]')`
+		key("Enter", "Enter", 13, "\r")
+		if !eval[bool](tb, first) {
+			t.Fatal("Enter in the filter: the focus is not on the first option shown")
+		}
+		tb.do(chromedp.Focus(chromedp.CSS(lane + " input[data-filter]")))
 		key("ArrowDown", "ArrowDown", 40, "")
-		if !eval[bool](tb, `document.activeElement.matches('`+lane+` .opt:not([hidden]) input[type=radio]')`) {
+		if !eval[bool](tb, first) {
 			t.Fatal("Down in the filter: the focus is not on the first option shown")
 		}
 		key("ArrowDown", "ArrowDown", 40, "")

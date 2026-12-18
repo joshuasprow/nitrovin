@@ -78,7 +78,8 @@ One column, at most 80 rem wide, in this order:
 
 From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
-down; under it they stack. The partner cards are two columns from 44 rem
+down, an arrow only between a lane and the one beside it; under it they
+stack. The partner cards are two columns from 44 rem
 and three from 60 rem, in the lanes' order; from 60 rem a card whose fixes
 are open takes the whole row, its figures beside its fixes. Under 30 rem a
 fix's count sits above its words. Vehicle cards fill columns of at least
@@ -320,8 +321,8 @@ buttons are the keyboard's way, and the dragging movement's alternative
 (WCAG 2.5.7). After a move the focus stays on the moved lane's button. In
 a choice the arrow keys move the pick without redrawing; Go on with this
 pick, or Enter, sends it, and the focus returns to the choice. In a
-filter, Down goes to the first option shown, Escape clears it, and Enter
-(a phone's Search key) puts the keyboard away to show the options. A pick
+filter, Down and Enter (a phone's Search key) go to the first option
+shown, which also puts a phone's keyboard away, and Escape clears it. A pick
 made closes its choice. The source's fields fit their keyboards: a VIN or
 a code in capitals, with no correction or spelling; the year numeric. Every
 move and every change of a lane's readiness is said in a polite live

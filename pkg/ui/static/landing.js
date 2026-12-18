@@ -245,13 +245,18 @@
     const filter = e.target;
     if (!filter.matches("[data-filter]")) return;
     switch (e.key) {
-      case "Enter":
-        // The options are narrowed already: Enter sends nothing, and puts
-        // the keyboard away (a phone's Search key) to show them.
+      case "Enter": {
+        // The options are narrowed already: Enter (a phone's Search key)
+        // sends nothing and takes the focus to the first option shown,
+        // which also puts a phone's keyboard away; with none shown, it
+        // only puts the keyboard away.
         e.preventDefault();
         narrow(filter);
-        filter.blur();
+        const first = filter.closest("fieldset").querySelector(".opt:not([hidden]) input");
+        if (first) first.focus();
+        else filter.blur();
         break;
+      }
       case "ArrowDown": {
         const first = [...filter.closest("fieldset").querySelectorAll(".opt:not([hidden]) input")][0];
         if (first) {
