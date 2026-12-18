@@ -164,6 +164,14 @@ func TestWorkerInventory(t *testing.T) {
 	}
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
 	tb.wait(`.choices a[href="/?demo=demo-yard"][aria-current]`)
+	// A link naming the file with a key the landing does not read, a
+	// tracker's, stays in the browser: the worker drops the key, and the
+	// server never sees the request (checked with the rest below).
+	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv&utm_source=y"))
+	tb.wait("#columns")
+	if at := tb.at(); !strings.HasPrefix(at, "/?file=my-yard.csv") || strings.Contains(at, "utm_source") {
+		t.Errorf("/?file=my-yard.csv&utm_source=y: at %s; want /?file=my-yard.csv", at)
+	}
 	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv"))
 	tb.wait("#columns")
 	header := eval[[]string](tb, `[...document.querySelectorAll(".cols .col-h")].map(l => l.textContent)`)

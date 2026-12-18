@@ -313,7 +313,11 @@ self.addEventListener('fetch', (e) => {
   }
   const keys = [...url.searchParams.keys()];
   const landing = (url.pathname === PAGE && keys.every(landingKey)) || LANDING_PATHS.includes(url.pathname);
-  if (KEPT.includes(url.pathname) || (landing && url.searchParams.has('file'))) {
+  // A request naming a visitor's file stays here whatever else its query
+  // holds (a tracker's key, say): the module drops what the landing does
+  // not read, and the file's name never reaches the server.
+  const names = (url.pathname === PAGE || LANDING_PATHS.includes(url.pathname)) && url.searchParams.has('file');
+  if (KEPT.includes(url.pathname) || names) {
     e.respondWith(kept(e.request, () => serve(e.request)));
     return;
   }
