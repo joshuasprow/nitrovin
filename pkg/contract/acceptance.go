@@ -921,6 +921,7 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 		chunk := make([]*scoringRow, len(rows))
 		for i := range rows {
 			chunk[i] = a.stockRow(info.Name, n+i, &rows[i], spine)
+			chunk[i].yard = info.Holds == stock.Yard
 			if t := rows[i].AsOf; t != "" && (oldest == "" || t < oldest) {
 				oldest = t
 			}
@@ -995,6 +996,9 @@ type scoringRow struct {
 	// partTypes are a stock row's own, on partSpine.
 	partTypes []string
 	partSpine string
+	// yard is true for a row of a stock source that holds a yard: a
+	// vehicle, not a pulled part, judged by vehicle rules alone (#460).
+	yard bool
 	// decoded is the row's vehicle by its source's decode or its VIN,
 	// nil for none; noModel is true for a VIN that decodes to no
 	// vehicle. vehicle is a stock row's catalog vehicle; year is its
@@ -1303,7 +1307,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 	placeholder := false
 	for i := range sp.p.Rules {
 		rule := &sp.p.Rules[i]
-		if !priced && namesPrice(rule) {
+		if !priced && namesPrice(rule) || r.yard && !vehicleRule(rule) {
 			continue
 		}
 		hit := AcceptanceRuleHit{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix}
@@ -1399,6 +1403,27 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		v.Part = got.names
 	}
 	return v, nil
+}
+
+// vehicleFields are the row fields about the vehicle alone.
+var vehicleFields = []string{"vin", "vehicle", "year"}
+
+// vehicleRule reports whether rule r is about the vehicle alone, so it
+// judges a yard's row (#460): an unmapped-vehicle rule, or a rule of any
+// other kind whose every field is a vehicle field (a one-of of vin and
+// vehicle, a required vin, a placeholder year), and in either case
+// without part_types, since a yard's row has no part for a scope to read.
+func vehicleRule(r *vocab.Rule) bool {
+	if r.PartTypes != nil {
+		return false
+	}
+	if r.Kind == vocab.RuleUnmappedVehicle {
+		return true
+	}
+	if !slices.Contains(vehicleFields, r.Field) {
+		return false
+	}
+	return !slices.ContainsFunc(r.Fields, func(f string) bool { return !slices.Contains(vehicleFields, f) })
 }
 
 // count adds v, a row of the answer's source src, to sp's tallies.

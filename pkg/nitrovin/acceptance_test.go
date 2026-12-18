@@ -748,3 +748,66 @@ func TestAcceptanceVehicle(t *testing.T) {
 		}
 	}
 }
+
+// TestAcceptanceYard: a yard source's rows are vehicles, judged by a
+// profile's vehicle rules alone (#460). Under a profile with grade, price,
+// side and part-type rules, a yard row whose vehicle maps is accepted and
+// one whose vehicle does not is dropped by unmapped-vehicle alone; the
+// same rows from a shelf are judged by every rule, as before.
+func TestAcceptanceYard(t *testing.T) {
+	dir := t.TempDir()
+	for name, lines := range map[string][]string{
+		"probe-tv": {
+			`{"format":1,"kind":"vocabulary","name":"probe-tv","version":"1","subject":"vehicle","fields":["make","model"]}`,
+			`{"entry":{"make":"Chevrolet","model":"Silverado early"},"mappings":[{"model":1850,"first":2005,"last":2009}]}`,
+			`{"entry":{"make":"Dodge","model":"Ram"},"mappings":[{"model":1938}]}`,
+		},
+		"probe-parts": {
+			`{"format":1,"kind":"profile","name":"probe-parts","version":"1","vehicles":{"name":"probe-tv"},"parts":{"name":"listing"}}`,
+			`{"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part."}`,
+			`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}`,
+			`{"rule":"placeholder","field":"price","values":["99999"],"reason":"placeholder-price","fix":"Replace the placeholder price."}`,
+			`{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}`,
+			`{"rule":"one-of","fields":["vin","vehicle"],"field":"vin","reason":"no-vehicle","fix":"Give the vehicle's VIN or its vehicle."}`,
+			`{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-vehicle","fix":"Map the vehicle in probe-tv."}`,
+			`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-category","fix":"Map the part code."}`,
+		},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tr.Close)
+	const ram, silverado = "1D7RV1GT5AS123456", "1GCVKREC6EZ123456"
+	rows := []stock.Row{{ID: "V-1", VIN: ram}, {ID: "V-2", VIN: silverado}}
+	addStock(tr,
+		paged{failing: failing{name: "yard", holds: stock.Yard}, pages: [][]stock.Row{rows}},
+		paged{failing: failing{name: "shelf", holds: stock.Shelf}, pages: [][]stock.Row{rows}})
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{"yard", "shelf"}, Profiles: []string{"probe-parts"}, Vocabularies: map[string]string{"part_code": "listing"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	var got []string
+	for _, r := range a.Rows {
+		v := r.Verdicts[0]
+		got = append(got, strings.Join(strings.Fields(r.Source+" "+r.ID+" "+v.Verdict+" "+hits(v.Reasons)+" "+hits(v.Undecided)), " "))
+	}
+	want := []string{
+		"yard V-1 accepted",
+		"yard V-2 dropped unmapped-vehicle",
+		"shelf V-1 dropped no-grade no-price no-side:no-part-type unmapped-category:no-field",
+		"shelf V-2 dropped no-grade no-price unmapped-vehicle no-side:no-part-type unmapped-category:no-field",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("verdicts\n%q\nwant\n%q", got, want)
+	}
+}

@@ -232,6 +232,26 @@ with, is still to be built ("What the page reads", above).
 - **A row field per vehicle field**, `vehicle.make` and `vehicle.model`.
   The row's fields would no longer be a fixed set a profile names.
 
+## Amendment (2026-12-17): a yard source's rows are judged as vehicles
+
+Acceptance scores "a yard's inventory" against a partner's terms, and
+assumed every row is a part. A stock source that holds a yard lists
+vehicles: a stock number and a VIN, no part code, grade, price or side.
+Every part rule dropped them, or left them undecided for want of a part
+type ([#460](https://github.com/joshuasprow/nitrovin/issues/460)).
+
+- **A yard source's rows are judged by vehicle rules alone:**
+  `unmapped-vehicle`, and a rule of any other kind whose fields are all
+  vehicle fields (`vin`, `vehicle`, `year`): a `one-of` of `vin` and
+  `vehicle`, a `required` VIN, a `placeholder` year. A rule scoped by
+  `part_types` is a part rule, since a vehicle has no part for its scope
+  to read. Every other rule is skipped, as a price rule is on an unpriced
+  source.
+- **Rows stay rows.** A shelf source, a CSV and the request's own rows
+  are judged by every rule, as before: a yard's export read as rows is
+  the yard's parts as it writes them, and the format says nothing of
+  what a row is. The Demo Yard is such rows and scores as it did.
+
 ## Amendment (2026-12-17): ADR 0031 supersedes the scoreboard
 
 The scoreboard's variants (#430) were built and sent back: the tags were

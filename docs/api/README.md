@@ -1581,6 +1581,11 @@ Its rows have no dollars, absent rather than $0, and no rule on price
 (`field` price, or price among `fields`) is scored for them, since the
 partner cannot judge a price there; each profile's `sources` lists those
 rules' reasons in `not_scored` for that source.
+A stock source that holds a **yard** lists vehicles, not pulled parts: its
+rows are judged only by the rules about the vehicle alone,
+`unmapped-vehicle` and any rule whose `field` and `fields` are all `vin`,
+`vehicle` or `year`, none of them scoped by `part_types`; a shelf source,
+and the request's own rows, are judged by every rule.
 
 **The scoreboard**, one per profile in `profiles`, is always over every
 row scored, whatever the page:
