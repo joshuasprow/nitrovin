@@ -685,7 +685,7 @@ say how an acceptance reads its rows' vehicles
 | `acceptance_vehicle` | A row's vehicle, to a partner's vehicle rules |
 | --- | --- |
 | `catalog`, the default | its VIN, else its catalog vehicle and year, else its `vehicle` field |
-| `vin` | its VIN, else its `vehicle` field, never its catalog vehicle: a row with neither is undecided, `no-field` |
+| `vin` | its VIN, else its `vehicle` field, never its catalog vehicle: a row with neither is undecided, `no-field`. The catalog year goes too, for part rules as well: a row with no VIN and no `year` field has no model year, so a part mapping bounded by years reads year unconfirmed for it |
 
 It changes only an acceptance ([Acceptance](api/README.md#acceptance-acceptance)):
 a fit and `stocked` match the row by its catalog vehicle as before, and a

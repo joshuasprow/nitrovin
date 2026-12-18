@@ -279,7 +279,10 @@ judged the part by a vehicle it may not fit
 - **The shelf's header says which.** `acceptance_vehicle` is `catalog`,
   the default and the order above, or `vin`: its VIN, else its `vehicle`,
   never its catalog vehicle and year. A row with neither is undecided,
-  `no-field`, as a row with no vehicle at all is. A connector's header
+  `no-field`, as a row with no vehicle at all is. The catalog year goes
+  with the catalog vehicle, for part rules too: a row with no VIN and no
+  `year` field has no model year, so a part mapping bounded by years
+  reads year unconfirmed for it. A connector's header
   says it the same way. It is a string, not a boolean, so a later way of
   reading a shelf's vehicles is a new value, not a second member.
 - **Only an acceptance reads it.** A fit and `stocked` match the row by
