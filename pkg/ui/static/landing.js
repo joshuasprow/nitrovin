@@ -33,7 +33,9 @@
 // The fix lists: the one opened last is the address's fragment, replaced
 // in place, so Back from one of its example parts reopens it, before the
 // browser restores the scroll, from the back/forward cache or not; a link
-// to the fragment opens it too.
+// to the fragment opens it too. The first card's list is open from the
+// markup: the toggle that fires for it at load is no visitor's, and
+// leaves the address alone.
 (() => {
   const lists = document.querySelectorAll("details.why-not[id]");
   if (!lists.length) return;
@@ -46,7 +48,10 @@
   addEventListener("hashchange", open);
   addEventListener("popstate", open);
   for (const d of lists) {
+    let was = d.open;
     d.addEventListener("toggle", () => {
+      if (d.open === was) return;
+      was = d.open;
       const at = decodeURIComponent(location.hash.slice(1));
       if (d.open && at !== d.id) history.replaceState(history.state, "", "#" + d.id);
       if (!d.open && at === d.id) history.replaceState(history.state, "", location.pathname + location.search);

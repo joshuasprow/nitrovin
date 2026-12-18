@@ -1621,8 +1621,10 @@ row scored, whatever the page:
 then each stock source, kind `file` or `live`, with its `version`,
 `as_of`, `priced`, how many `rows` were scored, and its `status`),
 `rows` (the page: each row's `source` for a stock row, its index `row`
-in its source, a stock row's `id`, its `fields` as read, its
-`problems`, and its `verdicts` in `profiles` order), `total`, `next`
+in its source, a stock row's `id`, its `fields` as read, a stock row's
+catalog `vehicle` (its vehicle vocabulary entry, by field) and `year`
+when it names them, its `problems`, and its `verdicts` in `profiles`
+order), `total`, `next`
 (absent on the last page and with `limit` 0), and what it was computed
 from: `vocabularies`, every file read, profiles among them, by name with
 its version, the same wherever it was loaded; `now`, `data_month` and

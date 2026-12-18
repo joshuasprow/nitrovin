@@ -291,8 +291,69 @@ type cardPartner struct {
 	Name         string
 	Pos          int
 	Ready, Total int
-	Dots         []string
-	Fig          *yardFig
+	// Dots are its parts, a dot each, which its score and dots open as a
+	// list by name (PartsID); Fig is its request, behind { }.
+	Dots    []partDot
+	PartsID string
+	Fig     *yardFig
+}
+
+// partDot is one part of a vehicle for one partner: its name, its
+// verdict, the state in words and why, a fix or what is not known.
+type partDot struct {
+	Part, Verdict, State, Why string
+}
+
+// newDots are rows' parts for profile i, each named by name.
+func newDots(rows []contract.AcceptanceRowResult, i int, name func(ri int, r contract.AcceptanceRowResult) string) []partDot {
+	out := make([]partDot, 0, len(rows))
+	for ri, r := range rows {
+		v := r.Verdicts[i]
+		d := partDot{Part: name(ri, r), Verdict: v.Verdict}
+		switch v.Verdict {
+		case contract.VerdictAccepted:
+			d.State = "Ready"
+		case contract.VerdictDropped:
+			d.State, d.Why = "After a fix", v.Reasons[0].Fix
+			if n := len(v.Reasons) - 1; n > 0 {
+				d.Why += " (and " + strconv.Itoa(n) + " more)"
+			}
+		default:
+			first := v.Undecided[0]
+			w := undecidedWords(first.Reason, first.Fix, first.Why, first.Field)
+			d.State, d.Why = "Can't tell yet", strings.TrimSpace(w.Fix+" "+w.Why)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// stockPartName is a stock row's part in words, from its fields: its
+// stock number, else its part code or interchange number.
+func stockPartName(r contract.AcceptanceRowResult) string {
+	return cmp.Or(r.Fields["stock_number"], r.Fields["part_code"], r.Fields["interchange"], "Row "+strconv.Itoa(r.Row))
+}
+
+// withoutPartners is a with the profiles skip names left out, of its
+// scoreboards and of each row's verdicts alike.
+func withoutPartners(a contract.Acceptance, skip map[string]string) contract.Acceptance {
+	if len(skip) == 0 {
+		return a
+	}
+	keep := func(p string) bool { _, ok := skip[p]; return !ok }
+	out := a
+	out.Profiles = nil
+	for _, p := range a.Profiles {
+		if keep(p.Name) {
+			out.Profiles = append(out.Profiles, p)
+		}
+	}
+	out.Rows = make([]contract.AcceptanceRowResult, len(a.Rows))
+	for i, r := range a.Rows {
+		r.Verdicts = slices.DeleteFunc(slices.Clone(r.Verdicts), func(v contract.AcceptanceVerdict) bool { return !keep(v.Profile) })
+		out.Rows[i] = r
+	}
+	return out
 }
 
 // makeChip is one make of the filter, the vehicles of it, and whether
@@ -378,17 +439,20 @@ type vehicleSet struct {
 	card   func(g *yardGroup) (vehicleCard, error)
 	noVIN  string
 	order  []string
+	// skip are the partners that cannot read the inventory
+	// (unreadPartners): no card has a row for them.
+	skip map[string]string
 }
 
 // yardVehicles are the Demo Yard's vehicles, each card scored once.
-func (h *Handler) yardVehicles(r *http.Request) (*vehicleSet, error) {
+func (h *Handler) yardVehicles(r *http.Request, skip map[string]string) (*vehicleSet, error) {
 	y, err := h.theYard()
 	if err != nil {
 		return nil, err
 	}
 	figs := &yardFigs{origin: requestOrigin(r)}
-	return &vehicleSet{groups: y.groups, names: y.names, base: url.Values{}, noVIN: vehicleHref(noVIN), card: func(g *yardGroup) (vehicleCard, error) {
-		return h.card(r, y, y.names, figs, g)
+	return &vehicleSet{groups: y.groups, names: y.names, base: url.Values{}, noVIN: vehicleHref(noVIN), skip: skip, card: func(g *yardGroup) (vehicleCard, error) {
+		return h.card(r, y, y.names, figs, g, skip)
 	}}, nil
 }
 
@@ -398,7 +462,7 @@ func (h *Handler) yardVehicles(r *http.Request) (*vehicleSet, error) {
 // fields sent as rows through the source's vocabularies; its commands
 // fetch that request from stockRequestPath, so the page carries no body.
 // A card opens its VIN in the lanes.
-func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockScore, specs []*laneSpec) (*vehicleSet, error) {
+func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockScore, specs []*laneSpec, skip map[string]string) (*vehicleSet, error) {
 	set := &vehicleSet{base: url.Values{}}
 	for k, v := range input.query {
 		set.base[k] = v
@@ -417,11 +481,13 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		return nil, err
 	}
 	figs := &yardFigs{origin: requestOrigin(r)}
+	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
 		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
 		if err != nil {
 			return vehicleCard{}, err
 		}
+		a = withoutPartners(a, set.skip)
 		n := set.names[g.Key]
 		// The card opens the vehicle's first part in the lanes, by its
 		// fields: a VIN alone is no part.
@@ -429,12 +495,11 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(v.rows[0]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
 		for i, p := range a.Profiles {
 			cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
-			for _, row := range a.Rows {
-				cp.Dots = append(cp.Dots, row.Verdicts[i].Verdict)
-			}
+			cp.Dots = newDots(a.Rows, i, func(_ int, r contract.AcceptanceRowResult) string { return stockPartName(r) })
 			jq := profileJQ(p.Name) + " | .parts | {accepted, total}"
 			cp.Fig = figs.addAt(stockRequestHref(input, g.VIN), "Parts of this "+n.Label+" ready for "+p.Name, jq, map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
 			cp.Fig.Curl, cp.Fig.MCP = figs.commands(cp.Fig.Body, jq)
+			cp.PartsID = cp.Fig.ID + "-parts"
 			c.Partners = append(c.Partners, cp)
 		}
 		return c, nil
@@ -490,7 +555,7 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	// are; the key names each number once.
 	pos := func(name string) int { return slices.Index(set.order, name) + 1 }
 	for _, id := range set.order {
-		if id != yardLane {
+		if _, skipped := set.skip[id]; id != yardLane && !skipped {
 			vv.Lanes = append(vv.Lanes, laneKey{id, pos(id)})
 		}
 	}
@@ -549,24 +614,25 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 }
 
 // card scores g's rows and draws its card.
-func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedName, figs *yardFigs, g *yardGroup) (vehicleCard, error) {
+func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedName, figs *yardFigs, g *yardGroup, skip map[string]string) (vehicleCard, error) {
 	ys, err := h.theYardScore()
 	if err != nil {
 		return vehicleCard{}, err
 	}
-	a := ys.groups[g.Key]
+	a := withoutPartners(ys.groups[g.Key], skip)
 	n := names[g.Key]
 	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(g.Key), Parts: len(g.Rows)}
 	for i, p := range a.Profiles {
 		cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
-		for _, row := range a.Rows {
-			cp.Dots = append(cp.Dots, row.Verdicts[i].Verdict)
-		}
+		cp.Dots = newDots(a.Rows, i, func(ri int, _ contract.AcceptanceRowResult) string {
+			return cmp.Or(y.parts[g.Rows[ri]], "A part with no name")
+		})
 		what := "Parts of this " + n.Label + " ready for " + p.Name
 		if g.VIN == "" {
 			what = "Parts with no VIN ready for " + p.Name
 		}
 		cp.Fig = figs.add(what, g.Key, profileJQ(p.Name)+" | .parts | {accepted, total}", map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
+		cp.PartsID = cp.Fig.ID + "-parts"
 		c.Partners = append(c.Partners, cp)
 	}
 	return c, nil
@@ -701,9 +767,19 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	a := ys.groups[key]
+	// A partner that cannot read the yard is in no count of its own.
+	demo, err := h.landingDemo(demoYard)
+	if err != nil {
+		return view{}, err
+	}
+	specs, err := h.laneSpecs(demo, ys.answer.Profiles)
+	if err != nil {
+		return view{}, err
+	}
+	skip := unreadPartners(specs)
+	a := withoutPartners(ys.groups[key], skip)
 	info := h.info()
-	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, g)
+	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, g, skip)
 	if err != nil {
 		return view{}, err
 	}
@@ -761,7 +837,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			}
 		}
 		ready := true
-		for vi, v := range row.Verdicts {
+		for _, v := range row.Verdicts {
 			cell := partCell{Partner: v.Profile, Verdict: v.Verdict}
 			what := pr.Word
 			if pr.Stock != "" {
@@ -809,7 +885,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 					fp.Parts = append(fp.Parts, pr.Word)
 				}
 			}
-			cell.Fig = figs.add(what+" for "+v.Profile, key, ".rows["+strconv.Itoa(ri)+"].verdicts["+strconv.Itoa(vi)+"] | {profile, verdict, part, reasons: [.reasons[].fix], undecided: [.undecided[].fix]}",
+			cell.Fig = figs.add(what+" for "+v.Profile, key, ".rows["+strconv.Itoa(ri)+"].verdicts[] | select(.profile == "+strconv.Quote(v.Profile)+") | {profile, verdict, part, reasons: [.reasons[].fix], undecided: [.undecided[].fix]}",
 				verdictSummary(v))
 			pr.Cells = append(pr.Cells, cell)
 		}
@@ -825,8 +901,17 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		}
 		p.Parts = append(p.Parts, pr)
 	}
+	every := `.verdicts[]`
+	if len(skip) > 0 {
+		// Only the partners that read the yard count.
+		quoted := make([]string, len(a.Profiles))
+		for i, pr := range a.Profiles {
+			quoted[i] = strconv.Quote(pr.Name)
+		}
+		every = `.verdicts[] | select(.profile | IN(` + strings.Join(quoted, ", ") + `))`
+	}
 	p.ReadyAllFig = figs.add("Parts of "+label+" ready for every partner", key,
-		`[.rows[] | select(all(.verdicts[]; .verdict == "accepted"))] | length`, p.ReadyAll)
+		`[.rows[] | select(all(`+every+`; .verdict == "accepted"))] | length`, p.ReadyAll)
 
 	group := func(m map[fixKey]*fixPartner, order []fixKey, und bool) []fixItem {
 		var out []fixItem

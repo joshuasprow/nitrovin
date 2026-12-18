@@ -498,9 +498,13 @@ func TestLandingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago data-age-ms="0"><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time><span class="stale-t" hidden>, may have changed</span></span> · 1.2 s</p>`
+	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago data-age-ms="0"><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time><span class="stale-t" hidden>, may have changed</span></span> · 1.2 s`
 	if !strings.Contains(body, took) {
 		t.Errorf("the scored source does not say how long it took:\n%s", body)
+	}
+	// Beside it, the time the source says its rows are as of.
+	if !strings.Contains(body, took+` · <span class="as-of">the source&#8217;s data as of <time datetime="2026-11-12">12 November 2026</time></span></p>`) {
+		t.Error("the scored source does not say what its data is as of")
 	}
 	for _, m := range regexp.MustCompile(`<a href="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		if u, err := url.Parse(html.UnescapeString(m[1])); err == nil && u.Query().Has(scoreParam) {
@@ -867,9 +871,14 @@ func TestLibraryLanding(t *testing.T) {
 	if !strings.Contains(mine, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`) {
 		t.Error("the landing does not name the file")
 	}
-	// Nothing on it sends the file, or its name, to the server.
-	if strings.Contains(mine, landingRequestPath) {
+	// Nothing on it sends the file, or its name, to the server: its
+	// request.json is the worker's, saved by the visitor, and a command
+	// sends only the file the visitor saved.
+	if regexp.MustCompile(`curl[^<]*(my-yard|` + regexp.QuoteMeta(landingRequestPath) + `)`).MatchString(mine) {
 		t.Error("the file's landing offers a command that sends the file to the server")
+	}
+	if !strings.Contains(mine, `<a href="`+landingRequestPath+`?file=my-yard.csv" download="request.json">save request.json</a>`) || !strings.Contains(mine, "--data-binary @request.json") {
+		t.Error("the file's landing offers no request body built from its rows")
 	}
 	// A bare / in the browser opens on the visitor's file, with the
 	// server's Demo Yard a press away.
@@ -1056,8 +1065,13 @@ func TestLandingLanesShown(t *testing.T) {
 	if !strings.Contains(body, `Add a partner <span class="n-badge">4<span class="vh"> not shown</span></span>`) {
 		t.Error("Add a partner does not count the partners not shown")
 	}
-	if n := strings.Count(body, `class="show-lane"`); n != 7 {
-		t.Errorf("%d cards with Show in lanes; want all 7", n)
+	// The partner on another spine reads none of the yard: it is no
+	// card, but said apart, with why.
+	if n := strings.Count(body, `class="show-lane"`); n != 6 {
+		t.Errorf("%d cards with Show in lanes; want the 6 that read the yard", n)
+	}
+	if !strings.Contains(body, `<li data-partner="demo-aa-other-spine"><span class="code">demo-aa-other-spine</span>`) || strings.Contains(body, `<h3 id="p0-h" class="code">demo-aa-other-spine</h3>`) {
+		t.Error("the partner on another spine is not said apart as one that can't read the inventory")
 	}
 	if !strings.Contains(body, `data-add="demo-interchange" hidden>`) || !strings.Contains(body, `data-add="demo-ymm-marketplace">`) {
 		t.Error("Show in lanes is not hidden for a partner with a lane alone")

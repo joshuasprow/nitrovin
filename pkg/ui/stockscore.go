@@ -39,8 +39,12 @@ type keptScores struct {
 // long it took, the profiles' scoreboards, the first page of its rows,
 // and its rows with a VIN by vehicle, compactly.
 type stockScore struct {
-	at       time.Time
-	took     time.Duration
+	at   time.Time
+	took time.Duration
+	// asOf is the time the source says its rows are as of (a file's own,
+	// or its oldest row's, a connector's as_of column), "" when it says
+	// none.
+	asOf     string
 	profiles []contract.AcceptanceProfile
 	total    int
 	rows     []contract.AcceptanceRowResult
@@ -161,6 +165,12 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
 	}
 	s.profiles, s.total, s.at, s.took = a.Profiles, a.Total, h.now(), h.now().Sub(start)
+	for _, src := range a.Sources {
+		if src.Kind != "rows" && src.AsOf != "" {
+			s.asOf = src.AsOf
+			break
+		}
+	}
 	h.kept.put(input.query.Encode(), s)
 	return s, nil
 }

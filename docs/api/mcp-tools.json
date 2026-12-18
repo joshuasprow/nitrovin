@@ -4372,6 +4372,18 @@
                 },
                 "description": "The row's fields as read: strings, a number as its literal."
               },
+              "vehicle": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "A stock row's catalog vehicle, the entry of the catalog's vehicle vocabulary the row names, by field; absent for a row that names none, for a catalog whose vehicles are vpic, and for the request's own rows."
+              },
+              "year": {
+                "type": "integer",
+                "description": "A stock row's model year, when it names one; absent for the request's own rows."
+              },
               "problems": {
                 "type": "array",
                 "minItems": 1,

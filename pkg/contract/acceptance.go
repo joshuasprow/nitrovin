@@ -564,8 +564,13 @@ type AcceptanceRowResult struct {
 	// /rows/<row>.
 	Row int `json:"row"`
 	// ID is a stock row's own id.
-	ID       string              `json:"id,omitempty"`
-	Fields   map[string]string   `json:"fields"`
+	ID     string            `json:"id,omitempty"`
+	Fields map[string]string `json:"fields"`
+	// Vehicle and Year are a stock row's catalog vehicle, its entry of
+	// the catalog's vehicle vocabulary by field, and its model year, when
+	// it names them; absent for the request's own rows.
+	Vehicle  map[string]string   `json:"vehicle,omitempty"`
+	Year     *int                `json:"year,omitempty"`
 	Problems []AcceptanceProblem `json:"problems,omitempty"`
 	// Verdicts are in the answer's Profiles order.
 	Verdicts []AcceptanceVerdict `json:"verdicts"`
@@ -1351,6 +1356,14 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		var res *AcceptanceRowResult
 		if page {
 			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles))}
+			if r.source != "" {
+				// A stock row's catalog vehicle and year, which no field
+				// of its own holds.
+				if r.vehicle != nil && len(r.vehicle.Entry) > 0 {
+					res.Vehicle = r.vehicle.Entry
+				}
+				res.Year = r.year
+			}
 		}
 		for _, sp := range a.profiles {
 			v, err := a.verdict(r, sp, priced, page)

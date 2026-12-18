@@ -278,3 +278,35 @@ Six partners squeezed a row of lanes at 1280 px until names broke mid-word
   to two lines with a "more".
 - **Considered:** shrinking the lanes to fit (names broke mid-word), and wrapping them in rows
   (a lane would no longer sit beside the one it reads).
+
+## Amendment (2026-12-18): one fix-first list, a vehicle's parts by name, and commands by partner name
+
+A hallway test found no single "do this first" across partners, a vehicle's score opening JSON
+instead of its parts, and API hints that picked a partner by its place in `profiles`
+([#488](https://github.com/joshuasprow/nitrovin/issues/488)).
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **Fix first.** Above the partner cards, one list across every partner that reads the
+  inventory: the fixes in the yard's own records first, a fix several partners share counted
+  once and naming each partner with its own count, then the fixes only a partner can make (they
+  name a list it keeps), grouped by partner. Each list is sorted by the dollars a fix unlocks,
+  then its parts; every count is a card's own (`reasons[].parts`), so the page still sums
+  nothing. A card's own list stays, biggest first, open on the first card.
+- **A partner that cannot read the inventory is in no count.** One whose part list is on
+  another spine than every list the yard reads is no card, no vehicle row and no part of a
+  headline or of Fix first; it is named apart, with why in one line.
+- **A vehicle's score opens its parts.** A partner's dots and score are one button that lists
+  the vehicle's parts by name, each with its state and its fix or why; a dot carries its part's
+  name for a screen reader. The request is behind `{ }`.
+- **Commands select a partner by name.** Every path reads
+  `.profiles[] | select(.name == "…")`. A partner card's API call holds the request's commands,
+  whose jq prints the card's ready figure; on a visitor's file the request body is built by the
+  worker in the browser and saved by the visitor, and no command is run by the page.
+- **A stock part opens with what it was judged by.** `/v1/acceptance` echoes a stock row's
+  catalog `vehicle` and `year` (additive), so a part without a VIN opens in the lanes with them;
+  a scored source says what its data is as of.
+- **Removed:** Developers' "Run it" button inside a card's API call (the card holds the
+  commands), and the 32 px figure button in a vehicle's dot row (the row's one button is 44 px).
+- **Considered:** summing a shared fix's parts across partners (a part would count once a
+  partner), and a fix-first list with the cards' own lists dropped (a partner's owner reads only
+  that partner's).
