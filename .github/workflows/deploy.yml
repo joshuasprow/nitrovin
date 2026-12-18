@@ -13,6 +13,9 @@
 #   validate (and a plan, once the bootstrap's secrets exist), the Worker's
 #   types, and the Worker under wrangler dev on a container built from the
 #   pull request (worker/dev-test.sh).
+# - report-failure, when deploy or drift fails: opens the issue "Deploy failed:
+#   nitrovin.app", or comments on the open one, and mentions whoever started
+#   the run. A pull request's check reports on the pull request alone.
 #
 # Secrets: CLOUDFLARE_API_TOKEN (terraform/token's CI token), R2_ACCESS_KEY_ID
 # and R2_SECRET_ACCESS_KEY (the state bucket). Variable: CLOUDFLARE_ACCOUNT_ID;
@@ -221,3 +224,37 @@ jobs:
           set -e
           [[ $code == 2 ]] && echo "::error::drift: nitrovin.app differs from deploy/cloudflare/terraform; apply it or change the code"
           exit "$code"
+
+  # One open issue per environment: a repeat failure comments on it. Closed
+  # by hand once nitrovin.app serves a good release.
+  report-failure:
+    needs: [check, deploy, drift]
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the deploy-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+          ACTOR: ${{ github.actor }}
+          RESULTS: "deploy: ${{ needs.deploy.result }}, drift: ${{ needs.drift.result }}"
+        run: |
+          title="Deploy failed: nitrovin.app"
+          body="$(printf '%s\n' \
+            "[Deploy run]($RUN_URL) (${GITHUB_EVENT_NAME}${TAG:+, $TAG}) failed." \
+            "" \
+            "Jobs: $RESULTS." \
+            "" \
+            "Started by @$ACTOR. Close this issue once nitrovin.app serves a good release.")"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number,title |
+            jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')"
+          if [[ -n $number ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

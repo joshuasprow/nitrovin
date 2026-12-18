@@ -129,7 +129,7 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 - [docs/api/README.md](docs/api/README.md) and its schemas: the `/v1` contract, additive only. Edit it **first**, in the same PR. `cmd/nitrovin/openapi.json` and `cmd/nitrovin/mcp-tools.json` are generated copies of it, and tests fail when they drift.
 - [docs/parity.md](docs/parity.md), [docs/deviations/README.md](docs/deviations/README.md): the parity gate, and how to register a deviation class.
 - [docs/vocabularies.md](docs/vocabularies.md): the vocabulary, catalog and stock formats.
-- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys.
+- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys. Their failures open issues ([Releases and Deploys: Don't Watch Them](#releases-and-deploys-dont-watch-them)).
   - **Merging to `main` deploys nothing.** A pushed `v*` tag runs `Release`, and a green `Release` runs `Deploy` (nitrovin.app). `Deploy` also runs by hand from `main`, given an existing tag.
   - **Cutting a release:**
     1. Wait for `Tests` to pass on `main`'s head.
@@ -137,6 +137,24 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 
     `Release` takes about 18 minutes. Tags are never moved or reused, and every v0 tag is a prerelease (ADR 0007). The monthly refresh cuts its own patch tags. If a release goes red, follow CONTRIBUTING's "When a release is red".
   - **Downstream contract:** deployers run `cosign verify` against `release.yml@refs/tags/vX`, and require `/v1/info`'s `decoder_version` to equal the tag exactly. The version comes from Go's VCS stamp, so a dirty tree reports `+dirty`. Each of these breaks every pinned deploy: renaming `release.yml`, changing the signing identity or the tag format, or shipping a `+dirty` or `+meta` version.
+
+## Releases and Deploys: Don't Watch Them
+
+Agents don't watch `Release` or `Deploy` runs. A failure reports itself as an issue, and mentions whoever started the run:
+
+- `Release`'s publishing job fails: "Release failed: vX.Y.Z", one per tag. A retry of the same tag comments there.
+- `Deploy`'s deploy or weekly drift check fails: "Deploy failed: nitrovin.app", one at a time. A repeat comments there.
+- The refresh keeps its own "Refresh <month> is red".
+
+After pushing a tag, report the release as *started*, not shipped, and stop: no `gh run watch`, no `gh pr checks --watch`, no poll loop on `gh run list`, and no `wait` on one. Watch only when the user asks for the result, or when the next step needs the release published or live on nitrovin.app. Then run `gh run watch <id> --exit-status` as a background job, and keep working until it reports. Close an issue once the release is whole or nitrovin.app serves a good release.
+
+`main` requires no checks, and auto-merge is off. Every pull request workflow runs on its own `paths`, so no single check runs on every pull request.
+
+At the start of a session, look for open failures and fix each one, or report it:
+
+```sh
+gh issue list --search 'in:title "Deploy failed" OR in:title "Release failed" OR in:title "is red"' --json number,title
+```
 
 ## Design Changes
 
