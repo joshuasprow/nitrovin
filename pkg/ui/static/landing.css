@@ -118,9 +118,20 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 }
 .lane.is-source .grip:hover { background: var(--bg); }
 .who { min-width: 0; }
-.who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: anywhere; }
+/* A partner's name breaks only at its own hyphens, never mid-word. */
+.who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: normal; hyphens: manual; }
 .who .name.code { letter-spacing: -.035em; }
 .who .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
+/* A long description shows two lines, and more opens the rest; without
+   the script it shows whole. A media query, so the first paint is the
+   last. */
+.who .kind.is-long { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.lane.kind-open .who .kind.is-long { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+.lp button.kind-more { display: inline-flex; align-items: center; min-height: 44px; margin: -.5rem 0 -.6rem; padding: 0 .1rem; border: 0; background: none; color: var(--accent); font: 600 var(--t-small)/1 var(--sans); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+@media (scripting: none) {
+  .who .kind.is-long { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+  .lp button.kind-more { display: none; }
+}
 .pos { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; border-radius: 999px; font: 700 var(--t-small)/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line-strong); }
 .reads { margin: 0; display: flex; align-items: center; gap: .4rem; font-size: var(--t-small); color: var(--muted); }
 .reads .arrow { flex: none; color: var(--muted); }
@@ -243,7 +254,18 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp button.mv { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .lp button.mv:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .lp button.mv:disabled { opacity: .45; cursor: not-allowed; }
+.lp button.rm { margin-left: .5rem; }
 @media (max-width: 43.99rem) { .mv svg { transform: rotate(90deg); } }
+/* The last place in the row: each partner with no lane, a button that
+   adds it. */
+.lane-add { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.05rem; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); }
+.add-h { display: flex; align-items: center; gap: .45rem; font-size: var(--t-body); font-weight: 700; }
+.add-h svg { flex: none; color: var(--muted); }
+.add-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.lp button.add-btn { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; min-height: 44px; padding: .4rem .7rem; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; }
+.lp button.add-btn:hover { border-color: var(--accent); }
+.add-name { font-weight: 650; overflow-wrap: normal; }
+.add-kind { font-size: var(--t-small); color: var(--muted); }
 .lanes .more { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .lanes .more a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-weight: 600; }
 .lanes[aria-busy="true"] .lane:not(.is-source) { opacity: .72; transition: opacity .2s .15s; }
@@ -261,8 +283,19 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
   .lane:nth-child(odd) .reads:not(.src) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 }
 @media (min-width: 64rem) {
-  /* The lanes in a row, read left to right; the slots aligned across. */
-  .lane-row { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 1.6rem; align-items: stretch; }
+  /* The lanes in a row, read left to right; the slots aligned across.
+     A lane is never narrower than 17rem: more than the row holds scroll
+     sideways, snapping to a lane's edge, the side with more faded. The
+     padding keeps the lanes' shadows and focus rings inside the
+     scroller. */
+  .lane-scroll { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: .5rem; padding: .5rem .5rem 1.25rem; margin: -.5rem -.5rem -1.25rem; }
+  .lane-scroll:has(.sorting) { scroll-snap-type: none; }
+  .lane-scroll.more-r { mask-image: linear-gradient(to right, #000 calc(100% - 4rem), transparent); }
+  .lane-scroll.more-l { mask-image: linear-gradient(to left, #000 calc(100% - 4rem), transparent); }
+  .lane-scroll.more-l.more-r { mask-image: linear-gradient(to right, transparent, #000 4rem, #000 calc(100% - 4rem), transparent); }
+  .lane-scroll:focus-visible { mask-image: none; outline-offset: -3px; }
+  .lane, .lane-add { scroll-snap-align: start; }
+  .lane-row { grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); gap: 1.6rem; align-items: stretch; }
   .lane + .lane::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
   .lane + .lane::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
 }
@@ -273,8 +306,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 @media (min-width: 44rem) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 60rem) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.25rem 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: var(--shadow); min-width: 0; }
-.card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: normal; hyphens: manual; }
 .card-head .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
+.show-lane { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--t-small); font-weight: 600; }
 /* The ready figure, "1,309 / 2,000", led by the ready mark; a screen
    reader hears it in words. */
 .big { margin: .6rem 0 0; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }

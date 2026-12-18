@@ -122,7 +122,10 @@ view below the lane's head, with a brief accent ring (2.4 s; a still
 ring under reduced motion). Part-number mode's number lands the same way
 in `#lane0-interchange`.
 
-From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
+From 64 rem the lanes sit in a row, each at least 17 rem wide; more than
+the row holds scroll sideways in a focusable region ("The lanes"), snapping
+to a lane's edge, the side with more faded (a mask, so nothing shifts);
+from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
 down, an arrow only between a lane and the one beside it; under it they
 stack. The partner cards are two columns from 44 rem
@@ -158,8 +161,24 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   Under 44 rem their arrows point up and down. After a move the moved lane
   and its button are scrolled into view (smoothly, unless reduced motion
   is asked for), since iOS Safari does not scroll to a focused button.
-  With a script, a lane also drags by its grip. The default order is the yard, then the lanes that share a
-  vocabulary with it, then the rest by name.
+  With a script, a lane also drags by its grip. The order names the lanes
+  shown; a partner it leaves out has no lane. With none named, the yard's
+  lane and three partners show, taken from the default order: the yard,
+  then the lanes that share a vocabulary with it, then those on the yard's
+  part spine, so the chain never breaks on a spine no list bridges, then
+  the rest, each tier by name.
+- **Remove and add:** each partner's lane has a remove button in its foot
+  (`drop=<lane>`; the yard's has none). The last place in the row, "Add a
+  partner", counts the partners with no lane and lists each as a button
+  (`add=<lane>`, the lane added last). Both answer with a redirect to the
+  changed chain, say what changed in the live region, and are each a step
+  Back undoes. Every partner card still shows, those with no lane after
+  the rest, with a "Show in lanes" link that adds its lane.
+- **No request certain to fail:** a lane translates a part only from a
+  list on its own part spine. When parts reach it on another spine only,
+  its slot says "Not reached: <lane> writes it on <spine>; <list> maps
+  onto <spine>, and no list bridges them". A lane whose parts are on a
+  spine itself says "Not reached" with why when nothing reached it.
 - **The leftmost lane's fields** are `f.<field>`; a pick in a choice is
   `pick.<lane>.<vocabulary>`; a long choice's filter is
   `filter.<lane>.<vocabulary>`. A part to open is `row=<n>`.
@@ -173,8 +192,11 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   keystroke. A part opened by `row=` is drawn again from its row. A redraw
   keeps an open fix list's fragment (`#p0-fixes`) in place of `#part`.
 
-A lane's head is its name (a partner's in the data face), what it is
-(with "invented" when invented and real partners mix), its place as
+A lane's head is its name (a partner's in the data face, broken only at
+its own hyphens, never mid-word), what it is (with "invented" when
+invented and real partners mix; cut at its first comma outside brackets,
+and a long one clamped to two lines with a 44 px "more" that opens the
+rest, whole without a script), its place as
 a number, and, with a script, the grip; without one the grip is not drawn,
 since it would do nothing. Which lane it reads, "Reads demo-interchange",
 is the drawn arrow's and the place numbers' to see; the words are shown
@@ -186,7 +208,9 @@ values, in order.
 A drag carries the lane within the list's box; the others make room by
 the dragged lane's own size (in two columns, each moves into its
 neighbour's place), and its leading edge past another lane's middle
-passes it. Held near the screen's top or bottom edge, the page scrolls
+passes it. In a row wider than the screen, held near the row's left or
+right edge, the row scrolls the same way. Held near the screen's top or
+bottom edge, the page scrolls
 until the list's end is on screen, and where the lane would land is
 worked out again as it scrolls, so a lane taller than a phone's screen
 still moves several places. The move buttons stay the way that needs no
