@@ -48,145 +48,157 @@
 {"entry":{"base_vehicle_id":"DEMO-BV-1047"},"mappings":[{"model":1852,"first":2013,"last":2013}],"note":"demo: invented id, Chevrolet Tahoe 2013"}
 {"entry":{"base_vehicle_id":"DEMO-BV-1048"},"mappings":[{"model":1852,"first":2014,"last":2014}],"note":"demo: invented id, Chevrolet Tahoe 2014"}
 {"entry":{"base_vehicle_id":"DEMO-BV-1049"},"mappings":[{"model":1852,"first":2015,"last":2015}],"note":"demo: invented id, Chevrolet Tahoe 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1050"},"mappings":[{"model":1801,"first":2011,"last":2011}],"note":"demo: invented id, Ford F-150 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1051"},"mappings":[{"model":1801,"first":2012,"last":2012}],"note":"demo: invented id, Ford F-150 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1052"},"mappings":[{"model":1801,"first":2013,"last":2013}],"note":"demo: invented id, Ford F-150 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1053"},"mappings":[{"model":1801,"first":2014,"last":2014}],"note":"demo: invented id, Ford F-150 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1054"},"mappings":[{"model":1801,"first":2015,"last":2015}],"note":"demo: invented id, Ford F-150 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1055"},"mappings":[{"model":1801,"first":2016,"last":2016}],"note":"demo: invented id, Ford F-150 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1056"},"mappings":[{"model":1801,"first":2017,"last":2017}],"note":"demo: invented id, Ford F-150 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1057"},"mappings":[{"model":1801,"first":2018,"last":2018}],"note":"demo: invented id, Ford F-150 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1058"},"mappings":[{"model":1801,"first":2019,"last":2019}],"note":"demo: invented id, Ford F-150 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1059"},"mappings":[{"model":1801,"first":2020,"last":2020}],"note":"demo: invented id, Ford F-150 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1060"},"mappings":[{"model":1801,"first":2021,"last":2021}],"note":"demo: invented id, Ford F-150 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1061"},"mappings":[{"model":1801,"first":2022,"last":2022}],"note":"demo: invented id, Ford F-150 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1062"},"mappings":[{"model":1861,"first":2004,"last":2004}],"note":"demo: invented id, Honda Accord 2004"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1063"},"mappings":[{"model":1861,"first":2005,"last":2005}],"note":"demo: invented id, Honda Accord 2005"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1064"},"mappings":[{"model":1861,"first":2006,"last":2006}],"note":"demo: invented id, Honda Accord 2006"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1065"},"mappings":[{"model":1861,"first":2007,"last":2007}],"note":"demo: invented id, Honda Accord 2007"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1066"},"mappings":[{"model":1861,"first":2010,"last":2010}],"note":"demo: invented id, Honda Accord 2010"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1067"},"mappings":[{"model":1861,"first":2011,"last":2011}],"note":"demo: invented id, Honda Accord 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1068"},"mappings":[{"model":1861,"first":2012,"last":2012}],"note":"demo: invented id, Honda Accord 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1069"},"mappings":[{"model":1865,"first":2017,"last":2017}],"note":"demo: invented id, Honda CR-V 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1070"},"mappings":[{"model":1865,"first":2018,"last":2018}],"note":"demo: invented id, Honda CR-V 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1071"},"mappings":[{"model":1865,"first":2019,"last":2019}],"note":"demo: invented id, Honda CR-V 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1072"},"mappings":[{"model":1865,"first":2020,"last":2020}],"note":"demo: invented id, Honda CR-V 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1073"},"mappings":[{"model":1865,"first":2021,"last":2021}],"note":"demo: invented id, Honda CR-V 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1074"},"mappings":[{"model":1865,"first":2022,"last":2022}],"note":"demo: invented id, Honda CR-V 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1075"},"mappings":[{"model":1863,"first":2004,"last":2004}],"note":"demo: invented id, Honda Civic 2004"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1076"},"mappings":[{"model":1863,"first":2005,"last":2005}],"note":"demo: invented id, Honda Civic 2005"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1077"},"mappings":[{"model":1863,"first":2006,"last":2006}],"note":"demo: invented id, Honda Civic 2006"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1078"},"mappings":[{"model":1863,"first":2007,"last":2007}],"note":"demo: invented id, Honda Civic 2007"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1079"},"mappings":[{"model":1863,"first":2008,"last":2008}],"note":"demo: invented id, Honda Civic 2008"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1080"},"mappings":[{"model":1863,"first":2009,"last":2009}],"note":"demo: invented id, Honda Civic 2009"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1081"},"mappings":[{"model":1863,"first":2016,"last":2016}],"note":"demo: invented id, Honda Civic 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1082"},"mappings":[{"model":1863,"first":2017,"last":2017}],"note":"demo: invented id, Honda Civic 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1083"},"mappings":[{"model":1863,"first":2018,"last":2018}],"note":"demo: invented id, Honda Civic 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1084"},"mappings":[{"model":1863,"first":2019,"last":2019}],"note":"demo: invented id, Honda Civic 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1085"},"mappings":[{"model":1863,"first":2020,"last":2020}],"note":"demo: invented id, Honda Civic 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1086"},"mappings":[{"model":1863,"first":2021,"last":2021}],"note":"demo: invented id, Honda Civic 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1087"},"mappings":[{"model":1869,"first":2005,"last":2005}],"note":"demo: invented id, Honda Odyssey 2005"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1088"},"mappings":[{"model":1869,"first":2006,"last":2006}],"note":"demo: invented id, Honda Odyssey 2006"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1089"},"mappings":[{"model":1869,"first":2007,"last":2007}],"note":"demo: invented id, Honda Odyssey 2007"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1090"},"mappings":[{"model":1869,"first":2008,"last":2008}],"note":"demo: invented id, Honda Odyssey 2008"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1091"},"mappings":[{"model":1869,"first":2009,"last":2009}],"note":"demo: invented id, Honda Odyssey 2009"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1092"},"mappings":[{"model":1869,"first":2011,"last":2011}],"note":"demo: invented id, Honda Odyssey 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1093"},"mappings":[{"model":1869,"first":2012,"last":2012}],"note":"demo: invented id, Honda Odyssey 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1094"},"mappings":[{"model":1869,"first":2013,"last":2013}],"note":"demo: invented id, Honda Odyssey 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1095"},"mappings":[{"model":1869,"first":2014,"last":2014}],"note":"demo: invented id, Honda Odyssey 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1096"},"mappings":[{"model":1869,"first":2015,"last":2015}],"note":"demo: invented id, Honda Odyssey 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1097"},"mappings":[{"model":1869,"first":2016,"last":2016}],"note":"demo: invented id, Honda Odyssey 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1098"},"mappings":[{"model":1869,"first":2017,"last":2017}],"note":"demo: invented id, Honda Odyssey 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1099"},"mappings":[{"model":1869,"first":2018,"last":2018}],"note":"demo: invented id, Honda Odyssey 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1100"},"mappings":[{"model":1869,"first":2019,"last":2019}],"note":"demo: invented id, Honda Odyssey 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1101"},"mappings":[{"model":1869,"first":2020,"last":2020}],"note":"demo: invented id, Honda Odyssey 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1102"},"mappings":[{"model":1864,"first":2010,"last":2010}],"note":"demo: invented id, Honda Pilot 2010"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1103"},"mappings":[{"model":1864,"first":2011,"last":2011}],"note":"demo: invented id, Honda Pilot 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1104"},"mappings":[{"model":1864,"first":2012,"last":2012}],"note":"demo: invented id, Honda Pilot 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1105"},"mappings":[{"model":1864,"first":2013,"last":2013}],"note":"demo: invented id, Honda Pilot 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1106"},"mappings":[{"model":1864,"first":2014,"last":2014}],"note":"demo: invented id, Honda Pilot 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1107"},"mappings":[{"model":1864,"first":2015,"last":2015}],"note":"demo: invented id, Honda Pilot 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1108"},"mappings":[{"model":2459,"first":2015,"last":2015}],"note":"demo: invented id, Hyundai Sonata 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1109"},"mappings":[{"model":2459,"first":2016,"last":2016}],"note":"demo: invented id, Hyundai Sonata 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1110"},"mappings":[{"model":2459,"first":2017,"last":2017}],"note":"demo: invented id, Hyundai Sonata 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1111"},"mappings":[{"model":2459,"first":2018,"last":2018}],"note":"demo: invented id, Hyundai Sonata 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1112"},"mappings":[{"model":2459,"first":2019,"last":2019}],"note":"demo: invented id, Hyundai Sonata 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1113"},"mappings":[{"model":1949,"first":2012,"last":2012}],"note":"demo: invented id, Jeep Grand Cherokee 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1114"},"mappings":[{"model":1949,"first":2013,"last":2013}],"note":"demo: invented id, Jeep Grand Cherokee 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1115"},"mappings":[{"model":1949,"first":2014,"last":2014}],"note":"demo: invented id, Jeep Grand Cherokee 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1116"},"mappings":[{"model":1949,"first":2015,"last":2015}],"note":"demo: invented id, Jeep Grand Cherokee 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1117"},"mappings":[{"model":1949,"first":2016,"last":2016}],"note":"demo: invented id, Jeep Grand Cherokee 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1118"},"mappings":[{"model":1949,"first":2017,"last":2017}],"note":"demo: invented id, Jeep Grand Cherokee 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1119"},"mappings":[{"model":1949,"first":2018,"last":2018}],"note":"demo: invented id, Jeep Grand Cherokee 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1120"},"mappings":[{"model":1949,"first":2019,"last":2019}],"note":"demo: invented id, Jeep Grand Cherokee 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1121"},"mappings":[{"model":1949,"first":2020,"last":2020}],"note":"demo: invented id, Jeep Grand Cherokee 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1122"},"mappings":[{"model":1949,"first":2021,"last":2021}],"note":"demo: invented id, Jeep Grand Cherokee 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1123"},"mappings":[{"model":1949,"first":2022,"last":2022}],"note":"demo: invented id, Jeep Grand Cherokee 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1124"},"mappings":[{"model":2074,"first":2010,"last":2010}],"note":"demo: invented id, Mazda Mazda3 2010"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1125"},"mappings":[{"model":2074,"first":2011,"last":2011}],"note":"demo: invented id, Mazda Mazda3 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1126"},"mappings":[{"model":2074,"first":2012,"last":2012}],"note":"demo: invented id, Mazda Mazda3 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1127"},"mappings":[{"model":2074,"first":2013,"last":2013}],"note":"demo: invented id, Mazda Mazda3 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1128"},"mappings":[{"model":2085,"first":2015,"last":2015}],"note":"demo: invented id, Mercedes-Benz C-Class 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1129"},"mappings":[{"model":2085,"first":2016,"last":2016}],"note":"demo: invented id, Mercedes-Benz C-Class 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1130"},"mappings":[{"model":2085,"first":2017,"last":2017}],"note":"demo: invented id, Mercedes-Benz C-Class 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1131"},"mappings":[{"model":2085,"first":2018,"last":2018}],"note":"demo: invented id, Mercedes-Benz C-Class 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1132"},"mappings":[{"model":2085,"first":2019,"last":2019}],"note":"demo: invented id, Mercedes-Benz C-Class 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1133"},"mappings":[{"model":2085,"first":2020,"last":2020}],"note":"demo: invented id, Mercedes-Benz C-Class 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1134"},"mappings":[{"model":5886,"first":2021,"last":2021}],"note":"demo: invented id, Mercedes-Benz GLE-Class 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1135"},"mappings":[{"model":5886,"first":2022,"last":2022}],"note":"demo: invented id, Mercedes-Benz GLE-Class 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1136"},"mappings":[{"model":1904,"first":2013,"last":2013}],"note":"demo: invented id, Nissan Altima 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1137"},"mappings":[{"model":1904,"first":2014,"last":2014}],"note":"demo: invented id, Nissan Altima 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1138"},"mappings":[{"model":1904,"first":2015,"last":2015}],"note":"demo: invented id, Nissan Altima 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1139"},"mappings":[{"model":1904,"first":2016,"last":2016}],"note":"demo: invented id, Nissan Altima 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1140"},"mappings":[{"model":1904,"first":2017,"last":2017}],"note":"demo: invented id, Nissan Altima 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1141"},"mappings":[{"model":1904,"first":2018,"last":2018}],"note":"demo: invented id, Nissan Altima 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1142"},"mappings":[{"model":13620,"first":2013,"last":2013}],"note":"demo: invented id, Ram 1500 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1143"},"mappings":[{"model":13620,"first":2014,"last":2014}],"note":"demo: invented id, Ram 1500 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1144"},"mappings":[{"model":13620,"first":2015,"last":2015}],"note":"demo: invented id, Ram 1500 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1145"},"mappings":[{"model":13620,"first":2016,"last":2016}],"note":"demo: invented id, Ram 1500 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1146"},"mappings":[{"model":13620,"first":2017,"last":2017}],"note":"demo: invented id, Ram 1500 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1147"},"mappings":[{"model":13620,"first":2018,"last":2018}],"note":"demo: invented id, Ram 1500 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1148"},"mappings":[{"model":13620,"first":2019,"last":2019}],"note":"demo: invented id, Ram 1500 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1149"},"mappings":[{"model":13620,"first":2020,"last":2020}],"note":"demo: invented id, Ram 1500 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1150"},"mappings":[{"model":13620,"first":2021,"last":2021}],"note":"demo: invented id, Ram 1500 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1151"},"mappings":[{"model":13620,"first":2022,"last":2022}],"note":"demo: invented id, Ram 1500 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1152"},"mappings":[{"model":17834,"first":2017,"last":2017}],"note":"demo: invented id, Tesla Model 3 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1153"},"mappings":[{"model":17834,"first":2018,"last":2018}],"note":"demo: invented id, Tesla Model 3 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1154"},"mappings":[{"model":17834,"first":2019,"last":2019}],"note":"demo: invented id, Tesla Model 3 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1155"},"mappings":[{"model":17834,"first":2020,"last":2020}],"note":"demo: invented id, Tesla Model 3 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1156"},"mappings":[{"model":17834,"first":2021,"last":2021}],"note":"demo: invented id, Tesla Model 3 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1157"},"mappings":[{"model":17834,"first":2022,"last":2022}],"note":"demo: invented id, Tesla Model 3 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1158"},"mappings":[{"model":17213,"first":2018,"last":2018}],"note":"demo: invented id, Toyota C-HR 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1159"},"mappings":[{"model":17213,"first":2019,"last":2019}],"note":"demo: invented id, Toyota C-HR 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1160"},"mappings":[{"model":17213,"first":2020,"last":2020}],"note":"demo: invented id, Toyota C-HR 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1161"},"mappings":[{"model":17213,"first":2021,"last":2021}],"note":"demo: invented id, Toyota C-HR 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1162"},"mappings":[{"model":17213,"first":2022,"last":2022}],"note":"demo: invented id, Toyota C-HR 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1163"},"mappings":[{"model":2469,"first":2012,"last":2012}],"note":"demo: invented id, Toyota Camry 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1164"},"mappings":[{"model":2469,"first":2013,"last":2013}],"note":"demo: invented id, Toyota Camry 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1165"},"mappings":[{"model":2469,"first":2014,"last":2014}],"note":"demo: invented id, Toyota Camry 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1166"},"mappings":[{"model":2469,"first":2015,"last":2015}],"note":"demo: invented id, Toyota Camry 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1167"},"mappings":[{"model":2469,"first":2016,"last":2016}],"note":"demo: invented id, Toyota Camry 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1168"},"mappings":[{"model":2469,"first":2017,"last":2017}],"note":"demo: invented id, Toyota Camry 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1169"},"mappings":[{"model":2469,"first":2018,"last":2018}],"note":"demo: invented id, Toyota Camry 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1170"},"mappings":[{"model":2469,"first":2019,"last":2019}],"note":"demo: invented id, Toyota Camry 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1171"},"mappings":[{"model":2208,"first":2014,"last":2014}],"note":"demo: invented id, Toyota Corolla 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1172"},"mappings":[{"model":2208,"first":2015,"last":2015}],"note":"demo: invented id, Toyota Corolla 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1173"},"mappings":[{"model":2208,"first":2016,"last":2016}],"note":"demo: invented id, Toyota Corolla 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1174"},"mappings":[{"model":2208,"first":2017,"last":2017}],"note":"demo: invented id, Toyota Corolla 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1175"},"mappings":[{"model":2208,"first":2018,"last":2018}],"note":"demo: invented id, Toyota Corolla 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1176"},"mappings":[{"model":2208,"first":2019,"last":2019}],"note":"demo: invented id, Toyota Corolla 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1177"},"mappings":[{"model":2217,"first":2013,"last":2013}],"note":"demo: invented id, Toyota RAV4 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1178"},"mappings":[{"model":2217,"first":2014,"last":2014}],"note":"demo: invented id, Toyota RAV4 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1179"},"mappings":[{"model":2217,"first":2015,"last":2015}],"note":"demo: invented id, Toyota RAV4 2015"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1180"},"mappings":[{"model":2217,"first":2016,"last":2016}],"note":"demo: invented id, Toyota RAV4 2016"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1181"},"mappings":[{"model":2217,"first":2017,"last":2017}],"note":"demo: invented id, Toyota RAV4 2017"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1182"},"mappings":[{"model":2217,"first":2018,"last":2018}],"note":"demo: invented id, Toyota RAV4 2018"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1183"},"mappings":[{"model":2217,"first":2019,"last":2019}],"note":"demo: invented id, Toyota RAV4 2019"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1184"},"mappings":[{"model":2217,"first":2020,"last":2020}],"note":"demo: invented id, Toyota RAV4 2020"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1185"},"mappings":[{"model":2217,"first":2021,"last":2021}],"note":"demo: invented id, Toyota RAV4 2021"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1186"},"mappings":[{"model":2217,"first":2022,"last":2022}],"note":"demo: invented id, Toyota RAV4 2022"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1187"},"mappings":[{"model":3137,"first":2011,"last":2011}],"note":"demo: invented id, Volkswagen Jetta 2011"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1188"},"mappings":[{"model":3137,"first":2012,"last":2012}],"note":"demo: invented id, Volkswagen Jetta 2012"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1189"},"mappings":[{"model":3137,"first":2013,"last":2013}],"note":"demo: invented id, Volkswagen Jetta 2013"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1190"},"mappings":[{"model":3137,"first":2014,"last":2014}],"note":"demo: invented id, Volkswagen Jetta 2014"}
-{"entry":{"base_vehicle_id":"DEMO-BV-1191"},"mappings":[{"model":3137,"first":2016,"last":2016}],"note":"demo: invented id, Volkswagen Jetta 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1050"},"mappings":[{"model":1801,"first":2011,"last":2011,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2011, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1051"},"mappings":[{"model":1801,"first":2011,"last":2011,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2011, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1052"},"mappings":[{"model":1801,"first":2012,"last":2012,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2012, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1053"},"mappings":[{"model":1801,"first":2012,"last":2012,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2012, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1054"},"mappings":[{"model":1801,"first":2013,"last":2013,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2013, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1055"},"mappings":[{"model":1801,"first":2013,"last":2013,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2013, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1056"},"mappings":[{"model":1801,"first":2014,"last":2014,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2014, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1057"},"mappings":[{"model":1801,"first":2014,"last":2014,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2014, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1058"},"mappings":[{"model":1801,"first":2015,"last":2015,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2015, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1059"},"mappings":[{"model":1801,"first":2015,"last":2015,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2015, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1060"},"mappings":[{"model":1801,"first":2016,"last":2016,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2016, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1061"},"mappings":[{"model":1801,"first":2016,"last":2016,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2016, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1062"},"mappings":[{"model":1801,"first":2017,"last":2017,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2017, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1063"},"mappings":[{"model":1801,"first":2017,"last":2017,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2017, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1064"},"mappings":[{"model":1801,"first":2018,"last":2018,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2018, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1065"},"mappings":[{"model":1801,"first":2018,"last":2018,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2018, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1066"},"mappings":[{"model":1801,"first":2019,"last":2019,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2019, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1067"},"mappings":[{"model":1801,"first":2019,"last":2019,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2019, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1068"},"mappings":[{"model":1801,"first":2020,"last":2020,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2020, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1069"},"mappings":[{"model":1801,"first":2020,"last":2020,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2020, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1070"},"mappings":[{"model":1801,"first":2021,"last":2021,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2021, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1071"},"mappings":[{"model":1801,"first":2021,"last":2021,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2021, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1072"},"mappings":[{"model":1801,"first":2022,"last":2022,"qualifiers":{"13":["3.5"]}}],"note":"demo: invented id, Ford F-150 2022, 3.5 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1073"},"mappings":[{"model":1801,"first":2022,"last":2022,"qualifiers":{"13":["5.0"]}}],"note":"demo: invented id, Ford F-150 2022, 5.0 L engine"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1074"},"mappings":[{"model":1861,"first":2004,"last":2004}],"note":"demo: invented id, Honda Accord 2004"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1075"},"mappings":[{"model":1861,"first":2005,"last":2005}],"note":"demo: invented id, Honda Accord 2005"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1076"},"mappings":[{"model":1861,"first":2006,"last":2006}],"note":"demo: invented id, Honda Accord 2006"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1077"},"mappings":[{"model":1861,"first":2007,"last":2007}],"note":"demo: invented id, Honda Accord 2007"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1078"},"mappings":[{"model":1861,"first":2010,"last":2010}],"note":"demo: invented id, Honda Accord 2010"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1079"},"mappings":[{"model":1861,"first":2011,"last":2011}],"note":"demo: invented id, Honda Accord 2011"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1080"},"mappings":[{"model":1861,"first":2012,"last":2012}],"note":"demo: invented id, Honda Accord 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1081"},"mappings":[{"model":1865,"first":2017,"last":2017}],"note":"demo: invented id, Honda CR-V 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1082"},"mappings":[{"model":1865,"first":2018,"last":2018}],"note":"demo: invented id, Honda CR-V 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1083"},"mappings":[{"model":1865,"first":2019,"last":2019}],"note":"demo: invented id, Honda CR-V 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1084"},"mappings":[{"model":1865,"first":2020,"last":2020}],"note":"demo: invented id, Honda CR-V 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1085"},"mappings":[{"model":1865,"first":2021,"last":2021}],"note":"demo: invented id, Honda CR-V 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1086"},"mappings":[{"model":1865,"first":2022,"last":2022}],"note":"demo: invented id, Honda CR-V 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1087"},"mappings":[{"model":1863,"first":2004,"last":2004}],"note":"demo: invented id, Honda Civic 2004"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1088"},"mappings":[{"model":1863,"first":2005,"last":2005}],"note":"demo: invented id, Honda Civic 2005"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1089"},"mappings":[{"model":1863,"first":2006,"last":2006}],"note":"demo: invented id, Honda Civic 2006"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1090"},"mappings":[{"model":1863,"first":2007,"last":2007}],"note":"demo: invented id, Honda Civic 2007"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1091"},"mappings":[{"model":1863,"first":2008,"last":2008}],"note":"demo: invented id, Honda Civic 2008"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1092"},"mappings":[{"model":1863,"first":2009,"last":2009}],"note":"demo: invented id, Honda Civic 2009"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1093"},"mappings":[{"model":1863,"first":2016,"last":2016}],"note":"demo: invented id, Honda Civic 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1094"},"mappings":[{"model":1863,"first":2017,"last":2017}],"note":"demo: invented id, Honda Civic 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1095"},"mappings":[{"model":1863,"first":2018,"last":2018}],"note":"demo: invented id, Honda Civic 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1096"},"mappings":[{"model":1863,"first":2019,"last":2019}],"note":"demo: invented id, Honda Civic 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1097"},"mappings":[{"model":1863,"first":2020,"last":2020}],"note":"demo: invented id, Honda Civic 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1098"},"mappings":[{"model":1863,"first":2021,"last":2021}],"note":"demo: invented id, Honda Civic 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1099"},"mappings":[{"model":1869,"first":2005,"last":2005}],"note":"demo: invented id, Honda Odyssey 2005"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1100"},"mappings":[{"model":1869,"first":2006,"last":2006}],"note":"demo: invented id, Honda Odyssey 2006"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1101"},"mappings":[{"model":1869,"first":2007,"last":2007}],"note":"demo: invented id, Honda Odyssey 2007"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1102"},"mappings":[{"model":1869,"first":2008,"last":2008}],"note":"demo: invented id, Honda Odyssey 2008"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1103"},"mappings":[{"model":1869,"first":2009,"last":2009}],"note":"demo: invented id, Honda Odyssey 2009"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1104"},"mappings":[{"model":1869,"first":2011,"last":2011}],"note":"demo: invented id, Honda Odyssey 2011"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1105"},"mappings":[{"model":1869,"first":2012,"last":2012}],"note":"demo: invented id, Honda Odyssey 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1106"},"mappings":[{"model":1869,"first":2013,"last":2013}],"note":"demo: invented id, Honda Odyssey 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1107"},"mappings":[{"model":1869,"first":2014,"last":2014}],"note":"demo: invented id, Honda Odyssey 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1108"},"mappings":[{"model":1869,"first":2015,"last":2015}],"note":"demo: invented id, Honda Odyssey 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1109"},"mappings":[{"model":1869,"first":2016,"last":2016}],"note":"demo: invented id, Honda Odyssey 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1110"},"mappings":[{"model":1869,"first":2017,"last":2017}],"note":"demo: invented id, Honda Odyssey 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1111"},"mappings":[{"model":1869,"first":2018,"last":2018}],"note":"demo: invented id, Honda Odyssey 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1112"},"mappings":[{"model":1869,"first":2019,"last":2019}],"note":"demo: invented id, Honda Odyssey 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1113"},"mappings":[{"model":1869,"first":2020,"last":2020}],"note":"demo: invented id, Honda Odyssey 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1114"},"mappings":[{"model":1864,"first":2010,"last":2010}],"note":"demo: invented id, Honda Pilot 2010"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1115"},"mappings":[{"model":1864,"first":2011,"last":2011}],"note":"demo: invented id, Honda Pilot 2011"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1116"},"mappings":[{"model":1864,"first":2012,"last":2012}],"note":"demo: invented id, Honda Pilot 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1117"},"mappings":[{"model":1864,"first":2013,"last":2013}],"note":"demo: invented id, Honda Pilot 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1118"},"mappings":[{"model":1864,"first":2014,"last":2014}],"note":"demo: invented id, Honda Pilot 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1119"},"mappings":[{"model":1864,"first":2015,"last":2015}],"note":"demo: invented id, Honda Pilot 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1120"},"mappings":[{"model":2459,"first":2015,"last":2015}],"note":"demo: invented id, Hyundai Sonata 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1121"},"mappings":[{"model":2459,"first":2016,"last":2016}],"note":"demo: invented id, Hyundai Sonata 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1122"},"mappings":[{"model":2459,"first":2017,"last":2017}],"note":"demo: invented id, Hyundai Sonata 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1123"},"mappings":[{"model":2459,"first":2018,"last":2018}],"note":"demo: invented id, Hyundai Sonata 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1124"},"mappings":[{"model":2459,"first":2019,"last":2019}],"note":"demo: invented id, Hyundai Sonata 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1125"},"mappings":[{"model":1949,"first":2012,"last":2012}],"note":"demo: invented id, Jeep Grand Cherokee 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1126"},"mappings":[{"model":1949,"first":2013,"last":2013}],"note":"demo: invented id, Jeep Grand Cherokee 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1127"},"mappings":[{"model":1949,"first":2014,"last":2014}],"note":"demo: invented id, Jeep Grand Cherokee 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1128"},"mappings":[{"model":1949,"first":2015,"last":2015}],"note":"demo: invented id, Jeep Grand Cherokee 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1129"},"mappings":[{"model":1949,"first":2016,"last":2016}],"note":"demo: invented id, Jeep Grand Cherokee 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1130"},"mappings":[{"model":1949,"first":2017,"last":2017}],"note":"demo: invented id, Jeep Grand Cherokee 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1131"},"mappings":[{"model":1949,"first":2018,"last":2018}],"note":"demo: invented id, Jeep Grand Cherokee 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1132"},"mappings":[{"model":1949,"first":2019,"last":2019}],"note":"demo: invented id, Jeep Grand Cherokee 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1133"},"mappings":[{"model":1949,"first":2020,"last":2020}],"note":"demo: invented id, Jeep Grand Cherokee 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1134"},"mappings":[{"model":1949,"first":2021,"last":2021}],"note":"demo: invented id, Jeep Grand Cherokee 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1135"},"mappings":[{"model":1949,"first":2022,"last":2022}],"note":"demo: invented id, Jeep Grand Cherokee 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1136"},"mappings":[{"model":2074,"first":2010,"last":2010}],"note":"demo: invented id, Mazda Mazda3 2010"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1137"},"mappings":[{"model":2074,"first":2011,"last":2011}],"note":"demo: invented id, Mazda Mazda3 2011"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1138"},"mappings":[{"model":2074,"first":2012,"last":2012}],"note":"demo: invented id, Mazda Mazda3 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1139"},"mappings":[{"model":2074,"first":2013,"last":2013}],"note":"demo: invented id, Mazda Mazda3 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1140"},"mappings":[{"model":2085,"first":2015,"last":2015}],"note":"demo: invented id, Mercedes-Benz C-Class 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1141"},"mappings":[{"model":2085,"first":2016,"last":2016}],"note":"demo: invented id, Mercedes-Benz C-Class 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1142"},"mappings":[{"model":2085,"first":2017,"last":2017}],"note":"demo: invented id, Mercedes-Benz C-Class 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1143"},"mappings":[{"model":2085,"first":2018,"last":2018}],"note":"demo: invented id, Mercedes-Benz C-Class 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1144"},"mappings":[{"model":2085,"first":2019,"last":2019}],"note":"demo: invented id, Mercedes-Benz C-Class 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1145"},"mappings":[{"model":2085,"first":2020,"last":2020}],"note":"demo: invented id, Mercedes-Benz C-Class 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1146"},"mappings":[{"model":5886,"first":2021,"last":2021}],"note":"demo: invented id, Mercedes-Benz GLE-Class 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1147"},"mappings":[{"model":5886,"first":2022,"last":2022}],"note":"demo: invented id, Mercedes-Benz GLE-Class 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1148"},"mappings":[{"model":1904,"first":2013,"last":2013}],"note":"demo: invented id, Nissan Altima 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1149"},"mappings":[{"model":1904,"first":2014,"last":2014}],"note":"demo: invented id, Nissan Altima 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1150"},"mappings":[{"model":1904,"first":2015,"last":2015}],"note":"demo: invented id, Nissan Altima 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1151"},"mappings":[{"model":1904,"first":2016,"last":2016}],"note":"demo: invented id, Nissan Altima 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1152"},"mappings":[{"model":1904,"first":2017,"last":2017}],"note":"demo: invented id, Nissan Altima 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1153"},"mappings":[{"model":1904,"first":2018,"last":2018}],"note":"demo: invented id, Nissan Altima 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1154"},"mappings":[{"model":13620,"first":2013,"last":2013}],"note":"demo: invented id, Ram 1500 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1155"},"mappings":[{"model":13620,"first":2014,"last":2014}],"note":"demo: invented id, Ram 1500 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1156"},"mappings":[{"model":13620,"first":2015,"last":2015}],"note":"demo: invented id, Ram 1500 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1157"},"mappings":[{"model":13620,"first":2016,"last":2016}],"note":"demo: invented id, Ram 1500 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1158"},"mappings":[{"model":13620,"first":2017,"last":2017}],"note":"demo: invented id, Ram 1500 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1159"},"mappings":[{"model":13620,"first":2018,"last":2018}],"note":"demo: invented id, Ram 1500 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1160"},"mappings":[{"model":13620,"first":2019,"last":2019}],"note":"demo: invented id, Ram 1500 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1161"},"mappings":[{"model":13620,"first":2020,"last":2020}],"note":"demo: invented id, Ram 1500 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1162"},"mappings":[{"model":13620,"first":2021,"last":2021}],"note":"demo: invented id, Ram 1500 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1163"},"mappings":[{"model":13620,"first":2022,"last":2022}],"note":"demo: invented id, Ram 1500 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1164"},"mappings":[{"model":17834,"first":2017,"last":2017}],"note":"demo: invented id, Tesla Model 3 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1165"},"mappings":[{"model":17834,"first":2018,"last":2018}],"note":"demo: invented id, Tesla Model 3 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1166"},"mappings":[{"model":17834,"first":2019,"last":2019}],"note":"demo: invented id, Tesla Model 3 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1167"},"mappings":[{"model":17834,"first":2020,"last":2020}],"note":"demo: invented id, Tesla Model 3 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1168"},"mappings":[{"model":17834,"first":2021,"last":2021}],"note":"demo: invented id, Tesla Model 3 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1169"},"mappings":[{"model":17834,"first":2022,"last":2022}],"note":"demo: invented id, Tesla Model 3 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1170"},"mappings":[{"model":17213,"first":2018,"last":2018}],"note":"demo: invented id, Toyota C-HR 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1171"},"mappings":[{"model":17213,"first":2019,"last":2019}],"note":"demo: invented id, Toyota C-HR 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1172"},"mappings":[{"model":17213,"first":2020,"last":2020}],"note":"demo: invented id, Toyota C-HR 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1173"},"mappings":[{"model":17213,"first":2021,"last":2021}],"note":"demo: invented id, Toyota C-HR 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1174"},"mappings":[{"model":17213,"first":2022,"last":2022}],"note":"demo: invented id, Toyota C-HR 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1175"},"mappings":[{"model":2469,"first":2012,"last":2012}],"note":"demo: invented id, Toyota Camry 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1176"},"mappings":[{"model":2469,"first":2013,"last":2013}],"note":"demo: invented id, Toyota Camry 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1177"},"mappings":[{"model":2469,"first":2014,"last":2014}],"note":"demo: invented id, Toyota Camry 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1178"},"mappings":[{"model":2469,"first":2015,"last":2015}],"note":"demo: invented id, Toyota Camry 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1179"},"mappings":[{"model":2469,"first":2016,"last":2016}],"note":"demo: invented id, Toyota Camry 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1180"},"mappings":[{"model":2469,"first":2017,"last":2017}],"note":"demo: invented id, Toyota Camry 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1181"},"mappings":[{"model":2469,"first":2018,"last":2018}],"note":"demo: invented id, Toyota Camry 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1182"},"mappings":[{"model":2469,"first":2019,"last":2019}],"note":"demo: invented id, Toyota Camry 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1183"},"mappings":[{"model":2208,"first":2014,"last":2014}],"note":"demo: invented id, Toyota Corolla 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1184"},"mappings":[{"model":2208,"first":2015,"last":2015}],"note":"demo: invented id, Toyota Corolla 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1185"},"mappings":[{"model":2208,"first":2016,"last":2016}],"note":"demo: invented id, Toyota Corolla 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1186"},"mappings":[{"model":2208,"first":2017,"last":2017}],"note":"demo: invented id, Toyota Corolla 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1187"},"mappings":[{"model":2208,"first":2018,"last":2018}],"note":"demo: invented id, Toyota Corolla 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1188"},"mappings":[{"model":2208,"first":2019,"last":2019}],"note":"demo: invented id, Toyota Corolla 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1189"},"mappings":[{"model":2217,"first":2013,"last":2013}],"note":"demo: invented id, Toyota RAV4 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1190"},"mappings":[{"model":2217,"first":2014,"last":2014}],"note":"demo: invented id, Toyota RAV4 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1191"},"mappings":[{"model":2217,"first":2015,"last":2015}],"note":"demo: invented id, Toyota RAV4 2015"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1192"},"mappings":[{"model":2217,"first":2016,"last":2016}],"note":"demo: invented id, Toyota RAV4 2016"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1193"},"mappings":[{"model":2217,"first":2017,"last":2017}],"note":"demo: invented id, Toyota RAV4 2017"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1194"},"mappings":[{"model":2217,"first":2018,"last":2018}],"note":"demo: invented id, Toyota RAV4 2018"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1195"},"mappings":[{"model":2217,"first":2019,"last":2019}],"note":"demo: invented id, Toyota RAV4 2019"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1196"},"mappings":[{"model":2217,"first":2020,"last":2020}],"note":"demo: invented id, Toyota RAV4 2020"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1197"},"mappings":[{"model":2217,"first":2021,"last":2021}],"note":"demo: invented id, Toyota RAV4 2021"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1198"},"mappings":[{"model":2217,"first":2022,"last":2022}],"note":"demo: invented id, Toyota RAV4 2022"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1199"},"mappings":[{"model":3137,"first":2011,"last":2011}],"note":"demo: invented id, Volkswagen Jetta 2011"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1200"},"mappings":[{"model":3137,"first":2012,"last":2012}],"note":"demo: invented id, Volkswagen Jetta 2012"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1201"},"mappings":[{"model":3137,"first":2013,"last":2013}],"note":"demo: invented id, Volkswagen Jetta 2013"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1202"},"mappings":[{"model":3137,"first":2014,"last":2014}],"note":"demo: invented id, Volkswagen Jetta 2014"}
+{"entry":{"base_vehicle_id":"DEMO-BV-1203"},"mappings":[{"model":3137,"first":2016,"last":2016}],"note":"demo: invented id, Volkswagen Jetta 2016"}

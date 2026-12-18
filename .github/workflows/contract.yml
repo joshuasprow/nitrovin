@@ -135,6 +135,7 @@ jobs:
             "pkg/nitrovin "{TestAcceptance,TestAcceptanceVehicle} "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
             "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
             "cmd/nitrovin "{TestServeSeed,TestWorkerDemoSeed} "pkg/ui "{TestSeed,TestDemoPanelSeed} "pkg/vocab TestOpenWith"
+            "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLibraryLanding} "cmd/nitrovin TestLanding"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

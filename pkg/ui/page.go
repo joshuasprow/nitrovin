@@ -210,6 +210,14 @@ func (h *Handler) home(r *http.Request) (view, error) {
 	if raw.Has("vin") {
 		return h.moved(r)
 	}
+	// A query that asks nothing of the plate is the landing's, when there
+	// is an inventory to open on (landing.go). htmx's requests are the
+	// plate's own, whose fragment fills the plate's page.
+	if malformed == nil && !fragment(r) && isLanding(raw) {
+		if v, ok, err := h.landing(r, raw); ok || err != nil {
+			return v, err
+		}
+	}
 	stocked := h.stocked()
 	if raw.Has("surprise") {
 		// With a yard loaded, a surprise is a vehicle it holds.

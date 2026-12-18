@@ -52,7 +52,7 @@ func TestPartMode(t *testing.T) {
 					tb.wait("form.live")
 				}
 			}
-			tb.do(chromedp.Navigate(srv.URL + "/"))
+			tb.do(chromedp.Navigate(srv.URL + "/?from.vin="))
 			tb.wait("#vin-form")
 			live()
 			log.take()
@@ -157,14 +157,14 @@ func TestPartMode(t *testing.T) {
 			if tb.count("#stock-rows") != 0 {
 				t.Error("back from the stock, its rows are still open")
 			}
-			back := []string{empty, "/"}
+			back := []string{empty, "/?from.vin="}
 			if !js {
 				// Without a script the type was chosen in a page of its own.
-				back = []string{chosen, empty, "/"}
+				back = []string{chosen, empty, "/?from.vin="}
 			}
 			for _, want := range back {
 				tb.history(-1)
-				if want == "/" {
+				if want == "/?from.vin=" {
 					tb.wait("#vin-form")
 				} else {
 					tb.wait(`#answer[data-q="` + strings.TrimPrefix(want, "/?") + `"]`)
@@ -179,8 +179,8 @@ func TestPartMode(t *testing.T) {
 			// plate, the pressed one too, with a script as without.
 			for _, c := range []struct{ from, key, want, wait string }{
 				{found, `.modes a.mode[aria-current]`, empty, `#answer[data-q="from.fitment.number="]`},
-				{found, `.modes a.mode[href="/"]`, "/", `#answer[data-vin=""]`},
-				{"/?from.vin=1FTEW1EG7FFA12345", `.modes a.mode[aria-current]`, "/", `#answer[data-vin=""]`},
+				{found, `.modes a.mode[href="/?from.vin="]`, "/?from.vin=", `#answer[data-vin=""]`},
+				{"/?from.vin=1FTEW1EG7FFA12345", `.modes a.mode[aria-current]`, "/?from.vin=", `#answer[data-vin=""]`},
 			} {
 				tb.do(chromedp.Navigate(srv.URL + c.from))
 				tb.wait("#answer")

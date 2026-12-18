@@ -657,12 +657,28 @@ field to change ("add the interchange number").
 _Avoid_: remedy, suggestion, resolution
 
 **Fix list**:
-An **inventory**'s dropped rows grouped by **fix**, with the inventory's own
-columns, exported for whoever keeps the yard system.
+One **partner**'s **fixes** for an **inventory**, each with the parts it
+would make **ready**: on the page, a partner card's "What would make N
+more ready". No export is built (ADR 0031).
 _Avoid_: work list, error report
 
 **Scoreboard**:
-The page's view of **acceptance** for one **inventory**: a card per
-**partner** with the parts and list-price dollars it accepts out of the
-total, and its **drop reasons** ranked by dollars, each with its fix.
+One **profile**'s counts in an **acceptance** answer, over every row
+scored: the parts and list-price dollars accepted, dropped and unknown,
+and its **drop reasons** (`profiles[]`). The page shows it as a partner's
+ready count, never as a board of drops (ADR 0031).
 _Avoid_: dashboard, report, scorecard
+
+**Ready**:
+The page's word for a row a **partner** accepts: ready to send. A dropped
+row is "ready after a fix", an unknown one "not judged yet", and one whose
+vehicle the partner lists only by trim or engine "needs trim or engine"
+(`no-decode`).
+_Avoid_: passing, valid, approved
+
+**Lane**:
+One language on the landing (ADR 0031): the yard's, or a **partner**'s
+**profile**, holding one part in that language. Each lane reads only the
+lane to its left, by translation, and is judged from what reached it, so
+the order of the lanes changes the answer.
+_Avoid_: column, track, step

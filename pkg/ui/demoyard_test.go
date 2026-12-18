@@ -213,6 +213,12 @@ var (
 	// vehicle for; and it lists none from acesLastYear on.
 	acesLacks    = []string{"Soul", "CR-Z"}
 	acesLastYear = 2022
+	// acesByEngine are the models the ACES-shaped receiver lists by
+	// engine, a base vehicle a year and engine, each its displacement in
+	// vPIC's terms (Displacement (L), element 13). Only a VIN's decode
+	// says which engine a part came off, so a row naming one of these
+	// models without a VIN is undecided for it (no-decode, #430).
+	acesByEngine = map[string][]string{"F-150": {"3.5", "5.0"}}
 	// acesPartLacks are the part types it has no part terminology for.
 	acesPartLacks = []string{"radio", "instrument-cluster"}
 	// ymmLacks are the models the marketplace does not list.
@@ -624,10 +630,11 @@ func demoYardGen(t testing.TB) map[string][]byte {
 		out[name+".jsonl"] = b.Bytes()
 	}
 	type mapping struct {
-		Model int    `json:"model,omitempty"`
-		ID    string `json:"id,omitempty"`
-		First int    `json:"first,omitempty"`
-		Last  int    `json:"last,omitempty"`
+		Model      int                 `json:"model,omitempty"`
+		ID         string              `json:"id,omitempty"`
+		First      int                 `json:"first,omitempty"`
+		Last       int                 `json:"last,omitempty"`
+		Qualifiers map[string][]string `json:"qualifiers,omitempty"`
 	}
 	type entry struct {
 		Entry    map[string]string `json:"entry"`
@@ -696,7 +703,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 	jsonl("demo-interchange-parts", lines...)
 
 	// The ACES-shaped receiver: invented ids, one base vehicle per model
-	// and year.
+	// and year, and per engine for the models it lists by engine.
 	lines = []any{header("demo-aces-vehicles", "vehicle", []string{"base_vehicle_id"})}
 	bv := 1001
 	for _, m := range byName {
@@ -704,8 +711,20 @@ func demoYardGen(t testing.TB) map[string][]byte {
 			if slices.Contains(acesLacks, m.model) || y > acesLastYear {
 				continue
 			}
-			lines = append(lines, entry{Entry: map[string]string{"base_vehicle_id": fmt.Sprintf("DEMO-BV-%04d", bv)}, Mappings: []mapping{{Model: m.vpic, First: y, Last: y}}, Note: fmt.Sprintf("demo: invented id, %s %s %d", m.make, m.model, y)})
-			bv++
+			engines, byEngine := acesByEngine[m.model]
+			if !byEngine {
+				engines = []string{""}
+			}
+			for _, e := range engines {
+				mp := mapping{Model: m.vpic, First: y, Last: y}
+				note := fmt.Sprintf("demo: invented id, %s %s %d", m.make, m.model, y)
+				if byEngine {
+					mp.Qualifiers = map[string][]string{"13": {e}}
+					note += ", " + e + " L engine"
+				}
+				lines = append(lines, entry{Entry: map[string]string{"base_vehicle_id": fmt.Sprintf("DEMO-BV-%04d", bv)}, Mappings: []mapping{mp}, Note: note})
+				bv++
+			}
 		}
 	}
 	jsonl("demo-aces-vehicles", lines...)

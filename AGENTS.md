@@ -7,7 +7,7 @@ nitrovin is a Go port of NHTSA vPIC's Postgres procedure `vpic.spvindecode`: an 
 This file holds only what an agent can't find with one lookup. Pointers to the rest:
 - [CONTRIBUTING.md](CONTRIBUTING.md): ground rules, the oracle, the refresh, releases, CI paths.
 - [README.md](README.md): usage and data precedence.
-- [DESIGN.md](DESIGN.md): the map of the page's look. [docs/design/page.md](docs/design/page.md) holds the look in full, and says which parts of it are settled.
+- [DESIGN.md](DESIGN.md): the map of the landing's look (ADR 0031). [docs/design/page.md](docs/design/page.md) holds it in full: the lanes, their states, the type scale, focus order, behaviour without JavaScript and contrast pairs.
 - [mise.toml](mise.toml)'s header: tool pins, how to bump them, and what is pinned outside mise.
 
 ## Architecture & Data Flow
@@ -140,17 +140,17 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 
 ## Design Changes
 
-A change to how the page looks follows the ["Composition rules"](docs/design/page.md#composition-rules) of [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps. They are the maintainer's corrections, written down so that the same version is not built twice.
+A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind every page, and the rest describes the landing (ADR 0031). The plate's pages (`/?from.vin=`) keep `ui.css` and ADR 0027's look.
 
-- **Read the rules before proposing.** State which rule a change serves, and which it breaks, if any, where it is proposed.
+- **Read the ground rules before proposing.** State which a change serves, and which it breaks, if any, where it is proposed.
 - **Prototype when a decision is reopened.** A request that questions what the page does gets two or three variants on the real page, on a throwaway branch, before any is built in. A variant differs in structure, not colour.
 - **Say what a change removes.** A redesign drops things: a switch, a link, a heading. List each one in the report and in the pull request, as a decision to review.
 - **Ask when a design word could mean two things.** Build the parts that are clear, and put the question once, with the reading taken and the reason against the other.
-- **Look at it full.** Load several vocabularies and a vehicle with many part types before showing a change. A row of one tag proves nothing about a row of five.
-- **A correction made twice becomes a rule.** Add it to the composition rules' list, with what was sent back, in the pull request that fixes it.
+- **Look at it full.** Before showing a change, load the Demo Yard (`serve --seed`), reorder the lanes so a long choice opens and filter it, open the part that needs its trim or engine, and look at 390 and 1280 px in both colour schemes.
+- **A correction made twice becomes a rule.** Add it to page.md's ground rules, with what was sent back, in the pull request that fixes it.
+- **Every font size is a step of the type scale.** [page.md's "Type scale"](docs/design/page.md#type-scale) has six, each at least 1.25 times the one below; a new size is a new step, or none.
 - **DESIGN.md is a map and stays within 1,600 bytes.** Past that, the Impeccable skill's `doctor` reports `design-md-sprawl`, and its `context` carries only the files DESIGN.md names. Detail goes in docs/design/page.md. The map's headings "Colors", "Typography" and "Components" are the names `doctor` looks for (`design-md-coverage`), so they keep that spelling.
 - **DESIGN.md and [docs/design/page.md](docs/design/page.md) describe the page that exists.** They change in the PR that changes the stylesheet, never ahead of it. What is proposed lives on a prototype branch; an issue is the public record of a decision, states the layout in words, and the branch it cites is kept until the issue closes.
-- **Materials** found or tried for the page's look are in [docs/research/swatches/](docs/research/swatches/README.md), beside [docs/research/textures.md](docs/research/textures.md).
 
 ## Runtime/Tooling Preferences
 
@@ -183,7 +183,7 @@ A change to how the page looks follows the ["Composition rules"](docs/design/pag
   | `NITROVIN_PSQL` (+ an artifact from the same dump) | the decoder's `*Postgres` oracle tests; the importer's `TestPostgres` (+ `NITROVIN_MONTH`) |
   | `NITROVIN_STOCK_PG_DSN` | `pkg/stock/pg`. **Only ever point it at a throwaway server.** The tests create and drop schema `stock` and role `nitrovin_stock`, the names [docs/vocabularies.md](docs/vocabularies.md) tells deployers to use. |
   | `NITROVIN_EPA_VOCAB` | the EPA benchmark set |
-  | Chrome present | `TestForm`, `TestWorker*`, `TestVocabPage`, `TestVocabTranslate`, `TestFitCard`, `TestStockStrip`, `TestPartTypePicker`, `TestPartMode`, `TestReveal`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
+  | Chrome present | `TestForm`, `TestWorker*`, `TestVocabPage`, `TestVocabTranslate`, `TestFitCard`, `TestStockStrip`, `TestPartTypePicker`, `TestPartMode`, `TestReveal`, `TestLanding`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
   | `NITROVIN_INVENTORY_BUDGET` (say `5s`) + Chrome | `TestWorkerInventoryScale`: a 10,000-row inventory picked, mapped and scored in the browser, within the budget |
 
 - **CI requires PASS, not skip.** Several workflows grep `--- PASS: <Test> ` for hard-coded lists:

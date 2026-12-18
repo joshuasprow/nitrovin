@@ -149,7 +149,7 @@ func demoYardRequest(t *testing.T, csvText []byte) contract.AcceptanceRequest {
 func TestInventoryInputs(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, true)
-	for _, target := range []string{"/", inventoryPath} {
+	for _, target := range []string{"/?from.vin=", inventoryPath} {
 		status, _, body := response(t, h, "GET", target, nil)
 		if status != http.StatusOK {
 			t.Fatalf("GET %s: %d", target, status)

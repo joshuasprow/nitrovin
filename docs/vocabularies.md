@@ -661,7 +661,7 @@ the header pins none, and `list` names no stock source, as before.
 and its yard pins nothing; the demo yard pins `row`, the row to walk to.
 In Go, it is the stock file's `vocab.File.Pin`. On the page a pinned
 field is a column at every width, the first beside the id and the
-second last ([page.md](design/page.md#signature-thermal-paper)), and a
+second last ([the plate's look](https://github.com/joshuasprow/nitrovin/blob/f5a38dd/docs/design/page.md#signature-thermal-paper)), and a
 declared field whose value is its row's id on every row of a print is
 no column there. Where sources share a print, a row's field is printed
 in the column of its name whichever of them declares it, so a source
@@ -1348,7 +1348,8 @@ file again when it is asked for, and refuses with a 500 a file that
 changed on disk since it was loaded: restart `serve` to publish the new
 one.
 
-**In a browser**: `serve`'s page at `/` decodes a VIN, as a diagram of
+**In a browser**: `serve`'s page at `/?from.vin=` (and `/` on a server
+with no inventory to open on; ADR 0031) decodes a VIN, as a diagram of
 its six groups, and shows the vehicle's names in every vocabulary loaded
 on vPIC's spine, with JavaScript or without. Its form is a plate that
 takes a VIN (or, in its second mode, a part type and a part number), so
@@ -1691,7 +1692,7 @@ fault does.
 | `demo-interchange-vehicles` | `vocabulary` (vehicle) | its makes and models, in its own spellings (`F150 PICKUP`); it lacks the Model 3, the C-HR and the GLE-Class |
 | `demo-interchange-parts` | `vocabulary` (part), field `interchange` | the interchange numbers it maps, each to its part type; it lacks the numbers for model years from 2021, which a newer interchange release brought |
 | `demo-aces-shaped` | `profile` | a receiver shaped like an ACES one, on invented ids that are no licensed ACES data |
-| `demo-aces-vehicles` | `vocabulary` (vehicle), field `base_vehicle_id` | one invented base vehicle (`DEMO-BV-1001`) per model and year; it lacks the Soul and the CR-Z, and every year after 2022 |
+| `demo-aces-vehicles` | `vocabulary` (vehicle), field `base_vehicle_id` | one invented base vehicle (`DEMO-BV-1001`) per model and year, and per engine for the F-150 (3.5 L and 5.0 L, qualified by vPIC's Displacement (L), element 13); it lacks the Soul and the CR-Z, and every year after 2022 |
 | `demo-aces-parts` | `vocabulary` (part), field `part_terminology_id` | one invented part-terminology id (`DEMO-PT-0101`) per part type; it lacks the radio and the instrument cluster |
 | `demo-ymm-marketplace` | `profile` | a year/make/model marketplace |
 | `demo-ymm-vehicles` | `vocabulary` (vehicle) | its makes and models; it lacks the 328i, the CR-Z and the ILX |
@@ -1716,7 +1717,9 @@ the yard's own and map to none:
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
 **On the page**, a server that loaded the seed (`serve --seed`, or the
-files on `--vocab`) offers **Score the Demo
+files on `--vocab`) opens `/` on the Demo Yard (ADR 0031): one of its
+parts read lane by lane, each partner's ready count over all of it, and
+its vehicles. It also offers **Score the Demo
 Yard** in the Vocabularies dialog's Inventory section: it scores the
 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
@@ -1741,7 +1744,10 @@ pinned data month to its row's year, make and model
 vehicle by its make, model and year, which each partner's
 `unmapped-vehicle` rule reads; a VIN that is there, whole or not, wins.
 With each partner's gaps (above), the yard gives
-each profile four reasons or more to drop a part.
+each profile four reasons or more to drop a part. An F-150 part with no
+VIN is undecided for the ACES-shaped receiver (`no-decode`): it lists
+the F-150 by engine, and only a decode says which engine the part came
+off.
 
 **It is generated, never edited by hand.** `pkg/ui`'s `TestDemoYard`
 writes every file of it but the profiles from its tables with a fixed
@@ -1863,7 +1869,7 @@ spine or heading vocabulary is server-only gets no part types dialog
 listing every type in part-number mode: the dialog is a search instead,
 at least 2 characters of a part type's name or code, answering at most
 10 types by name, with no headings, with or without JavaScript. While the server holds
-any server-only file, the page at `/` is the server's answer, not the
+any server-only file, the VIN's page is the server's answer, not the
 browser's, so its "Also known as" and parts that fit still name what those
 files reach. A visitor's own files still load, and their entry lists
 still answer in the browser, but the page does not translate through

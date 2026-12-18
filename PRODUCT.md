@@ -12,19 +12,20 @@ Three audiences, in this order (ADR 0030).
 
 - **Owners of recycler businesses, and of networks of them.** They hold an
   inventory export, not a VIN, from one yard system or merged from several.
-  Their question is what each partner they sell through would take of it,
-  what that partner drops, and what the drops cost. They want parts and
-  dollars first, and the fix for each drop reason beside it.
+  Their question is what that inventory becomes in each partner's language,
+  how much of it is ready to send to each partner they sell through, and
+  what would make more of it ready. They want the parts ready first, and
+  the fix that readies the rest beside it.
 - **Integrators at their partners and vendors.** They decide whether to wire
   up `/v1`, the CLI, stdio, MCP, the Go module or the C library, and judge
   the request behind each answer. For them every view is a live
   demonstration of the contract, with its `/v1` call, its MCP call and its
   deep link one press away. Developers evaluating nitrovin are integrators.
-- **Counter staff,** through the drill-down. Yard staff, and a catalog's
-  author or receiver (ADR 0023), with one vehicle or one part in front of
-  them. A row of the inventory opens the VIN plate or part-number mode: the
-  decode, the vehicle's names in every vocabulary, the part types that fit,
-  and what is in stock. They value density and speed over looks
+- **Counter staff,** through the tools beside the landing. Yard staff, and
+  a catalog's author or receiver (ADR 0023), with one vehicle or one part
+  in front of them. The VIN plate and part-number mode give the decode,
+  the vehicle's names in every vocabulary, the part types that fit, and
+  what is in stock. They value density and speed over looks
   ([docs/research/vin-page.md](docs/research/vin-page.md)).
 
 ## Product Purpose
@@ -36,11 +37,12 @@ Around decode it translates through vocabulary files, fits against a fitment
 catalog, and looks up stock.
 
 **Inventory in, each partner's language out.** An owner's inventory goes in.
-Each partner's profile says what that partner speaks, requires and drops,
-and acceptance scores every row against it. The scoreboard shows, per
-partner, the parts and list-price dollars it would accept and the drop
-reasons ranked by dollars, each with its fix. The decoder and the plates are
-how a row is read.
+Each partner's profile says what that partner speaks and requires, and
+acceptance judges every row against it. The page shows one part read lane
+by lane, each partner writing it in its own words, then how many parts are
+ready to send to each partner, and what would make more of them ready,
+each fix with its parts (ADR 0031). The decoder and the plates are how a
+part is read.
 
 Its goals are compatibility, answering exactly as vPIC does, and
 interoperability, working with other systems through vPIC's ids, its output
@@ -50,15 +52,15 @@ Success is:
 
 - a data month that ships only when it matches the oracle;
 - an answer that is the same on every surface;
-- an owner who, shown the scoreboard on the seed data, can say which partner
-  loses them the most money and why.
+- an owner who, shown the landing on the seed data, can say how much of the
+  yard is ready for each partner, and what would make more of it ready.
 
 ## Positioning
 
 - **One inventory, every partner's language.** A partner is a profile, a
   data file, so a new partner is a file, not an integration. The same
-  translation that names a vehicle in every vocabulary says why a partner
-  drops a part, and what fixes it.
+  translation that names a vehicle in every vocabulary says what a part
+  still needs before a partner can take it, and what readies it.
 - **It answers exactly as vPIC does.** Every row of every VIN in the parity
   corpus matches NHTSA's own procedure byte for byte, or the month does not
   ship ([docs/parity.md](docs/parity.md)).
@@ -81,16 +83,17 @@ Success is:
 - A deployer runs `nitrovin serve` with its own vocabularies, catalog, stock
   sources and partner profiles, on its own instance, to the viewers it
   invites.
-- The browser surface is one page, `GET /` (`pkg/ui`). It opens on an
-  inventory and its partners' scoreboard; a row drills down into the VIN
-  plate, part-number mode, or a view of one vocabulary entry (ADR 0030). The
-  plate is drawn as ADR 0027 has it.
-- The inventory input, the scoreboard and the entry view are built in
-  slices ([#418](https://github.com/joshuasprow/nitrovin/issues/418)).
-  The inventory input is in the Vocabularies dialog: a visitor's own CSV,
-  kept in the browser, the seed's Demo Yard and a deployer's stock
-  sources, each scored on `/ui/inventory` in a plain table a partner
-  until the scoreboard lands. Until it does the page opens on the plate.
+- The browser surface opens at `GET /` (`pkg/ui`). On a server with an
+  inventory, the Demo Yard or a stock source, and a partner's profile,
+  it is the landing: one part read lane by lane, each partner's ready
+  count, and on the Demo Yard its vehicles (ADR 0031). The VIN plate is at
+  `/?from.vin=` and part-number mode at `/?from.fitment.number=`, drawn as
+  ADR 0027 has them; with no inventory on the server or in the browser,
+  `/` is the plate.
+- The inventory input is on `/ui/inventory` and in the Vocabularies dialog:
+  a visitor's own CSV, kept in the browser, the seed's Demo Yard and a
+  deployer's stock sources, each scored there in a plain table a partner,
+  and each one press from the landing.
 - A visitor loads their own inventory and vocabulary files, EPA's
   vocabulary, or the seed data, each in one press.
 - Every view's state is in the URL, so a deep link reopens it.
@@ -140,9 +143,9 @@ Success is:
 - **Voice:** declarative, present tense, third person. It states counts and
   roles, never superlatives.
 - **Visual identity:** [docs/design/page.md](docs/design/page.md) is the
-  authority, and [DESIGN.md](DESIGN.md) is its map. Its signature parts are
-  the VIN input and the four materials, and new screens are built from those
-  materials.
+  authority, and [DESIGN.md](DESIGN.md) is its map: a quiet page whose one
+  loud thing is the part handed lane to lane, colour kept for readiness,
+  and a type scale whose every step is at least 1.25 times the one below.
 - **Credit:** NHTSA's vPIC is the source. ultravin is a reference, credited
   in `NOTICE`, and never copied.
 
@@ -172,10 +175,10 @@ Success is:
    through the one contract, and the page computes no totals of its own.
 4. **The visitor's data is the visitor's.** Files are read where they are and
    never uploaded.
-5. **Money and reasons first.** The page leads with what each partner
-   accepts, in parts and dollars, and the fix for each drop reason. The
-   plates stay dense and fast for the person at the counter, one press from
-   a row.
+5. **Readiness first.** The page leads with what each partner can take
+   today, in parts and dollars, and what would make more of it ready, never
+   with what is lost. The plates stay dense and fast for the person at the
+   counter, one press from the landing.
 6. **Every view shows its request.** Its `/v1` call, its MCP call and its
    deep link are one press away.
 

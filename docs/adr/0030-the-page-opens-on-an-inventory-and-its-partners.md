@@ -1,8 +1,14 @@
 ---
-status: accepted
+status: accepted; its scoreboard superseded by ADR 0031
 ---
 
 # The page opens on an inventory and its partners, and the VIN's diagram is a drill-down
+
+> **Superseded in part.** ADR 0031 replaces the scoreboard ("The
+> scoreboard, as far as this decides it", the fix list, and the drill-down
+> from a row): the page opens on one part read lane by lane, then each
+> partner's readiness. The audiences, acceptance and the rest stand; ADR
+> 0031 lists what holds.
 
 `GET /` is written first for the people who decide whether nitrovin is
 integrated: owners of recycler businesses and their networks, then the
@@ -225,3 +231,14 @@ with, is still to be built ("What the page reads", above).
   field is which.
 - **A row field per vehicle field**, `vehicle.make` and `vehicle.model`.
   The row's fields would no longer be a fixed set a profile names.
+
+## Amendment (2026-12-17): ADR 0031 supersedes the scoreboard
+
+The scoreboard's variants (#430) were built and sent back: the tags were
+bulky and hard to scan, and a partner framed by what it drops read as a
+loss. ADR 0031 opens `/` on one part read lane by lane, then each
+partner's ready count, then the Demo Yard's vehicles. "The scoreboard, as
+far as this decides it", its open questions, the fix list export and the
+drill-down from a row are superseded there; ADR 0031 lists what of this
+ADR still holds. "Scoreboard" remains the acceptance answer's word for one
+profile's counts over every row (`profiles[]`).

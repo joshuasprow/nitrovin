@@ -1,0 +1,308 @@
+// The landing's lanes, enhanced (pkg/ui's landing.html and lanes.go):
+// served from /ui/r/<release>/landing.js under script-src 'self'. Without
+// it the lanes are one GET form whose move buttons are submit buttons, and
+// the page works as it is. With it:
+//
+// - typing or pasting into the leftmost lane redraws every lane after it,
+//   debounced, from /ui/landing/lanes, which runs the same translate and
+//   acceptance requests the page does;
+// - a pick pressed with the pointer, a move button or a drag redraws at
+//   once; a pick made with the arrow keys waits for its button or Enter;
+// - the address bar follows (history.replaceState), so a reload or a link
+//   gives the same chain;
+// - a lane drags by its grip, with the pointer or a finger; the move
+//   buttons stay the keyboard's way, and every move is announced;
+// - a long choice's filter narrows its options as it is typed, as the
+//   server narrows them for a form sent without a script, and its count
+//   says how many show; Down moves to the first shown, Escape clears it.
+"use strict";
+
+(() => {
+  const PATH = "/ui/landing/lanes";
+  const DEBOUNCE = 300;
+  const section = document.getElementById("part");
+  const live = section && section.querySelector("[data-live]");
+  if (!section || !live || !section.querySelector("form[data-lanes]")) return;
+  document.documentElement.classList.add("js");
+
+  let seq = 0;
+  let timer = 0;
+  let ctrl = null;
+  let said = summary(form());
+
+  function form() {
+    return section.querySelector("form[data-lanes]");
+  }
+
+  // params are the form's fields as a GET sends them, with the button
+  // pressed (submitter) or the move (extra) beside them.
+  function params(submitter, extra) {
+    const p = new URLSearchParams();
+    for (const [k, v] of new FormData(form(), submitter || undefined)) {
+      if (typeof v === "string") p.append(k, v);
+    }
+    if (extra) for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    return p;
+  }
+
+  // summary is each judged lane's readiness, in words, for the live
+  // region when it changes.
+  function summary(f) {
+    return [...f.querySelectorAll(".lane")]
+      .map((l) => {
+        const s = l.querySelector(".state");
+        return s ? l.querySelector(".name").textContent + ": " + s.textContent.trim() : "";
+      })
+      .filter(Boolean)
+      .join("; ");
+  }
+
+  function say(text) {
+    if (!text) return;
+    live.textContent = "";
+    setTimeout(() => {
+      live.textContent = text;
+    }, 50);
+  }
+
+  // update asks for the lanes p names and draws them; restore says where
+  // focus goes after a move.
+  async function update(p, restore) {
+    const n = ++seq;
+    if (ctrl) ctrl.abort();
+    ctrl = new AbortController();
+    section.setAttribute("aria-busy", "true");
+    let html;
+    try {
+      const res = await fetch(PATH + "?" + p.toString(), { signal: ctrl.signal, headers: { Accept: "text/html" } });
+      if (!res.ok) throw new Error(res.status + " " + res.statusText);
+      html = await res.text();
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      // The page answers what the section could not: go there.
+      location.assign("/?" + p.toString() + "#part");
+      return;
+    }
+    if (n !== seq) return;
+    draw(html, restore);
+    section.removeAttribute("aria-busy");
+  }
+
+  // draw swaps the form in, keeping what is being typed and where focus
+  // was, and announces a move or a change of readiness.
+  function draw(html, restore) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const next = doc.querySelector("form[data-lanes]");
+    if (!next) return;
+    const old = form();
+    const active = document.activeElement;
+    const typing = active && old.contains(active) && active.matches('input[name^="f."]') ? active : null;
+    const caret = typing ? [typing.value, typing.selectionStart, typing.selectionEnd] : null;
+    const opened = [...old.querySelectorAll("details[open]")].map((d) => d.closest(".lane").dataset.lane + "\u0000" + d.querySelector("input").name);
+    old.replaceWith(document.adoptNode(next));
+    const f = form();
+    for (const key of opened) {
+      const [lane, name] = key.split("\u0000");
+      const d = f.querySelector('.lane[data-lane="' + CSS.escape(lane) + '"] input[name="' + CSS.escape(name) + '"]');
+      if (d && !restore) d.closest("details").open = true;
+    }
+    if (typing) {
+      const again = f.querySelector('input[name="' + CSS.escape(typing.name) + '"]');
+      if (again) {
+        again.value = caret[0];
+        again.focus();
+        try {
+          again.setSelectionRange(caret[1], caret[2]);
+        } catch {}
+      }
+    }
+    if (f.dataset.href) history.replaceState(history.state, "", f.dataset.href + "#part");
+    // Another part opens in the same order.
+    const order = f.querySelector('input[name="lanes"]');
+    for (const a of section.querySelectorAll("[data-more] a")) {
+      const u = new URL(a.href);
+      if (order) u.searchParams.set("lanes", order.value);
+      a.href = u.pathname + u.search + u.hash;
+    }
+    if (restore) restore(f);
+    const status = doc.querySelector("[data-live]");
+    const now = summary(f);
+    if (status && status.textContent.trim()) {
+      say(status.textContent.trim());
+    } else if (now !== said) {
+      say(now);
+    }
+    said = now;
+  }
+
+  // moveTo is the focus after lane id moved: its button that moved it,
+  // else its other, else its heading.
+  function moveTo(id, dir) {
+    return (f) => {
+      const lane = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"]');
+      if (!lane) return;
+      const want = lane.querySelector('button[name="move"][value="' + CSS.escape(id + ":" + dir) + '"]');
+      const other = [...lane.querySelectorAll('button[name="move"]')].find((b) => !b.disabled);
+      const target = want && !want.disabled ? want : other;
+      if (target) target.focus();
+    };
+  }
+
+  // narrow shows the options of filter's choice that hold what it says,
+  // folded to lower case, and the pick made, and says how many show:
+  // the same options and words the server draws (lanes.go's
+  // filterCount). The count waits until typing pauses, so a screen
+  // reader hears it once.
+  function narrow(filter) {
+    const fieldset = filter.closest("fieldset");
+    const opts = [...fieldset.querySelectorAll(".opt")];
+    const typed = filter.value.trim();
+    const want = typed.toLowerCase();
+    let shown = 0;
+    for (const o of opts) {
+      const text = [...o.querySelectorAll(".chip-v, .chip-n")].map((s) => s.textContent).join(" ").toLowerCase();
+      o.hidden = !o.querySelector("input").checked && !text.includes(want);
+      if (!o.hidden) shown++;
+    }
+    const n = opts.length;
+    const words = !typed ? "Showing all " + n : shown === 0 ? "Showing none of " + n : "Showing " + shown + " of " + n;
+    const count = fieldset.querySelector(".filter-n");
+    clearTimeout(count.timer);
+    count.timer = setTimeout(() => {
+      count.textContent = words;
+    }, DEBOUNCE);
+  }
+
+  section.addEventListener("input", (e) => {
+    if (e.target.matches("[data-filter]")) {
+      narrow(e.target);
+      return;
+    }
+    if (!e.target.matches('input[name^="f."]')) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => update(params()), DEBOUNCE);
+  });
+
+  section.addEventListener("keydown", (e) => {
+    const filter = e.target;
+    if (!filter.matches("[data-filter]")) return;
+    switch (e.key) {
+      case "Enter":
+        // The options are narrowed already: Enter sends nothing.
+        e.preventDefault();
+        break;
+      case "ArrowDown": {
+        const first = [...filter.closest("fieldset").querySelectorAll(".opt:not([hidden]) input")][0];
+        if (first) {
+          e.preventDefault();
+          first.focus();
+        }
+        break;
+      }
+      case "Escape":
+        if (filter.value) {
+          e.preventDefault();
+          filter.value = "";
+          narrow(filter);
+        }
+        break;
+    }
+  });
+
+  // backTo is the focus after a pick in the choice whose radios are
+  // named name: its summary.
+  function backTo(name) {
+    return (f) => {
+      const s = f.querySelector('input[name="' + CSS.escape(name) + '"]');
+      if (s) s.closest("details").querySelector("summary").focus();
+    };
+  }
+
+  // A pick pressed with the pointer goes on at once. One made with the
+  // keys waits for Go on with this pick, or Enter: the arrow keys move
+  // the pick through the options, and each would redraw the lanes and
+  // take the focus away.
+  let pointed = false;
+  section.addEventListener("pointerdown", (e) => {
+    pointed = !!e.target.closest(".opt");
+  });
+  section.addEventListener("keydown", () => {
+    pointed = false;
+  });
+
+  section.addEventListener("change", (e) => {
+    if (!e.target.matches('input[type="radio"][name^="pick."]') || !pointed) return;
+    pointed = false;
+    clearTimeout(timer);
+    update(params(), backTo(e.target.name));
+  });
+
+  section.addEventListener("submit", (e) => {
+    e.preventDefault();
+    clearTimeout(timer);
+    const b = e.submitter;
+    if (b && b.name === "move") {
+      const [id, dir] = b.value.split(/:(?=[^:]*$)/);
+      update(params(b), moveTo(id, dir));
+      return;
+    }
+    // A pick sent from its choice, by its button or Enter on an option,
+    // keeps the focus on that choice.
+    const from = (b && b.classList.contains("pick-go") ? b : document.activeElement).closest(".choice");
+    const radio = from && from.querySelector('input[type="radio"]');
+    update(params(b), radio ? backTo(radio.name) : undefined);
+  });
+
+  // Dragging: a lane's grip moves it along the row (or the column, when
+  // the lanes stack); the others make room; letting go moves it there.
+  section.addEventListener("pointerdown", (e) => {
+    const grip = e.target.closest(".grip");
+    if (!grip || e.button !== 0 || section.hasAttribute("aria-busy")) return;
+    const lane = grip.closest(".lane");
+    const lanes = [...lane.parentElement.children];
+    const from = lanes.indexOf(lane);
+    if (lanes.length < 2) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const rects = lanes.map((l) => l.getBoundingClientRect());
+    const across = Math.abs(rects[1].top - rects[0].top) < rects[0].height / 2;
+    const pos = (r) => (across ? r.left + r.width / 2 : r.top + r.height / 2);
+    const axis = (ev) => (across ? ev.clientX : ev.clientY);
+    const start = axis(e);
+    const step = (across ? rects[1].left - rects[0].left : rects[1].top - rects[0].top);
+    const shift = (el, d) => {
+      el.style.transform = d ? (across ? "translateX(" + d + "px)" : "translateY(" + d + "px)") : "";
+    };
+    let to = from;
+    lane.classList.add("dragging");
+    lane.parentElement.classList.add("sorting");
+
+    const onMove = (ev) => {
+      const d = axis(ev) - start;
+      shift(lane, d);
+      const at = pos(rects[from]) + d;
+      to = rects.filter((r, i) => i !== from && pos(r) < at).length;
+      lanes.forEach((l, i) => {
+        if (i === from) return;
+        let s = 0;
+        if (from < to && i > from && i <= to) s = -step;
+        if (from > to && i >= to && i < from) s = step;
+        shift(l, s);
+      });
+    };
+    const onUp = () => {
+      grip.removeEventListener("pointermove", onMove);
+      grip.removeEventListener("pointerup", onUp);
+      grip.removeEventListener("pointercancel", onUp);
+      lane.classList.remove("dragging");
+      lane.parentElement.classList.remove("sorting");
+      lanes.forEach((l) => shift(l, 0));
+      if (to === from) return;
+      const id = lane.dataset.lane;
+      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"));
+    };
+    grip.addEventListener("pointermove", onMove);
+    grip.addEventListener("pointerup", onUp);
+    grip.addEventListener("pointercancel", onUp);
+  });
+})();

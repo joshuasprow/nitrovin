@@ -1,0 +1,137 @@
+---
+status: accepted
+---
+
+# The page opens on one part read lane by lane, then each partner's readiness
+
+`GET /` opens on one part of an inventory, handed **lane by lane**: the
+yard's lane holds the part as the yard writes it, and each partner's lane
+writes it in that partner's language, reading only the lane to its left.
+Under the lanes each partner's **ready count** over the whole inventory
+opens what would make more of it ready; under those, on the Demo Yard, a
+card per vehicle shows a dot per part for each partner. The page reads
+**readiness**, never accepts and drops. This was picked from variants on the
+real page, on the throwaway branch `prototype/landing-lanes`
+([#430](https://github.com/joshuasprow/nitrovin/issues/430), 2026-12-17),
+after the tag-on-a-trunk scoreboard
+([#450](https://github.com/joshuasprow/nitrovin/pull/450)) was closed
+unmerged. [docs/design/page.md](../design/page.md) describes the page as
+built.
+
+`/v1`, the CLI and MCP do not change. Every figure on the page is an
+acceptance or translate answer, one press from its request.
+
+## Why
+
+The scoreboard of ADR 0030 was built twice and sent back twice. The tags
+were bulky and hard to scan, and framing a partner by what it **drops**
+read as a loss: an owner shown a column of drops sees a verdict on their
+yard, not a way forward. The page's goal is narrower and kinder: show a
+yard what its inventory becomes in each partner's language, and what would
+make more of it ready.
+
+- **A part read lane by lane says what translation is.** Each lane is a
+  partner's own words for the same part. Reordering the lanes changes who
+  reads whom, so a name nothing to the left could give is a gap, a name
+  that reads as several is a choice, and a fact a partner leaves out is
+  gone for the lanes after it. A table of verdicts says none of that.
+- **Ready is a count of what goes out today.** "1,394 ready to send of
+  2,000" leads; what holds the rest back follows as fixes, each with the
+  parts it would make ready. Not judged yet (undecided) stays apart from
+  waiting on a fix, as acceptance keeps it.
+- **A vehicle is how a yard thinks.** On the Demo Yard, a card a vehicle
+  with a dot a part a partner lets an owner find one car and see every
+  partner's answer for each of its parts.
+
+## It supersedes ADR 0030's scoreboard
+
+These parts of ADR 0030 no longer hold:
+
+- **The scoreboard**, "one card per partner, money first", "drop reasons
+  ranked by dollars", and the open questions of its materials and
+  arrangement. A partner's card leads with the parts ready to send, then
+  the list-price dollars ready, and opens "What would make N more ready":
+  each fix the profile names, its parts, and a few of them to open.
+- **"A row of it opens the plate with its VIN, part-number mode with its
+  part or interchange number, or, once it is built, a view of one
+  vocabulary entry."** A part opens in the lanes (`?row=`), and a
+  vehicle on its own page (`?vehicle=<VIN>`). The plate and part-number
+  mode are tools beside the landing, in its header.
+- **The fix list export.** No CSV is exported. The fixes are on the page,
+  per partner, each with example parts. An export, if a deployer asks for
+  one, is a new decision.
+- **"The header's three buttons: VINs, Vocabularies and Developers."** The
+  landing's header names the tools: Decode a VIN, Find a part by number,
+  Inventories and API. Each figure has its own request popover, and the
+  foot's Developers opens the whole inventory's request. The VINs menu and
+  the Vocabularies dialog stay on the plate's page.
+
+These still hold: the three audiences and their order; acceptance as a
+request on every surface; the Demo Yard scored on arrival; the page works
+without JavaScript for the seed data and a deployer's stock sources; a
+visitor's files stay in the browser; the page computes no totals of its
+own; undecided is never shown as dropped; WCAG 2.2 AA in both colour
+schemes; the synthetic partners; and the seam with a commerce caller.
+
+## It supersedes ADR 0027 for `/`
+
+The plate is no longer the centre of `/`. ADR 0027's "`GET /`, nitrovin's
+one page for browsers, is the VIN decoder drawn as the VIN's diagram" holds
+for `/?from.vin=…` and for part-number mode (`/?from.fitment.number=…`), not
+for `/` with no question of the plate's.
+
+- **A query decides which page `/` is.** A query that names nothing the
+  plate reads (none, or only the landing's keys: `demo`, `source`, `file`,
+  `row`, `lanes`, `f.…`, `pick.…`, `filter.…`, `vehicle`, `make`, `q`,
+  `page` and the like) is the landing's, when the server or the browser
+  has an inventory to open on, with a profile loaded: the server's Demo
+  Yard or a stock source, or a visitor's file. Any other query is the
+  plate's, as ADR 0027 draws it, and so is `/` when neither has one.
+  `/?from.vin=` is the plate with nothing on it.
+- **The worker rule.** On a server whose landing opens on its own
+  inventory, the landing is the server's answer: it scores the server's
+  Demo Yard or stock against the server's profiles. On a visitor's file
+  (`file=`) it is the worker's, as that file's inventory page is, and so
+  is a bare `/` once the browser holds an inventory file: it opens on that
+  file, with the server's Demo Yard and the other files one press away.
+  On a server with no inventory of its own, ADR 0027's worker rule holds
+  for `/` unchanged: the server's answer is the plate, and a browser
+  holding a file draws `/` itself, which is the landing on the visitor's
+  inventory file when the browser holds one and a profile is loaded, and
+  the plate otherwise.
+- **What a visit costs.** The Demo Yard and the profiles cannot change
+  while the server runs (ADR 0011), so its acceptance, the whole yard's
+  and each vehicle's, is scored once, on first need, and every later `/`
+  computes only the lanes. A stock source may be a live connector, so its
+  landing scores nothing: it is the lanes alone, and its counts are on its
+  inventory page, one press away.
+
+Everything else of ADR 0027 still holds for the plate's pages: the six
+groups, the server drawing and the script asking again, the one real field,
+"Also known as", the counter under the vehicle's block, and the materials
+`ui.css` draws them in.
+
+## Considered options
+
+- **Combo: one part in every partner's language, side by side.** Each
+  partner read the yard's part directly. It showed translation, but not
+  that each language reads from another, nor what a choice or a gap costs
+  downstream.
+- **The partners' ready counts alone, with the part behind a press.** The
+  counts answer "how much", not "what does it become", which is the
+  page's goal.
+- **Keep ADR 0030's scoreboard with a gentler word.** The cards and their
+  reason rows were the bulk the maintainer sent back; renaming "drops"
+  kept the shape that read as a loss.
+
+## Consequences
+
+- [docs/design/page.md](../design/page.md) and [DESIGN.md](../../DESIGN.md)
+  are rewritten for the landing. The aluminium plate, the tapes, the manila
+  tags and the thermal paper are no longer the design system; `ui.css`
+  keeps drawing them on the plate's pages.
+- [PRODUCT.md](../../PRODUCT.md) and [GLOSSARY.md](../../GLOSSARY.md) speak
+  of readiness: **ready**, **lane**, and a **scoreboard** that is the
+  acceptance answer's per-partner count, not a page.
+- The seed's ACES-shaped receiver lists the F-150 by engine, so a Demo Yard
+  part with no VIN reaches its lane as "Needs trim or engine" (`no-decode`).
