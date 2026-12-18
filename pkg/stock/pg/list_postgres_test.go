@@ -43,6 +43,25 @@ CREATE FUNCTION nvtest.gate() RETURNS boolean LANGUAGE sql VOLATILE AS
   $$ SELECT pg_advisory_lock_shared(441); SELECT pg_advisory_unlock_shared(441) $$;
 CREATE VIEW nvtest.gated AS SELECT * FROM nvtest.listed WHERE nvtest.gate()`
 
+// settled waits until reading p reads no page: the page it reads ahead
+// has been read.
+func settled(t *testing.T, p stock.Pages) {
+	t.Helper()
+	r := p.(*pages)
+	for i := 0; ; i++ {
+		r.mu.Lock()
+		reading := r.reading
+		r.mu.Unlock()
+		if !reading {
+			return
+		}
+		if i == 300 {
+			t.Fatal("the page read ahead was not read in 3 s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // listed is a row as a listing test writes it: its id, location, how it
 // matches, its part types and fields.
 func listed(r stock.Row) string {
@@ -54,13 +73,16 @@ func listed(r stock.Row) string {
 // time; each shelf row with its part types, as a lookup serves it
 // otherwise. A reading sees the relation as it was when it opened,
 // whatever changes meanwhile; the next reading sees the changes, and a
-// third, of unchanged rows, reads them in the same order. A page past the
-// statement timeout ends the reading, unavailable, and gives its
+// third, of unchanged rows, reads them in the same order. A reading reads
+// the page after the one it answered before it is asked for it. A page
+// past the statement timeout ends the reading, unavailable, and gives its
 // connection back; Close with a page under way returns at once, and the
-// page gives its connection back when it ends. With every reading the
-// source allows open, one fewer than its connections, another reading is
-// unavailable and a fit lookup still answers. A page that panics ends
-// its reading and gives its connection and its turn back.
+// page gives its connection back when it ends; a Next whose context ends
+// while its page is read answers at once, and the page, stopped, gives
+// its connection back. With every reading the source allows open, one
+// fewer than its connections, another reading is unavailable and a fit
+// lookup still answers. A page that panics ends its reading and gives its
+// connection and its turn back.
 func TestListPostgres(t *testing.T) {
 	conn, u := testDB(t)
 	exec(t, conn, listedRows)
@@ -146,15 +168,21 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 			t.Fatal(err)
 		}
 		defer p.Close()
-		var pages int
-		for ; pages < 2; pages++ {
-			if rows, _, err := p.Next(ctx); err != nil || len(rows) == 0 {
-				t.Fatalf("page %d: %d rows, %v", pages, len(rows), err)
-			}
+		if rows, _, err := p.Next(ctx); err != nil || len(rows) != 3 {
+			t.Fatalf("the first page: %d rows, %v", len(rows), err)
 		}
+		settled(t, p)
 		gate(true)
 		defer gate(false)
+		// The second page was read ahead, before the gate closed; the
+		// third, read ahead now, waits at the gate past the timeout.
 		start := time.Now()
+		if rows, _, err := p.Next(ctx); err != nil || len(rows) != 3 {
+			t.Fatalf("the second page, read ahead: %d rows, %v", len(rows), err)
+		}
+		if took := time.Since(start); took > 100*time.Millisecond {
+			t.Errorf("the second page, read ahead, took %v to answer", took)
+		}
 		_, _, err = p.Next(ctx)
 		u, _ := errors.AsType[*stock.Unavailable](err)
 		if want := "the query ran past its statement timeout, 300 ms"; u == nil || u.Reason != want {
@@ -218,6 +246,51 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 		}
 	})
 
+	t.Run("cancel", func(t *testing.T) {
+		s := connector(t, "nvtest.gated", u.String(), `,"statement_timeout_ms":10000`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		gate(true)
+		defer gate(false)
+		cctx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := p.Next(cctx)
+			done <- err
+		}()
+		for i := 0; ; i++ {
+			var n int
+			if err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE 'FETCH % FROM nitrovin_rows'`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 1 {
+				break
+			}
+			if i == 40 {
+				t.Fatal("the page never waited at the gate")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if u, _ := errors.AsType[*stock.Unavailable](err); u == nil || u.Reason != reasonCancelled {
+				t.Errorf("the page whose context ended: %v; want unavailable, %q", err, reasonCancelled)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("the page did not answer 1 s after its context ended")
+		}
+		for i := 0; s.pool.Stat().AcquiredConns() != 0; i++ {
+			if i == 300 {
+				t.Fatal("the stopped page held its connection 3 s after its context ended, the gate still closed")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+
 	t.Run("lookups keep a connection", func(t *testing.T) {
 		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":3,"connect_timeout_ms":200,"statement_timeout_ms":200`)
 		var open []stock.Pages
@@ -262,9 +335,6 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 			t.Fatal(err)
 		}
 		defer p.Close()
-		if _, _, err := p.Next(ctx); err != nil {
-			t.Fatal(err)
-		}
 		p.(*pages).q = nil // scan reads the queries' vehicle columns first
 		func() {
 			defer func() {
@@ -378,7 +448,9 @@ ANALYZE parts.shelf, yard.vehicles`)
 					break
 				}
 				listed += len(rows)
-				if n, most := read(), listed*3000/r.listed+limit; n > most {
+				// The pages listed, the page read ahead, and one page more.
+				settled(t, p)
+				if n, most := read(), (listed+limit)*3000/r.listed+limit; n > most {
 					t.Fatalf("after %d rows listed, the scans have returned %d of %s's rows; want at most %d", listed, n, r.table, most)
 				}
 			}

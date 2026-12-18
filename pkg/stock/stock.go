@@ -224,7 +224,9 @@ type Lister interface {
 // counted twice nor missed. Next answers the next page of them, at most
 // the limit List was given, each shelf row with its PartTypes, and the
 // Meta it read; no rows once every row has been answered. ctx bounds the
-// page as it bounds a lookup. Its error ends the reading; return
+// wait for the page as it bounds a lookup; a reading may read a page
+// ahead, while its caller works on the one answered, as a connector's
+// does. Its error ends the reading; return
 // *Unavailable to say why. Close ends the reading and releases what it
 // holds; it may be called while a Next whose caller stopped waiting is
 // under way, and more than once.

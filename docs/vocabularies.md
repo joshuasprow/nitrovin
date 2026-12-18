@@ -1027,7 +1027,8 @@ NITROVIN_STOCK_DSN=postgres://… nitrovin --vocab testdata/vocab --vocab testda
 that names a connector scores every row of its relation with an `id`
 and a `location`, read as of one moment: a `REPEATABLE READ`, `READ
 ONLY` transaction with a cursor over the relation, which reads 1,000
-rows a page, each page one `FETCH` under the statement timeout. A sync
+rows a page, each page one `FETCH` under the statement timeout, the
+next page fetched while acceptance scores the one before it. A sync
 that changes the relation meanwhile is not seen, so no row counts twice
 or goes missing. The cursor reads the relation once, in the order its
 plan reads the rows, with no sort and no index; unchanged rows are read

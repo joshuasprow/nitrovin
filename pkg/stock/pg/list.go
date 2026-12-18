@@ -40,6 +40,11 @@ const (
 // VACUUM FULL, CLUSTER or pg_repack that rewrites the relation, may
 // change it. A page that fails ends the reading.
 //
+// The reading reads one page ahead: once Next has answered a page, the
+// next one is read while the caller works on it, so the database and the
+// caller take turns no more. At most one page is read at a time, and the
+// reading holds at most that one beside the one it answered.
+//
 // The reading holds one of the source's connections until Close, and
 // Close of the source waits for it. At most max(1, MaxConnections-1)
 // readings are open at once, so that a lookup always has a connection
@@ -73,7 +78,8 @@ func (s *Source) List(ctx context.Context, limit int) (stock.Pages, error) {
 		<-s.readings
 		return nil, s.unavailable(ctx, err)
 	}
-	return &pages{s: s, q: q, fetch: "FETCH " + strconv.Itoa(max(limit, 1)) + " FROM nitrovin_rows", conn: conn}, nil
+	rctx, stop := context.WithCancel(context.Background())
+	return &pages{s: s, q: q, fetch: "FETCH " + strconv.Itoa(max(limit, 1)) + " FROM nitrovin_rows", ctx: rctx, cancel: stop, conn: conn}, nil
 }
 
 // pages is a reading of a Source's rows.
@@ -81,21 +87,38 @@ type pages struct {
 	s     *Source
 	q     *queries
 	fetch string
+	// ctx is the reading's own, which a page is read under: a page read
+	// ahead outlives the Next that started it. cancel stops the page
+	// under way when the Next waiting for it stops waiting.
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	mu sync.Mutex
 	// conn is the reading's, nil once it has ended.
 	conn *pgxpool.Conn
-	// busy is true while a page is read, and closed once Close is
-	// called: the page's read ends the reading then.
-	busy, closed bool
+	// next is the page being read, or read and not yet answered; nil
+	// when there is none. reading is true while a page is read on conn,
+	// and closed once Close is called: the page's read ends the reading
+	// then.
+	next            chan page
+	reading, closed bool
 	// done is true once a page has read the last row; err is the failure
 	// that ended the reading.
 	done bool
 	err  error
 }
 
-// Next answers the next page.
-func (p *pages) Next(ctx context.Context) (rows []stock.Row, _ stock.Meta, err error) {
+// page is one page read: its rows, or the failure, or the panic of the
+// read, which the Next answering it panics with.
+type page struct {
+	rows  []stock.Row
+	err   error
+	panic any
+}
+
+// Next answers the next page: the one read ahead, when there is one,
+// once it is read, and reads the one after it.
+func (p *pages) Next(ctx context.Context) ([]stock.Row, stock.Meta, error) {
 	p.mu.Lock()
 	switch {
 	case p.err != nil:
@@ -104,50 +127,94 @@ func (p *pages) Next(ctx context.Context) (rows []stock.Row, _ stock.Meta, err e
 	case p.closed:
 		p.mu.Unlock()
 		return nil, stock.Meta{}, &stock.Unavailable{Reason: reasonEnded}
-	case p.done:
+	case p.done && p.next == nil:
 		p.mu.Unlock()
 		return []stock.Row{}, stock.Meta{}, nil
+	case p.next == nil:
+		p.start()
 	}
-	p.busy = true
+	next := p.next
 	p.mu.Unlock()
 
-	// However the read ends, a panic in it too, the page is read: a read
-	// that answers no page, err set before it, ends the reading, as does a
-	// Close meanwhile.
-	err = &stock.Unavailable{Reason: reasonBroken}
-	defer func() {
+	var got page
+	select {
+	case got = <-next:
+	case <-ctx.Done():
+		// The caller stopped waiting: the reading ends, its page under way
+		// stopped, as a read under ctx would be.
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.busy = false
-		switch {
-		case err != nil:
-			p.err = err
-			p.end()
-		case p.closed:
+		if p.err == nil {
+			p.err = &stock.Unavailable{Reason: reasonCancelled}
+		}
+		p.cancel()
+		if !p.reading {
 			p.end()
 		}
-		p.done = err == nil && len(rows) == 0
-	}()
-	if rows, err = p.read(ctx); err != nil {
-		return nil, stock.Meta{}, err
+		return nil, stock.Meta{}, p.err
 	}
-	return rows, stock.Meta{}, nil
+	if got.panic != nil {
+		panic(got.panic)
+	}
+	if got.err != nil {
+		return nil, stock.Meta{}, got.err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.next = nil
+	if len(got.rows) > 0 && !p.closed && p.err == nil {
+		p.start()
+	}
+	return got.rows, stock.Meta{}, nil
+}
+
+// start reads the next page on conn, apart from its caller, which holds
+// p.mu: its answer comes on p.next. However the read ends, a panic in it
+// too, the page is read: a read that fails ends the reading, as does a
+// Close meanwhile.
+func (p *pages) start() {
+	next := make(chan page, 1)
+	p.next, p.reading = next, true
+	go func() {
+		got := page{err: &stock.Unavailable{Reason: reasonBroken}}
+		defer func() {
+			if v := recover(); v != nil {
+				got.panic = v
+			}
+			p.mu.Lock()
+			p.reading = false
+			switch {
+			case got.err != nil:
+				if p.err == nil {
+					p.err = got.err
+				}
+				p.end()
+			case p.closed, p.err != nil:
+				p.end()
+			case len(got.rows) == 0:
+				p.done = true
+			}
+			p.mu.Unlock()
+			next <- got
+		}()
+		got.rows, got.err = p.read()
+	}()
 }
 
 // read fetches one page, bounded as a lookup is.
-func (p *pages) read(ctx context.Context) ([]stock.Row, error) {
+func (p *pages) read() ([]stock.Row, error) {
 	s := p.s
-	bctx, cancel := context.WithTimeout(ctx, s.c.ConnectTimeout+s.c.StatementTimeout)
+	bctx, cancel := context.WithTimeout(p.ctx, s.c.ConnectTimeout+s.c.StatementTimeout)
 	defer cancel()
 	// FETCH names a cursor of this transaction alone, so it is never
 	// prepared: sent as a simple query, its rows come as text.
 	res, err := p.conn.Query(bctx, p.fetch, pgx.QueryExecModeSimpleProtocol)
 	if err != nil {
-		return nil, s.unavailable(ctx, err)
+		return nil, s.unavailable(p.ctx, err)
 	}
 	out := make([]stock.Result, 1)
 	if _, err := scan(res, p.q, s.order, s.info.Holds, stock.MatchedVehicle, out); err != nil {
-		return nil, s.unavailable(ctx, err)
+		return nil, s.unavailable(p.ctx, err)
 	}
 	rows := out[0].Rows
 	if s.info.Holds == stock.Shelf {
@@ -173,7 +240,7 @@ func (p *pages) Close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true
-	if !p.busy {
+	if !p.reading {
 		p.end()
 	}
 }
@@ -191,5 +258,6 @@ func (p *pages) end() {
 	_, _ = p.conn.Exec(ctx, "ROLLBACK") // read only: nothing to keep, and the pool handles a failure
 	p.conn.Release()
 	p.conn = nil
+	p.cancel()
 	<-p.s.readings
 }

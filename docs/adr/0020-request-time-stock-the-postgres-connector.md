@@ -314,3 +314,26 @@ source whole, so a connector lists its every row with an `id` and a `location`
   all.
 - The reading needs no index and no grant beyond the lookups' `SELECT`; the
   connection's role makes no temporary table and no function.
+
+## Amendment (2026-12-18): a reading reads one page ahead
+
+[#482](https://github.com/joshuasprow/nitrovin/issues/482): a reading fetched a page,
+waited while acceptance scored it, then fetched the next, so the database and
+nitrovin took turns. On a deployer's shelf of 167k rows, the connection was fetching
+in about half of the samples taken during an acceptance, and idle in the rest.
+
+- **One page ahead.** Once `Next` has answered a page, the reading fetches the next
+  one on its connection while the caller scores the answered one. The fetch is the
+  same `FETCH` on the same cursor in the same transaction, so the snapshot, the
+  order and the connection are the reading's as before, and the cap on readings is
+  unchanged. At most one page is fetched at a time, and a reading holds at most two:
+  the one answered and the one read ahead.
+- **Bounds and failure.** A page read ahead is bounded by the connect and statement
+  timeouts, as every page is, from when its fetch starts. A fetch that fails ends the
+  reading, and the next `Next` answers its failure, so the source is still scored
+  whole or not at all. A `Next` whose context ends while it waits for its page answers
+  `unavailable` at once and stops the fetch, as a fetch under that context did.
+  `Close` while a page is fetched ends the reading when the fetch returns, as before.
+- **Measured as built**, on a laptop, against Postgres 17 held to one CPU, scoring a
+  167k-row shelf against two profiles with a deployer's vocabularies: 2.6 s before,
+  1.6 s reading ahead, with the same CPU. The answers are the same, byte for byte.
