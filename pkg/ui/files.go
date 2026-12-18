@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -185,6 +186,15 @@ func (h *Handler) ownFiles(*http.Request) (view, error) {
 type removeRefused struct {
 	*removeRefusal
 	Back string
+}
+
+// All is every file Remove all takes, in words: "parts and listing".
+func (r removeRefused) All() string {
+	all := append(slices.Clone(r.Names), r.Dependants...)
+	if len(all) == 1 {
+		return all[0]
+	}
+	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
 }
 
 // removeFiles is POST /ui/landing/files/remove: the browser's files the

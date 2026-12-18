@@ -790,11 +790,13 @@ func TestBrowserPages(t *testing.T) {
 	h := NewInBrowser(l, BrowserConfig{Offer: offer}, log.New(io.Discard, "", 0))
 	status, _, body := response(t, h, "GET", ownFilesPath, nil)
 	for _, want := range []string{
-		`<li class="own-item" data-name="classics">` + "\n" + `<p class="own-name code">classics</p>` + "\n" + `<p class="hint">extension set of vehicles → vpic · `,
-		`<li class="own-item" data-name="fleet">` + "\n" + `<p class="own-name code">fleet</p>` + "\n" + `<p class="hint">vocabulary of vehicles: make, model → vpic · `,
+		`<li class="own-item" data-name="classics">` + "\n" + `<p class="own-name code">classics<svg class="kept" role="img" aria-label="Kept in this browser, never uploaded"`,
+		`</svg></p>` + "\n" + `<p class="hint">extension set of vehicles → vpic · `,
+		`<li class="own-item" data-name="fleet">` + "\n" + `<p class="own-name code">fleet<svg class="kept"`,
+		`</svg></p>` + "\n" + `<p class="hint">vocabulary of vehicles: make, model → vpic · `,
 		`<p class="own-status">Linked, no drift</p>`,
 		`<button type="submit" class="small">Remove<span class="vh"> fleet</span></button>`,
-		`This server loaded <span class="code">parts</span>.`, "data month 2026_10",
+		`This server loaded <span class="code">parts</span>.`,
 		`id="own-csv"`, `id="own-jsonl"`,
 		`id="load-epa" data-url="` + testAssetsAttr + `/vocab/ff00/fleet.jsonl" data-file="fleet.jsonl"`,
 		"956 kB", "replaces 2026.11",
@@ -818,7 +820,7 @@ func TestBrowserPages(t *testing.T) {
 		return w.Code, w.Result().Header, w.Body.String()
 	}
 	status, _, body = form("name=classics")
-	if status != http.StatusConflict || !strings.Contains(body, "classics cannot go alone: fleet links to it.") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
+	if status != http.StatusConflict || !strings.Contains(body, `<li><span class="code">fleet</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">classics</span></li>`) || !strings.Contains(body, "Remove classics and fleet</button>") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
 		t.Errorf("refused remove: %d\n%s", status, body)
 	}
 	status, hdr, _ := form("name=classics&all=true")
@@ -865,7 +867,7 @@ func TestBrowserDrift(t *testing.T) {
 	for _, want := range []string{
 		"Drift from data 2026_10: 1 make, 1 model, 4 qualifier</p>\n" + `<details class="drift"><summary>Where it drifts</summary><ul><li>line 4: /mappings/0/make: vPIC make 99999 is not in data month 2026_10</li><li>line 5: /mappings/0/model: vPIC model 99999 is not in data month 2026_10</li><li>line 2: `,
 		"Drift from data 2026_10: 1 extension</p>",
-		`<p class="own-name code">broken</p>`,
+		`<p class="own-name code">broken<svg class="kept"`,
 		`<span class="error">Left out: broken.jsonl:1: `,
 		`<button type="submit" class="small">Remove<span class="vh"> broken</span></button>`,
 	} {

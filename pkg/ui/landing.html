@@ -132,10 +132,10 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{- end}}
 
 {{/* choice-chip is an inventory's chip: a check when it is the one
-shown, where it is read (a server or a browser, its words hidden), its
-name, and its parts as a badge. */}}
+shown, where it is read (a server, or this browser with the kept mark,
+its words hidden), its name, and its parts as a badge. */}}
 {{define "choice-chip" -}}
-{{if .Current}}<svg class="check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}{{if eq .Where "server"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 4.75h1.5M4.5 11.25h1.5" stroke="currentColor" stroke-width="1.5"/></svg>{{else if eq .Where "browser"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 5.75h12.5" stroke="currentColor" stroke-width="1.5"/></svg>{{end}}{{.Label}}{{with .Count}}<span class="n-badge">{{.}}<span class="vh"> parts</span></span>{{end}}{{with .Hint}}<span class="vh">, {{.}}</span>{{end}}
+{{if .Current}}<svg class="check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}{{if eq .Where "server"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 4.75h1.5M4.5 11.25h1.5" stroke="currentColor" stroke-width="1.5"/></svg>{{else if eq .Where "browser"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="11" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.4"/><rect x="6.1" y="6" width="3.8" height="3" rx=".5" fill="currentColor"/><path d="M6.9 6V5.1a1.1 1.1 0 0 1 2.2 0V6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>{{end}}{{.Label}}{{with .Count}}<span class="n-badge">{{.}}<span class="vh"> parts</span></span>{{end}}{{with .Hint}}<span class="vh">, {{.}}</span>{{end}}
 {{- end}}
 
 {{/* score-ask is a stock source's Score it: a GET form of the source's
@@ -516,12 +516,11 @@ was refused; the worker draws it, as it draws the landing on the file. */}}
 {{define "column-map" -}}
 <section class="colmap" id="columns" aria-labelledby="columns-h">
 <div class="sec-head">
-<h2 id="columns-h">How nitrovin reads <span class="code">{{.File}}</span></h2>
-<p>{{.File}}, {{.Size}}, is kept in this browser and read there: it is never uploaded, and only its VINs go to the server, to be decoded.</p>
-<p class="read" id="inventory-read">{{.Read.Text}}</p>
+<h2 id="columns-h">How nitrovin reads <span class="code">{{.File}}</span>{{template "kept" .}}</h2>
+<p class="read">{{.Size}} · <span id="inventory-read">{{.Read.Text}}</span></p>
 </div>
 <details class="map"{{if or .Saved.IsZero .Problem}} open{{end}}>
-<summary>{{if .Saved.IsZero}}Its columns, guessed: check them{{else}}Its columns, kept for this header {{.Saved.Format "2006-01-02 15:04"}} UTC{{end}}</summary>
+<summary>{{if .Saved.IsZero}}Its columns, guessed{{with .HowAll}} {{.}}{{end}}: check them{{else}}Its columns, kept for this header {{.Saved.Format "2006-01-02 15:04"}} UTC{{end}}</summary>
 <form method="post" action="/ui/landing/inventory/map" class="map-form">
 <input type="hidden" name="file" value="{{.File}}">
 {{with .Problem}}<p class="refusal" role="alert">{{.}}</p>
@@ -529,12 +528,12 @@ was refused; the worker draws it, as it draws the landing on the file. */}}
 {{range .Columns}}{{$col := .}}<li class="col">
 <label for="column-{{.Index}}" class="col-h">{{.Header}}</label>
 <p class="col-v" id="column-{{.Index}}-v">{{range $i, $v := .Values}}{{if $i}}, {{end}}{{$v}}{{else}}No value in its first rows{{end}}</p>
-<select id="column-{{.Index}}" name="column" aria-describedby="column-{{.Index}}-v column-{{.Index}}-how" data-how="{{.How}}">
+<select id="column-{{.Index}}" name="column" aria-describedby="column-{{.Index}}-v{{if $.ShowHow .}} column-{{.Index}}-how{{end}}" data-how="{{.How}}">
 <option value=""{{if eq .Field ""}} selected{{end}}>Ignore</option>
 {{range .FieldsOffered}}<option value="{{.Field}}"{{if eq .Field $col.Field}} selected{{end}}>{{.Label}}</option>
 {{end}}</select>
-<p id="column-{{.Index}}-how" class="hint">{{.HowText}}</p>
-</li>
+{{if $.ShowHow .}}<p id="column-{{.Index}}-how" class="hint">{{.HowText}}</p>
+{{end}}</li>
 {{end}}</ol>
 {{with .Unfilled}}<p class="unfilled" id="unfilled">No column holds: {{range $i, $f := .}}{{if $i}}, {{end}}{{$f}}{{end}}.</p>
 {{end}}<div class="vocabs">
@@ -544,9 +543,6 @@ was refused; the worker draws it, as it draws the landing on the file. */}}
 <button type="submit" class="go" id="score-map">Score with these columns</button>
 </form>
 </details>
-<form method="post" action="/ui/landing/inventory/remove" class="remove-own">
-<input type="hidden" name="file" value="{{.File}}"><button type="submit" class="quiet">Remove {{.File}} from this browser</button>
-</form>
 </section>
 {{- end}}
 
@@ -580,7 +576,7 @@ the worker's panel; #own-state says the translator's state and
 <h2 id="files-h">Your own files</h2>
 <p>Read your own inventory in your partners&#8217; languages. A file you load stays in this browser: nitrovin reads it there, as WebAssembly in a Service Worker, and never uploads it. Only an inventory&#8217;s VINs go to the server, to be decoded.</p>
 </div>
-<noscript><p class="note">Your own files need JavaScript: they are read in this browser and never uploaded.</p></noscript>
+<noscript><p class="note">Your own files need JavaScript.</p></noscript>
 <div class="own-start" data-own-start hidden>
 <button type="button" class="go" id="own-open">Load your own files</button>
 <p class="hint">Starts nitrovin&#8217;s translator in this browser, about 12 MB, once.</p>
@@ -600,13 +596,13 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 <div class="loader">
 <input type="file" id="own-csv" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.Inputs.MaxBytesValue}}" aria-describedby="own-csv-hint">
 <label for="own-csv" class="pick">Choose an inventory CSV</label>
-<p id="own-csv-hint" class="hint">Stays in this browser, never uploaded: only its VINs go to the server, to be decoded · up to {{.Inputs.MaxBytes}} and {{.Inputs.MaxRows}} rows</p>
+<p id="own-csv-hint" class="hint">Up to {{.Inputs.MaxBytes}} and {{.Inputs.MaxRows}} rows</p>
 <p class="loading" role="status"></p>
 </div>
 <div class="loader">
 <input type="file" id="own-jsonl" class="file-in" multiple accept=".jsonl,application/jsonl" aria-describedby="own-jsonl-hint">
 <label for="own-jsonl" class="pick">Choose profiles, vocabularies or a catalog</label>
-<p id="own-jsonl-hint" class="hint">.jsonl files · kept in this browser · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}}</p>
+<p id="own-jsonl-hint" class="hint">.jsonl files · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}}</p>
 <p class="loading" role="status"></p>
 </div>
 {{with .Offer}}<div class="loader">
@@ -619,7 +615,7 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 {{with .Inputs.Files}}<h3 class="own-h">Your inventories</h3>
 <ul class="own-list" id="own-inventories">
 {{range $i, $f := .}}<li class="own-item">
-<p class="own-name"><a href="{{.Href}}">{{.Name}}</a></p>
+<p class="own-name"><a href="{{.Href}}">{{.Name}}</a>{{template "kept" .}}</p>
 <p class="hint">{{.RowsText}} rows, {{.SizeText}}, stored {{.Stored.Format "2006-01-02 15:04"}} UTC</p>
 <div class="own-acts">
 <input type="file" id="refresh-{{$i}}" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-refresh="{{.Name}}">
@@ -631,7 +627,7 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 {{with .Files}}<h3 class="own-h">Your partners&#8217; files</h3>
 <ul class="own-list" id="own-stored">
 {{range .}}{{$r := .}}<li class="own-item" data-name="{{.Name}}">
-<p class="own-name code">{{.Name}}</p>
+<p class="own-name code">{{.Name}}{{template "kept" .}}</p>
 <p class="hint">{{with .What}}{{.}} · {{end}}{{.Version}} · {{.File.SizeText}}{{with .File}}{{if .Catalog}}{{if .Fitments}} · {{.FitmentsText}} fitments{{end}}{{else if .Holds}} · a {{.Holds}}{{with .StockCatalog}} of {{.}}{{end}}, {{.Lines}} rows{{else if .Lines}} · {{.Lines}} lines{{end}}{{end}}</p>
 <p class="own-status">{{if .Fault}}<span class="error">Left out: {{.Fault}}</span>{{else if .Drift}}Drift from data {{$.DataMonth}}: {{.DriftText}}{{else}}Linked, no drift{{end}}{{with .File.Skipped}} · not checked in a browser: {{$r.File.SkippedText}} drift, a server checks it{{end}}</p>
 {{with .DriftExamples}}<details class="drift"><summary>Where it drifts</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
@@ -641,11 +637,14 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 </li>
 {{end}}</ul>{{end}}
 <details class="own-more"><summary>On this server, and in this browser&#8217;s storage</summary>
-<p>vPIC is built in, data month {{.DataMonth}}.{{if .Server}} This server loaded {{range $i, $f := .Server}}{{if $i}}, {{end}}<span class="code">{{.Name}}</span>{{end}}.{{end}}</p>
+<p>vPIC is built in.{{if .Server}} This server loaded {{range $i, $f := .Server}}{{if $i}}, {{end}}<span class="code">{{.Name}}</span>{{end}}.{{end}}</p>
 <p id="own-usage" class="hint"></p>
-<p class="hint">Release <code>{{.Release}}</code></p>
 </details>
 {{- end}}
+
+{{/* kept is the mark of a file this browser keeps, never uploaded: the
+one place, with Your own files' opening sentence, that says so. */}}
+{{define "kept"}}<svg class="kept" role="img" aria-label="Kept in this browser, never uploaded" viewBox="0 0 16 16" width="16" height="16" focusable="false"><title>Kept in this browser, never uploaded</title><rect x="2.5" y="2.5" width="11" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.4"/><rect x="6.1" y="6" width="3.8" height="3" rx=".5" fill="currentColor"/><path d="M6.9 6V5.1a1.1 1.1 0 0 1 2.2 0V6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>{{end}}
 
 {{/* own-refused is a remove the browser refused: the files that link to
 what was asked would break. Remove all takes them too. */}}
@@ -654,11 +653,13 @@ what was asked would break. Remove all takes them too. */}}
 <header class="top"><a class="brand" href="/">nitrovin</a></header>
 <main id="main" class="msg">
 <h1>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}} cannot go alone</h1>
-<p>{{.Error}} Removing it would leave them unlinked.</p>
+<ul class="links" aria-label="What links to {{range $i, $n := .Names}}{{if $i}} and {{end}}{{$n}}{{end}}">
+{{range .Dependants}}<li><span class="code">{{.}}</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">{{range $i, $n := $.Names}}{{if $i}}, {{end}}{{$n}}{{end}}</span></li>
+{{end}}</ul>
 <form method="post" action="/ui/landing/files/remove">
 {{range .Names}}<input type="hidden" name="name" value="{{.}}">
 {{end}}<input type="hidden" name="all" value="true">
-<button type="submit" class="go">Remove all of them</button>
+<button type="submit" class="go">Remove {{.All}}</button>
 </form>
 <p><a href="{{.Back}}">Keep them, and go back to your files</a></p>
 </main>

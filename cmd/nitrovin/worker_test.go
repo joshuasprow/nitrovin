@@ -238,7 +238,18 @@ func mainAs(tb *tab, html string) string {
 func (tb *tab) ownFiles() {
 	tb.t.Helper()
 	tb.wait("#files")
-	if eval[bool](tb, `(b => Boolean(b) && !b.closest("[hidden]"))(document.getElementById("own-open"))`) {
+	// files.js offers Load your own files once it knows no worker is
+	// installed, or starts the one that is: wait for either.
+	open := eval[bool](tb, `new Promise(resolve => {
+		const start = Date.now();
+		(function poll() {
+			const b = document.getElementById("own-open"), s = document.getElementById("files").dataset.state || "";
+			if (b && !b.closest("[hidden]")) resolve(true);
+			else if (s || Date.now() - start > 55000) resolve(false);
+			else setTimeout(poll, 50);
+		})();
+	})`)
+	if open {
 		tb.do(chromedp.Click(chromedp.CSS("#own-open")))
 	}
 	tb.waitState("ready")

@@ -240,3 +240,8 @@ landing found the same fact said two to nine times, and prose where a mark would
   a pill beside the current chip, unless invented and real partners mix. A server with no
   inventory shows one card, Start the server with…, holding both commands; the visitor's own
   files are the section below it.
+- **Your own files.** That a file stays in the browser is said once, in the section's opening
+  sentence; each file the browser keeps wears one "kept in this browser" mark. A file has one
+  Remove, its row's; a column says how it was read only where it differs from the rest; the
+  release line is gone (the foot has it). A refused remove shows each link as "a → b" and names
+  the files on its button.

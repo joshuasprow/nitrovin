@@ -365,22 +365,31 @@ The section (`#files`) is the landing's own; nothing opens over the page.
 Before the worker runs it holds one button, Load your own files, and what
 pressing it costs. Once the worker runs, `files.js` puts its panel in the
 section: the files the browser holds, each with its size, when it was
-stored, its drift and a Remove (a 44 px button); the CSV and JSON Lines
-inputs, each a 44 px target with its accepted types said; and EPA's
-vocabulary as a one-click load when the server offers it. A file dropped
-anywhere on the section loads like one picked. What happened is said in a
-polite live region (`#own-told`), and the worker's state, paused,
-outdated or an update waiting, in another (`#own-state`). A remove that
-would leave a file unlinked is refused on a page of its own, naming the
-files that link to it, with Remove them all.
+stored, its drift and one Remove (a 44 px button); the CSV and JSON Lines
+inputs, each a 44 px target with its limits or accepted types said; and
+EPA's vocabulary as a one-click load when the server offers it. A file
+dropped anywhere on the section loads like one picked. What happened is
+said in a polite live region (`#own-told`), and the worker's state,
+paused, outdated or an update waiting, in another (`#own-state`; ready
+says nothing). A remove that would leave a file unlinked is refused on a
+page of its own, each file that links to it a line, "listing → parts"
+("links to" for a screen reader), with Remove parts and listing.
+
+That a file stays in the browser is said once, in the section's opening
+sentence; every file the browser keeps then wears the kept mark, a laptop
+with a lock in `--muted` (`role="img"`, "Kept in this browser, never
+uploaded"): each row of the lists, the column map's heading, and its chip
+in the intro (there `aria-hidden`, its words hidden text).
 
 A visitor's inventory file opens the landing on it, its column map first
-(`#columns`): how the file was read, then the columns in a `details`, open
-until the map is kept: each column's header, its first values and a
-select of what it holds, with how that was guessed; the fields no column
-holds; the part and vehicle vocabularies its codes are read through; and
-Score with these columns, a POST form. The map is kept for that header,
-and Remove takes the file out of the browser.
+(`#columns`): its size and the rows read, then the columns in a
+`details`, open until the map is kept, how they were guessed said once in
+its summary ("guessed from their headers"): each column's header, its
+first values and a select of what it holds, with how that was guessed
+only where it differs; the fields no column holds; the part and vehicle
+vocabularies its codes are read through; and Score with these columns, a
+POST form. The map is kept for that header; the file's one Remove is its
+row in Your inventories.
 
 ## Focus order
 
@@ -398,7 +407,7 @@ The page reads, draws and takes the Tab key in one order at every width:
 6. The vehicles: the make select, Find a vehicle and its button, each
    card's heading and its figures, the pages.
 7. Your own files: Load your own files, then once the worker runs the
-   inputs, EPA's vocabulary, each file's Remove.
+   inputs, EPA's vocabulary, each file's Refresh and Remove.
 8. Developers and the release.
 
 The grip is for the pointer and hidden from assistive technology; the move

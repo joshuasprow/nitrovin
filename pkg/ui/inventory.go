@@ -693,6 +693,40 @@ type mapColumn struct {
 	FieldsOffered []inventoryField
 }
 
+// HowCommon is how most of the placed columns were decided: the map says
+// it once, and a column says its own only when it differs.
+func (m *mapView) HowCommon() string {
+	n := map[string]int{}
+	common := ""
+	for _, c := range m.Columns {
+		if c.Field == "" {
+			continue
+		}
+		n[c.How]++
+		if n[c.How] > n[common] {
+			common = c.How
+		}
+	}
+	return common
+}
+
+// HowAll is HowCommon in words, for a guess: "from their headers".
+func (m *mapView) HowAll() string {
+	switch m.HowCommon() {
+	case byHeader:
+		return "from their headers"
+	case byValues:
+		return "from their values"
+	}
+	return ""
+}
+
+// ShowHow reports whether column c says how it was decided: placed, and
+// otherwise than most (HowCommon).
+func (m *mapView) ShowHow(c mapColumn) bool {
+	return c.Field != "" && c.How != m.HowCommon()
+}
+
 // HowText is how the column's field was decided, in words.
 func (c mapColumn) HowText() string {
 	switch {

@@ -158,7 +158,7 @@ func TestWorkerInventory(t *testing.T) {
 	since := len(wire.all())
 	tb.do(chromedp.Navigate(srv.URL + "/"))
 	tb.wait("section.lanes")
-	if s := tb.html(".scoring"); !strings.Contains(s, "<strong>my-yard.csv</strong>") || !strings.Contains(s, `href="/?demo=demo-yard"`) || !strings.Contains(s, `href="/?file=my-yard.csv"`) {
+	if s := tb.html(".choices"); !strings.Contains(s, `href="/?file=my-yard.csv" aria-current="page"`) || !strings.Contains(s, `href="/?demo=demo-yard"`) {
 		t.Errorf("/ with a file held:\n%s", s)
 	}
 	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" || strings.HasPrefix(r.target, "/ui/landing/") }) {
@@ -266,7 +266,7 @@ func TestWorkerInventory(t *testing.T) {
 	// Remove: the file's landing is gone from this browser, and the page
 	// is the landing's own files, where another file loads.
 	tb.left()
-	tb.do(chromedp.Click(chromedp.CSS(`form.remove-own button`)))
+	tb.do(chromedp.Click(chromedp.CSS(`#own-inventories li:has(a[href*="next-week.csv"]) form button`)))
 	tb.wait(`html:not([data-left]) #files`)
 	if at := tb.at(); at != "/#files" {
 		t.Errorf("after Remove: at %s; want /#files", at)

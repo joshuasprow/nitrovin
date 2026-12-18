@@ -60,9 +60,11 @@
   const TOLD = 'nitrovin-told';
   let update = '';
 
+  // withUpdate is text with the waiting release said after it, or alone.
+  const withUpdate = (text) => (text ? text + update : update.replace(/^ · /, ''));
   const say = (state, text) => {
     section.dataset.state = state;
-    status.textContent = text + update;
+    status.textContent = withUpdate(text);
   };
   // tell says how a load went, in #own-told, which no panel replaces;
   // progress says how far one is, in the loader card used (card), on a
@@ -212,7 +214,7 @@
     const set = (on) => {
       waiting = on;
       update = on ? ' · New release ready' : '';
-      status.textContent = status.textContent.replace(/ · New release.*$/, '') + update;
+      status.textContent = withUpdate(status.textContent.replace(/(^| · )New release.*$/, ''));
       offer();
     };
     if (!w || !sw.controller) return set(false);
@@ -276,7 +278,7 @@
     section.dataset.state = 'starting';
     try {
       await showFiles();
-      say('ready', 'Your files stay in this browser.');
+      say('ready', '');
     } catch (err) {
       say('failed', 'The translator in this browser could not start: ' + err + '.');
     }
@@ -332,7 +334,7 @@
           return;
         }
         await showFiles();
-        say('ready', 'Your files stay in this browser.');
+        say('ready', '');
       })().catch((err) => say('failed', 'The translator in this browser could not start: ' + err + '.'));
     }
     return starting;

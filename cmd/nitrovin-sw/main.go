@@ -244,7 +244,7 @@ func (w *worker) inventory(name string, data []byte) (href, msg string, err erro
 	if err != nil {
 		return "", "", err
 	}
-	return rec.Href(), "Kept " + rec.Name + " (" + rec.RowsText() + " rows) in this browser.", nil
+	return rec.Href(), "Kept " + rec.Name + " (" + rec.RowsText() + " rows).", nil
 }
 
 // reset drops the Library, which the next request opens again: the

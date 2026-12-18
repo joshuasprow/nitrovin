@@ -550,6 +550,9 @@ li.fix > * { grid-column: 2; margin: 0; }
 .own-item .own-acts { grid-column: 2; grid-row: 1 / span 4; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: end; }
 .own-acts form { margin: 0; }
 .own-name { font-weight: 700; overflow-wrap: anywhere; }
+/* A file this browser keeps wears the kept mark: a laptop with a lock. */
+.kept { flex: none; margin-left: .45rem; vertical-align: -.15em; color: var(--muted); }
+.own-name a + .kept { vertical-align: middle; }
 .own-name a { display: inline-flex; align-items: center; min-height: 44px; }
 .own-name.code { font-size: var(--t-body); letter-spacing: -.01em; }
 .own-status { font-size: var(--t-small); }
@@ -576,6 +579,8 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .msg .status { margin: 0 0 .25rem; font: 600 var(--t-small) var(--mono); color: var(--muted); }
 .msg p { margin: 1rem 0 0; max-width: 62ch; }
 .msg form { margin: 1.25rem 0 0; }
+.msg .links { margin: 1rem 0 0; padding-left: 1.1rem; }
+.msg .links li { margin-top: .25rem; }
 .msg .go-link, .vhead .go-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 
 /* ---- Buttons and the request popovers ------------------------------- */

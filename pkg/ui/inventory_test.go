@@ -181,7 +181,7 @@ func TestInventoryInputs(t *testing.T) {
 		`demo-shelf<span class="vh">, stock source on the server</span></a></li>`,
 		`demo-yard-stock<span class="vh">, stock source on the server</span></a></li>`,
 		`Your own CSV</a></li>`,
-		`<noscript><p class="note">Your own files need JavaScript: they are read in this browser and never uploaded.</p></noscript>`,
+		`<noscript><p class="note">Your own files need JavaScript.</p></noscript>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the landing lacks %s", want)
@@ -303,10 +303,17 @@ func TestLibraryInventory(t *testing.T) {
 	if partCode != "demo-yard-codes" || interchange != "demo-interchange-parts" || vehicle != "demo-yard-vehicles" {
 		t.Errorf("part codes of %q, interchange numbers of %q, vehicles of %q; want demo-yard-codes, demo-interchange-parts and demo-yard-vehicles", partCode, interchange, vehicle)
 	}
-	for _, want := range []string{"Its columns, guessed: check them", "from its header", "not placed: ignored", `<p class="read" id="inventory-read">2,000 rows read</p>`,
-		"is kept in this browser and read there: it is never uploaded, and only its VINs go to the server, to be decoded."} {
+	// How the columns were read is said once; a column says its own only
+	// when it differs. The file wears the kept mark.
+	for _, want := range []string{"Its columns, guessed from their headers: check them", `<span id="inventory-read">2,000 rows read</span></p>`,
+		`</span><svg class="kept" role="img" aria-label="Kept in this browser, never uploaded"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the column map lacks %q", want)
+		}
+	}
+	for _, gone := range []string{">from its header</p>", ">not placed: ignored</p>", "is kept in this browser and read there", `class="remove-own"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the column map says %q, which is said once elsewhere", gone)
 		}
 	}
 	_, _, demo := response(t, server, "GET", "/?demo=demo-yard", nil)
@@ -488,7 +495,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 			continue
 		}
 		status, _, body := response(t, h, "GET", inventoryFileHref(c.name), nil)
-		if said := regexp.MustCompile(`id="inventory-read">([^<]*)</p>`).FindStringSubmatch(body); status != http.StatusOK || said == nil || html.UnescapeString(said[1]) != c.read {
+		if said := regexp.MustCompile(`id="inventory-read">([^<]*)</span>`).FindStringSubmatch(body); status != http.StatusOK || said == nil || html.UnescapeString(said[1]) != c.read {
 			t.Errorf("%s: %d, said %q; want %q", c.name, status, said, c.read)
 		}
 		if fields, _, _, _ := columnsOf(t, body); !slices.Equal(fields, c.fields) {
@@ -518,7 +525,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, body := response(t, h, "GET", inventoryFileHref("dollars.csv"), nil)
-	if !strings.Contains(body, `id="inventory-read">2 rows read</p>`) {
+	if !strings.Contains(body, `id="inventory-read">2 rows read</span>`) {
 		t.Error("dollars.csv: a price formatted as money is not read")
 	}
 	for _, line := range scoreboardOf(t, "dollars.csv", body) {
