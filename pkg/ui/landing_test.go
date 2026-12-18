@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -173,6 +174,18 @@ func TestLanding(t *testing.T) {
 		status, hdr, _ := response(t, h, "GET", target, nil)
 		if status != http.StatusMovedPermanently || hdr.Get("Location") != want {
 			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
+		}
+	}
+	// A key the landing does not read, a tracker's or a newer release's,
+	// is dropped for now only (302): the landing's own keys stay.
+	for target, want := range map[string]string{
+		"/?source=demo-shelf&utm_source=x": "/?source=demo-shelf",
+		"/?fbclid=1&demo=demo-yard&row=3":  "/?demo=demo-yard&row=3",
+		"/?surprise":                       "/",
+	} {
+		status, hdr, _ := response(t, h, "GET", target, nil)
+		if status != http.StatusFound || hdr.Get("Location") != want {
+			t.Errorf("GET %s: %d to %q; want 302 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
 	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `value="1FTEW1EG7FFA12345"`) {
@@ -400,11 +413,15 @@ func TestLandingLanes(t *testing.T) {
 }
 
 // TestLandingSource (#430, #456): a stock source's landing is the lanes
-// alone on a visit, scored on none: a source may be a live connector. Its
-// Score it, a GET form, scores it whole once and says how long that took:
-// a card a profile, the acceptance's own over the source, and a card a
-// vehicle. Its parts open in the lanes by their fields, never by a row,
-// and no link the scored page draws carries the score on.
+// alone on a visit, scored on none: a source may be a live connector. A
+// HEAD, and the lanes section, score nothing whatever they ask. Its Score
+// it, a GET form, scores it whole once and says how long that took and
+// when: a card a profile, the acceptance's own over the source, and a
+// card a vehicle, whose request is served short (stockRequestPath), never
+// inline; search engines are asked to keep none of it. The score is kept:
+// the page's plain links (a part, a make, a page of vehicles) read it,
+// never the source, and none carries the score on. Its parts open in the
+// lanes by their fields, never by a row.
 func TestLandingSource(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, true)
@@ -429,14 +446,42 @@ func TestLandingSource(t *testing.T) {
 	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
 		t.Errorf("a stock source's row: %d; want 400", status)
 	}
+	kept := url.Values{"source": {"demo-yard-stock"}}.Encode()
+	for _, m := range []string{"HEAD /?source=demo-yard-stock&score=1", "GET " + lanesPath + "?source=demo-yard-stock&score=1"} {
+		method, target, _ := strings.Cut(m, " ")
+		if status, _, _ := response(t, h, method, target, nil); status != http.StatusOK || h.kept.get(kept) != nil {
+			t.Errorf("%s: %d, and it scored the source; want 200 and no score", m, status)
+		}
+	}
 
-	body = get(t, h, "/?source=demo-yard-stock&score=1")
+	status, hdr, body := response(t, h, "GET", "/?source=demo-yard-stock&score=1", nil)
+	if status != http.StatusOK || hdr.Get("X-Robots-Tag") != "noindex, nofollow" {
+		t.Errorf("the scored source: %d, X-Robots-Tag %q; want 200 and noindex, nofollow", status, hdr.Get("X-Robots-Tag"))
+	}
 	want, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{"demo-yard-stock"}, Limit: contract.Value(int32(0))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(body, `<p class="took" role="status">Scored `+count(want.Total)+` parts in 1.2 s, at 14:02 UTC, 17 December 2026.`) {
+	took := `<p class="took" role="status">Scored ` + count(want.Total) + ` parts in 1.2 s, at 14:02 UTC, 17 December 2026.`
+	if !strings.Contains(body, took) {
 		t.Errorf("the scored source does not say how long it took:\n%s", body)
+	}
+	for _, m := range regexp.MustCompile(`<a href="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		if u, err := url.Parse(html.UnescapeString(m[1])); err == nil && u.Query().Has(scoreParam) {
+			t.Errorf("a link carries the score on: %s", m[1])
+		}
+	}
+	// A card's commands fetch its request: its vehicle's rows, through
+	// the source's vocabularies.
+	bodies := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(body), -1)
+	if len(bodies) == 0 || strings.Contains(body, `with this body:`) {
+		t.Errorf("the vehicle cards' requests: %d served, inline %v; want served, never inline", len(bodies), strings.Contains(body, `with this body:`))
+	} else {
+		target := strings.TrimPrefix(strings.Trim(bodies[0][1], "'"), "http://example.com")
+		var req struct{ Rows []map[string]any }
+		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
+			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
+		}
 	}
 	for i, p := range want.Profiles {
 		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
@@ -460,11 +505,18 @@ func TestLandingSource(t *testing.T) {
 		if err != nil || u.Query().Has("row") || u.Query().Has("score") || !hasFields(u.Query()) {
 			t.Errorf("an example part opens %s; want it by its fields, unscored", m[1])
 		}
-		// The part opens in the lanes, reading nothing of the source.
-		if page := get(t, h, html.UnescapeString(m[1])); strings.Contains(page, `class="card"`) || !strings.Contains(page, `class="lanes"`) {
-			t.Errorf("%s: not the lanes alone", m[1])
+		// The part opens in the lanes, the score kept, reading nothing
+		// of the source.
+		if page := get(t, h, html.UnescapeString(m[1])); !strings.Contains(page, took) || !strings.Contains(page, `class="lanes"`) {
+			t.Errorf("%s: not the lanes over the score kept", m[1])
 		}
 		break
+	}
+	// So does a make of the vehicles.
+	if m := regexp.MustCompile(`<li><a href="([^"]*make=[^"]*)">`).FindStringSubmatch(body); m == nil {
+		t.Error("the scored source draws no make")
+	} else if page := get(t, h, html.UnescapeString(m[1])); !strings.Contains(page, took) || !strings.Contains(page, `<li class="vcard">`) {
+		t.Errorf("%s: not the vehicles of the score kept", m[1])
 	}
 	if form := body[strings.Index(body, `<form class="chain"`):]; strings.Contains(form[:strings.Index(form, "</form>")], `name="score"`) {
 		t.Error("the lanes' form carries the score on")
@@ -610,7 +662,7 @@ func TestLandingUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.landingScore(context.Background(), input, 0)
+	s, err := h.landingScore(httptest.NewRequest("GET", "/", nil), input, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,6 +794,34 @@ func TestLibraryLanding(t *testing.T) {
 	for _, want := range []string{`<strong>my-yard.csv</strong>`, `<a href="/?demo=demo-yard">The Demo Yard <small>invented</small></a>`, `<a href="/?file=my-yard.csv" aria-current="page">my-yard.csv`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the browser's / lacks %s", want)
+		}
+	}
+}
+
+// TestWorkerLandingKeys: the worker routes the landing by the query keys
+// it reads (worker.js's LANDING_KEYS and LANDING_PREFIXES), which are
+// the landing's own (landingKeys, landingPrefixes).
+func TestWorkerLandingKeys(t *testing.T) {
+	js, err := os.ReadFile("static/worker.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := func(name string) []string {
+		m := regexp.MustCompile(`(?m)^const ` + name + ` = \[([^\]]*)\];`).FindSubmatch(js)
+		if m == nil {
+			t.Fatalf("worker.js has no %s", name)
+		}
+		var out []string
+		for _, q := range regexp.MustCompile(`'([^']*)'`).FindAllSubmatch(m[1], -1) {
+			out = append(out, string(q[1]))
+		}
+		slices.Sort(out)
+		return out
+	}
+	for name, want := range map[string][]string{"LANDING_KEYS": landingKeys, "LANDING_PREFIXES": landingPrefixes} {
+		want = slices.Sorted(slices.Values(want))
+		if got := list(name); !slices.Equal(got, want) {
+			t.Errorf("worker.js's %s %q; want the landing's %q", name, got, want)
 		}
 	}
 }

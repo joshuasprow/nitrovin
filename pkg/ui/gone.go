@@ -49,6 +49,7 @@ func (h *Handler) pageRoutes() {
 	h.routes[landingRequestPath] = h.landingRequest
 	h.routes[lanesPath] = h.lanesSection
 	h.routes[yardRequestPath] = h.yardRequest
+	h.routes[stockRequestPath] = h.stockRequest
 	h.routes[ownFilesPath] = h.ownFiles
 	h.posts[ownFilesRemovePath] = h.removeFiles
 	h.posts[inventoryMapPath] = h.inventoryMap

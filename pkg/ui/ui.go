@@ -232,8 +232,9 @@ type Handler struct {
 	yard      func() (*yardData, error)
 	yardScore func() (*yardScored, error)
 	// clock is the time a stock source's score is measured by (landing.go),
-	// time.Now when nil.
+	// time.Now when nil; kept, its scores (stockscore.go).
 	clock func() time.Time
+	kept  keptScores
 }
 
 // route answers one page: the view, or the error the page shows instead.
@@ -252,6 +253,9 @@ type view struct {
 	// raw is a body answered as it is, of type rawType, in no template.
 	raw     []byte
 	rawType string
+	// robots asks search engines to neither keep the page nor follow its
+	// links (X-Robots-Tag).
+	robots bool
 }
 
 // New is the server's handler of /, /sw.js and /ui answering from b. A
@@ -358,6 +362,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if v.location != "" {
 		http.Redirect(w, r, v.location, v.status)
 		return
+	}
+	if v.robots {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	if v.raw != nil {
 		w.Header().Set("Content-Type", v.rawType)

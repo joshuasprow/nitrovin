@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,11 +57,16 @@ var (
 // landing's.
 func isLanding(q url.Values) bool {
 	for k := range q {
-		if !slices.Contains(landingKeys, k) && !slices.ContainsFunc(landingPrefixes, func(p string) bool { return strings.HasPrefix(k, p) }) {
+		if !landingKey(k) {
 			return false
 		}
 	}
 	return true
+}
+
+// landingKey is whether the landing reads query key k.
+func landingKey(k string) bool {
+	return slices.Contains(landingKeys, k) || slices.ContainsFunc(landingPrefixes, func(p string) bool { return strings.HasPrefix(k, p) })
 }
 
 // landingInput is the inventory a landing scores: what it is, in words,
@@ -132,17 +136,9 @@ type landingScored struct {
 	total    int
 	rows     []contract.AcceptanceRowResult
 	row      *contract.AcceptanceRowResult
-	// took is how long a stock source's score took, 0 for any other, and
-	// vehicles its rows with a VIN, by VIN, in the source's order.
-	took     time.Duration
-	vehicles []stockVehicle
-}
-
-// stockVehicle is one VIN of a scored stock source: the fields of each of
-// its rows, which its card's own request sends as rows.
-type stockVehicle struct {
-	vin    string
-	fields []map[string]string
+	// stock is a stock source's score, fresh or kept; nil for any other
+	// inventory, and for a stock source not scored.
+	stock *stockScore
 }
 
 // landingScore scores input for the landing, reading row want (-1: none)
@@ -150,15 +146,13 @@ type stockVehicle struct {
 // (yardScore); a visitor's file in the browser, at each load, a page of
 // it, and its row want alone when that is past the page. A stock source
 // may be a live connector, which a home page must not read whole on
-// every visit: its landing is the lanes alone, and it is scored whole
-// only when Score it asks (input.score), in one pass that hands back each
-// row's verdicts as it is scored (contract.AcceptanceRequest's Each), the
-// time it took measured. The pass keeps the first page of rows, which the
-// fixes' examples and the other parts come from, and each row's fields by
-// VIN, which the vehicles' cards send again; never the whole answer. Its
-// parts open in the lanes by their fields, never by a row, which would
-// read the source whole again.
-func (h *Handler) landingScore(ctx context.Context, input *landingInput, want int) (landingScored, error) {
+// every visit: its landing is the lanes alone until Score it asks
+// (input.score), which scores it whole in one pass and keeps the score
+// (scoreStock); a plain visit then reads the score kept. Its parts open
+// in the lanes by their fields, never by a row, which would read the
+// source whole again.
+func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (landingScored, error) {
+	ctx := r.Context()
 	notFound := func(total int) error {
 		return &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("%s has no row %d: it holds %s.", input.Label, want, count(total))}
 	}
@@ -180,43 +174,18 @@ func (h *Handler) landingScore(ctx context.Context, input *landingInput, want in
 		if want >= 0 {
 			return landingScored{}, &pageError{Status: http.StatusBadRequest, Message: "A stock source's landing opens on no row: its parts open in the lanes by their fields. Type or paste a part into the first lane, or score the source and open one of its parts."}
 		}
-		if !input.score {
-			a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
+		st := h.kept.get(input.query.Encode())
+		if input.score {
+			var err error
+			if st, err = h.scoreStock(r, input); err != nil {
+				return landingScored{}, err
+			}
+		}
+		if st == nil {
+			a, err := h.p.Acceptance(r.Context(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
 			return landingScored{profiles: a.Profiles}, err
 		}
-		start := h.now()
-		var (
-			rows     []contract.AcceptanceRowResult
-			vehicles []stockVehicle
-			at       = map[string]int{}
-		)
-		req := input.req
-		req.Limit = contract.Value(int32(0))
-		req.Each = func(r contract.AcceptanceRowResult) error {
-			if len(rows) < int(landingPage) {
-				rows = append(rows, r)
-			}
-			if vin := r.Fields["vin"]; vin != "" {
-				i, ok := at[vin]
-				if !ok {
-					i = len(vehicles)
-					at[vin] = i
-					vehicles = append(vehicles, stockVehicle{vin: vin})
-				}
-				vehicles[i].fields = append(vehicles[i].fields, r.Fields)
-			}
-			return nil
-		}
-		a, err := h.p.Acceptance(ctx, req)
-		if err != nil {
-			return landingScored{}, err
-		}
-		if slices.ContainsFunc(a.Sources, func(s contract.AcceptanceSource) bool { return s.Status != contract.StockAvailable }) {
-			// A source that failed part way is out of the answer: so are
-			// the rows of it the pass saw.
-			rows, vehicles = nil, nil
-		}
-		return landingScored{profiles: a.Profiles, scored: true, total: a.Total, rows: rows, vehicles: vehicles, took: h.now().Sub(start)}, nil
+		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, stock: st}, nil
 	}
 	page := input.req
 	page.Limit = contract.Value(landingPage)
@@ -566,7 +535,11 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		// The fields are the part: the row only named where they came from.
 		want = -1
 	}
-	s, err := h.landingScore(r.Context(), input, want)
+	if r.Method == http.MethodHead {
+		// A HEAD reads no source whole: only Score it's GET does.
+		input.score = false
+	}
+	s, err := h.landingScore(r, input, want)
 	if pe := (*pageError)(nil); errors.As(err, &pe) {
 		return view{}, err
 	}
@@ -615,7 +588,10 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if s.scored {
 			again := *ask
 			again.Label = "Score it again"
-			lv.Scored = &scoredStock{Parts: count(s.total), Took: tookText(s.took), At: h.now().UTC().Format("15:04 UTC, 2 January 2006"), Again: &again}
+			lv.Scored = &scoredStock{Parts: count(s.total), Took: tookText(s.stock.took), At: s.stock.at.UTC().Format("15:04 UTC, 2 January 2006"), Again: &again}
+			// A score is no page for a search engine to keep, or to
+			// follow from.
+			v.robots = true
 		} else {
 			lv.Score = ask
 		}
@@ -638,8 +614,8 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 			return view{}, err
 		}
-	case input.stock() && s.scored && h.b != nil:
-		set, err := h.stockVehicles(r, input, s.vehicles, specs)
+	case input.stock() && s.stock != nil && h.b != nil:
+		set, err := h.stockVehicles(r, input, s.stock, specs)
 		if err != nil {
 			return view{}, err
 		}

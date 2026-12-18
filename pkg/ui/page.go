@@ -14,12 +14,13 @@ import (
 )
 
 // GET / is nitrovin's one page for browsers: the landing (landing.go,
-// ADR 0031). Every query is the landing's; a query that names a key it
-// does not read is a link to a page that is gone (#456): the VIN
-// decoder's plate (/?from.vin=…), its part-number mode
-// (/?from.fitment.number=…) and the older forms before them. Such a link
-// moves to the landing for good (301), with the VIN it named in the yard
-// lane, where a VIN is decoded now, and nothing else of its query. The
+// ADR 0031). A query naming from.… or vin is a link to a page that is
+// gone (#456): the VIN decoder's plate (/?from.vin=…), its part-number
+// mode (/?from.fitment.number=…) and the older forms before them. Such a
+// link moves to the landing for good (301), with the VIN it named in the
+// yard lane, where a VIN is decoded now, and nothing else of its query.
+// Any other key the landing does not read is dropped, by a 302 to the
+// same landing without it. The
 // pages before the landing, /ui/inventory, the Vocabularies dialog's
 // /ui/vocabularies and /ui/files, and the older /ui/decode, /ui/translate
 // and /vocab, move to it the same way, or answer 410 Gone with a link to
@@ -43,10 +44,36 @@ func (h *Handler) home(r *http.Request) (view, error) {
 	if err != nil {
 		return view{}, &pageError{Status: http.StatusBadRequest, Message: "The query string is malformed: " + err.Error() + "."}
 	}
-	if !isLanding(q) {
+	if isOldLink(q) {
 		return view{location: oldLink(q), status: http.StatusMovedPermanently}, nil
 	}
+	if !isLanding(q) {
+		// A key the landing does not read, a tracker's or a newer
+		// release's: the same landing without it, for now only (302),
+		// since a key added later must not stay redirected in a browser.
+		for k := range q {
+			if !landingKey(k) {
+				delete(q, k)
+			}
+		}
+		location := homePath
+		if len(q) > 0 {
+			location += "?" + q.Encode()
+		}
+		return view{location: location, status: http.StatusFound}, nil
+	}
 	return h.landing(r, q)
+}
+
+// isOldLink is whether q is a link to the plate that is gone: it names a
+// VIN or a question as the plate (from.…) or the older form (vin) did.
+func isOldLink(q url.Values) bool {
+	for k := range q {
+		if k == "vin" || strings.HasPrefix(k, "from.") {
+			return true
+		}
+	}
+	return false
 }
 
 // oldLink is where a link to a page that is gone moves: the landing,

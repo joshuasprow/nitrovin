@@ -213,26 +213,31 @@ type yardFigs struct {
 }
 
 func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
+	return f.addAt(yardRequestPath+"?"+url.Values{vehicleParam: {key}}.Encode(), what, jq, value)
+}
+
+// addAt is a figure whose request body is served at body.
+func (f *yardFigs) addAt(body, what, jq string, value any) *yardFig {
 	f.n++
 	v, err := compactJSON(value)
 	if err != nil { // the answer's own values: unreachable
 		panic(err)
 	}
 	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, JQ: jq, Value: v}
-	fig.Body, fig.Curl, fig.MCP = f.commands(key, jq)
+	fig.Body = body
+	fig.Curl, fig.MCP = f.commands(body, jq)
 	return fig
 }
 
-// commands are the body's URL of key's request, and the shell pipelines
-// that send it to /v1/acceptance and to /mcp's acceptance tool, and pick
-// jq out of the answer.
-func (f *yardFigs) commands(key, jq string) (body, curl, mcp string) {
-	body = yardRequestPath + "?" + url.Values{vehicleParam: {key}}.Encode()
+// commands are the shell pipelines that fetch the request body at body,
+// send it to /v1/acceptance and to /mcp's acceptance tool, and pick jq
+// out of the answer.
+func (f *yardFigs) commands(body, jq string) (curl, mcp string) {
 	get := "curl -s " + shellQuote(f.origin+body)
 	curl = get + " |\n  curl -s -H 'Content-Type: application/json' --data-binary @- " + f.origin + "/v1/acceptance |\n  jq " + shellQuote(jq)
 	mcp = get + " |\n  jq '{jsonrpc: \"2.0\", id: 1, method: \"tools/call\", params: {name: \"acceptance\", arguments: .}}' |\n" +
 		"  curl -s -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary @- " + f.origin + "/mcp |\n  jq " + shellQuote(".result.structuredContent | "+jq)
-	return body, curl, mcp
+	return curl, mcp
 }
 
 // compactJSON is v as compact JSON.
@@ -368,19 +373,18 @@ func (h *Handler) yardVehicles(r *http.Request) (*vehicleSet, error) {
 }
 
 // stockVehicles are a scored stock source's vehicles, its rows with a
-// VIN grouped by it, most rows first. Each card a page shows is its rows'
-// own acceptance, their fields sent as rows through the source's
-// vocabularies, and opens its VIN in the lanes.
-func (h *Handler) stockVehicles(r *http.Request, input *landingInput, vehicles []stockVehicle, specs []*laneSpec) (*vehicleSet, error) {
+// VIN grouped by it, most rows first, read from its score st, never the
+// source. Each card a page shows is its rows' own acceptance, their
+// fields sent as rows through the source's vocabularies; its commands
+// fetch that request from stockRequestPath, so the page carries no body.
+// A card opens its VIN in the lanes.
+func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockScore, specs []*laneSpec) (*vehicleSet, error) {
 	set := &vehicleSet{base: url.Values{}}
 	for k, v := range input.query {
 		set.base[k] = v
 	}
-	set.base.Set(scoreParam, "1")
-	fields := make(map[string][]map[string]string, len(vehicles))
-	for _, v := range vehicles {
-		set.groups = append(set.groups, yardGroup{Key: v.vin, VIN: v.vin, Rows: make([]int, len(v.fields))})
-		fields[v.vin] = v.fields
+	for _, v := range st.vehicles {
+		set.groups = append(set.groups, yardGroup{Key: v.vin, VIN: v.vin, Rows: make([]int, len(v.rows))})
 	}
 	slices.SortStableFunc(set.groups, func(a, b yardGroup) int {
 		if c := cmp.Compare(len(b.Rows), len(a.Rows)); c != 0 {
@@ -392,17 +396,9 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, vehicles [
 	if set.names, err = h.decodeNames(set.groups); err != nil {
 		return nil, err
 	}
-	origin := requestOrigin(r)
+	figs := &yardFigs{origin: requestOrigin(r)}
 	set.card = func(g *yardGroup) (vehicleCard, error) {
-		req := contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(g.Rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(g.Rows)))}
-		for i, f := range fields[g.Key] {
-			req.Rows[i] = contract.AcceptanceRow{Fields: f}
-		}
-		a, err := h.p.Acceptance(r.Context(), req)
-		if err != nil {
-			return vehicleCard{}, err
-		}
-		body, err := acceptanceJSON(req)
+		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
 		if err != nil {
 			return vehicleCard{}, err
 		}
@@ -414,13 +410,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, vehicles [
 				cp.Dots = append(cp.Dots, row.Verdicts[i].Verdict)
 			}
 			jq := profileJQ(p.Name) + " | .parts | {accepted, total}"
-			value, err := compactJSON(map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
-			if err != nil { // the answer's own values: unreachable
-				panic(err)
-			}
-			fig := &yardFig{ID: "rq-" + g.Key + "-" + strconv.Itoa(i), What: "Parts of this " + n.Label + " ready for " + p.Name, Inline: string(body), JQ: jq, Value: value}
-			fig.Curl, fig.MCP = postCommands(origin, "/v1/acceptance", "acceptance", body, jq)
-			cp.Fig = fig
+			cp.Fig = figs.addAt(stockRequestHref(input, g.VIN), "Parts of this "+n.Label+" ready for "+p.Name, jq, map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
 			c.Partners = append(c.Partners, cp)
 		}
 		return c, nil
@@ -833,7 +823,8 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	if p.Request.JSON, err = indentText(body); err != nil {
 		return view{}, err
 	}
-	p.Request.Body, p.Request.Curl, p.Request.MCP = figs.commands(key, ".")
+	p.Request.Body = yardRequestPath + "?" + url.Values{vehicleParam: {key}}.Encode()
+	p.Request.Curl, p.Request.MCP = figs.commands(p.Request.Body, ".")
 	title := n.Label
 	if g.VIN == "" {
 		title = "Parts with no VIN"

@@ -1544,8 +1544,11 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 		}
 		profiles = a.Profiles
 	} else {
-		// Back to a part opened by its row draws that row again.
-		s, err := h.landingScore(r.Context(), input, want)
+		// Back to a part opened by its row draws that row again. A stock
+		// source's lanes read its kept score, never the source: Back to
+		// a URL that scored it draws the lanes alone.
+		input.score = false
+		s, err := h.landingScore(r, input, want)
 		if err != nil {
 			return view{}, err
 		}
