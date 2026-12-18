@@ -32,6 +32,9 @@ type Set struct {
 	// modelRows holds, per vPIC make id, its models in list order, built
 	// on first use. It holds only makes that have models.
 	modelRows sync.Map
+	// qualifierElements are the elements the vocabularies' qualifiers
+	// name, built on first use.
+	qualifierElements func() []int32
 }
 
 // sortedEntry is a vocabulary entry with its normalized fields, its list
@@ -74,6 +77,20 @@ func NewSet(m Month, files []*File) (*Set, error) {
 		return nil, err
 	}
 	s := &Set{month: m, byName: map[string]*File{}, lists: map[*File]func() []row{}}
+	s.qualifierElements = sync.OnceValue(func() []int32 {
+		var out []int32
+		for _, f := range s.files {
+			for i := range f.Entries {
+				for _, mp := range f.Entries[i].Mappings {
+					for _, q := range mp.Qualifiers {
+						out = append(out, q.Element)
+					}
+				}
+			}
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	})
 	for _, f := range files {
 		s.byName[f.Name] = f
 		switch f.Kind {
@@ -157,6 +174,12 @@ func (s *Set) models(mk int32) []row {
 
 // Month is the data month the files are indexed beside.
 func (s *Set) Month() Month { return s.month }
+
+// QualifierElements are the elements some qualifier of the set's
+// vocabularies names, ascending: the only values of a decode Translate
+// reads (#474). Two decodes of the same make, model and model year that
+// agree on these elements' values translate alike.
+func (s *Set) QualifierElements() []int32 { return s.qualifierElements() }
 
 // Files are the vocabularies, extension sets and spines, in load order:
 // what translate and list read. The catalog is Catalog's.
