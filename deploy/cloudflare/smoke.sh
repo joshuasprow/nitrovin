@@ -205,7 +205,7 @@ pass "CORS: * on /v1 and /mcp, preflight 204; the page has none"
 # one file is gone (410).
 for old in "/?vin=$vin" "/?from.vin=$vin" "/ui/decode?vin=$vin"; do
 	status=$(req old "$base$old")
-	[[ $status == 301 && $(header old location) == "/?f.vin=$vin#part" ]] || fail "GET $old: $status $(header old location)"
+	[[ $status == 301 && $(header old location) == "/?f.vin=$vin#lane0-vin" ]] || fail "GET $old: $status $(header old location)"
 done
 status=$(req old "$base/vocab")
 [[ $status == 301 && $(header old location) == "/" ]] || fail "GET /vocab: $status $(header old location)"
@@ -215,7 +215,7 @@ for old in /ui/vocabularies /ui/inventory; do
 done
 status=$(req old "$base/ui/vocabularies/demo-interchange")
 [[ $status == 410 ]] || fail "GET /ui/vocabularies/demo-interchange: $status; want 410"
-pass "old links: a VIN's 301 to /?f.vin=$vin#part, /vocab's to /, the files pages' to /#files; a file's page 410"
+pass "old links: a VIN's 301 to /?f.vin=$vin#lane0-vin, /vocab's to /, the files pages' to /#files; a file's page 410"
 
 # The landing (GET /), never cached: a whole page, drawn on the seed's
 # Demo Yard (NITROVIN_SEED=true on the site, #448). The markers are

@@ -189,7 +189,7 @@ the worker rule for a server with no inventory) no longer hold.
   number. Its vehicles are cards, as the Demo Yard's are.
 - **Old URLs keep working.** Public links to the old pages exist. A link whose content the
   landing holds moves there for good (`301`): a VIN (`/?from.vin=`, `/?vin=`, `/ui/decode`,
-  `/ui/translate`) to `/?f.vin=<VIN>#part`, its VIN in the yard's lane; any other query the
+  `/ui/translate`) to `/?f.vin=<VIN>#lane0-vin`, its VIN in the yard's lane; any other query the
   landing does not read and `/vocab` to `/`; an inventory page to the landing on the same
   inventory; the Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to `/#files`. A page with
   no counterpart, a vocabulary's entry list or an old form, answers `410 Gone` linking `/`: a
