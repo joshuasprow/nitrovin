@@ -890,3 +890,100 @@ func TestAcceptanceYard(t *testing.T) {
 		t.Errorf("shelf: %+v, dollars %+v; want every rule scored and 129.50, the shelf's alone", ps, p.Dollars)
 	}
 }
+
+// TestAcceptanceByVIN: a shelf whose header says acceptance_vehicle vin
+// (testdata/vocab/stock/vin) is judged by its rows' VINs and vehicle
+// fields alone, never by the catalog vehicle a part is filed under
+// (#466). Beside the same rows from a header without the member, and
+// from one saying catalog: its row with neither is unknown on
+// unmapped-vehicle, no-field, where the others accept it by its catalog
+// vehicle; its rows with a VIN or a vehicle field get every profile's
+// verdict they do there; the header saying catalog answers as the one
+// without the member, byte for byte; and a fit lists every row of the
+// three alike, by its catalog vehicle.
+func TestAcceptanceByVIN(t *testing.T) {
+	filed, err := os.ReadFile("../../testdata/vocab/stock/vin/shelf-filed.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, rows, _ := strings.Cut(string(filed), "\n")
+	if !strings.Contains(header, `,"acceptance_vehicle":"vin"`) {
+		t.Fatalf("testdata/vocab/stock/vin/shelf-filed.jsonl's header %s says no acceptance_vehicle vin", header)
+	}
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"shelf-catalog":  strings.Replace(strings.Replace(header, `,"acceptance_vehicle":"vin"`, "", 1), "shelf-filed", "shelf-catalog", 1) + "\n" + rows,
+		"shelf-explicit": strings.Replace(strings.Replace(header, `"vin"`, `"catalog"`, 1), "shelf-filed", "shelf-explicit", 1) + "\n" + rows,
+		"probe-vehicle": strings.Join([]string{
+			`{"format":1,"kind":"profile","name":"probe-vehicle","version":"1","vehicles":{"name":"fleet"},"parts":{"name":"listing"}}`,
+			`{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-model","fix":"Map the vehicle in fleet."}`,
+		}, "\n") + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", "../../testdata/vocab/fitment", "../../testdata/vocab/profile", "../../testdata/vocab/acceptance",
+		"../../testdata/vocab/stock/vin", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tr.Close)
+
+	sources := []string{"shelf-filed", "shelf-catalog", "shelf-explicit"}
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: sources, Profiles: []string{"probe-vehicle", "marketplace"},
+		Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange", "vehicle": "yard-vehicles"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	verdicts := map[string]string{} // by source and id
+	for _, r := range a.Rows {
+		b, err := json.Marshal(r.Verdicts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verdicts[r.Source+" "+r.ID] = string(b)
+		if v := r.Verdicts[0]; r.ID == "F-1" {
+			got := strings.Join(strings.Fields(v.Verdict+" "+hits(v.Reasons)+" "+hits(v.Undecided)), " ")
+			want := "accepted"
+			if r.Source == "shelf-filed" {
+				want = "unknown unmapped-model:no-field"
+			}
+			if got != want {
+				t.Errorf("%s F-1, no VIN, filed under a 2010 Ram: %s; want %s", r.Source, got, want)
+			}
+		}
+	}
+	if len(verdicts) != 9 {
+		t.Fatalf("%d rows scored; want the 3 of each of %q", len(verdicts), sources)
+	}
+	for _, id := range []string{"F-1", "F-2", "F-3"} {
+		if got, want := verdicts["shelf-explicit "+id], verdicts["shelf-catalog "+id]; got != want {
+			t.Errorf("%s under acceptance_vehicle catalog: %s\nwant what it is without the member: %s", id, got, want)
+		}
+	}
+	for _, id := range []string{"F-2", "F-3"} { // a VIN; a vehicle field
+		if got, want := verdicts["shelf-filed "+id], verdicts["shelf-catalog "+id]; got != want {
+			t.Errorf("%s under acceptance_vehicle vin: %s\nwant what it is by its catalog vehicle: %s", id, got, want)
+		}
+	}
+
+	f, err := fit(t, tr, `{"from":{"vocabulary":"catalog-models","entry":{"make":"Dodge","model":"Ram 1500"}},"model_year":2010,"part":{"vocabulary":"part-codes","entry":{"code":"MIR"}},"stock":["shelf"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"F-1", "F-2", "F-3"} {
+		if n := strings.Count(string(b), `"id":"`+id+`","location"`); n != len(sources) {
+			t.Errorf("a fit lists %s %d times; want once from each of %q, by its catalog vehicle", id, n, sources)
+		}
+	}
+}

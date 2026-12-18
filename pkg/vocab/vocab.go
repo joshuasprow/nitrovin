@@ -154,6 +154,10 @@ type File struct {
 	AsOf         string
 	StockCatalog string
 	Pin          []string
+	// AcceptanceVehicle is how an acceptance reads a stock file's rows'
+	// vehicles (#466): its header's acceptance_vehicle, else
+	// AcceptanceVehicleCatalog.
+	AcceptanceVehicle StockAcceptanceVehicle
 	// Connector is a stock file's connector (ADR 0020), nil for a file
 	// whose lines are its rows: a connector's file has a header and no
 	// lines, and its rows are read from a database at request time.

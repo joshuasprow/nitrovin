@@ -101,7 +101,7 @@ func New(d stock.Declared, dsn string) *Source {
 		// A header declaring fields without price declares its rows
 		// unpriced, as a stock file's does (#428).
 		info: stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation,
-			Unpriced: len(f.Fields) > 0 && !slices.Contains(f.Fields, "price")},
+			Unpriced: len(f.Fields) > 0 && !slices.Contains(f.Fields, "price"), AcceptanceVehicle: f.AcceptanceVehicle},
 		c:        *f.Connector,
 		order:    f.Fields,
 		now:      time.Now,

@@ -1462,6 +1462,15 @@ others from its `fields`, by name. A shelf row's part types are its
 fitment's type, or what its part reaches, on its catalog's spine; a yard
 row's vehicle is its decode, else its VIN, else its catalog vehicle and
 year, as a yard reads one ([Stock](#stock)), else its `vehicle` field.
+A shelf whose header says `"acceptance_vehicle":"vin"`
+([the stock header](../vocabularies.md#stock)) files a part under a
+vehicle that need not be its own, such as new aftermarket stock or a used
+part whose donor is unknown: an acceptance never reads its rows' catalog
+vehicles and years, so each row's vehicle is its VIN, else its `vehicle`
+field, else none, and its `year` field is read as a row without a
+catalog vehicle reads it. A fit and `stocked` still read the catalog
+vehicle. A header without the member, or saying `catalog`, is read as
+before.
 A stock row's `vehicle` and `year` are read from its `fields` as any
 other field is, against the request's `vocabularies.vehicle`, so a
 source whose rows carry members of those names shows them in each row's
@@ -1498,7 +1507,8 @@ be decided for it:
      wins** when a row has a `vehicle` too, so a row with a VIN scores
      as it would without one; a VIN that decodes to no vehicle reaches
      nothing.
-  2. a **stock row's catalog vehicle and year**, as a yard reads one.
+  2. a **stock row's catalog vehicle and year**, as a yard reads one,
+     unless its source's header says `"acceptance_vehicle":"vin"`.
   3. its **`vehicle`**, translated from `vocabularies.vehicle` into the
      profile's vehicle vocabulary (or onto vPIC), as `translate` does
      from that entry; when the two are one vocabulary, the entry itself,

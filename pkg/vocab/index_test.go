@@ -150,7 +150,7 @@ func TestIndexStock(t *testing.T) {
 		t.Fatal(err)
 	}
 	back := slices.Clone(files)
-	for _, name := range []string{"shelf-annex", "shelf-stock", "yard-stock", "drift/shelf-orphans", "order/shelf-order", "order/yard-order"} {
+	for _, name := range []string{"shelf-annex", "shelf-stock", "yard-stock", "drift/shelf-orphans", "order/shelf-order", "order/yard-order", "vin/shelf-filed"} {
 		f := readStock(t, name)
 		if strings.HasPrefix(name, "order/") && (len(f.Fields) == 0 || !bytes.HasPrefix(f.Stock[0].Fields, []byte(`{"stock_number":`))) {
 			t.Errorf("%s: declares %q, and its first row's fields are %s; want an order, and the row in it", name, f.Fields, f.Stock[0].Fields)
@@ -181,8 +181,8 @@ func TestIndexStock(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws, gs := want.Stock(), got.Stock()
-	if len(ws) != 6 || len(gs) != 6 {
-		t.Fatalf("%d and %d stock files linked; want 6", len(ws), len(gs))
+	if len(ws) != 7 || len(gs) != 7 {
+		t.Fatalf("%d and %d stock files linked; want 7", len(ws), len(gs))
 	}
 	for i := range ws {
 		if !reflect.DeepEqual(ws[i].Stock, gs[i].Stock) {

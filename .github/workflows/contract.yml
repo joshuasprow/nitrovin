@@ -19,7 +19,10 @@
 # set (pkg/ui/demo) checked against the embedded month (TestDemoCheck); a
 # row naming its vehicle by make, model and year reaching what its VIN does
 # (TestAcceptanceVehicle); a yard source's rows judged by vehicle rules
-# alone (TestAcceptanceYard); the Demo Yard scored on the server
+# alone (TestAcceptanceYard); a shelf whose header says
+# acceptance_vehicle vin judged by its rows' VINs, never the vehicle a part
+# is filed under, and the member checked (TestAcceptanceByVIN,
+# TestStockAcceptanceVehicle, TestVocabCheckAcceptanceVehicle); the Demo Yard scored on the server
 # (TestInventoryInputs, TestInventoryDemoYard), a visitor's file mapped
 # and scored by the browser as the server scores it, read in the shapes
 # yard systems export (TestLibraryInventory, TestLibraryInventoryFiles),
@@ -90,9 +93,10 @@ jobs:
             "cmd/nitrovin "{TestStdioOps,TestMCPVocabSession,TestWorker,TestWorkerCatalog,TestOwnFiles,TestWorkerUpdate,TestPagesReadLoadInfo}
             "cmd/nitrovin "{TestDemoCheck,TestFitConfirmed} "pkg/nitrovin TestFitConfirmed"
             "pkg/nitrovin "{TestListCatalogVehicle,TestListCatalogVPIC}
-            "pkg/nitrovin "{TestAcceptance,TestAcceptanceVehicle,TestAcceptanceEach,TestAcceptanceYard} "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
+            "pkg/nitrovin "{TestAcceptance,TestAcceptanceVehicle,TestAcceptanceEach,TestAcceptanceYard,TestAcceptanceByVIN} "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
             "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles,TestBrowserPages} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
+            "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding} "cmd/nitrovin TestLanding"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )

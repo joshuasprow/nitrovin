@@ -64,6 +64,12 @@ type Info struct {
 	// Unpriced is true for a source that declares its rows carry no
 	// price: a file whose header declares fields without price (#428).
 	Unpriced bool
+	// AcceptanceVehicle is how an acceptance reads its rows' vehicles,
+	// as its header's acceptance_vehicle says (#466):
+	// vocab.AcceptanceVehicleVIN never reads a row's catalog vehicle;
+	// any other value, "" among them, reads it after the VIN. Fit and
+	// stocked read the catalog vehicle either way.
+	AcceptanceVehicle vocab.StockAcceptanceVehicle
 }
 
 // Meta is what one lookup read beside its rows: the catalog release a

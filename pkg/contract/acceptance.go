@@ -878,6 +878,10 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 	// A yard lists vehicles: never priced, so a vehicle's price never adds
 	// into parts' dollars (#460).
 	yard := info.Holds == stock.Yard
+	// A shelf whose header says acceptance_vehicle vin files a part under
+	// a vehicle that need not be its own: its rows' catalog vehicles and
+	// years judge nothing here, though fit and stocked read them (#466).
+	byVIN := info.AcceptanceVehicle == vocab.AcceptanceVehicleVIN
 	s := AcceptanceSource{Kind: string(info.Kind), Name: info.Name, Version: info.Version, Connector: info.Connector, Relation: info.Relation, Priced: !info.Unpriced && !yard, Status: StockAvailable}
 	lister, ok := src.(stock.Lister)
 	if !ok {
@@ -949,6 +953,9 @@ func (a *acceptor) scoreSource(src stock.Source) error {
 		for i := range rows {
 			chunk[i] = a.stockRow(info.Name, n+i, &rows[i], spine)
 			chunk[i].yard = yard
+			if byVIN {
+				chunk[i].vehicle, chunk[i].year = nil, nil
+			}
 			if t := rows[i].AsOf; t != "" && (oldest == "" || t < oldest) {
 				oldest = t
 			}
@@ -1028,8 +1035,9 @@ type scoringRow struct {
 	yard bool
 	// decoded is the row's vehicle by its source's decode or its VIN,
 	// nil for none; noModel is true for a VIN that decodes to no
-	// vehicle. vehicle is a stock row's catalog vehicle; year is its
-	// catalog year, else, for a row without a VIN, its year field.
+	// vehicle. vehicle is a stock row's catalog vehicle, nil from a
+	// source that reads by VIN (#466); year is its catalog year, else, for
+	// a row without a VIN, its year field.
 	decoded *vocab.Decoded
 	stockDecoded,
 	noModel bool
@@ -1557,7 +1565,8 @@ func (a *acceptor) translate(r *scoringRow, from vocab.From, to []string) (*voca
 
 // vehicle is row r's vehicle in profile sp's vehicle vocabulary (or vPIC),
 // reached by the first of (#452): its source's decode or its VIN, which
-// wins over the rest; a stock row's catalog vehicle and year; its vehicle
+// wins over the rest; a stock row's catalog vehicle and year, unless its
+// source reads by VIN (#466: scoreSource leaves both nil); its vehicle
 // field, an entry of the request's vehicle vocabulary (byEntry). A row
 // with none of them is undecided, and so is a vehicle field with no
 // vehicle vocabulary named; a VIN that decodes to no vehicle, or a

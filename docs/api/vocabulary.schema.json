@@ -233,7 +233,8 @@
         "release": { "type": "string", "minLength": 1, "description": "The catalog release a shelf's numbers are under; an answer marks catalog_mismatch when it is not the loaded catalog's. A connector reads it from release_relation instead." },
         "fields": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "The order of its rows' fields (ADR 0019): every row's fields are answered with these names first, in this order, for those the row has, then the row's other fields in the source's order, each value verbatim. It orders and never cuts, and a name no row has is no fault. Absent or empty: the source's order. A file's author can write each line in order instead; a connector's cannot, as jsonb keeps an object's keys by length, then bytes." },
         "pin": { "type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "One or two of the names in fields that a print of a row keeps in view (#404): the first held at its leading edge beside the row's id, the second at its trailing edge. Each must be in fields, and a header with pin must declare fields." },
-        "connector": { "$ref": "#/$defs/StockConnector" }
+        "connector": { "$ref": "#/$defs/StockConnector" },
+        "acceptance_vehicle": { "enum": ["catalog", "vin"], "default": "catalog", "description": "A shelf's only: how an acceptance reads its rows' vehicles (#466). catalog: by a row's VIN, else its catalog vehicle and year, else its vehicle field. vin: by its VIN, else its vehicle field, never its catalog vehicle, for a shelf that files a part under a vehicle that need not be its own; a row with neither is undecided on vehicle rules. Fit and stocked read the catalog vehicle either way." }
       },
       "allOf": [
         {
@@ -244,7 +245,7 @@
           "if": { "properties": { "source": { "const": "shelf" } } },
           "then": { "required": ["catalog"] },
           "else": {
-            "not": { "anyOf": [{ "required": ["catalog"] }, { "required": ["release"] }] },
+            "not": { "anyOf": [{ "required": ["catalog"] }, { "required": ["release"] }, { "required": ["acceptance_vehicle"] }] },
             "properties": { "connector": { "properties": { "postgres": { "not": { "required": ["release_relation"] } } } } }
           }
         },
@@ -376,7 +377,7 @@
     },
     "RowField": {
       "enum": ["stock_number", "vin", "vehicle", "year", "part_code", "interchange", "oe_number", "grade", "price", "location", "side"],
-      "description": "A field of an inventory row, the fixed set a rule names. An unmapped-vehicle rule reads the row's vehicle by its VIN, else a stock row's catalog vehicle, else its vehicle, whatever field it names."
+      "description": "A field of an inventory row, the fixed set a rule names. An unmapped-vehicle rule reads the row's vehicle by its VIN, else a stock row's catalog vehicle (unless its shelf's header says acceptance_vehicle vin), else its vehicle, whatever field it names."
     },
     "Rule": {
       "type": "object",

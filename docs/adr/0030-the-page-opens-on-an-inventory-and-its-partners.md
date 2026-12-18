@@ -265,3 +265,29 @@ type ([#460](https://github.com/joshuasprow/nitrovin/issues/460)).
   are judged by every rule, as before: a yard's export read as rows is
   the yard's parts as it writes them, and the format says nothing of
   what a row is. The Demo Yard is such rows and scores as it did.
+
+## Amendment (2026-12-18): a shelf may say its catalog vehicle doesn't judge
+
+"The VIN wins" (above) reads a row's vehicle by its VIN, else a stock
+row's catalog vehicle, else its `vehicle`. A shelf files a part with no
+number under a catalog vehicle, which is not always the part's own: new
+aftermarket stock, or a used part whose donor VIN is unknown, is filed
+under one vehicle and fits a range of them. A partner's vehicle rule then
+judged the part by a vehicle it may not fit
+([#466](https://github.com/joshuasprow/nitrovin/issues/466)).
+
+- **The shelf's header says which.** `acceptance_vehicle` is `catalog`,
+  the default and the order above, or `vin`: its VIN, else its `vehicle`,
+  never its catalog vehicle and year. A row with neither is undecided,
+  `no-field`, as a row with no vehicle at all is. The catalog year goes
+  with the catalog vehicle, for part rules too: a row with no VIN and no
+  `year` field has no model year, so a part mapping bounded by years
+  reads year unconfirmed for it. A connector's header
+  says it the same way. It is a string, not a boolean, so a later way of
+  reading a shelf's vehicles is a new value, not a second member.
+- **Only an acceptance reads it.** A fit and `stocked` match the row by
+  its catalog vehicle as before: the part is still found on the vehicle
+  it is filed under.
+- **A yard names none.** A yard's row is the vehicle itself, so the
+  member in a yard's header is a fault, as `catalog` is.
+- **Without it, every answer is byte for byte as before.**

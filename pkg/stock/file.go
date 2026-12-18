@@ -78,7 +78,7 @@ func NewFile(f *vocab.File, decode Decode) *FileSource {
 // Info describes the file's source.
 func (s *FileSource) Info() Info {
 	unpriced := len(s.f.Fields) > 0 && !slices.Contains(s.f.Fields, "price")
-	return Info{Name: s.f.Name, Holds: s.f.Holds, Kind: KindFile, Catalog: s.f.StockCatalog, Version: s.f.Version, Unpriced: unpriced}
+	return Info{Name: s.f.Name, Holds: s.f.Holds, Kind: KindFile, Catalog: s.f.StockCatalog, Version: s.f.Version, Unpriced: unpriced, AcceptanceVehicle: s.f.AcceptanceVehicle}
 }
 
 // meta is the file's: its header's release and as_of.

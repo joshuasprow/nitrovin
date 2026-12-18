@@ -100,7 +100,7 @@ func NewTranslatorWith(d *Decoder, c TranslatorConfig, files ...*vocab.File) (*T
 		}
 		var src stock.Live
 		if c.Connect == nil {
-			info := stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation}
+			info := stock.Info{Name: f.Name, Holds: f.Holds, Kind: stock.KindLive, Catalog: f.StockCatalog, Connector: vocab.ConnectorPostgres, Relation: f.Connector.Relation, AcceptanceVehicle: f.AcceptanceVehicle}
 			src = stock.Down(info, "this build reads stock files only: a connector needs the nitrovin binary")
 		} else {
 			catalog, vehicles := connectorCatalog(set, f)

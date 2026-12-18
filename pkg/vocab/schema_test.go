@@ -72,8 +72,9 @@ func TestSchema(t *testing.T) {
 	stockMore, _ := filepath.Glob("../../testdata/vocab/stock/more/*.jsonl")
 	stockOrder, _ := filepath.Glob("../../testdata/vocab/stock/order/*.jsonl")
 	stockColumns, _ := filepath.Glob("../../testdata/vocab/stock/columns/*.jsonl")
-	if len(stockFiles) == 0 || len(stockLive) == 0 || len(stockMore) == 0 || len(stockOrder) == 0 || len(stockColumns) == 0 {
-		t.Fatal("no testdata/vocab/stock/*.jsonl, or none in its live, more, order or columns")
+	stockVIN, _ := filepath.Glob("../../testdata/vocab/stock/vin/*.jsonl")
+	if len(stockFiles) == 0 || len(stockLive) == 0 || len(stockMore) == 0 || len(stockOrder) == 0 || len(stockColumns) == 0 || len(stockVIN) == 0 {
+		t.Fatal("no testdata/vocab/stock/*.jsonl, or none in its live, more, order, columns or vin")
 	}
 	strip, _ := filepath.Glob("../../testdata/vocab/strip/*.jsonl")
 	if len(strip) == 0 {
@@ -93,7 +94,7 @@ func TestSchema(t *testing.T) {
 	if len(demo) == 0 || len(vpicDemo) == 0 || len(seed) == 0 {
 		t.Fatal("no pkg/ui/demo/*.jsonl, pkg/ui/demo/vpic/*.jsonl or pkg/ui/demo/seed/*.jsonl")
 	}
-	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, strip, partMode, profiles, demo, vpicDemo, seed) {
+	for _, p := range slices.Concat(paths, drift, fitment, stockFiles, stockDrift, stockLive, stockMore, stockOrder, stockColumns, stockVIN, strip, partMode, profiles, demo, vpicDemo, seed) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
@@ -133,6 +134,9 @@ func TestSchema(t *testing.T) {
 		`{"format":1,"kind":"stock","name":"s","version":"1","source":"yard","connector":{"postgres":{"relation":"s","dsn_env":"DSN","fields":["row"]}}}`,
 		`{"format":1,"kind":"stock","name":"s","version":"1","source":"yard","connector":{"postgres":{"relation":"s","dsn_env":"DSN","dsn":"postgres://h"}}}`,
 		`{"format":1,"kind":"stock","name":"s","version":"1","source":"yard","connector":{"postgres":{"relation":"s","dsn_env":"DSN","max_connections":0}}}`,
+		`{"format":1,"kind":"stock","name":"s","version":"1","source":"shelf","catalog":"cat","as_of":"2026-11-01","acceptance_vehicle":"vehicle"}`,
+		`{"format":1,"kind":"stock","name":"s","version":"1","source":"shelf","catalog":"cat","as_of":"2026-11-01","acceptance_vehicle":true}`,
+		`{"format":1,"kind":"stock","name":"s","version":"1","source":"yard","as_of":"2026-11-01","acceptance_vehicle":"vin"}`,
 		`{"id":"S-1","location":"a","type":"mirror","number":"M1","part":{"spine":"p","id":"mirror"}}`,
 		`{"id":"S-1","location":"a","type":"mirror","number":"M1","fields":{"photos":["a.jpg"]}}`,
 		`{"id":"Y-1","location":"a","year":2010}`,
