@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -224,6 +225,29 @@ func TestLandingLanes(t *testing.T) {
 	if !strings.Contains(moved, `<p class="vh" role="status" data-live>demo-interchange is lane 3 of 4, reading demo-aces-shaped.</p>`) {
 		t.Error("the move is not said in the live region")
 	}
+	// The partner cards stand in the lanes' order, and a synthetic
+	// partner's lane says it is invented, as its card does (#432).
+	var cards []string
+	for _, m := range regexp.MustCompile(`<article class="card" aria-labelledby="p\d-h" data-partner="([^"]+)">`).FindAllStringSubmatch(moved, -1) {
+		cards = append(cards, m[1])
+	}
+	if got := laneOrderOf(moved); !slices.Equal(cards, got[1:]) {
+		t.Errorf("the cards %q; want the lanes' order %q", cards, got[1:])
+	}
+	if !strings.Contains(laneOf(moved, "demo-aces-shaped"), ` · invented</p>`) {
+		t.Error("the ACES-shaped lane does not say it is invented")
+	}
+	// A fix's example parts open in the moved order (#432).
+	egs := regexp.MustCompile(`<p class="eg">See one: <a href="([^"]+)"`).FindAllStringSubmatch(moved, -1)
+	if len(egs) == 0 {
+		t.Fatal("no fix's example part")
+	}
+	for _, m := range egs {
+		if !strings.Contains(m[1], "lanes=yard%2cdemo-aces-shaped%2cdemo-interchange%2cdemo-ymm-marketplace") && !strings.Contains(html.UnescapeString(m[1]), "lanes=yard%2Cdemo-aces-shaped%2Cdemo-interchange%2Cdemo-ymm-marketplace") {
+			t.Errorf("an example part after the move: %s", m[1])
+			break
+		}
+	}
 
 	// A lane moved first is the source, holding what it held.
 	q.Set(moveParam, "demo-interchange:0")
@@ -408,6 +432,17 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("%s: no link to its decode", href)
 	}
 
+	// Each part opens in the lanes: its row, the yard's lane holding its
+	// stock number.
+	parts := regexp.MustCompile(`<a class="word" href="(/\?demo=demo-yard&amp;row=(\d+)#part)">`).FindAllStringSubmatch(page, -1)
+	if len(parts) != len(req.Rows) {
+		t.Fatalf("%s: %d parts link to the lanes; want %d", href, len(parts), len(req.Rows))
+	}
+	lanes := get(t, h, html.UnescapeString(parts[0][1]))
+	if stock := req.Rows[0]["stock_number"]; !strings.Contains(laneOf(lanes, "yard"), `name="f.stock_number" value="`+stock+`"`) {
+		t.Errorf("%s: the lanes do not hold its first part, %s", parts[0][1], stock)
+	}
+
 	if body := get(t, h, vehicleHref(noVIN)); !strings.Contains(body, "<h1>Parts with no VIN</h1>") {
 		t.Error("the parts with no VIN have no page")
 	}
@@ -428,6 +463,95 @@ func TestLandingVehicles(t *testing.T) {
 		if !strings.Contains(c[1], mk[2]) {
 			t.Errorf("%s lists %s", mk[1], c[1])
 		}
+	}
+}
+
+// TestLandingReasons (#432): a lane that is not ready says why in its
+// partner's own words, the fix sentence its card says for the same rule;
+// an undecided rule says why it could not be decided, as the card does.
+func TestLandingReasons(t *testing.T) {
+	d := embedded(t)
+	h, tr := seedServer(t, d, false)
+	a, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixOf := func(profile, field string) contract.AcceptanceReason {
+		for _, p := range a.Profiles {
+			if p.Name != profile {
+				continue
+			}
+			for _, r := range append(slices.Clone(p.Reasons), p.Undecided...) {
+				if r.Field == field {
+					return r
+				}
+			}
+		}
+		t.Fatalf("%s has no rule on %s", profile, field)
+		return contract.AcceptanceReason{}
+	}
+	body := get(t, h, "/")
+	// The marketplace, reading a lane that drops the grade, needs it.
+	grade := fixOf("demo-ymm-marketplace", "grade")
+	rule := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, rule) {
+		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", rule, l)
+	}
+	if !strings.Contains(body, rule) || strings.Count(body, rule) < 2 {
+		t.Errorf("the card and the lane do not say the grade's fix alike: %d times", strings.Count(body, rule))
+	}
+	// The part that needs its trim or engine says why it is undecided.
+	decode := get(t, h, hrefOf(body, "Show a part that needs its trim or engine"))
+	why := whyText(contract.UndecidedNoDecode, "vehicle")
+	if l := laneOf(decode, "demo-aces-shaped"); !strings.Contains(l, " · "+html.EscapeString(why)+"</p>") {
+		t.Errorf("the ACES-shaped lane does not say why it cannot judge the part (%q)\n%s", why, l)
+	}
+}
+
+// TestLandingUnread (#432): a lane whose partner speaks a file no lane
+// translates into, here one not loaded, still draws its part and vehicle
+// slots, each "Not listed" with why; the lane reading it says where the
+// name went.
+func TestLandingUnread(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	input, err := h.landingDemo(demoYard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := h.landingScore(context.Background(), input, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles := slices.Clone(s.profiles)
+	i := slices.IndexFunc(profiles, func(p contract.AcceptanceProfile) bool { return p.Name == "demo-aces-shaped" })
+	if i < 0 {
+		t.Fatal("no demo-aces-shaped profile")
+	}
+	profiles[i].Vocabularies.Parts.Name = "demo-gone-parts"
+	profiles[i].Vocabularies.Vehicles.Name = "demo-gone-vehicles"
+	q := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-aces-shaped,demo-ymm-marketplace,demo-interchange"}}
+	r := httptest.NewRequest("GET", "/?"+q.Encode(), nil)
+	lv, _, err := h.newLanes(r, q, input, profiles, s.row, homePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if err := tpl.ExecuteTemplate(&b, "lanes", lv); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	aces := laneOf(page, "demo-aces-shaped")
+	for _, want := range []string{
+		`<p class="slot-k">Part</p>` + "\n" + `<p class="slot-gap"><span class="gap-t">Not listed</span><span class="gap-why">demo-gone-parts is not loaded here, so no lane can write the part in it</span></p>`,
+		`<p class="slot-k">Vehicle</p>` + "\n" + `<p class="slot-gap"><span class="gap-t">Not listed</span><span class="gap-why">demo-gone-vehicles is not loaded here, so no lane can write the vehicle in it</span></p>`,
+	} {
+		if !strings.Contains(aces, want) {
+			t.Errorf("the lane on files not loaded lacks %s\n%s", want, aces)
+		}
+	}
+	if l := laneOf(page, "demo-ymm-marketplace"); !strings.Contains(l, "demo-aces-shaped writes it on demo-gone-parts, which no lane reads from") {
+		t.Errorf("the lane after it does not say where the part went\n%s", l)
 	}
 }
 

@@ -8,14 +8,43 @@
 //   acceptance requests the page does;
 // - a pick pressed with the pointer, a move button or a drag redraws at
 //   once; a pick made with the arrow keys waits for its button or Enter;
-// - the address bar follows (history.replaceState), so a reload or a link
-//   gives the same chain;
+// - the address bar follows, so a reload or a link gives the same chain:
+//   a pick, a move or a drag is a step of its own (history.pushState),
+//   which Back undoes and Forward makes again; typing replaces the step
+//   it is in (history.replaceState), so Back never walks back keystroke
+//   by keystroke;
+// - a partner card's open fix list is in the fragment (#p0-fixes), so
+//   Back from an example part opens it again where it was;
 // - a lane drags by its grip, with the pointer or a finger; the move
 //   buttons stay the keyboard's way, and every move is announced;
 // - a long choice's filter narrows its options as it is typed, as the
 //   server narrows them for a form sent without a script, and its count
 //   says how many show; Down moves to the first shown, Escape clears it.
 "use strict";
+
+// The fix lists: the one opened last is the address's fragment, replaced
+// in place, so Back from one of its example parts reopens it, before the
+// browser restores the scroll, from the back/forward cache or not; a link
+// to the fragment opens it too.
+(() => {
+  const lists = document.querySelectorAll("details.why-not[id]");
+  if (!lists.length) return;
+  const open = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const d = id && document.getElementById(id);
+    if (d && d.matches("details.why-not")) d.open = true;
+  };
+  open();
+  addEventListener("hashchange", open);
+  addEventListener("popstate", open);
+  for (const d of lists) {
+    d.addEventListener("toggle", () => {
+      const at = decodeURIComponent(location.hash.slice(1));
+      if (d.open && at !== d.id) history.replaceState(history.state, "", "#" + d.id);
+      if (!d.open && at === d.id) history.replaceState(history.state, "", location.pathname + location.search);
+    });
+  }
+})();
 
 (() => {
   const PATH = "/ui/landing/lanes";
@@ -29,6 +58,9 @@
   let timer = 0;
   let ctrl = null;
   let said = summary(form());
+  // drawn is the query the lanes on the page answer, so that a Back to
+  // another fragment of the same chain redraws nothing.
+  let drawn = location.search;
 
   function form() {
     return section.querySelector("form[data-lanes]");
@@ -66,8 +98,10 @@
   }
 
   // update asks for the lanes p names and draws them; restore says where
-  // focus goes after a move.
-  async function update(p, restore) {
+  // focus goes after a move, and how what the address bar does: "push" a
+  // step, "replace" the one it is in, or "none" (a step of history drawn
+  // again).
+  async function update(p, restore, how) {
     const n = ++seq;
     if (ctrl) ctrl.abort();
     ctrl = new AbortController();
@@ -84,13 +118,13 @@
       return;
     }
     if (n !== seq) return;
-    draw(html, restore);
+    draw(html, restore, how || "replace");
     section.removeAttribute("aria-busy");
   }
 
   // draw swaps the form in, keeping what is being typed and where focus
   // was, and announces a move or a change of readiness.
-  function draw(html, restore) {
+  function draw(html, restore, how) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const next = doc.querySelector("form[data-lanes]");
     if (!next) return;
@@ -116,10 +150,26 @@
         } catch {}
       }
     }
-    if (f.dataset.href) history.replaceState(history.state, "", f.dataset.href + "#part");
-    // Another part opens in the same order.
+    if (f.dataset.href && how !== "none") {
+      const to = f.dataset.href + "#part";
+      if (how === "push" && to !== location.pathname + location.search + location.hash) {
+        history.pushState(null, "", to);
+      } else {
+        history.replaceState(history.state, "", to);
+      }
+    }
+    drawn = location.search;
+    // Another part opens in the same order: the links under the lanes and
+    // each fix's example parts.
     const order = f.querySelector('input[name="lanes"]');
-    for (const a of section.querySelectorAll("[data-more] a")) {
+    // The partner cards stand in the lanes' order.
+    const cards = document.querySelector(".cards");
+    if (cards && order) {
+      const at = order.value.split(",");
+      const sorted = [...cards.children].sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
+      if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
+    }
+    for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a")) {
       const u = new URL(a.href);
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;
@@ -234,7 +284,7 @@
     if (!e.target.matches('input[type="radio"][name^="pick."]') || !pointed) return;
     pointed = false;
     clearTimeout(timer);
-    update(params(), backTo(e.target.name));
+    update(params(), backTo(e.target.name), "push");
   });
 
   section.addEventListener("submit", (e) => {
@@ -243,18 +293,27 @@
     const b = e.submitter;
     if (b && b.name === "move") {
       const [id, dir] = b.value.split(/:(?=[^:]*$)/);
-      update(params(b), moveTo(id, dir));
+      update(params(b), moveTo(id, dir), "push");
       return;
     }
     // A pick sent from its choice, by its button or Enter on an option,
     // keeps the focus on that choice.
     const from = (b && b.classList.contains("pick-go") ? b : document.activeElement).closest(".choice");
     const radio = from && from.querySelector('input[type="radio"]');
-    update(params(b), radio ? backTo(radio.name) : undefined);
+    update(params(b), radio ? backTo(radio.name) : undefined, radio ? "push" : "replace");
+  });
+
+  // Back and Forward between steps of the chain draw that step's lanes.
+  addEventListener("popstate", () => {
+    if (location.search === drawn) return;
+    clearTimeout(timer);
+    update(new URLSearchParams(location.search), undefined, "none");
   });
 
   // Dragging: a lane's grip moves it along the row (or the column, when
   // the lanes stack); the others make room; letting go moves it there.
+  // Stacked, the lanes are taller than a phone's screen: held near the
+  // screen's top or bottom edge, the page scrolls, and the lane with it.
   section.addEventListener("pointerdown", (e) => {
     const grip = e.target.closest(".grip");
     if (!grip || e.button !== 0 || section.hasAttribute("aria-busy")) return;
@@ -266,10 +325,12 @@
     grip.setPointerCapture(e.pointerId);
     const rects = lanes.map((l) => l.getBoundingClientRect());
     const across = Math.abs(rects[1].top - rects[0].top) < rects[0].height / 2;
-    const pos = (r) => (across ? r.left + r.width / 2 : r.top + r.height / 2);
-    const axis = (ev) => (across ? ev.clientX : ev.clientY);
+    // Down the column, places are the page's, so a scroll moves nothing.
+    const top = scrollY;
+    const pos = (r) => (across ? r.left + r.width / 2 : r.top + top + r.height / 2);
+    const axis = (ev) => (across ? ev.clientX : ev.clientY + scrollY);
     const start = axis(e);
-    const step = (across ? rects[1].left - rects[0].left : rects[1].top - rects[0].top);
+    const step = across ? rects[1].left - rects[0].left : rects[1].top - rects[0].top;
     const shift = (el, d) => {
       el.style.transform = d ? (across ? "translateX(" + d + "px)" : "translateY(" + d + "px)") : "";
     };
@@ -277,7 +338,22 @@
     lane.classList.add("dragging");
     lane.parentElement.classList.add("sorting");
 
+    // last is where the pointer is; edge scrolls the page while it is
+    // held within EDGE of the screen's top or bottom.
+    const EDGE = 64;
+    let last = e;
+    let frame = 0;
+    const edge = () => {
+      frame = 0;
+      const y = last.clientY;
+      const by = y < EDGE ? -(EDGE - y) / 3 : y > innerHeight - EDGE ? (y - innerHeight + EDGE) / 3 : 0;
+      if (!by) return;
+      scrollBy(0, Math.max(-24, Math.min(24, by)));
+      onMove(last);
+    };
     const onMove = (ev) => {
+      last = ev;
+      if (!across && !frame) frame = requestAnimationFrame(edge);
       const d = axis(ev) - start;
       shift(lane, d);
       const at = pos(rects[from]) + d;
@@ -291,6 +367,8 @@
       });
     };
     const onUp = () => {
+      cancelAnimationFrame(frame);
+      frame = -1;
       grip.removeEventListener("pointermove", onMove);
       grip.removeEventListener("pointerup", onUp);
       grip.removeEventListener("pointercancel", onUp);
@@ -299,7 +377,7 @@
       lanes.forEach((l) => shift(l, 0));
       if (to === from) return;
       const id = lane.dataset.lane;
-      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"));
+      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"), "push");
     };
     grip.addEventListener("pointermove", onMove);
     grip.addEventListener("pointerup", onUp);

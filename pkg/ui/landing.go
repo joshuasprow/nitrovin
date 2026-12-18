@@ -249,8 +249,42 @@ type barView struct {
 
 // fixView is one fix: the parts it is the first thing holding back.
 type fixView struct {
-	Parts, Fix, Field, Reason, Dollars, Also, Why string
-	Examples                                      []exampleLink
+	ruleWords
+	Parts, Also string
+	Examples    []exampleLink
+}
+
+// ruleWords is one rule of a profile in words, as the partner cards, the
+// lanes and a vehicle's page all say it (the "rule" template): its fix,
+// its reason code, and the field to fix for a rule that drops a part, or
+// why it could not be decided for one that is undecided; a card adds
+// the dollars it holds back.
+type ruleWords struct {
+	Fix, Reason, Field, Why, Dollars string
+}
+
+// dropWords is a rule that drops a part, in words.
+func dropWords(reason, field, fix string) ruleWords {
+	return ruleWords{Fix: fix, Reason: reason, Field: fieldLabel(field)}
+}
+
+// undecidedWords is a rule that could not be decided, in words: why is
+// the hit's (contract.Undecided*), on field.
+func undecidedWords(reason, fix, why, field string) ruleWords {
+	return ruleWords{Fix: fix, Reason: reason, Why: whyText(why, field)}
+}
+
+// verdictWords are a verdict's rules in words: those that drop it, then
+// those undecided.
+func verdictWords(v contract.AcceptanceVerdict) []ruleWords {
+	out := make([]ruleWords, 0, len(v.Reasons)+len(v.Undecided))
+	for _, hit := range v.Reasons {
+		out = append(out, dropWords(hit.Reason, hit.Field, hit.Fix))
+	}
+	for _, hit := range v.Undecided {
+		out = append(out, undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field))
+	}
+	return out
 }
 
 // exampleLink is a part the landing opens on.
@@ -503,8 +537,27 @@ func (h *Handler) landing(r *http.Request, q url.Values) (v view, ok bool, err e
 		return view{location: loc, status: http.StatusSeeOther}, true, nil
 	}
 	lv.Lanes = lanes
+	order := url.Values{lanesParam: {lanes.Order}}
+	// The cards stand in the lanes' order, so a partner sits in the same
+	// place in both; landing.js keeps them in step with a move. Their ids
+	// stay the profiles' (p0, p1, …), so a fix list's fragment holds.
+	ids := strings.Split(lanes.Order, ",")
+	slices.SortStableFunc(lv.Cards, func(a, b partnerCard) int {
+		return cmp.Compare(slices.Index(ids, a.Name), slices.Index(ids, b.Name))
+	})
+	// Each fix's example parts open in the lanes' order, as another part
+	// does; landing.js keeps them in step with a move.
+	for i := range lv.Cards {
+		for _, fixes := range [][]fixView{lv.Cards[i].Fixes, lv.Cards[i].Undecided} {
+			for j := range fixes {
+				for k := range fixes[j].Examples {
+					e := &fixes[j].Examples[k]
+					e.Href = strings.TrimSuffix(e.Href, "#part") + "&" + order.Encode() + "#part"
+				}
+			}
+		}
+	}
 	if row != nil && len(rows) > 0 {
-		order := url.Values{lanesParam: {lanes.Order}}
 		link := func(keep func(contract.AcceptanceRowResult) bool) string {
 			if n := nextRow(rows, max(at, 0), keep); n >= 0 && n != row.Row {
 				return input.href(n) + "&" + order.Encode() + "#part"
@@ -647,7 +700,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 				continue
 			}
 			if why == "" {
-				why = whyText(hits[0].Why, hits[0].Field)
+				why = undecidedWords(hits[0].Reason, hits[0].Fix, hits[0].Why, hits[0].Field).Why
 			}
 			label := cmp.Or(r.Fields["stock_number"], "row "+strconv.Itoa(r.Row))
 			out = append(out, exampleLink{label, input.href(r.Row) + "#part"})
@@ -658,7 +711,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		if rs.Parts == 0 {
 			continue
 		}
-		f := fixView{Parts: count(rs.Parts), Fix: rs.Fix, Field: fieldLabel(rs.Field), Reason: rs.Reason}
+		f := fixView{Parts: count(rs.Parts), ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix)}
 		if rs.Dollars != nil && *rs.Dollars > 0 {
 			f.Dollars = wholeMoney(*rs.Dollars) + " list price"
 		}
@@ -673,7 +726,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		if rs.Parts == 0 {
 			continue
 		}
-		f := fixView{Parts: count(rs.Parts), Fix: rs.Fix, Field: fieldLabel(rs.Field), Reason: rs.Reason}
+		f := fixView{Parts: count(rs.Parts), ruleWords: ruleWords{Fix: rs.Fix, Reason: rs.Reason}}
 		f.Examples, f.Why = examples(contract.VerdictUnknown, rs.Reason, true)
 		c.Undecided = append(c.Undecided, f)
 		c.API.Figures = append(c.API.Figures, figure{f.Parts + " not judged by " + rs.Reason, fmt.Sprintf("%s.undecided[%d].parts", at, j)})

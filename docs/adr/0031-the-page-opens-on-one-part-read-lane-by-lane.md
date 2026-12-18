@@ -135,3 +135,31 @@ groups, the server drawing and the script asking again, the one real field,
   acceptance answer's per-partner count, not a page.
 - The seed's ACES-shaped receiver lists the F-150 by engine, so a Demo Yard
   part with no VIN reaches its lane as "Needs trim or engine" (`no-decode`).
+
+## Amendment (2026-12-17): a part opens from a vehicle, says why in its lane, and steps through history
+
+[#432](https://github.com/joshuasprow/nitrovin/issues/432) finishes the drill-down from a reason or a
+vehicle into one part's lanes. [docs/design/page.md](../design/page.md) describes each.
+
+- **A vehicle's parts open in the lanes.** Each part on a vehicle's page links to its row
+  (`/?demo=demo-yard&row=<n>#part`). A card's dots stay decorative: a link a dot is far under
+  WCAG 2.2's 24 px target and one link a part a partner to a screen reader, and the card's
+  heading already opens the page that links each part.
+- **A lane says why in its partner's words.** Beside Needs, each rule that holds the part back
+  reads as the partner's card reads it: the fix sentence, its reason code, and the field or, for
+  an undecided rule, why it could not be decided. One set of words serves the card, the lane and
+  a vehicle's page.
+- **No lane is blank.** A partner whose part or vehicle file no lane translates into (a spine,
+  vPIC, or a file not loaded here) keeps that slot: what its acceptance names there, else "Not
+  listed" and why.
+- **Back and Forward.** A pick, a move and a drag are each a history step (`pushState`), drawn
+  in place on Back and Forward; typing replaces its step. A partner card's open fix list is the
+  address's fragment, so Back from an example part reopens it where it was. The cards and each
+  fix's example links follow the lanes' order.
+- **Considered:** keeping lane edits as `replaceState` (Back would leave the page after a chain
+  of picks, losing each), and a query parameter for the open fix list (the server would draw it
+  open, but Back returns to the entry before the list opened, which a parameter set afterwards
+  cannot change without a script either).
+
+What a visit costs is unchanged: a stock source still opens on no row. Opening a stock source's
+rows moved to [#456](https://github.com/joshuasprow/nitrovin/issues/456).

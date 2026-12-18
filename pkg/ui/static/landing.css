@@ -95,6 +95,10 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .grip { display: inline-grid; place-items: center; width: 24px; height: 44px; margin: -.35rem 0 0 -.4rem; color: var(--muted); cursor: grab; touch-action: none; border-radius: 6px; }
 .grip svg { fill: currentColor; }
 .grip:hover { color: var(--ink); background: var(--sunk); }
+/* The grip drags only with the script: without it the move buttons are
+   the way, and the head drops the grip's column. */
+html:not(.js) .grip { display: none; }
+html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .lane.is-source .grip:hover { background: var(--bg); }
 .who { min-width: 0; }
 .who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -188,6 +192,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .needs ul { display: contents; list-style: none; }
 .needs li { font-size: var(--t-small); font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
 .st-maybe .needs li { border-color: var(--unknown); color: var(--unknown); }
+/* Why, in the partner's words: each rule's fix as its card says it. */
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border-left: 3px solid var(--held); }
+.st-maybe .rule, .st-decode .rule { border-left-style: dashed; border-left-color: var(--unknown); }
+.rule p { margin: 0; overflow-wrap: anywhere; }
+.rule .fix-do { font-size: var(--t-small); font-weight: 600; }
+.rule .fix-meta { margin-top: .15rem; }
 .without { margin: 0; font-size: var(--t-small); color: var(--muted); }
 
 .lane-foot { margin-top: auto; padding-top: .7rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -337,7 +348,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .kv { display: inline-block; margin-right: .35rem; overflow-wrap: anywhere; }
 .kk { color: var(--muted); font-size: var(--t-small); }
 .matrix tbody th { font-weight: 400; }
-.word { display: block; font-weight: 650; }
+.matrix a.word { display: flex; align-items: center; min-height: 44px; margin-block: -.6rem -.2rem; font-weight: 650; overflow-wrap: anywhere; }
 .matrix .facts { display: flex; flex-wrap: wrap; gap: .1rem .6rem; margin-top: .2rem; }
 .plabel { display: none; }
 .pcols { display: none; }

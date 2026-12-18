@@ -33,7 +33,7 @@ The ground rules below bind those pages too.
   and every state's mark 3:1 (Contrast pairs). Every control is at least
   44 px high, but a make in the vehicles' filter, 36 px, and a figure's
   button in a card's dot row, 32 px, both above WCAG 2.2's 24 px target
-  size.
+  size. Every state is checked at 1280, 390 and 320 px.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
@@ -105,10 +105,20 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
 - **Live:** typing into the source redraws every lane after it, after a
   300 ms pause, from `/ui/landing/lanes`; a move, a drag and a pick made
   with the pointer redraw at once. The address bar follows.
+- **History:** a pick, a move and a drag are each a step of their own
+  (`history.pushState`): Back undoes one and Forward makes it again, the
+  lanes drawn in place from `/ui/landing/lanes`. Typing replaces the step
+  it is in (`history.replaceState`), so Back never walks back keystroke by
+  keystroke. A part opened by `row=` is drawn again from its row.
 
-A lane's head is its name (a partner's in the data face), what it is, its
-place as a number, and the grip. Its foot holds the move buttons and its
-API call, which lists every request that gave its values, in order.
+A lane's head is its name (a partner's in the data face), what it is
+(with "invented" for a synthetic partner, as its card says), its place as
+a number, and, with a script, the grip; without one the grip is not drawn,
+since it would do nothing. Its foot holds the move buttons and its API
+call, which lists every request that gave its values, in order. Dragging a
+stacked lane near the screen's top or bottom edge scrolls the page, so a
+lane taller than a phone's screen still moves more than one place; the
+move buttons stay the way that needs no drag.
 
 ### Slots
 
@@ -119,6 +129,14 @@ Each of a reading lane's names is a slot:
   was").
 - **A gap**: a dashed box, "Not reached", "Not listed" or "Not read", and
   why ("Waits on a pick in demo-aces-shaped").
+- **No lane is blank.** A partner whose part or vehicle file no lane
+  translates into still has that slot. On a spine ("Part type") or vPIC
+  ("Vehicle on vPIC") it holds what the lane's acceptance names the part
+  there; a file not loaded here, or nothing named, is a "Not listed" gap
+  that says why ("demo-gone-parts is not loaded here, so no lane can
+  write the part in it"). The lane reading it says where the name went
+  ("… writes it on vPIC, which no lane reads from"). The yard's lane, read
+  from a partner, with no part list of its own, says so the same way.
 - **A choice**: a name that read as several, drawn as a stack of chips with
   its count, "One of 44 interchange numbers: pick one". It opens to one
   radio a candidate. An open choice stops that name for the lanes after
@@ -143,8 +161,13 @@ mark:
 | Needs trim or engine | dotted ring, violet | undecided `no-decode`: the vehicle came without a VIN, and the partner lists it only by what a decode says |
 
 **Needs** lists each field to fix as a dashed chip; `no-decode` adds a
-dotted violet "Trim / engine" chip with a gear. **Sent without** names the
-fields the partner does not carry, which the lanes after it lose.
+dotted violet "Trim / engine" chip with a gear. Under it, each rule that
+holds the part back is in the partner's own words, as its card says it
+(one template, `rule`, and one set of words, `ruleWords`, serve the card,
+the lane and a vehicle's page): the rule's fix sentence, then its reason
+code and the field, or, for an undecided rule, why it could not be
+decided. **Sent without** names the fields the partner does not carry,
+which the lanes after it lose.
 
 ## The partner card
 
@@ -153,9 +176,16 @@ the parts ready to send (display size) of the total, a bar of ready, after
 a fix and not judged, its legend in words, and the list-price dollars
 ready. "What would make N more ready" opens the fixes: each its parts, the
 profile's fix, the reason code and field, its dollars, and up to three
-example parts that open in the lanes. "Not judged yet" and "Ready, with
-one field left out" follow. The card's API call gives the acceptance
-request over the whole inventory.
+example parts that open in the lanes, in the lanes' current order.
+"Not judged yet" and "Ready, with one field left out" follow. The card's
+API call gives the acceptance request over the whole inventory.
+
+The cards stand in the lanes' order, following a move, so a partner sits
+in the same place in both. A card's open fix list is in the address's
+fragment (`#p0-fixes`, the profile's place, replaced in place): Back from
+one of its example parts opens it again, before the browser restores the
+scroll, and a link to the fragment opens it. Without a script, Back
+reopens it only from the back/forward cache.
 
 The bar repeats the legend's figures, so its fills are not held to 3:1;
 the legend's text carries them.
@@ -172,8 +202,16 @@ with no VIN are one link under them.
 A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner, each
 cell the part's names there or what would make it ready; under 48 rem each
-part is a card. Then the fixes that would make more of it ready, what a
-partner can't tell yet, and the page's request in full.
+part is a card. Each part's name links to its row in the lanes
+(`/?demo=demo-yard&row=<n>#part`), at least 44 px high. Then the fixes
+that would make more of it ready, what a partner can't tell yet, and the
+page's request in full.
+
+A card's dots stay decorative (`aria-hidden`). A dot is 10 px, and a
+vehicle may have dozens in a row: a link a dot would be far under 24 px
+or would make the row several times as tall, and a screen reader would
+hear one link a part a partner. The card's heading already opens the
+vehicle's page, where each part is a 44 px link to its lanes.
 
 ## Colour
 
