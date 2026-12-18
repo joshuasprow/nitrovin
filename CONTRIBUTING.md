@@ -1035,7 +1035,13 @@ Related vehicles are their costliest request: at 1%, 25 ms compiled and
 36 ms as JSON Lines with no year (`-benchtime 10s`; at the default 1 s a p99
 is about the slowest of 85 requests), in at most 26 reads. `TestRelatedReadsSpread`
 holds their reads in CI, on a small catalog laid out as the full-scale one
-reads. On a tag, `release.yml`'s bench job runs them all on its runner,
+reads. `BenchmarkAcceptance` scores a generated shelf of 20,000 parts
+over 2,000 donor VINs, in no order, against two of the seed's profiles,
+its header saying `acceptance_vehicle` `catalog` and then `vin`: a request
+decodes each distinct VIN once, so on the reference machine, on one core,
+each measured about 200 ms, where decoding each page's VINs anew took
+670 ms ([#472](https://github.com/joshuasprow/nitrovin/issues/472)).
+On a tag, `release.yml`'s bench job runs them all on its runner,
 and `bench/vocab/notes`, in its bench-table job, turns the output into the
 table the release notes end with, beside the budgets, which are stated for
 the reference machine (an Apple M5 Pro). Nothing gates on it: runner

@@ -794,6 +794,79 @@ func TestAcceptanceEach(t *testing.T) {
 	}
 }
 
+// TestAcceptanceDecodesEachVINOnce: an acceptance decodes each distinct
+// VIN once, however many rows on however many pages carry it, through
+// Decode and through DecodeBatch (#472), and a row answers the same on
+// every page: the inline rows repeated over three pages, two VINs among
+// them, are two decodes, and each row's verdicts are its first copy's.
+func TestAcceptanceDecodesEachVINOnce(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	base := acceptanceRows()
+	var rows []contract.AcceptanceRow
+	for i := range 2*contract.MaxBatch + len(base) {
+		rows = append(rows, base[i%len(base)])
+	}
+	vins := map[string]bool{}
+	for _, r := range base {
+		if v := r.Fields["vin"]; v != "" {
+			vins[v] = true
+		}
+	}
+	for _, batch := range []bool{false, true} {
+		f := tr.fitter()
+		decode := f.Decode
+		decoded := map[string]int{}
+		f.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
+			decoded[vin]++
+			return decode(vin, year, now)
+		}
+		if batch {
+			one := f.Decode
+			f.DecodeBatch = func(vins []string, now time.Time) ([]contract.VINDecode, error) {
+				out := make([]contract.VINDecode, len(vins))
+				for i, vin := range vins {
+					var err error
+					if out[i], err = one(vin, contract.Null[int32]{}, now); err != nil {
+						return nil, err
+					}
+				}
+				return out, nil
+			}
+		}
+		var got []string
+		_, err := f.Acceptance(context.Background(), contract.AcceptanceRequest{
+			Rows: rows, Profiles: []string{"marketplace", "receiver"},
+			Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange"},
+			Now:          time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			Each: func(r contract.AcceptanceRowResult) error {
+				b, err := json.Marshal(r.Verdicts)
+				got = append(got, string(b))
+				return err
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded) != len(vins) {
+			t.Errorf("batch %t: decoded %v; want each of %d VINs", batch, decoded, len(vins))
+		}
+		for vin, n := range decoded {
+			if n != 1 {
+				t.Errorf("batch %t: %s decoded %d times over %d rows; want once", batch, vin, n, len(rows))
+			}
+		}
+		if len(got) != len(rows) {
+			t.Fatalf("batch %t: %d rows scored; want %d", batch, len(got), len(rows))
+		}
+		for i := len(base); i < len(got); i++ {
+			if got[i] != got[i%len(base)] {
+				t.Errorf("batch %t: row %d's verdicts %s; want row %d's, the same row's: %s", batch, i, got[i], i%len(base), got[i%len(base)])
+				break
+			}
+		}
+	}
+}
+
 // unpricedPaged is a paged source that declares its rows carry no price.
 type unpricedPaged struct{ paged }
 
