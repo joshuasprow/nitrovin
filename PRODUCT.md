@@ -65,8 +65,8 @@ Success is:
   corpus matches NHTSA's own procedure byte for byte, or the month does not
   ship ([docs/parity.md](docs/parity.md)).
 - **It works offline.** One binary; no network, no database, no API key.
-- **A visitor's files stay in the browser.** An inventory, vocabularies,
-  catalogs and stock files load into the browser and are read there. They
+- **A visitor's files stay in the browser.** An inventory, vocabularies
+  and catalogs load into the browser and are read there. They
   are never uploaded (ADR 0013, ADR 0023).
 - **One contract, six surfaces.** `/v1` is frozen and additive only. The CLI,
   HTTP, stdio, MCP, the Go module and the C library answer through the same

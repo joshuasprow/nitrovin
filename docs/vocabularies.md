@@ -1393,14 +1393,11 @@ one-click load: `serve` publishes it, byte for byte as nitrovin-data's
 release has it, at `/ui/r/<release>/vocab/<blake3>/epa-vehicles.jsonl`,
 and the browser keeps it like a file of yours. A catalog picked on its
 own is compiled in the browser instead, while the server has none
-([ADR 0023](adr/0023-fitment-in-the-browser.md)). Stock files load there
-too: a shelf beside that catalog, which the browser must hold, and a
-yard, whose VINs (of the rows with no `decoded`) the worker sends to the
-server's `POST /v1/decode` once as it loads, keeping the decodes with the
-file. A row's fields never leave the browser. A connector's file is
-refused: connectors run on a server. An inventory export, CSV or JSON
-Lines, opens the page on it, its columns mapped first ([The
-seed](#the-seed)).
+([ADR 0023](adr/0023-fitment-in-the-browser.md)). A stock file is
+refused: stock is read on a server (#456). An inventory's CSV export
+opens the page on it, its columns mapped first ([The seed](#the-seed));
+only its VINs go to the server, to be decoded, and a row's fields never
+leave the browser.
 
 **stdio**: a line with `"op": "translate"` or `"op": "list"` carries that
 request, and its reply is keyed `translation` or `list`:
@@ -1680,7 +1677,10 @@ in the browser instead, its column map guessed from these same header
 spellings and shown first, to correct. A server's stock source opens the
 page on its lanes and scores nothing on a visit, since it may be a live
 connector: **Score it** scores it whole, in one pass, and says how long
-that took.
+that took. The score is kept, one a source and vocabulary choice (the newest of
+eight at most), with when it was taken: a plain visit, a make or a page
+of vehicles reads the score kept, never the source, and Score it again
+reads the source anew.
 
 **Its built-in drops** are what a real export lacks, in fixed proportions:
 of the 2,000 rows, about 14% have no interchange (the seats among them),

@@ -182,7 +182,9 @@ the worker rule for a server with no inventory) no longer hold.
 - **Folded in:** **Your own files**, a section of the landing, loads a visitor's files into the
   browser (the worker, EPA's vocabulary, a catalog compiled there, drift, refused removes); an
   inventory file opens the landing on it, its column map first. A stock source opens on its
-  lanes, and **Score it** scores it whole in one pass, saying how long that took; its parts open
+  lanes, and **Score it** scores it whole in one pass, saying how long that took and when. The
+  score is kept, one a source and vocabulary choice, so the page's plain links read it, never the
+  source; a crawler is asked to keep none of it. Its parts open
   in the lanes by their fields (`f.`), never by a row, since a live source has no stable row
   number. Its vehicles are cards, as the Demo Yard's are.
 - **Old URLs keep working.** Public links to the old pages exist. A link whose content the
@@ -197,7 +199,8 @@ the worker rule for a server with no inventory) no longer hold.
   profiles, or Your own files.
 - **Removed, not replaced:** Load demo and Refresh demo (the seed is built in, and a deployer's
   own files load in Your own files); the compiled catalog's download; a file read in the browser
-  offered as an inventory under another name; the page's error texts for a VIN.
+  offered as an inventory under another name; the page's error texts for a VIN; stock files
+  loaded in the browser, which nothing there reads now.
 - `/v1`, the CLI and MCP do not change.
 - **Considered:** keeping the vocabulary entry pages beside the landing (the API lists a server's
   file, and a browser's file is the visitor's own, which they hold already); a `404` for every

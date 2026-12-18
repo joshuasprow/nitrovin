@@ -171,8 +171,8 @@ change who reads whom. Every figure opens its `/v1` and MCP request
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
 A server with no inventory and no profile opens `/` on how to add one.
-**Your own files**, on the same page, loads your inventory export (CSV
-or JSON Lines) and your partners' profiles into your browser: the page
+**Your own files**, on the same page, loads your inventory's CSV export
+and your partners' profiles into your browser: the page
 then reads your inventory the same way, and nothing of a row but its VIN,
 to be decoded, reaches the server. A server's stock source opens on its
 lanes and is scored only when you press **Score it**, since it may be a

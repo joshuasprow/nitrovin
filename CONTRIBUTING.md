@@ -649,8 +649,15 @@ runs. A stock source may be a live connector, so a visit scores none of
 it: its landing is the lanes, and Score it (`score=1`) scores it whole in
 one pass (`contract.AcceptanceRequest`'s `Each` hands each row back as it
 is scored, so the page keeps the rows it shows and no more), saying how
-long that took. A stock part opens in the lanes by its fields (`f.`),
-never by a row. `TestLanding`, `TestLandingLanes`, `TestLandingSource`,
+long that took and when (`stockscore.go`). The score is kept, one a
+source and vocabulary choice, at most `maxKeptScores`, the oldest going
+first: each VIN's rows' fields in a field table of interned values, and
+the first page of rows. A plain visit, a make, a page of vehicles and the
+lanes section read the score kept, never the source; a HEAD never
+scores; a scored page carries `X-Robots-Tag: noindex, nofollow`, and no
+link it draws carries `score` on. A vehicle card's request is served at
+`/ui/stock/request`, never inline. A stock part opens in the lanes by its
+fields (`f.`), never by a row. `TestLanding`, `TestLandingLanes`, `TestLandingSource`,
 `TestLandingVehicles` and `TestLibraryLanding` (`pkg/ui`) hold its
 figures to acceptance's, its moves, filter, ids, bounds and `no-decode`
 part; `TestLanding` (`cmd/nitrovin`) runs it in Chrome with JavaScript and
@@ -704,20 +711,15 @@ source again to recompile". `catalog_test.go` holds a browser catalog's
 and after a reload, and its refusals, quota and staleness. The worker's
 `Server-Timing` adds `fit`, `heap` and `memory` (the module's Go heap and
 WebAssembly memory), which the browser half of ADR 0023's budget is
-measured by. Stock files load in the browser too
-([#265](https://github.com/joshuasprow/nitrovin/issues/265)):
-`Library.Load` takes them like any file, with the server's faults and
-drift, but refuses a connector's file ("connectors run on a server") and
-a shelf whose catalog the browser does not hold. A yard's VINs are the
-one thing a load sends the server: `POST /v1/decode` in batches of 50
-(`ui.Remote`'s `Post`, `worker.js`'s `nitrovinPost`), kept after the
-file's index in its stored index (`storedIndex`). A shelf's orphans are
-counted as it loads and kept in the same stored index with the catalog's
-blake3 (`stockDriftOf`). `stock_test.go` holds the browser's fit to the
-server's on the same files, and `TestLibraryShelfDriftKept` counts the
-catalog's reads on a reopen, a fit and the panel. A visitor's inventory
-file (CSV or JSON Lines, #429) is the browser's alone: its column map
-and its score are drawn on the landing, and no request names it.
+measured by. Stock files do not load in the browser (#456): stock is
+read on a server, and `Library.Load` refuses one in words; a stock file
+an older release stored opens left out, to be removed
+(`TestLibraryStockRefused`). A visitor's inventory CSV (#429) is the
+browser's alone: its column map and its score are drawn on the landing,
+only its VINs go to the server (`POST /v1/decode`, `ui.Remote`'s `Post`),
+and no request names it; the worker keeps every request naming it
+(`file=`), whatever else its query holds. `TestWorkerLandingKeys` holds
+worker.js's landing keys to the landing's.
 
 `cmd/nitrovin-sw` is the module: `ui.NewInBrowser` over a `Library`,
 given IndexedDB and `fetch` by `pkg/ui/static/worker.js`, the worker

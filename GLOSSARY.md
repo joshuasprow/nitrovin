@@ -503,11 +503,9 @@ _Avoid_: refresh (that is a new data month), hot reload, sync, snapshot (the fil
 read is a stock file)
 
 **Browser's stock**:
-The stock files a visitor's browser holds, loaded in the page's Your own files and
-kept in IndexedDB with their index (ADR 0023): a shelf beside the browser's
-catalog, never the server's, and a yard, its VINs decoded once by the server as
-it loads and the decodes kept with the file. Its fields never leave the
-browser. A connector never loads in a browser.
+None since #456: a stock file does not load in a browser, where nothing reads
+it. Stock is read on a server; a visitor's inventory is its CSV export, kept
+in the browser (ADR 0023, #429).
 _Avoid_: uploaded stock (nothing is uploaded), local stock
 
 **Stock list**:
