@@ -129,7 +129,7 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 - [docs/api/README.md](docs/api/README.md) and its schemas: the `/v1` contract, additive only. Edit it **first**, in the same PR. `cmd/nitrovin/openapi.json` and `cmd/nitrovin/mcp-tools.json` are generated copies of it, and tests fail when they drift.
 - [docs/parity.md](docs/parity.md), [docs/deviations/README.md](docs/deviations/README.md): the parity gate, and how to register a deviation class.
 - [docs/vocabularies.md](docs/vocabularies.md): the vocabulary, catalog and stock formats.
-- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys.
+- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys. Their failures open issues ([Landing a PR: Queue It, Then Stop](#landing-a-pr-queue-it-then-stop)).
   - **Merging to `main` deploys nothing.** A pushed `v*` tag runs `Release`, and a green `Release` runs `Deploy` (nitrovin.app). `Deploy` also runs by hand from `main`, given an existing tag.
   - **Cutting a release:**
     1. Wait for `Tests` to pass on `main`'s head.
@@ -137,6 +137,36 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 
     `Release` takes about 18 minutes. Tags are never moved or reused, and every v0 tag is a prerelease (ADR 0007). The monthly refresh cuts its own patch tags. If a release goes red, follow CONTRIBUTING's "When a release is red".
   - **Downstream contract:** deployers run `cosign verify` against `release.yml@refs/tags/vX`, and require `/v1/info`'s `decoder_version` to equal the tag exactly. The version comes from Go's VCS stamp, so a dirty tree reports `+dirty`. Each of these breaks every pinned deploy: renaming `release.yml`, changing the signing identity or the tag format, or shipping a `+dirty` or `+meta` version.
+
+## Landing a PR: Queue It, Then Stop
+
+Agents don't watch CI, releases or deploys. `main` requires one check, `gate` ([gate.yml](.github/workflows/gate.yml)), which runs on every pull request and passes once every workflow the change touches passes. Auto-merge is on.
+
+**Into `main`:** open the PR, queue it, and stop. Merging deploys nothing, so no yes is needed:
+
+```sh
+gh pr create --base main --title "<area>: <summary> (#issue)" --body-file <file>
+gh pr merge <n> --auto --squash
+```
+
+GitHub squash-merges once `gate` passes. Report the PR as *queued*, not merged. Don't run `gh run watch`, `gh pr checks --watch` or a poll loop on `gh run list`, and don't `wait` on one. If the rest of the task doesn't depend on the merge, carry on with it.
+
+**Red PRs.** A failed check leaves the PR open with auto-merge still armed, and a push that fixes it merges on its own. `main` doesn't require branches to be up to date, so a PR whose base moved still merges; only a conflict blocks it.
+
+**Releases and deploys report their own failures.** A failure opens an issue, or comments on the open one, and mentions whoever started the run:
+
+- `Release`'s publishing job: "Release failed: vX.Y.Z", one per tag. A retry of the same tag comments there.
+- `Deploy`'s deploy or weekly drift check: "Deploy failed: nitrovin.app".
+- The refresh: its own "Refresh <month> is red".
+
+Cutting a release still follows [Important Files](#important-files). Once the tag is pushed, report the release as *started*, not shipped, and stop. Watch a run only when the user asks for the result, or when the next step needs the release published or live on nitrovin.app. Then run `gh run watch <id> --exit-status` as a background job, and keep working until it reports. Close an issue once the release is whole or nitrovin.app serves a good release.
+
+**At the start of a session,** look for PRs stuck red and open failures, and fix each one in its own worktree, or report it:
+
+```sh
+gh pr list --author @me --search 'status:failure' --json number,title,headRefName
+gh issue list --search 'in:title "Deploy failed" OR in:title "Release failed" OR in:title "is red"' --json number,title
+```
 
 ## Design Changes
 

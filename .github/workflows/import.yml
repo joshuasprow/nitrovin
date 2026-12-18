@@ -46,20 +46,9 @@
 name: Tests
 
 on:
-  pull_request:
-    paths:
-      - pkg/**
-      - cmd/**
-      - go.mod
-      - go.sum
-      - mise.toml
-      - mise.lock
-      - .github/actions/mise/**
-      - testdata/parity/**
-      - testdata/vocab/**
-      - scripts/oracle.sh
-      - .github/workflows/import.yml
-      - "!**/*.md"
+  # A pull request's, from gate.yml, when it changes a path listed there
+  # under tests: the same paths as push's.
+  workflow_call:
   # main's runs seed the Go cache that pull requests restore: a PR's own
   # cache entries are visible to that PR alone.
   push:
@@ -91,8 +80,9 @@ on:
 permissions:
   contents: read
 
+# By name: called from gate.yml, github.workflow is the caller's.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: Tests-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:

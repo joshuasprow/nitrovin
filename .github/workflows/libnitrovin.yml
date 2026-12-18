@@ -22,8 +22,14 @@
 name: C library
 
 on:
-  pull_request:
-    paths: &paths
+  # A pull request's, from gate.yml, when it changes a path listed there
+  # under c-library: the same paths as push's.
+  workflow_call:
+  # main's runs seed the Go and zig caches that pull requests restore: a PR's
+  # own cache entries are visible to that PR alone.
+  push:
+    branches: [main]
+    paths:
       - cmd/libnitrovin/**
       - pkg/stdio/**
       - pkg/nitrovin/**
@@ -44,18 +50,14 @@ on:
       - scripts/libnitrovin.sh
       - .github/workflows/libnitrovin.yml
       - "!**/*.md"
-  # main's runs seed the Go and zig caches that pull requests restore: a PR's
-  # own cache entries are visible to that PR alone.
-  push:
-    branches: [main]
-    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# By name: called from gate.yml, github.workflow is the caller's.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: C library-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:

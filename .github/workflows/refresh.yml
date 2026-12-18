@@ -535,6 +535,15 @@ jobs:
           # Workflows register their checks one by one.
           sleep 60
           gh pr checks "$PR" --watch --interval 30
+          # gate (gate.yml), the check main requires, starts only once every
+          # check it waits on is done, so the watch can end before it exists.
+          for _ in $(seq 40); do
+            gate=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?check_name=gate" \
+              --jq '.check_runs | sort_by(.started_at) | last | .conclusion // "pending"')
+            [ "$gate" != pending ] && break
+            sleep 15
+          done
+          [ "$gate" = success ] || { echo "refresh: gate is $gate on PR #$PR" >&2; exit 1; }
 
       - name: Merge
         id: merge

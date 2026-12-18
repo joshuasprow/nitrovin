@@ -15,20 +15,9 @@
 name: Tools
 
 on:
-  pull_request:
-    paths:
-      - mise.toml
-      - mise.lock
-      - .github/actions/mise/**
-      - .github/workflows/**
-      - scripts/tools.sh
-      # The postgres:17 digest, which check holds to one value.
-      - scripts/oracle.sh
-      - deploy/cloudflare/worker/package.json
-      - deploy/cloudflare/worker/package-lock.json
-      # corgi's held Node, which check holds to the one benchmarks.json records.
-      - bench/decode/mise.toml
-      - docs/benchmarks.json
+  # A pull request's, from gate.yml, when it changes a path listed there
+  # under tools.
+  workflow_call:
   schedule:
     - cron: "23 7 * * 1"
   workflow_dispatch:
@@ -36,8 +25,9 @@ on:
 permissions:
   contents: read
 
+# By name: called from gate.yml, github.workflow is the caller's.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: Tools-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
