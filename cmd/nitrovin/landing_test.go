@@ -171,7 +171,9 @@ func TestLanding(t *testing.T) {
 
 		// A lane drags by its grip: the marketplace, carried until its
 		// middle passes the first reading lane's. The focus left the
-		// page scrolled to the lanes' foot: the grips are scrolled back.
+		// page scrolled to the lanes' foot, smoothly: once it is still, the
+		// grips are scrolled back.
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		from := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)
 		dx := eval[float64](tb, `(c => c('demo-aces-shaped') - c('demo-ymm-marketplace') - 10)(id => (r => r.left + r.width / 2)(document.querySelector('.lane[data-lane="' + id + '"]').getBoundingClientRect()))`)
@@ -274,6 +276,10 @@ func TestLanding(t *testing.T) {
 		tb.wait("html.js #p2-fixes > summary")
 		tb.do(chromedp.Click(chromedp.CSS("#p2-fixes > summary")))
 		tb.until("the fix list's fragment", `location.hash === "#p2-fixes" && document.getElementById("p2-fixes").open`)
+		// A move redraws the lanes and keeps the open list's fragment.
+		eval[bool](tb, `(document.querySelector('button[name="move"][value="demo-interchange:right"]').click(), true)`)
+		tb.until("the move with the list open", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace" && location.hash === "#p2-fixes"`)
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
 		y := eval[float64](tb, `(document.querySelector("#p2-fixes .eg a").scrollIntoView({block: "center", behavior: "instant"}), scrollY)`)
 		if y == 0 {
 			t.Fatal("the fix list's example is in view unscrolled: Back's scroll is not tested")
@@ -312,6 +318,54 @@ func TestLanding(t *testing.T) {
 		}
 		tb.history(1)
 		tb.until("Forward to the move", landingLanes+`.join() !== `+strconv.Quote(strings.Join(before, ",")))
+		// On a phone the lanes stack, each taller than the screen: a lane
+		// held at the screen's top edge scrolls the page, and moves two
+		// places up (#432).
+		tb.window(375, 667)
+		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+		tb.wait("html.js section.lanes")
+		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
+		grip := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)
+		mouse := func(typ input.DispatchMouseEventType, x, y float64) {
+			tb.call(func(ctx context.Context) error {
+				p := input.DispatchMouseEventParams{Type: typ, X: x, Y: y, Button: input.MouseButtonLeft, Buttons: 1, ClickCount: 1}
+				if typ == input.DispatchMouseEventTypeMouseReleased {
+					p.Buttons = 0
+				}
+				_, err := chromedp.Call(ctx, input.DispatchMouseEvent, p)
+				return err
+			})
+		}
+		mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1])
+		mouse(input.DispatchMouseEventTypeMousePressed, grip[0], grip[1])
+		for i := 1; i <= 5; i++ {
+			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1]-(grip[1]-8)*float64(i)/5)
+		}
+		// Held at the edge, the page scrolls until the lane is past the
+		// interchange receiver's middle and not the yard's.
+		shifted := `(id => (document.querySelector('.lane[data-lane="' + id + '"]').style.transform || "") !== "")`
+		tb.until("the edge scroll", shifted+`("demo-interchange") && !`+shifted+`("yard")`)
+		mouse(input.DispatchMouseEventTypeMouseReleased, grip[0], 8)
+		tb.until("the two-place drag", landingLanes+`.join() === "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"`)
+
+		// Held at the bottom edge, the page scrolls only until the list's
+		// end is on screen.
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-interchange"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
+		grip = eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-interchange"] .grip').getBoundingClientRect())`)
+		end := eval[float64](tb, `document.querySelector("form[data-lanes] .lane-row").getBoundingClientRect().bottom + scrollY`)
+		mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1])
+		mouse(input.DispatchMouseEventTypeMousePressed, grip[0], grip[1])
+		for i := 1; i <= 5; i++ {
+			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1]+(659-grip[1])*float64(i)/5)
+		}
+		eval[bool](tb, `new Promise(r => setTimeout(() => r(true), 2000))`)
+		if bottom := eval[float64](tb, `scrollY + innerHeight`); bottom > end+80 {
+			t.Errorf("held at the bottom edge for 2 s, the page scrolled to %.0f, past the lanes' end at %.0f", bottom, end)
+		}
+		mouse(input.DispatchMouseEventTypeMouseReleased, grip[0], 659)
+		tb.until("the drag to the end", landingLanes+`.join() === "yard,demo-ymm-marketplace,demo-aces-shaped,demo-interchange"`)
+		tb.window(1280, 900)
 
 		tb.mu.Lock()
 		defer tb.mu.Unlock()

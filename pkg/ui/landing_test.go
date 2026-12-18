@@ -553,6 +553,29 @@ func TestLandingUnread(t *testing.T) {
 	if l := laneOf(page, "demo-ymm-marketplace"); !strings.Contains(l, "demo-aces-shaped writes it on demo-gone-parts, which no lane reads from") {
 		t.Errorf("the lane after it does not say where the part went\n%s", l)
 	}
+
+	// A lane on vPIC whose acceptance is refused gives the refusal as
+	// why its vehicle slot holds nothing.
+	ghost := profiles[i]
+	ghost.Name = "demo-ghost"
+	ghost.Vocabularies.Vehicles.Name = "vpic"
+	q.Set(lanesParam, "yard,demo-ghost")
+	lv, _, err = h.newLanes(httptest.NewRequest("GET", "/?"+q.Encode(), nil), q, input, append(slices.Clone(profiles), ghost), s.row, homePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Reset()
+	if err := tpl.ExecuteTemplate(&b, "lanes", lv); err != nil {
+		t.Fatal(err)
+	}
+	l := laneOf(b.String(), "demo-ghost")
+	m := regexp.MustCompile(`<p class="refusal">([^<]+)</p>`).FindStringSubmatch(l)
+	if m == nil {
+		t.Fatalf("an unknown profile's lane is not refused\n%s", l)
+	}
+	if want := `<p class="slot-k">Vehicle on vPIC</p>` + "\n" + `<p class="slot-gap"><span class="gap-t">Not read</span><span class="gap-why">` + m[1] + `</span></p>`; !strings.Contains(l, want) {
+		t.Errorf("the refused lane's vehicle slot lacks %s\n%s", want, l)
+	}
 }
 
 // TestLandingLongValue (#430): a cell longer than a lane may carry

@@ -33,7 +33,8 @@ The ground rules below bind those pages too.
   and every state's mark 3:1 (Contrast pairs). Every control is at least
   44 px high, but a make in the vehicles' filter, 36 px, and a figure's
   button in a card's dot row, 32 px, both above WCAG 2.2's 24 px target
-  size. Every state is checked at 1280, 390 and 320 px.
+  size. On a coarse pointer (a finger) an open choice's summary and the
+  grip are 44 px too. Every state is checked at 1280, 390 and 320 px.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
@@ -75,17 +76,26 @@ One column, at most 80 rem wide, in this order:
 6. **The foot**: Developers, which opens the whole inventory's request,
    and the release and data month.
 
-From 64 rem the lanes sit in a row, as many columns as lanes; under it
-they stack. The partner cards are three columns from 60 rem; a card whose
-fixes are open takes the whole row, its figures beside its fixes. Vehicle
-cards fill columns of at least 20 rem.
+From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
+(a tablet upright, a phone on its side) in two columns, read across then
+down; under it they stack. The partner cards are two columns from 44 rem
+and three from 60 rem, in the lanes' order; from 60 rem a card whose fixes
+are open takes the whole row, its figures beside its fixes. Under 30 rem a
+fix's count sits above its words. Vehicle cards fill columns of at least
+20 rem.
+
+On iOS the root size is the system's body text (`-apple-system-body`, 17
+px at the default size), so Larger Text scales the page; everywhere else
+it is 16 px. A long word in a heading breaks, hyphenated, rather than run
+off a narrow or zoomed screen.
 
 ## Lanes
 
 A lane is one language: the yard's, or a partner's profile, which names a
 part in its part vocabulary and a vehicle in its vehicle vocabulary. The
 leftmost lane is the **source**: its fields are what is typed or pasted.
-Every lane after it **reads only the lane to its left**: each of its names
+Every lane after it **reads only the lane before it** (to its left in a
+row, above it in a column): each of its names
 is a `GET /v1/translate` from that lane's names, and its readiness is
 `POST /v1/acceptance` of that lane's fields against its own profile.
 
@@ -95,9 +105,13 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   VIN, when the source has one, rides along every lane and wins: a lane's
   vehicle comes from it first.
 - **Order** is in the URL (`lanes=yard,demo-interchange,…`). Each lane has
-  Move left and Move right buttons (`move=<lane>:left|right`, answered by a
-  redirect to the moved chain); with a script, a lane also drags by its
-  grip. The default order is the yard, then the lanes that share a
+  two move buttons (`move=<lane>:left|right`, answered by a redirect to
+  the moved chain), named by the order, which reads along a row or down a
+  column: "Move demo-aces-shaped before demo-interchange", "… after …".
+  Under 44 rem their arrows point up and down. After a move the moved lane
+  and its button are scrolled into view (smoothly, unless reduced motion
+  is asked for), since iOS Safari does not scroll to a focused button.
+  With a script, a lane also drags by its grip. The default order is the yard, then the lanes that share a
   vocabulary with it, then the rest by name.
 - **The leftmost lane's fields** are `f.<field>`; a pick in a choice is
   `pick.<lane>.<vocabulary>`; a long choice's filter is
@@ -109,16 +123,23 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   (`history.pushState`): Back undoes one and Forward makes it again, the
   lanes drawn in place from `/ui/landing/lanes`. Typing replaces the step
   it is in (`history.replaceState`), so Back never walks back keystroke by
-  keystroke. A part opened by `row=` is drawn again from its row.
+  keystroke. A part opened by `row=` is drawn again from its row. A redraw
+  keeps an open fix list's fragment (`#p0-fixes`) in place of `#part`.
 
 A lane's head is its name (a partner's in the data face), what it is
 (with "invented" for a synthetic partner, as its card says), its place as
 a number, and, with a script, the grip; without one the grip is not drawn,
 since it would do nothing. Its foot holds the move buttons and its API
-call, which lists every request that gave its values, in order. Dragging a
-stacked lane near the screen's top or bottom edge scrolls the page, so a
-lane taller than a phone's screen still moves more than one place; the
-move buttons stay the way that needs no drag.
+call, which lists every request that gave its values, in order.
+
+A drag carries the lane within the list's box; the others make room by
+the dragged lane's own size (in two columns, each moves into its
+neighbour's place), and its leading edge past another lane's middle
+passes it. Held near the screen's top or bottom edge, the page scrolls
+until the list's end is on screen, and where the lane would land is
+worked out again as it scrolls, so a lane taller than a phone's screen
+still moves several places. The move buttons stay the way that needs no
+drag.
 
 ### Slots
 
@@ -163,8 +184,9 @@ mark:
 **Needs** lists each field to fix as a dashed chip; `no-decode` adds a
 dotted violet "Trim / engine" chip with a gear. Under it, each rule that
 holds the part back is in the partner's own words, as its card says it
-(one template, `rule`, and one set of words, `ruleWords`, serve the card,
-the lane and a vehicle's page): the rule's fix sentence, then its reason
+(the card and the lane share one template, `rule`, and one set of words,
+`ruleWords`; a vehicle's page takes an undecided rule's why from the same
+words): the rule's fix sentence, then its reason
 code and the field, or, for an undecided rule, why it could not be
 decided. **Sent without** names the fields the partner does not carry,
 which the lanes after it lose.
@@ -284,8 +306,8 @@ The page reads, draws and takes the Tab key in one order at every width:
 2. The other inventories.
 3. Lane by lane, left to right (top to bottom when stacked): the source's
    fields, then in each reading lane its choices (the summary, then the
-   filter, the options and Go on with this pick), then Move left, Move
-   right and API call.
+   filter, the options and Go on with this pick), then its two move
+   buttons and API call.
 4. Show another part, and the other part links.
 5. Each partner card: What would make N more ready, its example parts,
    its API call.
@@ -298,14 +320,17 @@ buttons are the keyboard's way, and the dragging movement's alternative
 (WCAG 2.5.7). After a move the focus stays on the moved lane's button. In
 a choice the arrow keys move the pick without redrawing; Go on with this
 pick, or Enter, sends it, and the focus returns to the choice. In a
-filter, Down goes to the first option shown and Escape clears it. Every
+filter, Down goes to the first option shown, Escape clears it, and Enter
+(a phone's Search key) puts the keyboard away to show the options. A pick
+made closes its choice. The source's fields fit their keyboards: a VIN or
+a code in capitals, with no correction or spelling; the year numeric. Every
 move and every change of a lane's readiness is said in a polite live
 region.
 
 ## Without JavaScript
 
 - The lanes are one GET form to `/#part`. Translate sends the source's
-  fields; Move left and Move right send `move=`, which redirects to the
+  fields; the two move buttons send `move=`, which redirects to the
   moved chain; Go on with this pick sends a pick; Narrow sends a filter,
   and the server draws the choice open with the options it leaves out
   hidden.

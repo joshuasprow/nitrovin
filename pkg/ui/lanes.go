@@ -304,6 +304,9 @@ type laneView struct {
 	Invented       bool
 	Index, Of      int
 	First, Last    bool
+	// Earlier and Later name the move buttons by the order, which reads
+	// along a row or down a column: "Move demo-x before demo-y".
+	Earlier, Later string
 	Source         bool
 	// Reads is the name of the lane it reads, "" for the source.
 	Reads  string
@@ -331,10 +334,23 @@ type needView struct {
 	Decode bool
 }
 
-// laneInput is one of the source lane's fields.
+// laneInput is one of the source lane's fields. Mode is its inputmode,
+// "" for text; Code marks a VIN or a code, typed in capitals, with no
+// correction or spelling.
 type laneInput struct {
 	ID, Name, Label, Value, Hint string
-	Wide                         bool
+	Mode                         string
+	Wide, Code                   bool
+}
+
+// isCode reports whether a field holds a code: a VIN, a part code, an
+// interchange or OE number, or a vocabulary's id or number.
+func isCode(field string) bool {
+	switch field {
+	case "vin", "part_code", "interchange", "oe_number", "code":
+		return true
+	}
+	return strings.HasSuffix(field, "_id") || field == "id" || strings.HasSuffix(field, "_code") || strings.HasSuffix(field, "number")
 }
 
 // hiddenField is a form field the page carries unseen.
@@ -805,6 +821,13 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 		v.ID, v.Name, v.Kind, v.Profile, v.Invented = s.ID, s.Name, s.Kind, s.Profile, s.Invented
 		v.DOMID = "lane" + strconv.Itoa(i)
 		v.Index, v.Of, v.First, v.Last = i+1, len(c.order), i == 0, i == len(c.order)-1
+		v.Earlier, v.Later = "Move "+s.Name+" earlier", "Move "+s.Name+" later"
+		if i > 0 {
+			v.Earlier = "Move " + s.Name + " before " + c.specs[c.order[i-1]].Name
+		}
+		if i < len(c.order)-1 {
+			v.Later = "Move " + s.Name + " after " + c.specs[c.order[i+1]].Name
+		}
 		v.API.ID = "api-" + v.DOMID
 		runs = append(runs, run)
 	}
@@ -819,7 +842,11 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 	v.Source, v.DOMID = true, "lane0"
 	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "The leftmost lane holds the part as you typed or pasted it. What each value reads as is one translation to the spine, a GET each."}
 	input := func(field, label, value string) *laneInput {
-		v.Inputs = append(v.Inputs, laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value})
+		in := laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value, Code: isCode(field)}
+		if field == "year" {
+			in.Mode = "numeric"
+		}
+		v.Inputs = append(v.Inputs, in)
 		return &v.Inputs[len(v.Inputs)-1]
 	}
 	spineName := func(in *laneInput, q url.Values, what string) {
@@ -857,6 +884,9 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 				vin.Hint = words
 			case tr.Vehicle != nil:
 				vin.Hint = "Decodes to " + vinName(tr)
+				if vinName(tr) == "" {
+					vin.Hint = "Names no vehicle: its decode gives no make or model"
+				}
 				if y := tr.Vehicle.ModelYear; run.out.year == "" && y.Valid {
 					run.out.year = strconv.Itoa(int(y.V))
 				}
@@ -930,7 +960,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	run := laneRun{spec: s, out: laneHeld{facts: map[string]string{}}, waits: map[string]bool{}, gaps: map[string]bool{}}
 	v := &run.view
 	v.Reads = left.spec.Name
-	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane to its left, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane before it, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
 	open := false
 
 	// Its part, in each part vocabulary it speaks.
@@ -1065,7 +1095,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	if err != nil {
 		return run, err
 	}
-	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The lane to its left's fields, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
+	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The fields of the lane before it, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
 	step.Curl, step.MCP = postCommands(c.origin, "/v1/acceptance", "acceptance", body, ".rows[0].verdicts[0] | {verdict, reasons: [.reasons[].field], undecided: [.undecided[].field], not_carried}")
 	if step.Body, err = indentText(body); err != nil {
 		return run, err
@@ -1079,6 +1109,14 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			return run, fault
 		}
 		v.Problem = words
+		// A slot on a spine or vPIC waits on that acceptance: the
+		// refusal is why it holds nothing.
+		if partAt >= 0 && s.UnreadParts.Kind != "" {
+			v.Slots[partAt].Gap, v.Slots[partAt].Why = "Not read", words
+		}
+		if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
+			v.Slots[vehicleAt].Gap, v.Slots[vehicleAt].Why = "Not read", words
+		}
 		return run, nil
 	}
 	if len(a.Rows) != 1 || len(a.Rows[0].Verdicts) != 1 {
@@ -1155,7 +1193,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	if carried != nil {
 		e := *carried
 		slot.Value, slot.Name, slot.From = entryText(t.Fields, e.Entry), e.Name, "As it was: the same list, "+t.Name
-		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane to its left holds it in the same list, " + t.Name + ", so no request changes it."})
+		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
 	}
 	if len(froms) == 0 {

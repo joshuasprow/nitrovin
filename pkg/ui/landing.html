@@ -169,7 +169,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <div class="inputs">
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>
-<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" autocapitalize="characters" spellcheck="false"{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
+<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Code}} autocapitalize="characters" autocorrect="off"{{else}} autocapitalize="words"{{end}}{{with .Mode}} inputmode="{{.}}"{{end}}{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
 {{if .Hint}}<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
 </div>
 {{end}}</div>
@@ -186,8 +186,8 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
 {{end}}<div class="lane-foot">
 <div class="moves">
-<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="Move left" aria-label="Move {{.Name}} left"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-<button type="submit" class="mv" name="move" value="{{.ID}}:right" title="Move right" aria-label="Move {{.Name}} right"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<button type="submit" class="mv" name="move" value="{{.ID}}:right" title="{{.Later}}" aria-label="{{.Later}}"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 </div>
 <button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
 </div>
@@ -221,7 +221,7 @@ live count of those shown. landing.js narrows as it is typed. */}}
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
 <label for="{{.ID}}">Narrow the {{$c.N}} {{$c.What}}</label>
-<div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
+<div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
 <p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
 </div>
 {{end}}<div class="opts" id="{{$c.ListID}}">
@@ -282,8 +282,8 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
 <dl class="rq-dl">
 <div><dt>Request</dt><dd><code>POST /v1/acceptance</code> with <a href="{{.Body}}">this body</a></dd></div>
-<div><dt>Picked by</dt><dd><code>{{.JQ}}</code></dd></div>
-<div><dt>Answer</dt><dd><code>{{.Value}}</code></dd></div>
+<div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
+<div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
 <h4>HTTP</h4>
 <pre tabindex="0"><code>{{.Curl}}</code></pre>

@@ -147,15 +147,19 @@ vehicle into one part's lanes. [docs/design/page.md](../design/page.md) describe
   heading already opens the page that links each part.
 - **A lane says why in its partner's words.** Beside Needs, each rule that holds the part back
   reads as the partner's card reads it: the fix sentence, its reason code, and the field or, for
-  an undecided rule, why it could not be decided. One set of words serves the card, the lane and
-  a vehicle's page.
+  an undecided rule, why it could not be decided. The card and the lane share one template and
+  one set of words; a vehicle's page takes an undecided rule's why from the same words.
 - **No lane is blank.** A partner whose part or vehicle file no lane translates into (a spine,
   vPIC, or a file not loaded here) keeps that slot: what its acceptance names there, else "Not
   listed" and why.
 - **Back and Forward.** A pick, a move and a drag are each a history step (`pushState`), drawn
   in place on Back and Forward; typing replaces its step. A partner card's open fix list is the
-  address's fragment, so Back from an example part reopens it where it was. The cards and each
-  fix's example links follow the lanes' order.
+  address's fragment, kept through a redraw, so Back from an example part reopens it where it
+  was. The cards and each fix's example links follow the lanes' order.
+- **Touch.** A dragged lane stays within the list; held at the screen's edge the page scrolls
+  until the list's end shows, and its place is worked out again as it scrolls, so a lane taller
+  than a phone's screen moves several places. The move buttons are named by the order ("before",
+  "after"), not by a direction the stacked layout does not have.
 - **Considered:** keeping lane edits as `replaceState` (Back would leave the page after a chain
   of picks, losing each), and a query parameter for the open fix list (the server would draw it
   open, but Back returns to the entry before the list opened, which a parameter set afterwards

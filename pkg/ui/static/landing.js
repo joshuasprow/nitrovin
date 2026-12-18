@@ -114,7 +114,7 @@
     } catch (err) {
       if (err.name === "AbortError") return;
       // The page answers what the section could not: go there.
-      location.assign("/?" + p.toString() + "#part");
+      location.replace("/?" + p.toString() + "#part");
       return;
     }
     if (n !== seq) return;
@@ -151,7 +151,9 @@
       }
     }
     if (f.dataset.href && how !== "none") {
-      const to = f.dataset.href + "#part";
+      // An open fix list keeps its fragment, so Back reopens it.
+      const at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      const to = f.dataset.href + (at && at.matches("details.why-not[open]") ? location.hash : "#part");
       if (how === "push" && to !== location.pathname + location.search + location.hash) {
         history.pushState(null, "", to);
       } else {
@@ -194,7 +196,13 @@
       const want = lane.querySelector('button[name="move"][value="' + CSS.escape(id + ":" + dir) + '"]');
       const other = [...lane.querySelectorAll('button[name="move"]')].find((b) => !b.disabled);
       const target = want && !want.disabled ? want : other;
-      if (target) target.focus();
+      if (!target) return;
+      // iOS Safari scrolls to no focused button: the moved lane is
+      // brought into view, then its button, which wins.
+      target.focus({ preventScroll: true });
+      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      lane.scrollIntoView({ block: "nearest", behavior });
+      target.scrollIntoView({ block: "nearest", behavior });
     };
   }
 
@@ -238,8 +246,11 @@
     if (!filter.matches("[data-filter]")) return;
     switch (e.key) {
       case "Enter":
-        // The options are narrowed already: Enter sends nothing.
+        // The options are narrowed already: Enter sends nothing, and puts
+        // the keyboard away (a phone's Search key) to show them.
         e.preventDefault();
+        narrow(filter);
+        filter.blur();
         break;
       case "ArrowDown": {
         const first = [...filter.closest("fieldset").querySelectorAll(".opt:not([hidden]) input")][0];
@@ -261,10 +272,15 @@
 
   // backTo is the focus after a pick in the choice whose radios are
   // named name: its summary.
+  // The pick is made, so its choice closes, though a filter would keep it
+  // open.
   function backTo(name) {
     return (f) => {
       const s = f.querySelector('input[name="' + CSS.escape(name) + '"]');
-      if (s) s.closest("details").querySelector("summary").focus();
+      if (!s) return;
+      const d = s.closest("details");
+      d.open = false;
+      d.querySelector("summary").focus();
     };
   }
 
@@ -310,33 +326,45 @@
     update(new URLSearchParams(location.search), undefined, "none");
   });
 
-  // Dragging: a lane's grip moves it along the row (or the column, when
-  // the lanes stack); the others make room; letting go moves it there.
-  // Stacked, the lanes are taller than a phone's screen: held near the
-  // screen's top or bottom edge, the page scrolls, and the lane with it.
+  // Dragging: a lane's grip moves it among the lanes, along the row, down
+  // the column, or across the two columns between; the others make room
+  // for it, each by the dragged lane's own size, and letting go moves it
+  // there. Stacked, the lanes are taller than a phone's screen: held near
+  // the screen's top or bottom edge, the page scrolls, the lane with it,
+  // and where it would land is worked out again at each step.
   section.addEventListener("pointerdown", (e) => {
     const grip = e.target.closest(".grip");
     if (!grip || e.button !== 0 || section.hasAttribute("aria-busy")) return;
     const lane = grip.closest(".lane");
-    const lanes = [...lane.parentElement.children];
+    const row = lane.parentElement;
+    const lanes = [...row.children];
     const from = lanes.indexOf(lane);
     if (lanes.length < 2) return;
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
-    const rects = lanes.map((l) => l.getBoundingClientRect());
-    const across = Math.abs(rects[1].top - rects[0].top) < rects[0].height / 2;
-    // Down the column, places are the page's, so a scroll moves nothing.
-    const top = scrollY;
-    const pos = (r) => (across ? r.left + r.width / 2 : r.top + top + r.height / 2);
-    const axis = (ev) => (across ? ev.clientX : ev.clientY + scrollY);
-    const start = axis(e);
-    const step = across ? rects[1].left - rects[0].left : rects[1].top - rects[0].top;
-    const shift = (el, d) => {
-      el.style.transform = d ? (across ? "translateX(" + d + "px)" : "translateY(" + d + "px)") : "";
+    // Every place is the page's, so a scroll moves none of them.
+    const x0 = scrollX;
+    const y0 = scrollY;
+    const rects = lanes.map((l) => {
+      const r = l.getBoundingClientRect();
+      return { x: r.left + x0, y: r.top + y0, w: r.width, h: r.height, cx: r.left + x0 + r.width / 2, cy: r.top + y0 + r.height / 2 };
+    });
+    const across = rects.every((r) => Math.abs(r.y - rects[0].y) < 1);
+    const down = rects.every((r) => Math.abs(r.x - rects[0].x) < 1);
+    const gap = parseFloat(getComputedStyle(row)[across ? "columnGap" : "rowGap"]) || 0;
+    const me = rects[from];
+    // The lane stays within the list: the list's box, on the page.
+    const box = row.getBoundingClientRect();
+    const lo = { x: box.left + x0 - me.x, y: box.top + y0 - me.y };
+    const hi = { x: box.right + x0 - me.x - me.w, y: box.bottom + y0 - me.y - me.h };
+    const size = across ? me.w + gap : me.h + gap;
+    const start = { x: e.clientX + scrollX, y: e.clientY + scrollY };
+    const place = (el, dx, dy) => {
+      el.style.transform = dx || dy ? "translate(" + dx + "px, " + dy + "px)" : "";
     };
     let to = from;
     lane.classList.add("dragging");
-    lane.parentElement.classList.add("sorting");
+    row.classList.add("sorting");
 
     // last is where the pointer is; edge scrolls the page while it is
     // held within EDGE of the screen's top or bottom.
@@ -348,22 +376,49 @@
       const y = last.clientY;
       const by = y < EDGE ? -(EDGE - y) / 3 : y > innerHeight - EDGE ? (y - innerHeight + EDGE) / 3 : 0;
       if (!by) return;
+      // Past the list's far edge there is nowhere to go: no more scroll.
+      const b = row.getBoundingClientRect();
+      if (by > 0 ? b.bottom <= innerHeight : b.top >= 0) return;
       scrollBy(0, Math.max(-24, Math.min(24, by)));
       onMove(last);
     };
     const onMove = (ev) => {
       last = ev;
       if (!across && !frame) frame = requestAnimationFrame(edge);
-      const d = axis(ev) - start;
-      shift(lane, d);
-      const at = pos(rects[from]) + d;
-      to = rects.filter((r, i) => i !== from && pos(r) < at).length;
+      let dx = ev.clientX + scrollX - start.x;
+      let dy = ev.clientY + scrollY - start.y;
+      dx = across || !down ? Math.max(lo.x, Math.min(hi.x, dx)) : 0;
+      dy = across ? 0 : Math.max(lo.y, Math.min(hi.y, dy));
+      place(lane, dx, dy);
+      const cx = me.cx + dx;
+      const cy = me.cy + dy;
+      if (across || down) {
+        // In a line: its leading edge past another's middle passes it, so
+        // a lane held against the list's end, however tall, reaches it.
+        const d = across ? dx : dy;
+        const lead = across ? (d >= 0 ? me.x + me.w : me.x) + d : (d >= 0 ? me.y + me.h : me.y) + d;
+        const mid = (r) => (across ? r.cx : r.cy);
+        to = d >= 0
+          ? from + rects.filter((r, i) => i > from && mid(r) < lead).length
+          : from - rects.filter((r, i) => i < from && mid(r) > lead).length;
+        lanes.forEach((l, i) => {
+          if (i === from) return;
+          let s = 0;
+          if (from < to && i > from && i <= to) s = -size;
+          if (from > to && i >= to && i < from) s = size;
+          place(l, across ? s : 0, across ? 0 : s);
+        });
+        return;
+      }
+      // In columns: the place whose middle is nearest, each lane between
+      // moving into its neighbour's place.
+      to = rects.reduce((best, r, i) => (Math.hypot(r.cx - cx, r.cy - cy) < Math.hypot(rects[best].cx - cx, rects[best].cy - cy) ? i : best), from);
       lanes.forEach((l, i) => {
         if (i === from) return;
-        let s = 0;
-        if (from < to && i > from && i <= to) s = -step;
-        if (from > to && i >= to && i < from) s = step;
-        shift(l, s);
+        let j = i;
+        if (from < to && i > from && i <= to) j = i - 1;
+        if (from > to && i >= to && i < from) j = i + 1;
+        place(l, rects[j].x - rects[i].x, rects[j].y - rects[i].y);
       });
     };
     const onUp = () => {
@@ -373,8 +428,8 @@
       grip.removeEventListener("pointerup", onUp);
       grip.removeEventListener("pointercancel", onUp);
       lane.classList.remove("dragging");
-      lane.parentElement.classList.remove("sorting");
-      lanes.forEach((l) => shift(l, 0));
+      row.classList.remove("sorting");
+      lanes.forEach((l) => place(l, 0, 0));
       if (to === from) return;
       const id = lane.dataset.lane;
       update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"), "push");
