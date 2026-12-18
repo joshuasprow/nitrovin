@@ -20,7 +20,7 @@
 # that its first GET may be a HIT whenever the second must be: its URL is
 # the release's, not new. TOOLS is the release's docs/api/mcp-tools.json
 # (default this tree's), whose tools /mcp must list. The pages are never
-# cached: the page without JavaScript, its fragment for the plate, and /sw.js,
+# cached: the landing (on the seed's Demo Yard), the plate's fragment, and /sw.js,
 # which keeps its own no-cache. Over https it also checks HSTS,
 # always-HTTPS, the www redirect and the TLS floor. A host still answering
 # as another release has 5 minutes to switch before the checks start: after
@@ -210,17 +210,31 @@ status=$(req old "$base/vocab")
 [[ $status == 301 && $(header old location) == "/" ]] || fail "GET /vocab: $status $(header old location)"
 pass "GET /?vin=$vin and /ui/decode?vin=$vin: 301 to /?from.vin=$vin; /vocab: 301 to /"
 
-# The page, never cached. Without JavaScript: a whole page, whose
-# Vocabularies dialog says the visitor's own files need it and lists the
-# server's catalog.
+# The landing (GET /), never cached: a whole page, drawn on the seed's
+# Demo Yard (NITROVIN_SEED=true on the site, #448). The markers are
+# structure, not copy: the part-lanes and readiness sections' ids and the
+# three seed partners' lanes (data-lane, their profile names). Without the
+# seed / answers the VIN decoder and these fail.
 status=$(req page "$base/")
 [[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /: $status $(header page content-type)"
 [[ $(header page cache-control) == no-store ]] || fail "GET /: cache-control $(header page cache-control); want no-store"
 grep -q '^<!doctype html>' "$tmp/page.b" || fail "GET /: not a whole page"
-grep -qF 'Own files need JavaScript' "$tmp/page.b" ||
-	fail "GET /: does not say that your own files need JavaScript (a build without scripts/sw.sh's module?)"
-grep -qF 'data-where="vpic"' "$tmp/page.b" || fail "GET /: no catalog"
-pass "GET /: 200, a whole page, no-store; says your own files need JavaScript, lists the catalog"
+for marker in 'id="part-h"' 'id="ready-h"' 'data-lane="yard"' \
+	'data-lane="demo-interchange"' 'data-lane="demo-aces-shaped"' 'data-lane="demo-ymm-marketplace"'; do
+	grep -qF "$marker" "$tmp/page.b" || fail "GET /: no $marker; is the seed loaded (NITROVIN_SEED=true)?"
+done
+pass "GET /: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, three seed partners"
+
+# One acceptance (POST /v1/acceptance, #428): one row of the seed's Demo
+# Yard against one seed profile. One request, far under the site's limit
+# of 100 per 10 s per IP.
+status=$(req accept -X POST -H 'Content-Type: application/json' --data \
+	'{"rows":[{"vin":"1GNAC2AA8FR100003","part_code":"DEMO-TRN","interchange":"DEMO-12186","price":"630.00"}],"profiles":["demo-interchange"],"limit":1}' \
+	"$base/v1/acceptance")
+[[ $status == 200 ]] || fail "POST /v1/acceptance: $status"
+[[ $(jq -c '[.profiles[].name, .profiles[0].parts.total]' "$tmp/accept.b" 2>/dev/null) == '["demo-interchange",1]' ]] ||
+	fail "POST /v1/acceptance: no profiles answer for demo-interchange scoring one part"
+pass "POST /v1/acceptance: 200, demo-interchange scores the one row"
 
 # A VIN as the plate asks it while it is typed (plate.js, HX-Request): the
 # answer and its decode, a fragment, no page around it.
