@@ -104,7 +104,7 @@ func TestLanding(t *testing.T) {
 		audit(tb, "a lane picked up, its choice filtered", lane+" details.choice[open] .opt[hidden]")
 		tb.do(chromedp.Click(chromedp.CSS(lane+" .opt:not([hidden])")), chromedp.Click(chromedp.CSS(lane+" .pick-go")))
 		tb.wait(lane + ` input[type="radio"][checked]`)
-		if s := tb.html(lane + " .choice-t"); !strings.Contains(s, "Your pick, one of") || !strings.Contains(tb.html(lane), `<p class="picked">Picked, not confirmed</p>`) {
+		if s := tb.html(lane + " summary"); !strings.Contains(s, "your pick, not confirmed") || !strings.Contains(tb.html(lane), `<p class="picked">Picked, not confirmed</p>`) {
 			t.Errorf("after Go on with this pick: %s", s)
 		}
 
@@ -174,6 +174,49 @@ func TestLanding(t *testing.T) {
 		got := eval[[]float64](tb, `(b => (r => [r.top, r.bottom, innerHeight])(b.getBoundingClientRect()))(document.activeElement)`)
 		if v := eval[string](tb, `document.activeElement.value || ""`); v != "demo-interchange:right" || got[0] < 0 || got[1] > got[2] {
 			t.Errorf("after a move at 390×800 the focus is on %q at %v..%v; want its button within the %v px screen", v, got[0], got[1], got[2])
+		}
+	})
+
+	// Focus moves for a screen reader (#487): a lane's popover opens on
+	// its Close, with or without a script; with one, a choice opened by
+	// its summary takes the focus to its first option, and a link to a
+	// section, loaded or followed within the page, to its heading.
+	t.Run("focus", func(t *testing.T) {
+		for _, js := range []bool{false, true} {
+			tb := newTab(t, path, srv.URL, js)
+			tb.window(1280, 900)
+			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+			tb.wait("section.lanes")
+			for _, c := range [][2]string{
+				{`.lane[data-lane="demo-interchange"] .how-btn`, "how-lane1"},
+				{`.lane[data-lane="demo-interchange"] .api-btn`, "api-lane1"},
+			} {
+				tb.do(chromedp.Click(chromedp.CSS(c[0])))
+				// Without a script the page's own scripts never ran; the
+				// test's run only to read the focus.
+				if !js {
+					tb.scripts(true)
+				}
+				tb.until("the focus in "+c[1], `document.activeElement.matches("#`+c[1]+` .close")`)
+				if !js {
+					tb.scripts(false)
+				}
+				tb.do(chromedp.Click(chromedp.CSS("#" + c[1] + " .close")))
+				tb.wait("#" + c[1] + ":not(:popover-open)")
+			}
+			if !js {
+				continue
+			}
+			lane := open(tb)
+			tb.until("a choice opened, the focus on its first option", `document.activeElement.matches('`+lane+` .opt:not([hidden]) input[type=radio]')`)
+			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=5#part"))
+			tb.wait("html.js section.lanes")
+			tb.until("a link to #part", `document.activeElement.id === "part-h"`)
+			tb.do(chromedp.Click(chromedp.CSS(`.lane[data-lane="demo-interchange"] .how-btn`)))
+			tb.until("the focus in how-lane1, on a page with a fragment", `document.activeElement.matches("#how-lane1 .close")`)
+			tb.do(chromedp.Click(chromedp.CSS("#how-lane1 .close")))
+			eval[bool](tb, `(location.hash = "#vehicles", true)`)
+			tb.until("a link to #vehicles within the page", `document.activeElement.id === "veh-h"`)
 		}
 	})
 
@@ -301,7 +344,7 @@ func TestLanding(t *testing.T) {
 		}
 		key("Enter", "Enter", 13, "\r")
 		tb.until("Enter on a pick", `window.form !== `+form+` && document.activeElement.matches('`+lane+` details.choice > summary')`)
-		if s := tb.html(lane + " .choice-t"); !strings.Contains(s, "Your pick, one of") {
+		if s := tb.html(lane + " summary"); !strings.Contains(s, "your pick, not confirmed") {
 			t.Errorf("after Enter: %s", s)
 		}
 		if at := tb.at(); !strings.Contains(at, url.QueryEscape(picked)) || !eval[bool](tb, `window.marked === true`) {

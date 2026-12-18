@@ -365,7 +365,7 @@ func TestLandingLanes(t *testing.T) {
 	order := "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
 	base := "/?demo=demo-yard&pickup=demo-interchange&lanes=" + order
 	long := laneOf(get(t, h, base), "demo-interchange")
-	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)role="status">Showing all (\d+)</p>`).FindStringSubmatch(long)
+	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)-n">Showing all (\d+)</p>`).FindStringSubmatch(long)
 	if m == nil {
 		t.Fatalf("the marketplace's category reads as several interchange numbers, with no filter\n%.2000s", long)
 	}
@@ -373,7 +373,7 @@ func TestLandingLanes(t *testing.T) {
 	if n <= choiceFilterAt {
 		t.Fatalf("a filter on a choice of %d", n)
 	}
-	if !strings.Contains(long, `<p class="filter-n" id="`+m[1]+`-n" role="status">Showing all `+m[2]+`</p>`) || strings.Contains(long, `" hidden>`) {
+	if !strings.Contains(long, `<p class="filter-n" id="`+m[1]+`-n">Showing all `+m[2]+`</p>`) || strings.Contains(long, `" hidden>`) {
 		t.Error("unfiltered, the choice does not show all its options")
 	}
 	values := regexp.MustCompile(`<input type="radio" id="[^"]+" name="(pick\.[^"]+)" value="([^"]+)"`).FindAllStringSubmatch(long, -1)
@@ -382,11 +382,11 @@ func TestLandingLanes(t *testing.T) {
 	}
 	field := strings.Replace(values[0][1], pickPrefix, filterPrefix, 1)
 	narrowed := laneOf(get(t, h, base+"&"+url.Values{field: {values[1][2]}}.Encode()), "demo-interchange")
-	if !strings.Contains(narrowed, `<details class="choice" open>`) || !strings.Contains(narrowed, `role="status">Showing 1 of `+m[2]+`</p>`) || strings.Count(narrowed, `" hidden>`) != n-1 {
+	if !strings.Contains(narrowed, `<details class="choice" open>`) || !strings.Contains(narrowed, `-n">Showing 1 of `+m[2]+`</p>`) || strings.Count(narrowed, `" hidden>`) != n-1 {
 		t.Errorf("filtered to %s: not one option shown of %d", values[1][2], n)
 	}
 	kept := laneOf(get(t, h, base+"&"+url.Values{field: {values[1][2]}, values[0][1]: {values[0][2]}}.Encode()), "demo-interchange")
-	if !strings.Contains(kept, `role="status">Showing 2 of `+m[2]+`</p>`) || !strings.Contains(kept, `value="`+values[0][2]+`" checked>`) {
+	if !strings.Contains(kept, `-n">Showing 2 of `+m[2]+`</p>`) || !regexp.MustCompile(`value="`+regexp.QuoteMeta(values[0][2])+`" aria-label="[^"]*" checked>`).MatchString(kept) {
 		t.Error("a filter hides the pick made")
 	}
 
@@ -402,10 +402,10 @@ func TestLandingLanes(t *testing.T) {
 	for _, want := range []string{
 		`<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`,
 		`<li class="rule"><p class="need">VIN</p><p class="fix-do">`,
-		`<span class="vh">One of</span> 2 base vehicle ids<span class="vh">: pick one</span>`,
-		`<span class="choice-by">Told apart by Displacement (L)</span>`,
-		`<span class="chip-n">2017 Ford F-150 · Displacement (L) 3.5</span>`,
-		`<span class="chip-n">2017 Ford F-150 · Displacement (L) 5.0</span>`,
+		`<span class="vh">Base vehicle id: one of 2 base vehicle ids: pick one. Told apart by Displacement (L)</span>`,
+		`<span class="choice-by" aria-hidden="true">Told apart by Displacement (L)</span>`,
+		`aria-label="DEMO-BV-1062, 2017 Ford F-150 · Displacement (L) 3.5"`,
+		`aria-label="DEMO-BV-1063, 2017 Ford F-150 · Displacement (L) 5.0"`,
 		`<p class="choice-note"><strong>No pick makes it ready.</strong> Only the VIN’s decode tells the trim or engine demo-aces-shaped needs: add the VIN.</p>`,
 	} {
 		if !strings.Contains(aces, want) {

@@ -56,6 +56,25 @@
   }
 })();
 
+// A link to a section, on load or within the page (#part, #ready,
+// #vehicles), takes the focus to the section's heading, so a screen
+// reader starts there rather than at the page's top. The browser has
+// scrolled to the section already; on a load it does so, and settles the
+// focus, once the page has loaded.
+(() => {
+  const go = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const s = id && document.getElementById(id);
+    const h = s && s.matches("section[aria-labelledby]") && document.getElementById(s.getAttribute("aria-labelledby"));
+    if (!h) return;
+    if (!h.hasAttribute("tabindex")) h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  };
+  if (document.readyState === "complete") go();
+  else addEventListener("load", () => requestAnimationFrame(go), { once: true });
+  addEventListener("hashchange", go);
+})();
+
 // A link within a popover to a place on this page closes the popover,
 // so what it leads to is not left under it.
 document.addEventListener("click", (e) => {
@@ -429,12 +448,39 @@ document.addEventListener("click", (e) => {
     }
     const n = opts.length;
     const words = !typed ? "Showing all " + n : shown === 0 ? "Showing none of " + n : "Showing " + shown + " of " + n;
+    // The count is said through the section's one live region: a count
+    // the server drew into a redrawn form is never said again.
     const count = fieldset.querySelector(".filter-n");
     clearTimeout(count.timer);
     count.timer = setTimeout(() => {
+      if (count.textContent === words) return;
       count.textContent = words;
+      say(words);
     }, DEBOUNCE);
   }
+
+  // A choice opened by its summary takes the focus to its pick, else its
+  // first option shown, so the next stop is what it opened; a choice the
+  // page draws open keeps the focus where it is.
+  let opening = null;
+  section.addEventListener("click", (e) => {
+    const s = e.target.closest("details.choice > summary");
+    opening = s ? s.parentElement : null;
+  });
+  section.addEventListener("toggle", (e) => {
+    const d = e.target;
+    // A lane's popover opens on its Close (autofocus); where the browser
+    // left the focus outside, it is moved there here.
+    if (d.matches(".pop") && e.newState === "open" && !d.contains(document.activeElement)) {
+      const close = d.querySelector(".close");
+      if (close) close.focus();
+      return;
+    }
+    if (d !== opening || !d.open) return;
+    opening = null;
+    const to = d.querySelector(".opt:not([hidden]) input:checked") || d.querySelector(".opt:not([hidden]) input");
+    if (to) to.focus();
+  }, true);
 
   section.addEventListener("input", (e) => {
     if (e.target.matches("[data-filter]")) {

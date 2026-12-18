@@ -303,8 +303,10 @@ Each of a reading lane's names is a slot:
   still needs, or that another rule holds each back). An open choice stops
   that name for a lane picked up from it until a pick is made.
 - **A filter**, on a choice of more than eight: a labelled search field
-  ("Narrow the interchange numbers"), a live count ("Showing 6 of 44",
-  `role="status"`), and, without a script, a Narrow button. It hides the
+  ("Narrow the interchange numbers"), a count ("Showing 6 of 44"), said
+  as it changes through the section's one live region, so a count drawn
+  into a redrawn form is never said again, and, without a script, a
+  Narrow button. It hides the
   options whose value and name do not hold what is typed, case aside;
   the pick made always stays in view.
 
@@ -595,6 +597,25 @@ made closes its choice. The source's fields fit their keyboards: a VIN or
 a code in capitals, with no correction or spelling; the year numeric. Every
 move and every change of a lane's readiness is said in a polite live
 region.
+
+For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
+
+- **A lane's popover opens on its Close** (`autofocus`, and landing.js
+  where the browser left the focus outside), and How we made this
+  connection stands right after its button, so the next stop is the
+  dialog, not the page under it.
+- **A choice opened by its summary** takes the focus to its pick, else
+  its first option shown; a choice the page draws open keeps the focus.
+- **A choice's summary is one stop**: its visible count, the chips and
+  what tells them apart are hidden, and one hidden sentence says it all,
+  the pick included ("Interchange number: DEMO-10199, Brake Rotor, Front,
+  your pick, not confirmed, one of 24 interchange numbers"). An option is
+  one stop too: its radio is named by its value and name, its visible
+  words hidden.
+- **A link to a section** (`#part`, `#ready`, `#vehicles`), loaded or
+  followed within the page, takes the focus to the section's heading
+  (`tabindex="-1"`, no ring), so a screen reader starts there, not at the
+  page's top.
 
 ## Without JavaScript
 

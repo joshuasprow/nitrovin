@@ -179,7 +179,7 @@ func TestLanesPicked(t *testing.T) {
 		t.Fatalf("row 5: no interchange number to pick, or the lane says %q\n%s", before, lane)
 	}
 	for _, want := range []string{
-		`<span class="choice-by">Nothing in demo-interchange-parts tells them apart</span>`,
+		`<span class="choice-by" aria-hidden="true">Nothing in demo-interchange-parts tells them apart</span>`,
 		`<p class="choice-note"><strong>A pick is not confirmed.</strong> It changes no verdict: the part is ready for demo-interchange once its own record names the right one.</p>`,
 	} {
 		if !strings.Contains(lane, want) {
@@ -190,7 +190,7 @@ func TestLanesPicked(t *testing.T) {
 	if got := stateOf(picked, "demo-interchange"); got != before {
 		t.Errorf("after a pick the lane says %q; want %q, as before", got, before)
 	}
-	if l := laneOf(picked, "demo-interchange"); !strings.Contains(l, `<p class="picked">Picked, not confirmed</p>`) || !strings.Contains(l, `<span class="vh">Your pick, one of</span>`) {
+	if l := laneOf(picked, "demo-interchange"); !strings.Contains(l, `<p class="picked">Picked, not confirmed</p>`) || !strings.Contains(l, `, your pick, not confirmed, one of 24 interchange numbers. Nothing in demo-interchange-parts tells them apart</span>`) {
 		t.Errorf("a pick is not marked as not confirmed\n%s", l)
 	}
 }

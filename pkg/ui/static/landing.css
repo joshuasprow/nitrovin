@@ -89,6 +89,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* ---- Section heads -------------------------------------------------- */
 .sec-head { max-width: 56rem; margin-bottom: 1.4rem; }
 .sec-head h2 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+/* A section's heading a link to it focused (landing.js) is where a screen
+   reader starts, no control: it takes no ring. */
+.sec-head h2[tabindex="-1"]:focus { outline: none; }
 .sec-head p { margin: .6rem 0 0; color: var(--muted); max-width: 50ch; text-wrap: pretty; }
 
 /* ---- The lanes ------------------------------------------------------ */

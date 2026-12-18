@@ -255,7 +255,8 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{if .OnPick}}<p class="picked">Judged on a pick, not confirmed</p>{{end}}
 {{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p>{{with .Why}}<p class="fix-meta">{{.}}</p>{{end}}</li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
-{{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>{{end}}
+{{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>
+{{template "how-pop" .}}{{end}}
 {{end}}<div class="lane-foot">
 {{if not .Source}}<div class="moves">
 <button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if le .Index 2}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -266,7 +267,6 @@ in from /ui/landing/lanes; the live region stays. */}}
 <button type="button" class="api-btn icon" popovertarget="{{.API.ID}}" title="API call for {{.Name}}"><span class="vh">API call for {{.Name}}</span></button>
 </div>
 {{template "lane-pop" .API}}
-{{with .How}}{{template "how-pop" .}}{{end}}
 </li>
 {{end}}
 
@@ -278,7 +278,7 @@ mappings crossed, then this lane, a node. The arrows are the stylesheet's;
 the words say the same to a screen reader. */}}
 {{define "how-pop" -}}
 <div class="pop how" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h">How we made this connection</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<div class="pop-head"><h3 id="{{.ID}}-h">How we made this connection</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
 <div class="flow">
 <p class="flow-node"><span class="vh">From </span><span class="code">{{.From}}</span>{{with .Fork}}<span class="flow-why">{{.}}</span>{{end}}</p>
 <div class="how-scroll" role="region" aria-label="Each name&#8217;s way" tabindex="0">
@@ -340,18 +340,19 @@ live count of those shown. landing.js narrows as it is typed. */}}
 {{$c := .Choice}}<details class="choice"{{if $c.Open}} open{{end}}>
 <summary>
 <span class="stack" aria-hidden="true">{{range $c.Behind}}<span class="chip ghost"></span>{{end}}{{with $c.Top}}<span class="chip top"><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</span>{{else}}<span class="chip top ask"><span class="chip-v">Pick one</span></span>{{end}}<span class="badge">{{$c.N}}</span></span>
-<span class="choice-t">{{if $c.Picked}}<span class="vh">Your pick, one of</span>{{else}}<span class="vh">One of</span>{{end}} {{$c.N}} {{$c.What}}{{if not $c.Picked}}<span class="vh">: pick one</span>{{end}}</span>
-{{with $c.By}}<span class="choice-by">{{.}}</span>{{end}}
+<span class="choice-t" aria-hidden="true">{{$c.N}} {{$c.What}}</span>
+{{with $c.By}}<span class="choice-by" aria-hidden="true">{{.}}</span>{{end}}
+<span class="vh">{{.Label}}: {{with $c.Top}}{{.Text}}{{with .Name}}, {{.}}{{end}}, your pick, not confirmed, one of {{$c.N}} {{$c.What}}{{else}}one of {{$c.N}} {{$c.What}}: pick one{{end}}{{with $c.By}}. {{.}}{{end}}</span>
 </summary>
 <fieldset>
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
 <label for="{{.ID}}">Narrow the {{$c.What}}</label>
 <div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
-<p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
+<p class="filter-n" id="{{.ID}}-n">{{.Count}}</p>
 </div>
 {{end}}<div class="opts" id="{{$c.ListID}}">
-{{range $c.Options}}<label class="opt" for="{{.ID}}"{{if .Hidden}} hidden{{end}}><input type="radio" id="{{.ID}}" name="{{$c.Field}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</label>
+{{range $c.Options}}<label class="opt" for="{{.ID}}"{{if .Hidden}} hidden{{end}}><input type="radio" id="{{.ID}}" name="{{$c.Field}}" value="{{.Value}}" aria-label="{{.Text}}{{with .Name}}, {{.}}{{end}}"{{if .Checked}} checked{{end}}><span class="chip-v" aria-hidden="true">{{.Text}}</span>{{with .Name}}<span class="chip-n" aria-hidden="true">{{.}}</span>{{end}}</label>
 {{end}}</div>
 <button type="submit" class="go pick-go">Go on with this pick</button>
 </fieldset>
@@ -362,7 +363,7 @@ live count of those shown. landing.js narrows as it is typed. */}}
 values, in order. */}}
 {{define "lane-pop" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
 <p>{{.Lede}}</p>
 <ol class="steps">
 {{range .Steps}}<li>
