@@ -201,19 +201,26 @@ type yardFig struct {
 	// enough to show; JQ picks the figure out of the answer; Value is
 	// what it picks, as JSON.
 	Body, Inline, JQ, Value string
-	// Curl and MCP make the request over /v1 and over MCP, and pick the
-	// figure out.
-	Curl, MCP string
+	// Run is where the request's commands are, a vehicle page's #dev;
+	// Pop the popover that holds them instead (Developers).
+	Run, Pop string
 }
 
-// yardFigs numbers a page's figures and writes their commands.
+// yardFigs numbers a page's figures. here marks a vehicle's own page,
+// whose request's commands are its #dev section.
 type yardFigs struct {
 	origin string
 	n      int
+	here   bool
 }
 
 func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
-	return f.addAt(yardRequestPath+"?"+url.Values{vehicleParam: {key}}.Encode(), what, jq, value)
+	fig := f.addAt(yardRequestPath+"?"+url.Values{vehicleParam: {key}}.Encode(), what, jq, value)
+	fig.Run = vehicleHref(key) + "#dev"
+	if f.here {
+		fig.Run = "#dev"
+	}
+	return fig
 }
 
 // addAt is a figure whose request body is served at body.
@@ -223,10 +230,7 @@ func (f *yardFigs) addAt(body, what, jq string, value any) *yardFig {
 	if err != nil { // the answer's own values: unreachable
 		panic(err)
 	}
-	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, JQ: jq, Value: v}
-	fig.Body = body
-	fig.Curl, fig.MCP = f.commands(body, jq)
-	return fig
+	return &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: body, JQ: jq, Value: v}
 }
 
 // commands are the shell pipelines that fetch the request body at body,
@@ -428,6 +432,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 			}
 			jq := profileJQ(p.Name) + " | .parts | {accepted, total}"
 			cp.Fig = figs.addAt(stockRequestHref(input, g.VIN), "Parts of this "+n.Label+" ready for "+p.Name, jq, map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
+			cp.Fig.Pop = "api-dev"
 			c.Partners = append(c.Partners, cp)
 		}
 		return c, nil
@@ -688,7 +693,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	if g == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "The Demo Yard holds no vehicle " + strconv.Quote(key) + "."}
 	}
-	figs := &yardFigs{origin: requestOrigin(r)}
+	figs := &yardFigs{origin: requestOrigin(r), here: true}
 	req := y.request(g)
 	ys, err := h.theYardScore()
 	if err != nil {

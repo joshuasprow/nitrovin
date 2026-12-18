@@ -115,8 +115,8 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with .NotCarried}}<h4>Ready, with one field left out</h4>
 <ul class="carried">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </details>{{end}}
-<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call for {{.Name}}</button>
-{{template "api-pop" .API}}
+<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
+{{template "card-pop" .API}}
 </article>
 {{end}}{{end}}</div>
 </section>{{end}}
@@ -317,12 +317,24 @@ values, in order. */}}
 </div>
 {{- end}}
 
+{{/* card-pop is a partner card's API call: where each of its figures is
+in the answer to the page's one request, whose commands are
+Developers'. */}}
+{{define "card-pop" -}}
+<div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+<div class="pop-head"><h3 id="{{.ID}}-h" class="code">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<table class="figs"><thead><tr><th scope="col">Figure</th><th scope="col">Path (jq)</th></tr></thead>
+<tbody>{{range .Figures}}<tr><td>{{.What}}</td><td><code>{{.Path}}</code></td></tr>{{end}}</tbody></table>
+<p><button type="button" class="api-btn" popovertarget="api-dev">Run it, in Developers</button></p>
+</div>
+{{- end}}
+
 {{/* api-pop is one request popover: the request on /v1 and on MCP, and
 each figure's path in the answer. */}}
 {{define "api-pop" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
-<p>{{.Lede}}</p>
+<p>{{.Lede}}{{with .Docs}} <a href="{{.}}">The API&#8217;s documentation</a>.{{end}}</p>
 {{with .Body}}<h4>The request</h4>
 <pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 {{with .BodyHref}}<p>The body is long: <a href="{{.}}">download request.json</a>, every row, its columns mapped to row fields.</p>{{end}}
@@ -336,8 +348,9 @@ each figure's path in the answer. */}}
 </div>
 {{- end}}
 
-{{/* yard-fig is a figure's popover: what it is, its value, and its
-request over /v1 and MCP. Its button is the caller's. */}}
+{{/* yard-fig is a figure's popover: what it is, its request's body, the
+jq that picks it and its value, and where the request's commands are.
+Its button is the caller's. */}}
 {{define "yard-fig" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
@@ -346,10 +359,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
-<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.Curl}}</code></pre>
-<h4>MCP</h4>
-<pre tabindex="0"><code>{{.MCP}}</code></pre>
+{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}{{with .Pop}}<p><button type="button" class="api-btn" popovertarget="{{.}}">Run it, in Developers</button></p>{{end}}
 </div>
 {{- end}}
 
@@ -487,7 +497,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 {{end}}</ol>
 </section>
 {{end}}
-<section class="dev" aria-labelledby="dev-h">
+<section class="dev" id="dev" aria-labelledby="dev-h">
 <h2 id="dev-h">This page&#8217;s request</h2>
 <p class="sub">Every figure above is one answer to this request, scored by the same code on every surface. Pipe it to <code>/v1/acceptance</code>, or hand it to the MCP <code>acceptance</code> tool as its arguments.</p>
 <p><code>POST /v1/acceptance</code> with <a href="{{.Request.Body}}">this body</a></p>
@@ -671,7 +681,7 @@ that are gone included. */}}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top"><a class="brand" href="/">nitrovin</a></header>
 <main id="main" class="msg">
-<p class="status">{{.Status}} {{.Title}}</p>
+<p class="status"><span class="code-badge">{{.Status}} {{.Title}}</span></p>
 <h1>{{.Heading}}</h1>
 <p>{{.Message}}</p>
 <p><a class="go-link" href="{{.BackHref}}">{{.BackText}}</a></p>

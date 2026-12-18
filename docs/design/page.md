@@ -56,7 +56,12 @@ look, ADR 0027's, is described in
   refused (400).
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
-  its `/v1` call, its MCP call and the figure's path in the answer (jq).
+  the figure's path in the answer (jq), and a vehicle's its request's
+  body and value. The commands, `/v1` and MCP, are said once: the
+  landing's in Developers (a partner card's and a stock vehicle card's
+  popover opens it), a Demo Yard vehicle's on its page (`#dev`). A
+  lane's popover lists the requests that gave its values, each with its
+  commands.
 
 ## Composition
 
@@ -100,9 +105,18 @@ One column, at most 80 rem wide, in this order:
    worker runs; before that, Load your own files and what it costs (the
    module, about 12 MB, once). Without JavaScript it says the files need
    it.
-7. **The foot**: Developers, which opens the whole inventory's request,
+7. **The foot**: Developers, a popover titled so, which holds the whole
+   inventory's request and its commands, once, with a link to the API's
+   documentation (and, once scored, where each figure is in the answer),
    and the release and data month. The error page's foot is the same
-   release line.
+   release line; its status is a small badge in the data face ("404 Not
+   Found"), its heading plain words ("There is nothing here").
+
+A link to the plate that named a VIN (`/?from.vin=`) lands on
+`/?f.vin=…#lane0-vin`: the VIN in the yard lane's field, brought into
+view below the lane's head, with a brief accent ring (2.4 s; a still
+ring under reduced motion). Part-number mode's number lands the same way
+in `#lane0-interchange`.
 
 From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
@@ -439,6 +453,7 @@ region.
 
 A lane moving (a drag, or sliding to its new place after a move or Back),
 a chip lifting and a fix list's chevron turning each take at most 0.35 s,
-ease-out; Score it again's ↻ turns, once a second, only while it reads.
+ease-out; Score it again's ↻ turns, once a second, only while it reads;
+the ring on a field an old link came for fades in and out over 2.4 s.
 Under `prefers-reduced-motion` none of them animate. Under
 `forced-colors` the marks and dots take `CanvasText`.

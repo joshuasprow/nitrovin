@@ -419,9 +419,11 @@ func verdictWords(v contract.AcceptanceVerdict) []ruleWords {
 type exampleLink struct{ Label, Href string }
 
 // apiView is one request popover: the request on /v1 and on MCP, and
-// where each figure is in its answer.
+// where each figure is in its answer; Docs is the API's documentation.
+// A partner card's holds only its figures' paths.
 type apiView struct {
 	ID, Title, Lede string
+	Docs            string
 	// Body is the request's JSON when it is short enough to show, else
 	// BodyHref is where it downloads.
 	Body     template.HTML
@@ -679,7 +681,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if s.scored {
 		lv.Total = count(s.total)
 		for i, p := range s.profiles {
-			lv.Cards = append(lv.Cards, newPartnerCard(i, p, s.rows, partHref, origin, body, bodyHref))
+			lv.Cards = append(lv.Cards, newPartnerCard(i, p, s.rows, partHref))
 		}
 		// Every partner's list price in all is the inventory's.
 		if d := s.profiles[0].Dollars; d != nil {
@@ -691,8 +693,17 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			lv.Cards[i].Invented = false
 		}
 	}
-	lv.Dev = scoreAPI("api-dev", "Every figure on this page", "Each partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance.", origin, body, bodyHref, ".total")
-	lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
+	// Developers holds the page's request once: every partner card's and
+	// vehicle card's figures point here for its commands.
+	lede := "Scoring the whole inventory is one acceptance request, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance."
+	if s.scored {
+		lede = "Every partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance."
+	}
+	lv.Dev = scoreAPI("api-dev", "Developers", lede, origin, body, bodyHref, ".total")
+	lv.Dev.Docs = apiDocs(&info)
+	if s.scored {
+		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
+	}
 
 	switch {
 	case input.query.Get("demo") == demoYard && h.vehiclesOffered():
@@ -887,8 +898,10 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 }
 
 // newPartnerCard is profile i's readiness, its fixes' examples from
-// rows, the page's verdicts, each opening in the lanes at partHref.
-func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, partHref func(contract.AcceptanceRowResult) string, origin string, body []byte, bodyHref string) partnerCard {
+// rows, the page's verdicts, each opening in the lanes at partHref. Its
+// API call holds each figure's path in the answer; the request's
+// commands are Developers' (api-dev).
+func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, partHref func(contract.AcceptanceRowResult) string) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
 		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented,
@@ -898,12 +911,17 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		Bar:      barView{Total: max(p.Parts.Total, 1), Ready: p.Parts.Accepted, Held: p.Parts.Dropped, Unknown: p.Parts.Unknown, HeldX: p.Parts.Accepted, UnknownX: p.Parts.Accepted + p.Parts.Dropped},
 	}
 	at := fmt.Sprintf(".profiles[%d]", i)
-	c.API = scoreAPI("api-"+c.ID, "Where "+p.Name+"'s figures come from", "One acceptance request over the whole inventory answers every figure on this card: its scoreboard for "+p.Name+".", origin, body, bodyHref, at+".parts.accepted")
+	c.API = apiView{ID: "api-" + c.ID, Title: p.Name + "'s figures"}
 	c.API.Figures = []figure{
 		{c.Ready + " ready", at + ".parts.accepted"},
 		{"of " + c.Total + " parts", at + ".parts.total"},
-		{c.Held + " after a fix", at + ".parts.dropped"},
-		{c.Unknown + " can't tell yet", at + ".parts.unknown"},
+	}
+	// A figure the card does not show is no row.
+	if p.Parts.Dropped > 0 {
+		c.API.Figures = append(c.API.Figures, figure{c.Held + " after a fix", at + ".parts.dropped"})
+	}
+	if p.Parts.Unknown > 0 {
+		c.API.Figures = append(c.API.Figures, figure{c.Unknown + " can't tell yet", at + ".parts.unknown"})
 	}
 	if d := p.Dollars; d != nil {
 		c.Dollars = wholeMoney(d.Accepted) + " ready"

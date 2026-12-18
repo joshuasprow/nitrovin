@@ -488,8 +488,34 @@ type pageError struct {
 	Words, Back, BackLabel string
 }
 
-// Heading is the error page's heading: Words, else the status's text.
-func (e *pageError) Heading() string { return cmp.Or(e.Words, e.Title()) }
+// Heading is the error page's heading in plain words: Words, else what
+// its status means to a visitor; the status itself is the page's badge.
+func (e *pageError) Heading() string {
+	if e.Words != "" {
+		return e.Words
+	}
+	switch e.Status {
+	case http.StatusBadRequest:
+		return "nitrovin cannot read this request"
+	case http.StatusNotFound:
+		return "There is nothing here"
+	case http.StatusMethodNotAllowed:
+		return "This page does not take that"
+	case http.StatusConflict:
+		return "That clashes with what nitrovin holds"
+	case http.StatusGone:
+		return "This page is gone"
+	case http.StatusUnprocessableEntity:
+		return "nitrovin cannot keep that as it is"
+	case http.StatusInsufficientStorage:
+		return "This browser has no room for it"
+	case http.StatusBadGateway, http.StatusServiceUnavailable:
+		return "nitrovin cannot reach what it needs"
+	case http.StatusInternalServerError:
+		return "nitrovin failed"
+	}
+	return e.Title()
+}
 
 // BackHref is where the error page's link goes: Back, else /.
 func (e *pageError) BackHref() string { return cmp.Or(e.Back, homePath) }

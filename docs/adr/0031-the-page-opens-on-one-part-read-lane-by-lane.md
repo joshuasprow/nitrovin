@@ -245,3 +245,8 @@ landing found the same fact said two to nine times, and prose where a mark would
   Remove, its row's; a column says how it was read only where it differs from the rest; the
   release line is gone (the foot has it). A refused remove shows each link as "a → b" and names
   the files on its button.
+- **Developers and errors.** The API's commands are said once, in Developers (titled so, with a
+  link to the API's documentation); a partner card's popover keeps its figures' jq paths and a
+  vehicle's its figure, each linking the commands. On an unscored stock source Developers says
+  nothing of figures. An error page shows its status as a small badge and its heading in plain
+  words. A VIN from an old link lands on its field (`#lane0-vin`), which a brief accent ring marks.

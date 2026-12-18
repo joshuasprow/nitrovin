@@ -192,18 +192,18 @@ func TestErrors(t *testing.T) {
 	refused := stubHandler(t, contract.NewProblem(contract.InvalidRequest, "/from/vocabulary", `no vocabulary "fleet" is loaded`))
 	faulty := stubHandler(t, io.ErrUnexpectedEOF)
 	for _, c := range []struct {
-		name    string
-		h       *Handler
-		target  string
-		status  int
-		title   string
-		message string
+		name           string
+		h              *Handler
+		target         string
+		status         int
+		title, heading string
+		message        string
 	}{
-		{"unknown path", stubHandler(t, nil), "/ui/nothing", 404, "Not Found", "There is no page at /ui/nothing."},
-		{"/ui itself", stubHandler(t, nil), "/ui/", 404, "Not Found", "There is no page at /ui/."},
-		{"escaped path", stubHandler(t, nil), "/ui/%3Cscript%3E", 404, "Not Found", "There is no page at /ui/&lt;script&gt;."},
-		{"refusal", refused, "/ui/stub", 400, "Bad Request", "no vocabulary &#34;fleet&#34; is loaded"},
-		{"fault", faulty, "/ui/stub", 500, "Internal Server Error", "nitrovin failed: unexpected EOF"},
+		{"unknown path", stubHandler(t, nil), "/ui/nothing", 404, "Not Found", "There is nothing here", "There is no page at /ui/nothing."},
+		{"/ui itself", stubHandler(t, nil), "/ui/", 404, "Not Found", "There is nothing here", "There is no page at /ui/."},
+		{"escaped path", stubHandler(t, nil), "/ui/%3Cscript%3E", 404, "Not Found", "There is nothing here", "There is no page at /ui/&lt;script&gt;."},
+		{"refusal", refused, "/ui/stub", 400, "Bad Request", "nitrovin cannot read this request", "no vocabulary &#34;fleet&#34; is loaded"},
+		{"fault", faulty, "/ui/stub", 500, "Internal Server Error", "nitrovin failed", "nitrovin failed: unexpected EOF"},
 	} {
 		status, hdr, body := response(t, c.h, "GET", c.target, nil)
 		if status != c.status {
@@ -211,7 +211,7 @@ func TestErrors(t *testing.T) {
 		}
 		checkHTML(t, c.name, hdr)
 		checkPage(t, c.name, body, c.title)
-		if want := `<header class="top"><a class="brand" href="/">nitrovin</a></header>` + "\n" + `<main id="main" class="msg">` + "\n<p class=\"status\">" + strconv.Itoa(c.status) + " " + c.title + "</p>\n<h1>" + c.title + "</h1>\n<p>" + c.message + "</p>\n" + `<p><a class="go-link" href="/">`; !strings.Contains(body, want) {
+		if want := `<header class="top"><a class="brand" href="/">nitrovin</a></header>` + "\n" + `<main id="main" class="msg">` + "\n<p class=\"status\"><span class=\"code-badge\">" + strconv.Itoa(c.status) + " " + c.title + "</span></p>\n<h1>" + c.heading + "</h1>\n<p>" + c.message + "</p>\n" + `<p><a class="go-link" href="/">`; !strings.Contains(body, want) {
 			t.Errorf("%s: page lacks %q:\n%s", c.name, want, body)
 		}
 	}
@@ -232,7 +232,7 @@ func TestPanic(t *testing.T) {
 		t.Errorf("%d; want 500", status)
 	}
 	checkHTMLOf(t, "panic", hdr, "")
-	if !strings.Contains(body, "<h1>Internal Server Error</h1>\n<p>nitrovin failed: injected fault</p>") || strings.Contains(body, "/ui/r/") ||
+	if !strings.Contains(body, "<h1>nitrovin failed</h1>\n<p>nitrovin failed: injected fault</p>") || strings.Contains(body, "/ui/r/") ||
 		!strings.Contains(body, `<header class="top"><a class="brand" href="/">nitrovin</a></header>`) || strings.Contains(body, "<footer") {
 		t.Errorf("page:\n%s", body)
 	}

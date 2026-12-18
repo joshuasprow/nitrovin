@@ -141,6 +141,18 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* A source field's hint holds its line, said or not, so a hint said
    later moves nothing. */
 .inputs .field .hint { min-block-size: 1lh; }
+/* The field an old link came for (#lane0-vin): brought into view below
+   its lane's head, with a brief accent ring; a still one under reduced
+   motion. */
+.field input:target { scroll-margin-block-start: min(28rem, 55vh); animation: came-for 2.4s var(--ease-out) both; }
+@keyframes came-for {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  12%, 70% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field input:target { animation: none; box-shadow: 0 0 0 3px var(--accent); }
+}
 /* A moved lane's button is brought into view clear of the edge. */
 .lane button[name="move"] { scroll-margin-block: 1rem; }
 .facts { margin: 0; font-size: var(--t-small); color: var(--muted); }
@@ -576,7 +588,10 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 @media (prefers-reduced-motion: reduce) { .top li.update, html[data-update] .top li.update { transition: none; } }
 .msg { padding-block: clamp(1.25rem, 4vw, 3rem); max-width: 56rem; }
 .msg h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
-.msg .status { margin: 0 0 .25rem; font: 600 var(--t-small) var(--mono); color: var(--muted); }
+/* An error's status: a small badge in the data face; the heading says
+   it in plain words. */
+.msg .status { margin: 0 0 .6rem; }
+.code-badge { display: inline-block; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); font: 600 var(--t-small)/1.4 var(--mono); color: var(--muted); }
 .msg p { margin: 1rem 0 0; max-width: 62ch; }
 .msg form { margin: 1.25rem 0 0; }
 .msg .links { margin: 1rem 0 0; padding-left: 1.1rem; }

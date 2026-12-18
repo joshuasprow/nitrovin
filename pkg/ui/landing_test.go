@@ -162,13 +162,13 @@ func TestLanding(t *testing.T) {
 	// for good, with the VIN it named in the yard lane and nothing else.
 	for target, want := range map[string]string{
 		"/?from.vin=":                              "/",
-		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#part",
-		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#part",
-		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#part",
-		"/?from.fitment.number=X&surprise":         "/?f.interchange=X#part",
+		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?from.fitment.number=X&surprise":         "/?f.interchange=X#lane0-interchange",
 		"/?from.fitment.number=&surprise":          "/",
-		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#part",
-		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#part",
+		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#lane0-vin",
 		"/vocab":                       "/",
 		"/ui/inventory?demo=demo-yard": "/?demo=demo-yard",
 		"/ui/inventory?source=demo-shelf&vehicle=demo-yard-vehicles&part_code=demo-yard-codes": "/?part_code=demo-yard-codes&source=demo-shelf&vehicle_vocabulary=demo-yard-vehicles",
@@ -194,8 +194,10 @@ func TestLanding(t *testing.T) {
 			t.Errorf("GET %s: %d to %q; want 302 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
-	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `value="1FTEW1EG7FFA12345"`) {
-		t.Error("a VIN moved to the yard lane is not in its field")
+	// The fragment names the field the link came for, which the page
+	// rings.
+	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `<input id="lane0-vin" name="f.vin" value="1FTEW1EG7FFA12345"`) {
+		t.Error("a VIN moved to the yard lane is not in its field, #lane0-vin")
 	}
 	// The forms and a download of the pages that are gone, and a
 	// vocabulary's entries, are gone, whatever the method; the page says
@@ -204,9 +206,15 @@ func TestLanding(t *testing.T) {
 	for m, link := range map[string]string{"POST /ui/inventory/map": "/#files", "POST /ui/inventory/remove": "/#files", "POST /ui/files/remove": "/#files", "GET /ui/files/catalog": "/#files", "GET /ui/vocabularies/demo-yard-codes": "/"} {
 		method, target, _ := strings.Cut(m, " ")
 		status, _, body := response(t, h, method, target, nil)
-		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="`+link+`">`) || !strings.Contains(body, `<p class="status">410 Gone</p>`) || strings.Contains(body, "<h1>Gone</h1>") {
+		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="`+link+`">`) || !strings.Contains(body, `<p class="status"><span class="code-badge">410 Gone</span></p>`) || strings.Contains(body, "<h1>Gone</h1>") {
 			t.Errorf("%s: %d; want 410, said in words, with a link to %s\n%.600s", m, status, link, body)
 		}
+	}
+
+	// Any other error's heading is in plain words too, its status the
+	// badge.
+	if status, _, body := response(t, h, "GET", "/ui/nope", nil); status != http.StatusNotFound || !strings.Contains(body, `<span class="code-badge">404 Not Found</span>`) || !strings.Contains(body, "<h1>There is nothing here</h1>") {
+		t.Errorf("an unknown page: %d\n%.600s", status, body)
 	}
 
 	// A server with no inventory and no profile opens on how to add one,
@@ -499,13 +507,14 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("a link carries the score on: %s", m[1])
 		}
 	}
-	// A card's commands fetch its request: its vehicle's rows, through
-	// the source's vocabularies.
-	bodies := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(body), -1)
-	if len(bodies) == 0 || strings.Contains(body, `with this body:`) {
-		t.Errorf("the vehicle cards' requests: %d served, inline %v; want served, never inline", len(bodies), strings.Contains(body, `with this body:`))
+	// A card's figure links its request: its vehicle's rows, through the
+	// source's vocabularies; the commands are Developers', once.
+	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
+	cards := body[strings.Index(body, `<section class="ready"`):strings.Index(body, `<footer class="foot">`)]
+	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || strings.Contains(cards, "curl -s ") {
+		t.Errorf("the vehicle cards' requests: %d served, inline %v, commands in a card %v; want served, never inline, the commands Developers' alone", len(bodies), strings.Contains(body, `with this body:`), strings.Contains(cards, "curl -s "))
 	} else {
-		target := strings.TrimPrefix(strings.Trim(bodies[0][1], "'"), "http://example.com")
+		target := html.UnescapeString(bodies[0][1])
 		var req struct{ Rows []map[string]any }
 		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
 			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
