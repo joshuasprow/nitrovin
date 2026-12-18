@@ -12,7 +12,7 @@
   /* A text field's edge: 3:1 against the field and the ground beside it. */
   --field-line: #83888f;
   --accent: #2b45c9; --accent-ink: #ffffff; --accent-bg: #e8ecfd;
-  --ready: #14794a; --ready-bg: #e3f3ea; --held: #a84b06; --held-bg: #fbeedf; --unknown: #5f646c; --unknown-bg: #ececec; --decode: #7a3fa8; --decode-bg: #f2eafa;
+  --ready: #14794a; --ready-bg: #e3f3ea; --held: #a84b06; --held-bg: #fbeedf; --unknown: #5f646c; --unknown-bg: #ececec;
   --bar-ready: #1f9a60; --bar-held: #e08a2e; --bar-unknown: #b3b7bd;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace;
@@ -26,7 +26,7 @@
 @media (prefers-color-scheme: dark) {
   :root { --bg: #111318; --surface: #1a1d23; --sunk: #15171c; --ink: #eceef1; --muted: #a6acb5; --line: #2b2f37; --line-strong: #3b404a; --field-line: #6b717c;
     --accent: #9fb0ff; --accent-ink: #10142a; --accent-bg: #1f2647;
-    --ready: #5ad09a; --ready-bg: #143326; --held: #f4ad62; --held-bg: #3a2614; --unknown: #a9aeb6; --unknown-bg: #262a31; --decode: #d2a8f5; --decode-bg: #2e2140;
+    --ready: #5ad09a; --ready-bg: #143326; --held: #f4ad62; --held-bg: #3a2614; --unknown: #a9aeb6; --unknown-bg: #262a31;
     --bar-ready: #3fbf83; --bar-held: #e8963d; --bar-unknown: #5b616b;
     --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .3);
     --lift: 0 2px 4px rgb(0 0 0 / .5), 0 12px 26px rgb(0 0 0 / .45); }
@@ -89,6 +89,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* ---- Section heads -------------------------------------------------- */
 .sec-head { max-width: 56rem; margin-bottom: 1.4rem; }
 .sec-head h2 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+/* A section's heading a link to it focused (landing.js) is where a screen
+   reader starts, no control: it takes no ring. */
+.sec-head h2[tabindex="-1"]:focus { outline: none; }
 .sec-head p { margin: .6rem 0 0; color: var(--muted); max-width: 50ch; text-wrap: pretty; }
 
 /* ---- The lanes ------------------------------------------------------ */
@@ -98,14 +101,22 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lane { position: relative; display: flex; flex-direction: column; gap: .85rem; min-width: 0; padding: 1rem 1.05rem 1.05rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); transition: transform .26s var(--ease-out), box-shadow .2s; }
 .lane.is-source { background: var(--sunk); border-color: var(--line-strong); box-shadow: none; }
 .lane.st-ok { border-color: color-mix(in srgb, var(--ready) 45%, var(--line)); }
-/* The hand-off from one lane to the next: a drawn arrow in the gap. */
-.lane + .lane::before { content: ""; position: absolute; left: 50%; top: -1.7rem; width: 2px; height: 1.15rem; background: var(--line-strong); transform: translateX(-50%); }
-.lane + .lane::after { content: ""; position: absolute; left: 50%; top: -.85rem; width: .5rem; height: .5rem; border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translate(-50%, -60%) rotate(45deg); }
+/* A pick-up toggle: a link glyph in the gap before a lane, from the
+   third lane on, a 44 px circle astride the gap (its edge on the lanes'
+   padding). Off, a broken link; on, a joined one, filled with ink: the
+   lane reads the one before it. Stacked, it sits in the gap above. */
+.lp button.link { position: absolute; z-index: 2; top: calc(-1.125rem - 22px); left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); box-shadow: var(--shadow); cursor: pointer; }
+.lp button.link:hover { border-color: var(--accent); color: var(--accent); }
+.lp button.link.is-on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.lp button.link.is-on:hover { color: var(--surface); }
+.lane.is-up { border-color: var(--ink); }
 .sorting .lane { transition: transform .2s var(--ease-out); }
 .lane.dragging { z-index: 3; transition: none; box-shadow: var(--lift); cursor: grabbing; }
-.sorting .lane::before, .sorting .lane::after { opacity: 0; }
+.sorting .link { opacity: 0; }
 
 .lane-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .5rem; }
+/* The yard's lane stays first: it has no grip. */
+.lane.is-source .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .grip { display: inline-grid; place-items: center; width: 24px; height: 44px; margin: -.35rem 0 0 -.4rem; color: var(--muted); cursor: grab; touch-action: none; border-radius: 6px; }
 .grip svg { fill: currentColor; }
 .grip:hover { color: var(--ink); background: var(--sunk); }
@@ -134,13 +145,15 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 }
 .pos { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; border-radius: 999px; font: 700 var(--t-small)/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line-strong); }
 .reads { margin: 0; display: flex; align-items: center; gap: .4rem; font-size: var(--t-small); color: var(--muted); }
-.reads .arrow { flex: none; color: var(--muted); }
 .reads strong { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
 .reads.src { color: var(--ink); font-weight: 600; }
-/* What a lane reads is the drawn arrow and the place numbers' to see:
-   its words are a screen reader's, but where no arrow joins it (two
-   columns, a lane that starts a row; below). */
-.lane .reads:not(.src) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A lane picked up says so in its head; one that reads the yard's, as
+   every lane does, says it to a screen reader alone. */
+.reads.up { margin-top: .35rem; align-items: flex-start; color: var(--ink); font-weight: 600; }
+.reads.up svg { flex: none; margin-top: .05rem; }
+/* A name that rests on a pick, and a verdict judged on one: never
+   confirmed. */
+.picked { display: inline-block; width: fit-content; margin: .25rem 0 0; padding: .05rem .55rem; border: 1px dashed var(--muted); border-radius: 999px; font-size: var(--t-small); font-weight: 600; color: var(--muted); }
 
 /* The source's fields. */
 .inputs { display: grid; gap: .7rem; }
@@ -167,6 +180,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* A moved lane's button is brought into view clear of the edge. */
 .lane button[name="move"] { scroll-margin-block: 1rem; }
 .facts { margin: 0; font-size: var(--t-small); color: var(--muted); }
+/* An old link that named the part in a partner's words the yard's do not
+   all hold. */
+.notice { margin: 0; padding: .5rem .7rem; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface); font-size: var(--t-small); }
 @media (scripting: enabled) {
   .lane .go:not(.pick-go) { display: none; }
 }
@@ -202,6 +218,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .chip.top.ask .chip-v { font-family: var(--sans); color: var(--accent); }
 .badge { position: absolute; z-index: 2; right: .2rem; top: 0; min-width: 1.6rem; height: 1.6rem; padding: 0 .35rem; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 750 var(--t-small)/1 var(--sans); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface); }
 .choice-t { font-size: var(--t-small); font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+/* What tells a choice's options apart, and what a pick can do. */
+.choice-by { font-size: var(--t-small); color: var(--muted); }
+.slot .choice-note { margin-top: .35rem; font-size: var(--t-small); color: var(--ink); text-wrap: pretty; }
 .choice summary:hover .chip.ghost:nth-child(1) { transform: translate(1.6rem, -.95rem) rotate(8deg); }
 .choice summary:hover .chip.ghost:nth-child(2) { transform: translate(.95rem, -.55rem) rotate(-4deg); }
 .choice summary:hover .chip.ghost:nth-child(3) { transform: translate(.4rem, -.25rem) rotate(2.5deg); }
@@ -232,18 +251,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .state.wait .dot { background: transparent; border: 2px solid currentColor; }
 .state.maybe { color: var(--unknown); background: var(--unknown-bg); }
 .state.maybe .dot { background: transparent; border: 2px dashed currentColor; }
-.state.pick { color: var(--accent); background: var(--accent-bg); }
-/* no-decode: the vehicle is known, but not its trim or engine. */
-.state.decode { color: var(--decode); background: var(--decode-bg); }
-.state.decode .dot { background: transparent; border: 2px dotted currentColor; }
-.lane.st-decode { border-color: color-mix(in srgb, var(--decode) 45%, var(--line)); }
 /* Why, in the partner's words: each rule's fix as its card says it, led
    by the field it needs, a dashed chip: what the lane needs, said once. */
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border: 1px solid var(--held); }
 .rule .need { display: inline-block; margin: 0 0 .3rem; font-size: var(--t-small); font-weight: 600; padding: .1rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
-.st-maybe .rule .need, .st-decode .rule .need { border-color: var(--unknown); color: var(--unknown); }
-.st-maybe .rule, .st-decode .rule { border-style: dashed; border-color: var(--unknown); }
+.st-maybe .rule .need { border-color: var(--unknown); color: var(--unknown); }
+.st-maybe .rule { border-style: dashed; border-color: var(--unknown); }
 .rule p { margin: 0; overflow-wrap: anywhere; }
 .rule .fix-do { font-size: var(--t-small); font-weight: 600; }
 .rule .fix-meta { margin-top: .15rem; }
@@ -272,15 +286,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 
 @media (min-width: 44rem) and (max-width: 63.99rem) {
   /* Two columns, read left to right, then on down: a tablet's portrait,
-     a phone on its side. A lane beside the one before it takes the row's
-     arrow from it; one that starts a row reads the last of the row above,
-     which no straight arrow joins, so it takes none: its "Reads" line
-     says what it reads. */
+     a phone on its side. A lane beside the one before it has its link in
+     the gap between them; one that starts a row, whose lane before ends
+     the row above, has it where the gaps cross, the corner it shares
+     with that lane. */
   .lane-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.6rem; }
-  .lane:nth-child(even)::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
-  .lane:nth-child(even)::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
-  .lane:nth-child(odd)::before, .lane:nth-child(odd)::after { content: none; }
-  .lane:nth-child(odd) .reads:not(.src) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+  .lp .lane:nth-child(even) > button.link { top: 2.6rem; left: calc(-.8rem - 22px); transform: none; }
+  .lp .lane:nth-child(odd) > button.link { left: auto; right: calc(-.8rem - 22px); transform: none; }
 }
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across.
@@ -299,8 +311,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
   .lane-scroll:focus-visible { mask-image: none; outline-offset: -3px; }
   .lane, .lane-add { scroll-snap-align: start; }
   .lane-row { grid-auto-flow: column; grid-auto-columns: minmax(var(--lane-min), 1fr); gap: 1.6rem; align-items: stretch; }
-  .lane + .lane::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
-  .lane + .lane::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
+  /* In a row, the link sits in the gap between a lane and the one before
+     it, level with the heads. */
+  .lp .lane > button.link { top: .9rem; left: calc(-.8rem - 22px); transform: none; }
 }
 
 /* ---- Ready, partner by partner -------------------------------------- */
@@ -370,7 +383,6 @@ li.fix > * { grid-column: 2; margin: 0; }
 .dot.accepted { background: var(--ready); }
 .dot.dropped { border: 2px solid var(--held); }
 .dot.unknown { border: 2px dashed var(--unknown); }
-.dot.decode { border: 2px dotted var(--decode); }
 .vcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .vcard { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem .8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .2rem; transition: border-color .15s; }
 .vcard:hover { border-color: var(--line-strong); }
@@ -758,7 +770,8 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 }
 @media (forced-colors: active) {
   .dot.accepted, .st::before, .state .dot { background: CanvasText; }
-  .dot.dropped, .dot.unknown, .dot.decode { border-color: CanvasText; }
+  .dot.dropped, .dot.unknown { border-color: CanvasText; }
+  .lp button.link.is-on { background: CanvasText; color: Canvas; }
   .badge { border: 1px solid CanvasText; }
   .slot.is-gap .slot-gap { border-color: CanvasText; }
   .tl-step::after, .tl-step.review.is-done::after, .flow-node::after { border-color: CanvasText; background: CanvasText; }

@@ -688,21 +688,30 @@ _Avoid_: dashboard, report, scorecard
 
 **Ready**:
 The page's word for a row a **partner** accepts: ready to send. A dropped
-row is "ready after a fix", an unknown one "not judged yet", and one whose
-vehicle the partner lists only by trim or engine "needs trim or engine"
-(`no-decode`).
-_Avoid_: passing, valid, approved
+row is "after a fix", and an unknown one "can't tell yet", one whose
+vehicle the partner lists only by trim or engine (`no-decode`) among them.
+Each state has that one word on the lanes, the cards, their legend and a
+vehicle's page (#487).
+_Avoid_: passing, valid, approved, ready after a fix, needs trim or engine
 
 **Lane**:
 One language on the landing (ADR 0031): the yard's, or a **partner**'s
-**profile**, holding one part in that language. Each lane reads only the
-lane to its left, by translation, and is judged from what reached it, so
-the order of the lanes changes the answer.
+**profile**, holding one part in that language. Every partner's lane reads
+the yard's, by translation, and is judged on the yard's row, as its card
+and the acceptance are, so the lanes' order is display only (#487). A lane
+**picked up** reads the lane before it instead, to show one partner's
+words read into another's, and is judged on what reached it.
 _Avoid_: column, track, step
+
+**Picked up**:
+A **lane** that reads the lane before it, not the yard's: the visitor's
+choice, made by the link between the two lanes (`pickup=`). Its verdict is
+what reached it, which its card does not count.
+_Avoid_: chained, linked lane
 
 **Connection**:
 What joins a **lane** to the lane it reads: each of its names' way from
 that lane's names (a strand: taken, read on the spine, written), the lane's
 rules where the strands meet, and the **reviewer**'s part in the mappings
-crossed. A move changes it.
+crossed. Picking a lane up, or moving one picked up, changes it.
 _Avoid_: link, edge, route (a translation's)

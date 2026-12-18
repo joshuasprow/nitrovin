@@ -278,3 +278,59 @@ Six partners squeezed a row of lanes at 1280 px until names broke mid-word
   to two lines with a "more".
 - **Considered:** shrinking the lanes to fit (names broke mid-word), and wrapping them in rows
   (a lane would no longer sit beside the one it reads).
+
+## Amendment (2026-12-18): every lane reads the yard's, and picking a lane up is the visitor's
+
+A hallway test with five first-time viewers found one confusion in all five
+([#487](https://github.com/joshuasprow/nitrovin/issues/487)): a partner's lane
+read only the lane before it, so a later partner lost what an earlier one does
+not carry (a grade, an interchange number), while its card and
+`/v1/acceptance` judged it straight from the yard's record. The same part read
+"Grade the part" in a lane and counted as ready on its card, and moving a lane
+changed a verdict. The chain rule, read lane by lane, is replaced.
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **Every partner's lane reads the yard's.** Its names are translations of the
+  yard's, and its readiness is the acceptance of the yard's row against its
+  profile: the row its card counts, so the lane's verdict is the card's and the
+  API's for that row. The lanes' order is display only. The yard's lane stands
+  first and is the one source; the section is "One part, in each partner's
+  words".
+- **Picking a lane up is the visitor's.** A partner's lane from the third place
+  on can read the lane before it instead (`pickup=`), to show how one
+  partner's words read into another's: a small link glyph in the gap before
+  the lane toggles it (`link=`, a redirect without a script), its name in
+  words ("demo-ymm-marketplace reads demo-aces-shaped"), no row of controls. A
+  lane picked up says so in its head, and is judged on what reached it, which
+  its card does not count.
+- **A pick is never confirmed.** A choice says what tells its options apart
+  (years, make and model or part type, and each qualifier, from the entries'
+  own mappings), or that nothing in its list does. A pick reads "Picked, not
+  confirmed" and changes no verdict of its own lane; when the lane is not
+  ready, the choice says whether the part is ready once its own record names
+  the right one, or that no pick makes it ready and why (a trim or engine only
+  a VIN's decode tells).
+- **One word a state:** Ready, After a fix, Can't tell yet, on lanes, cards,
+  their legend and a vehicle's page. "Ready once you pick" and "Needs trim or
+  engine" are gone, with the violet `--decode` tokens; a `no-decode` rule
+  needs the VIN. A reason code is shown only in a request popover.
+- **Terms.** The row field `side` is a part's **position**, as an ACES-shaped
+  partner says it; the seed's ACES-shaped profile asks for a position, and
+  its note, not its fix sentences, calls its price rules its own feed's, not
+  ACES fitment's, so its price fixes read as every partner's do.
+
+This replaces, above: "each partner's lane writes it in that partner's
+language, reading only the lane to its left"; the Why's "A part read lane by
+lane says what translation is … a fact a partner leaves out is gone for the
+lanes after it"; and the first amendment's "A lane moved first is the source"
+behaviour, which the landing no longer has.
+
+- **Removed:** a partner's lane as the source (typing a part in a partner's
+  words), the arrows drawn between lanes, the blue and violet states, and
+  reason codes on lanes and cards.
+- **Considered:** scoring the cards through the chain (a partner would be
+  graded on another partner's feed, and the count would change with the
+  order); a row of toggles under the lanes (the owner asked for one small,
+  visual control and no extra row); a pick that makes its lane ready, marked
+  (a blind pick still read as a match, and the lane would disagree with its
+  card).

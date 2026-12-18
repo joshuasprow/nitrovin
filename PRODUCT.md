@@ -23,7 +23,7 @@ Three audiences, in this order (ADR 0030).
   deep link one press away. Developers evaluating nitrovin are integrators.
 - **Counter staff,** through the yard's lane. Yard staff, and a
   catalog's author or receiver (ADR 0023), with one vehicle or one part in
-  front of them: typed into the first lane, a VIN or a part reads in every
+  front of them: typed into the yard's lane, a VIN or a part reads in every
   partner's words. The decode, the part types that fit and what is in
   stock are `/v1`'s and the command line's. They value density and speed
   over looks.
@@ -38,8 +38,8 @@ catalog, and looks up stock.
 
 **Inventory in, each partner's language out.** An owner's inventory goes in.
 Each partner's profile says what that partner speaks and requires, and
-acceptance judges every row against it. The page shows one part read lane
-by lane, each partner writing it in its own words, then how many parts are
+acceptance judges every row against it. The page shows one part in every
+partner's words, each partner's lane reading the yard's, then how many parts are
 ready to send to each partner, and what would make more of them ready,
 each fix with its parts (ADR 0031). The decoder is how a part's vehicle
 is read.
@@ -85,7 +85,7 @@ Success is:
   invites.
 - The browser surface is one page, `GET /` (`pkg/ui`): the landing. On an
   inventory, the Demo Yard, a stock source or a visitor's file, and a
-  partner's profile, it reads one part lane by lane, each partner's ready
+  partner's profile, it reads one part in every partner's words, each partner's ready
   count, and the inventory's vehicles (ADR 0031); with none, it says how
   to add one. The VIN plate, part-number mode, the inventory page and the
   Vocabularies dialog are gone (#456); their links move to the landing.

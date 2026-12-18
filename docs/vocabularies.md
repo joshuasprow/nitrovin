@@ -1407,7 +1407,8 @@ changed on disk since it was loaded: restart `serve` to publish the new
 one.
 
 **In a browser**: `serve`'s page, `/`, reads an inventory one part at a
-time, lane by lane, in each partner's language (ADR 0031). A VIN's names
+time in each partner's language, every partner's lane reading the yard's
+(ADR 0031). A VIN's names
 in every vocabulary loaded are `/v1/translate`'s; the page reads the
 vocabularies through a part's lanes. Older links to the VIN decoder
 (`/?from.vin=…`, `/?vin=…`, `/ui/decode`, `/ui/translate`) move to `/`
@@ -1724,7 +1725,7 @@ the yard's own and map to none:
 
 **On the page**, a server that loaded the seed (`serve --seed`, or the
 files on `--vocab`) opens `/` on the Demo Yard (ADR 0031): one of its
-parts read lane by lane, each partner's ready count over all of it, and
+parts in each partner's words, each partner's ready count over all of it, and
 its vehicles (`/?demo=demo-yard`), with JavaScript or without. It scores
 the 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
