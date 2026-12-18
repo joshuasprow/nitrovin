@@ -1,0 +1,2 @@
+{"format":1,"kind":"profile","name":"demo-aa-other-spine","version":"2026.12-demo","note":"demo: an invented receiver on another spine (its own part list, test only), keyed by its own codes","vehicles":{"name":"demo-interchange-vehicles","version":"2026.12-demo"},"parts":{"name":"demo-other-parts","version":"2026.12-demo"}}
+{"rule":"unmapped-part","field":"part_code","reason":"unmapped-part","fix":"Map the part code in demo-other-parts."}

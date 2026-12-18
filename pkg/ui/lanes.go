@@ -31,17 +31,25 @@ import (
 // One GET form carries it all, so it works without JavaScript: the order
 // (lanes), the leftmost lane's fields (f.<field>), each choice made
 // (pick.<lane>.<vocabulary>), what narrows a long choice
-// (filter.<lane>.<vocabulary>), and a move (move=<lane>:left, :right or
-// :<index>), which the move buttons submit and which answers with a
-// redirect to the moved chain. landing.js drags, moves, narrows as it is
-// typed and redraws the section in place from lanesPath.
+// (filter.<lane>.<vocabulary>), a move (move=<lane>:left, :right or
+// :<index>), a lane removed (drop=<lane>) and a lane added (add=<lane>),
+// which the lanes' buttons submit and which each answer with a redirect
+// to the changed chain. The order names the lanes shown: a partner it
+// does not name has no lane until it is added. landing.js drags, moves,
+// narrows as it is typed and redraws the section in place from
+// lanesPath.
 
 const (
-	lanesParam   = "lanes"
-	moveParam    = "move"
-	fieldPrefix  = "f."
-	pickPrefix   = "pick."
-	filterPrefix = "filter."
+	lanesParam = "lanes"
+	moveParam  = "move"
+	dropParam  = "drop"
+	addParam   = "add"
+	// defaultPartners is how many partners have a lane when the order
+	// names none: the yard's lane and this many after it.
+	defaultPartners = 3
+	fieldPrefix     = "f."
+	pickPrefix      = "pick."
+	filterPrefix    = "filter."
 	// choiceFilterAt is the most options a choice shows without a filter.
 	choiceFilterAt = 8
 	// yardLane is the inventory's own lane: the yard's words.
@@ -159,6 +167,34 @@ type laneVocab struct {
 	Name   string
 	Fields []string
 	Row    string
+	// Spine is the spine it maps onto: a part is translated into it only
+	// from a list on the same spine (ADR 0010).
+	Spine string
+}
+
+// partSpines are the spines lane s writes a part on: its part lists',
+// else the spine it names its parts on itself.
+func (s *laneSpec) partSpines() []string {
+	var out []string
+	for _, v := range s.Parts {
+		if v.Spine != "" && !slices.Contains(out, v.Spine) {
+			out = append(out, v.Spine)
+		}
+	}
+	if u := s.UnreadParts; len(out) == 0 && u != nil && u.Kind == "spine" {
+		out = append(out, u.Name)
+	}
+	return out
+}
+
+// partSpine is the spine lane s writes its part list name on, "" for none.
+func (s *laneSpec) partSpine(name string) string {
+	for _, v := range s.Parts {
+		if v.Name == name {
+			return v.Spine
+		}
+	}
+	return ""
 }
 
 // label is the vocabulary's entry in words: its fields'.
@@ -444,8 +480,15 @@ type lanesView struct {
 	Action string
 	Hidden []hiddenField
 	Lanes  []laneView
-	// Status says what the last move did, for the live region.
+	// Add are the partners with no lane, each a button that adds it.
+	Add []laneAdd
+	// Status says what the last move, removal or addition did, for the
+	// live region.
 	Status string
+	// All is every lane's id, comma-separated: those shown, in their
+	// order, then the rest in the default order. The cards and the
+	// vehicles' rows stand in it.
+	All string
 	// Href is the chain's own URL; Next, Mixed and Decode open another
 	// part: one ready everywhere, one ready for some partners only, and
 	// one a partner cannot judge without its trim or engine. Order is the
@@ -462,8 +505,10 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 	}
 	fields := map[string][]string{}
 	kinds := map[string]string{}
+	spines := map[string]string{}
 	for _, c := range cat {
 		kinds[c.Name] = c.Kind
+		spines[c.Name] = c.Spine
 		if c.Kind == string(vocab.KindVocabulary) {
 			fields[c.Name] = c.Fields
 		}
@@ -480,7 +525,7 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 	yard := &laneSpec{ID: yardLane, Name: "Your yard", Kind: "The stock you already have"}
 	for _, row := range laneParts {
 		if name := input.req.Vocabularies[row]; name != "" && len(fields[name]) == 1 {
-			yard.Parts = append(yard.Parts, laneVocab{Name: name, Fields: fields[name], Row: row})
+			yard.Parts = append(yard.Parts, laneVocab{Name: name, Fields: fields[name], Row: row, Spine: spines[name]})
 		}
 	}
 	if len(yard.Parts) == 0 {
@@ -494,7 +539,7 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 		kind, invented := partnerKind(p.Note)
 		s := &laneSpec{ID: p.Name, Name: p.Name, Kind: kind, Profile: true, Invented: invented}
 		if f := fields[p.Vocabularies.Parts.Name]; f != nil {
-			s.Parts = []laneVocab{{Name: p.Vocabularies.Parts.Name, Fields: f}}
+			s.Parts = []laneVocab{{Name: p.Vocabularies.Parts.Name, Fields: f, Spine: spines[p.Vocabularies.Parts.Name]}}
 		} else {
 			s.UnreadParts = unread(p.Vocabularies.Parts.Name)
 		}
@@ -510,23 +555,25 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 
 // defaultOrder is the yard, then the lanes that share a vocabulary with
 // it, so the part travels furthest before it changes language, then the
-// rest, each by name.
+// lanes that write their part on the yard's spine, so the chain never
+// breaks on a spine no list bridges, then the rest, each by name.
 func defaultOrder(specs []*laneSpec) []string {
 	yard := specs[0]
-	shares := func(s *laneSpec) bool {
-		return slices.ContainsFunc(s.Parts, func(v laneVocab) bool {
+	yardSpines := yard.partSpines()
+	tier := func(s *laneSpec) int {
+		switch {
+		case slices.ContainsFunc(s.Parts, func(v laneVocab) bool {
 			return slices.ContainsFunc(yard.Parts, func(y laneVocab) bool { return y.Name == v.Name })
-		})
+		}):
+			return 0
+		case slices.ContainsFunc(s.partSpines(), func(sp string) bool { return slices.Contains(yardSpines, sp) }):
+			return 1
+		}
+		return 2
 	}
 	rest := slices.Clone(specs[1:])
 	slices.SortStableFunc(rest, func(a, b *laneSpec) int {
-		if sa, sb := shares(a), shares(b); sa != sb {
-			if sa {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(a.ID, b.ID)
+		return cmp.Or(cmp.Compare(tier(a), tier(b)), strings.Compare(a.ID, b.ID))
 	})
 	out := []string{yard.ID}
 	for _, s := range rest {
@@ -535,8 +582,15 @@ func defaultOrder(specs []*laneSpec) []string {
 	return out
 }
 
-// laneOrder is the order s names, lanes it does not name after it in the
-// default order, unknown and repeated names dropped.
+// laneAdd is a partner with no lane: the button that adds one.
+type laneAdd struct {
+	ID, Name, Kind string
+}
+
+// laneOrder is the lanes shown: those s names, in its order, unknown and
+// repeated names dropped, and the yard's after them when s leaves it out;
+// for an s that names none, the yard's and the first defaultPartners
+// partners of the default order.
 func laneOrder(s string, specs []*laneSpec) []string {
 	var out []string
 	for id := range strings.SplitSeq(s, ",") {
@@ -545,12 +599,45 @@ func laneOrder(s string, specs []*laneSpec) []string {
 			out = append(out, id)
 		}
 	}
+	if len(out) == 0 {
+		d := defaultOrder(specs)
+		return d[:min(len(d), 1+defaultPartners)]
+	}
+	if !slices.Contains(out, yardLane) {
+		out = append(out, yardLane)
+	}
+	return out
+}
+
+// allOrder is shown, then every lane it leaves out, in the default order.
+func allOrder(shown []string, specs []*laneSpec) []string {
+	out := slices.Clone(shown)
 	for _, id := range defaultOrder(specs) {
 		if !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}
 	return out
+}
+
+// dropped is order without the partner's lane id; ok is false for an id
+// that names no partner's lane shown. The yard's lane stays.
+func dropped(order []string, id string) ([]string, bool) {
+	i := slices.Index(order, id)
+	if i < 0 || id == yardLane {
+		return order, false
+	}
+	return slices.Delete(slices.Clone(order), i, i+1), true
+}
+
+// added is order with the lane id last; ok is false for an id that names
+// no lane or a lane shown already, which stays where it is, so nothing is
+// said to have changed.
+func added(order []string, id string, specs map[string]*laneSpec) ([]string, bool) {
+	if specs[id] == nil || slices.Contains(order, id) {
+		return order, false
+	}
+	return append(slices.Clone(order), id), true
 }
 
 // moved is order with the move m applied (<lane>:left, :right or :<index
@@ -744,19 +831,39 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		src = laneHeld{facts: map[string]string{}}
 	}
 
-	if m := q.Get(moveParam); m != "" {
-		order, id, ok := moved(c.order, m)
+	// A move, a lane removed or a lane added answers with the changed
+	// chain's URL, which says what changed.
+	var order []string
+	var id, said string
+	var ok bool
+	switch {
+	case q.Get(moveParam) != "":
+		order, id, ok = moved(c.order, q.Get(moveParam))
+		said = "moved"
+	case q.Get(dropParam) != "":
+		id = q.Get(dropParam)
+		order, ok = dropped(c.order, id)
+		said = "dropped"
+	case q.Get(addParam) != "":
+		id = q.Get(addParam)
+		order, ok = added(c.order, id, c.specs)
+		said = "added"
+	}
+	if said != "" {
 		if ok && order[0] != c.order[0] {
-			// The new leftmost lane holds what it laneHeld in the chain before.
+			// The new leftmost lane holds what it held in the chain before.
 			runs, err := h.runLanes(r.Context(), c, src)
 			if err != nil {
 				return nil, "", err
 			}
 			src = runs[slices.Index(c.order, order[0])].out
 		}
+		if !ok {
+			id = ""
+		}
 		c.order = order
 		u := c.query(input, src)
-		u.Set("moved", id)
+		u.Set(said, id)
 		return nil, base + "?" + u.Encode() + "#part", nil
 	}
 
@@ -764,7 +871,12 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	if err != nil {
 		return nil, "", err
 	}
-	lv = &lanesView{Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ",")}
+	all := allOrder(c.order, list)
+	lv = &lanesView{Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
+	for _, id := range all[len(c.order):] {
+		s := c.specs[id]
+		lv.Add = append(lv.Add, laneAdd{ID: s.ID, Name: s.Name, Kind: s.Kind})
+	}
 	for k, v := range input.query {
 		lv.Hidden = append(lv.Hidden, hiddenField{k, v[0]})
 	}
@@ -784,10 +896,17 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		v.Invented = v.Invented && mixed
 		lv.Lanes = append(lv.Lanes, v)
 	}
-	if id := q.Get("moved"); id != "" {
+	if id := q.Get("dropped"); c.specs[id] != nil && !slices.Contains(c.order, id) {
+		n := len(c.order) - 1
+		lv.Status = fmt.Sprintf("%s is removed: %d partner lanes show, %d to add.", c.specs[id].Name, n, len(lv.Add))
+	}
+	if id := cmp.Or(q.Get("moved"), q.Get("added")); id != "" {
 		if i := slices.Index(c.order, id); i >= 0 {
 			s := c.specs[id]
 			lv.Status = fmt.Sprintf("%s is lane %d of %d", s.Name, i+1, len(c.order))
+			if q.Get("added") == id {
+				lv.Status = fmt.Sprintf("%s is added: lane %d of %d", s.Name, i+1, len(c.order))
+			}
 			if i == 0 {
 				lv.Status += ", the source: type or paste the part into it."
 			} else {
@@ -982,11 +1101,24 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 
 	// Its part, in each part vocabulary it speaks.
 	for _, t := range s.Parts {
+		// Only a part on t's own spine translates into it: a request
+		// across spines is refused (ADR 0010), so none is sent.
 		var froms []fromName
+		var across []string
 		for _, e := range in.parts {
+			sp := left.spec.partSpine(e.Vocab)
+			if t.Spine != "" && sp != "" && sp != t.Spine {
+				if !slices.Contains(across, sp) {
+					across = append(across, sp)
+				}
+				continue
+			}
 			froms = append(froms, fromName{q: entryQuery(e.Vocab, e.Entry, t.Name), what: c.entryWords(left.spec, e)})
 		}
 		slot, got, isOpen, steps := h.slot(c, s, t, "part", in.part(t.Name), froms)
+		if slot.Gap != "" && len(froms) == 0 && len(across) > 0 {
+			slot.Why = left.spec.Name + " writes it on " + strings.Join(across, " and ") + "; " + t.Name + " maps onto " + t.Spine + ", and no list bridges them"
+		}
 		if slot.Gap != "" {
 			slot.Why = cmp.Or(slot.Why, whyGap(left, "part"))
 		}
@@ -1002,7 +1134,12 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 
 	partAt := -1
 	if s.UnreadParts != nil {
-		v.Slots = append(v.Slots, unreadSlot(s, s.UnreadParts, "part"))
+		slot := unreadSlot(s, s.UnreadParts, "part")
+		if len(in.parts) == 0 && s.UnreadParts.Name != "" {
+			// Nothing reached it: say why, not what its list lacks.
+			slot.Gap, slot.Why = "Not reached", whyGap(left, "part")
+		}
+		v.Slots = append(v.Slots, slot)
 		partAt = len(v.Slots) - 1
 	}
 	run.gaps["part"] = s.UnreadParts == nil && len(run.out.parts) == 0 && !run.waits["part"]

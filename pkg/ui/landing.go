@@ -49,7 +49,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -360,9 +360,13 @@ func agoText(d time.Duration) string {
 // partnerCard is one partner's readiness over the whole inventory; a
 // Placeholder holds only its partner, for a stock source not scored.
 type partnerCard struct {
-	ID, Name, Kind   string
-	Invented         bool
-	Placeholder      bool
+	ID, Name, Kind string
+	Invented       bool
+	Placeholder    bool
+	// Show is the lanes with this partner's added, its "Show in lanes",
+	// hidden while Shown, the partner having a lane.
+	Show             string
+	Shown            bool
 	Ready, Total     string
 	Held, Unknown    string
 	UnknownN         int
@@ -715,7 +719,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if err != nil {
 			return view{}, err
 		}
-		set.order = laneOrder(q.Get(lanesParam), specs)
+		set.order = allOrder(laneOrder(q.Get(lanesParam), specs), specs)
 		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 			return view{}, err
 		}
@@ -724,7 +728,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if err != nil {
 			return view{}, err
 		}
-		set.order = laneOrder(q.Get(lanesParam), specs)
+		set.order = allOrder(laneOrder(q.Get(lanesParam), specs), specs)
 		if len(set.groups) > 0 {
 			if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 				return view{}, err
@@ -752,13 +756,19 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	}
 	lv.Lanes = lanes
 	order := url.Values{lanesParam: {lanes.Order}}
-	// The cards stand in the lanes' order, so a partner sits in the same
-	// place in both; landing.js keeps them in step with a move. Their ids
-	// stay the profiles' (p0, p1, …), so a fix list's fragment holds.
-	ids := strings.Split(lanes.Order, ",")
+	// The cards stand in the lanes' order, those with no lane after, so
+	// a partner sits in the same place in both; landing.js keeps them in
+	// step with a move. Their ids stay the profiles' (p0, p1, …), so a fix
+	// list's fragment holds. Each card's Show in lanes adds its lane.
+	ids := strings.Split(lanes.All, ",")
 	slices.SortStableFunc(lv.Cards, func(a, b partnerCard) int {
 		return cmp.Compare(slices.Index(ids, a.Name), slices.Index(ids, b.Name))
 	})
+	shown := strings.Split(lanes.Order, ",")
+	for i := range lv.Cards {
+		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
+		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
+	}
 	// Each fix's example parts open in the lanes' order, as another part
 	// does; landing.js keeps them in step with a move.
 	for i := range lv.Cards {
@@ -1069,8 +1079,21 @@ func partnerKind(note string) (string, bool) {
 	for _, p := range []string{"an invented ", "a ", "an "} {
 		s = strings.TrimPrefix(s, p)
 	}
-	if i := strings.IndexAny(s, ";,"); i >= 0 {
-		s = s[:i]
+	// The kind ends at the first comma or semicolon outside brackets.
+	depth := 0
+cut:
+	for i, r := range s {
+		switch r {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth = max(0, depth-1)
+		case ';', ',':
+			if depth == 0 {
+				s = s[:i]
+				break cut
+			}
+		}
 	}
 	if s == "" {
 		return "", invented

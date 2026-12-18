@@ -255,3 +255,25 @@ landing found the same fact said two to nine times, and prose where a mark would
   and its age counts up from the server's measure, not the visitor's clock. A stock source's
   vehicle card holds its own request's commands (it has no page). A part ready for every partner
   opens to each partner's name for it. A link inside a popover to a place on the page closes it.
+
+## Amendment (2026-12-18): the order names the lanes shown, and many partners scroll
+
+Six partners squeezed a row of lanes at 1280 px until names broke mid-word
+([#468](https://github.com/joshuasprow/nitrovin/issues/468)).
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **The order is the lanes shown.** `lanes=` names the lanes that have one; a partner it leaves
+  out has none until added. With none named, the yard's lane and three partners show. A lane is
+  removed (`drop=`) and added (`add=`) by buttons of the lanes' GET form, each a redirect to the
+  changed chain and a step Back undoes; a partner card's "Show in lanes" adds its lane. Every
+  card still shows.
+- **The default order follows the spine.** After the lanes sharing a list with the yard come
+  those on the yard's part spine, then the rest, so a default chain never breaks at a spine no
+  list bridges. A lane never sends a translation across spines (ADR 0010): its slot says in
+  words which spines the part and the list are on.
+- **Width.** From 64 rem a lane is at least as wide as its foot on one row (about 15 rem; its API call a 44 px `{ }` mark), and more than the row holds scroll
+  sideways in a focusable region, snapping, the side with more faded; a lane dragged near the
+  row's edge scrolls it. A name breaks only at its own hyphens; a long description is clamped
+  to two lines with a "more".
+- **Considered:** shrinking the lanes to fit (names broke mid-word), and wrapping them in rows
+  (a lane would no longer sit beside the one it reads).

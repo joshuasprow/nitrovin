@@ -17,6 +17,12 @@
 //   Back from an example part opens it again where it was;
 // - a lane drags by its grip, with the pointer or a finger; the move
 //   buttons stay the keyboard's way, and every move is announced;
+// - a lane's remove button, a partner in Add a partner, and a partner
+//   card's Show in lanes redraw in place too, each a step of its own,
+//   announced;
+// - from 64 rem the lanes scroll sideways: the side with more is faded,
+//   and a lane dragged near the row's edge scrolls the row;
+// - a long description's more shows the rest of it;
 // - a move, by its buttons, a drag or Back, slides each lane from its
 //   old place to its new one (at most 0.35 s, none under reduced motion);
 // - a long choice's filter narrows its options as it is typed, as the
@@ -209,9 +215,70 @@ document.addEventListener("click", (e) => {
     }
   }
 
-  // draw swaps the form in, keeping what is being typed and where focus
-  // was, and announces a move or a change of readiness; a move's lanes
-  // slide to their new places.
+  // fades marks the sides of the lanes' scroller that have more lanes
+  // beyond them, which the stylesheet fades, and makes it a region the
+  // keyboard reaches only while it scrolls: in a row (from 64 rem, as
+  // the stylesheet lays it out) holding more lanes than it shows. The
+  // page as served keeps it a region, for a row without the script.
+  const ROW = matchMedia("(min-width: 64rem)");
+  function fades(sc) {
+    if (!sc) return;
+    const more = sc.scrollWidth - sc.clientWidth;
+    sc.classList.toggle("more-l", more > 1 && sc.scrollLeft > 1);
+    sc.classList.toggle("more-r", more > 1 && sc.scrollLeft < more - 1);
+    if (ROW.matches && more > 1) {
+      sc.setAttribute("role", "region");
+      sc.setAttribute("aria-label", sc.dataset.label);
+      sc.tabIndex = 0;
+    } else {
+      sc.removeAttribute("role");
+      sc.removeAttribute("aria-label");
+      sc.removeAttribute("tabindex");
+    }
+  }
+  section.addEventListener("scroll", (e) => {
+    if (e.target.matches && e.target.matches("[data-scroll]")) fades(e.target);
+  }, { capture: true, passive: true });
+  addEventListener("resize", () => fades(section.querySelector("[data-scroll]")), { passive: true });
+  ROW.addEventListener("change", () => fades(section.querySelector("[data-scroll]")));
+  fades(section.querySelector("[data-scroll]"));
+
+  // A control focused in the scroller is scrolled clear of the faded
+  // band at either edge (BAND, the stylesheet's 4rem fade), which the
+  // browser alone would leave it under, or past. It waits a frame, for
+  // the browser's own scroll to the focus.
+  const BAND = 64;
+  section.addEventListener("focusin", (e) => {
+    const sc = e.target.closest && e.target.closest("[data-scroll]");
+    if (!sc || e.target === sc) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== e.target || sc.scrollWidth - sc.clientWidth <= 1) return;
+      const b = sc.getBoundingClientRect();
+      const r = e.target.getBoundingClientRect();
+      let by = 0;
+      if (r.left < b.left + BAND) by = r.left - (b.left + BAND);
+      else if (r.right > b.right - BAND) by = Math.min(r.right - (b.right - BAND), r.left - (b.left + BAND));
+      // Short of the row's start or end there is no band to clear.
+      by = Math.max(-sc.scrollLeft, Math.min(sc.scrollWidth - sc.clientWidth - sc.scrollLeft, by));
+      if (Math.abs(by) < 1) return;
+      sc.scrollBy({ left: by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+  });
+
+  // A long description's more opens the rest of it, and less closes it.
+  section.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-kind-more]");
+    if (!b) return;
+    const open = b.getAttribute("aria-expanded") !== "true";
+    b.closest(".lane").classList.toggle("kind-open", open);
+    b.setAttribute("aria-expanded", String(open));
+    b.firstChild.textContent = open ? "less" : "more";
+  });
+
+  // draw swaps the form in, keeping what is being typed, where focus
+  // was, how far the lanes are scrolled and each description opened, and
+  // announces a move or a change of readiness; a move's lanes slide to
+  // their new places.
   function draw(html, restore, how, slide) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const next = doc.querySelector("form[data-lanes]");
@@ -222,8 +289,17 @@ document.addEventListener("click", (e) => {
     const typing = active && old.contains(active) && active.matches('input[name^="f."]') ? active : null;
     const caret = typing ? [typing.value, typing.selectionStart, typing.selectionEnd] : null;
     const opened = [...old.querySelectorAll("details[open]")].map((d) => d.closest(".lane").dataset.lane + "\u0000" + d.querySelector("input").name);
+    const kinds = [...old.querySelectorAll(".lane.kind-open")].map((l) => l.dataset.lane);
+    const scrolled = old.querySelector("[data-scroll]").scrollLeft;
     old.replaceWith(document.adoptNode(next));
     const f = form();
+    const sc = f.querySelector("[data-scroll]");
+    sc.scrollLeft = scrolled;
+    fades(sc);
+    for (const id of kinds) {
+      const b = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"] [data-kind-more]');
+      if (b) b.click();
+    }
     for (const key of opened) {
       const [lane, name] = key.split("\u0000");
       const d = f.querySelector('.lane[data-lane="' + CSS.escape(lane) + '"] input[name="' + CSS.escape(name) + '"]');
@@ -253,17 +329,26 @@ document.addEventListener("click", (e) => {
     // Another part opens in the same order: the links under the lanes and
     // each fix's example parts.
     const order = f.querySelector('input[name="lanes"]');
-    // The partner cards stand in the lanes' order.
+    // The partner cards stand in the lanes' order, those with no lane
+    // after; each one's Show in lanes adds its lane to these.
+    const all = (f.dataset.all || "").split(",");
     const cards = document.querySelector(".cards");
     if (cards && order) {
-      const at = order.value.split(",");
-      const sorted = [...cards.children].sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
+      const sorted = [...cards.children].sort((a, b) => all.indexOf(a.dataset.partner) - all.indexOf(b.dataset.partner));
       if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
+    }
+    // A partner with a lane has no Show in lanes.
+    const shown = order ? order.value.split(",") : [];
+    for (const a of document.querySelectorAll("a[data-add]")) {
+      const u = new URL(f.dataset.href, location.href);
+      u.searchParams.set("add", a.dataset.add);
+      a.href = u.pathname + u.search + "#part";
+      a.hidden = shown.includes(a.dataset.add);
     }
     // Each vehicle card's rows, and their key, stand in the lanes' order,
     // numbered as the lanes are.
     if (order) {
-      const at = order.value.split(",");
+      const at = all;
       for (const list of document.querySelectorAll(".dotrows, .dot-key")) {
         const rows = [...list.children].filter((c) => c.dataset.partner);
         rows.sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
@@ -420,6 +505,41 @@ document.addEventListener("click", (e) => {
     update(params(), backTo(e.target.name), "push");
   });
 
+  // dropTo is the focus after a lane was removed from place i: the remove
+  // button of the lane now there, else of the one before, else the first
+  // partner to add.
+  function dropTo(i) {
+    return (f) => {
+      const lanes = [...f.querySelectorAll(".lane[data-lane]")];
+      const lane = lanes[Math.min(i, lanes.length - 1)];
+      const target = (lane && lane.querySelector('button[name="drop"]')) || f.querySelector('button[name="add"]');
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+  }
+
+  // addTo is the focus after lane id was added: its remove button.
+  function addTo(id) {
+    return (f) => {
+      const lane = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"]');
+      const target = lane && lane.querySelector('button[name="drop"]');
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      lane.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    };
+  }
+
+  // A partner card's Show in lanes adds its lane in place.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-add]");
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    clearTimeout(timer);
+    update(params(null, { add: a.dataset.add }), addTo(a.dataset.add), "push", true);
+  });
+
   section.addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(timer);
@@ -427,6 +547,15 @@ document.addEventListener("click", (e) => {
     if (b && b.name === "move") {
       const [id, dir] = b.value.split(/:(?=[^:]*$)/);
       update(params(b), moveTo(id, dir), "push", true);
+      return;
+    }
+    if (b && b.name === "drop") {
+      const at = [...form().querySelectorAll(".lane[data-lane]")].findIndex((l) => l.dataset.lane === b.value);
+      update(params(b), dropTo(at), "push", true);
+      return;
+    }
+    if (b && b.name === "add") {
+      update(params(b), addTo(b.value), "push", true);
       return;
     }
     // A pick sent from its choice, by its button or Enter on an option,
@@ -448,13 +577,17 @@ document.addEventListener("click", (e) => {
   // for it, each by the dragged lane's own size, and letting go moves it
   // there. Stacked, the lanes are taller than a phone's screen: held near
   // the screen's top or bottom edge, the page scrolls, the lane with it,
-  // and where it would land is worked out again at each step.
+  // and where it would land is worked out again at each step. In a row
+  // wider than the screen, held near the row's left or right edge, the
+  // row scrolls the same way.
   section.addEventListener("pointerdown", (e) => {
     const grip = e.target.closest(".grip");
     if (!grip || e.button !== 0 || section.hasAttribute("aria-busy")) return;
     const lane = grip.closest(".lane");
     const row = lane.parentElement;
-    const lanes = [...row.children];
+    const lanes = [...row.children].filter((l) => l.matches(".lane[data-lane]"));
+    const sc = row.closest("[data-scroll]");
+    const sx0 = sc.scrollLeft;
     const from = lanes.indexOf(lane);
     if (lanes.length < 2) return;
     e.preventDefault();
@@ -470,10 +603,14 @@ document.addEventListener("click", (e) => {
     const down = rects.every((r) => Math.abs(r.x - rects[0].x) < 1);
     const gap = parseFloat(getComputedStyle(row)[across ? "columnGap" : "rowGap"]) || 0;
     const me = rects[from];
-    // The lane stays within the list: the list's box, on the page.
-    const box = row.getBoundingClientRect();
-    const lo = { x: box.left + x0 - me.x, y: box.top + y0 - me.y };
-    const hi = { x: box.right + x0 - me.x - me.w, y: box.bottom + y0 - me.y - me.h };
+    // The lane stays among the lanes: their box, on the page, as the row
+    // stood when the drag began.
+    const box = {
+      left: Math.min(...rects.map((r) => r.x)), top: Math.min(...rects.map((r) => r.y)),
+      right: Math.max(...rects.map((r) => r.x + r.w)), bottom: Math.max(...rects.map((r) => r.y + r.h)),
+    };
+    const lo = { x: box.left - me.x, y: box.top - me.y };
+    const hi = { x: box.right - me.x - me.w, y: box.bottom - me.y - me.h };
     const size = across ? me.w + gap : me.h + gap;
     const start = { x: e.clientX + scrollX, y: e.clientY + scrollY };
     const place = (el, dx, dy) => {
@@ -484,12 +621,24 @@ document.addEventListener("click", (e) => {
     row.classList.add("sorting");
 
     // last is where the pointer is; edge scrolls the page while it is
-    // held within EDGE of the screen's top or bottom.
+    // held within EDGE of the screen's top or bottom, or the row while it
+    // is held within EDGE of the row's left or right.
     const EDGE = 64;
     let last = e;
     let frame = 0;
     const edge = () => {
       frame = 0;
+      if (across) {
+        const b = sc.getBoundingClientRect();
+        const x = last.clientX;
+        const bx = x < b.left + EDGE ? -(b.left + EDGE - x) / 3 : x > b.right - EDGE ? (x - b.right + EDGE) / 3 : 0;
+        if (!bx) return;
+        // At the row's far end there is nowhere to go: no more scroll.
+        if (bx > 0 ? sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1 : sc.scrollLeft <= 0) return;
+        sc.scrollLeft += Math.max(-24, Math.min(24, bx));
+        onMove(last);
+        return;
+      }
       const y = last.clientY;
       const by = y < EDGE ? -(EDGE - y) / 3 : y > innerHeight - EDGE ? (y - innerHeight + EDGE) / 3 : 0;
       if (!by) return;
@@ -501,8 +650,10 @@ document.addEventListener("click", (e) => {
     };
     const onMove = (ev) => {
       last = ev;
-      if (!across && !frame) frame = requestAnimationFrame(edge);
-      let dx = ev.clientX + scrollX - start.x;
+      if (!frame) frame = requestAnimationFrame(edge);
+      // The row's own scroll since the drag began moves the lanes under
+      // the pointer: the lane is carried that much further.
+      let dx = ev.clientX + scrollX - start.x + sc.scrollLeft - sx0;
       let dy = ev.clientY + scrollY - start.y;
       dx = across || !down ? Math.max(lo.x, Math.min(hi.x, dx)) : 0;
       dy = across ? 0 : Math.max(lo.y, Math.min(hi.y, dy));

@@ -1016,3 +1016,123 @@ func TestLandingInventedMixed(t *testing.T) {
 		t.Error("real and invented partners mixed: the intro says every partner is invented")
 	}
 }
+
+// manyServer is seedServer with three more partners copied from the
+// seed's, and one on a second part spine: seven partners.
+func manyServer(t *testing.T, d *nitrovin.Decoder) *Handler {
+	t.Helper()
+	files, err := vocab.Open(demoDir, seedDir, filepath.Join("testdata", "partners"), filepath.Join("testdata", "otherspine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(f *vocab.File) bool { return f.Kind == vocab.KindCatalog || f.Kind == vocab.KindStock })
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	return New(served{tr}, log.New(io.Discard, "", 0))
+}
+
+// TestLandingLanesShown (#468): the order names the lanes shown. With
+// none named, the yard's lane and three partners show, those on the
+// yard's spine first; the rest wait in Add a partner, and every card
+// still shows, with Show in lanes. A lane removed and one added are each
+// a redirect to the changed chain, said in the live region.
+func TestLandingLanesShown(t *testing.T) {
+	d := embedded(t)
+	h := manyServer(t, d)
+	body := get(t, h, "/")
+	if got, want := laneOrderOf(body), []string{"yard", "demo-interchange", "demo-salvage-exchange", "demo-aces-shaped"}; !slices.Equal(got, want) {
+		t.Fatalf("the default lanes: %q; want %q", got, want)
+	}
+	var adds []string
+	for _, m := range regexp.MustCompile(`<button type="submit" class="add-btn" name="add" value="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+		adds = append(adds, m[1])
+	}
+	if want := []string{"demo-regional-parts-locator", "demo-ymm-marketplace", "demo-ymm-wholesale", "demo-aa-other-spine"}; !slices.Equal(adds, want) {
+		t.Errorf("Add a partner: %q; want %q", adds, want)
+	}
+	if !strings.Contains(body, `Add a partner <span class="n-badge">4<span class="vh"> not shown</span></span>`) {
+		t.Error("Add a partner does not count the partners not shown")
+	}
+	if n := strings.Count(body, `class="show-lane"`); n != 7 {
+		t.Errorf("%d cards with Show in lanes; want all 7", n)
+	}
+	if !strings.Contains(body, `data-add="demo-interchange" hidden>`) || !strings.Contains(body, `data-add="demo-ymm-marketplace">`) {
+		t.Error("Show in lanes is not hidden for a partner with a lane alone")
+	}
+	if l := laneOf(body, "demo-salvage-exchange"); !strings.Contains(l, `<p class="kind is-long" id="lane2-kind">`) || !strings.Contains(l, `aria-expanded="false" aria-controls="lane2-kind" data-kind-more>more`) {
+		t.Error("a long description is not clamped with its more")
+	}
+	if !strings.Contains(laneOf(body, "demo-interchange"), `<button type="button" class="api-btn icon" popovertarget="api-lane1" title="API call for demo-interchange"><span class="vh">API call for demo-interchange</span></button>`) {
+		t.Error("a lane's API call is not its mark alone, named in hidden words and its title")
+	}
+	if strings.Contains(body, `name="drop" value="yard"`) {
+		t.Error("the yard's lane can be removed")
+	}
+
+	chain := hrefOf(body, "Another part")
+	u, err := url.Parse(chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set(dropParam, "demo-salvage-exchange")
+	status, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
+	loc := hdr.Get("Location")
+	if status != http.StatusSeeOther || !strings.Contains(loc, "lanes=yard%2Cdemo-interchange%2Cdemo-aces-shaped#part") {
+		t.Fatalf("Remove: %d to %s", status, loc)
+	}
+	removed := get(t, h, loc)
+	if !strings.Contains(removed, `data-live>demo-salvage-exchange is removed: 2 partner lanes show, 5 to add.</p>`) {
+		t.Error("the removal is not said in the live region")
+	}
+	q.Del(dropParam)
+	// Adding a lane shown already changes nothing, and says nothing.
+	q.Set(addParam, "demo-interchange")
+	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	same := get(t, h, hdr.Get("Location"))
+	if got := laneOrderOf(same); !slices.Equal(got, laneOrderOf(body)) || strings.Contains(same, " is added") {
+		t.Errorf("adding a lane shown already: %q, or it is said to be added", got)
+	}
+	q.Set(addParam, "demo-ymm-wholesale")
+	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	added := get(t, h, hdr.Get("Location"))
+	if got := laneOrderOf(added); got[len(got)-1] != "demo-ymm-wholesale" || len(got) != 5 {
+		t.Errorf("after Add: %q", got)
+	}
+	if !strings.Contains(added, `data-live>demo-ymm-wholesale is added: lane 5 of 5, reading demo-aces-shaped.</p>`) {
+		t.Error("the addition is not said in the live region")
+	}
+
+	// A lane on another spine: no translation is asked across spines, and
+	// the gap says why in words.
+	other := get(t, h, "/?demo=demo-yard&row=1&lanes=yard,demo-aa-other-spine,demo-interchange")
+	lane := laneOf(other, "demo-aa-other-spine")
+	if !strings.Contains(lane, "Your yard writes it on demo-part-types; demo-other-parts maps onto demo-other-part-types, and no list bridges them") {
+		t.Errorf("the lane on another spine\n%s", lane)
+	}
+	if strings.Contains(other, "to=demo-other-parts") || strings.Contains(lane, "crosses exactly one spine") {
+		t.Error("a lane asks a translation across spines")
+	}
+	if !strings.Contains(lane, `<p class="kind" id="lane1-kind">Receiver on another spine (its own part list, test only)</p>`) {
+		t.Errorf("the description is cut inside its brackets\n%s", lane[:min(len(lane), 1500)])
+	}
+}
+
+// TestDefaultOrderSpines (#468): after the lanes sharing a list with the
+// yard come those on the yard's spine, whichever spine that is.
+func TestDefaultOrderSpines(t *testing.T) {
+	a := func(id, list, spine string) *laneSpec {
+		return &laneSpec{ID: id, Profile: true, Parts: []laneVocab{{Name: list, Spine: spine}}}
+	}
+	specs := []*laneSpec{
+		{ID: yardLane, Parts: []laneVocab{{Name: "other-codes", Spine: "other"}}},
+		a("aa-demo", "demo-list", "demo"), a("bb-other", "b-list", "other"), a("cc-other", "other-codes", "other"),
+		{ID: "ab-spine", Profile: true, UnreadParts: &unreadFile{Name: "other", Kind: "spine"}},
+	}
+	if got, want := defaultOrder(specs), []string{"yard", "cc-other", "ab-spine", "bb-other", "aa-demo"}; !slices.Equal(got, want) {
+		t.Errorf("a yard on another spine: %q; want %q", got, want)
+	}
+}
