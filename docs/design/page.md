@@ -48,7 +48,7 @@ look, ADR 0027's, is described in
   the browser at each load. A stock source, which may be a live
   connector, is never scored on a visit: its landing is the lanes, and
   **Score it** (`score=1`) scores it whole, in one pass, saying how long
-  that took and when (10,000 parts in about 0.15 s, 50,000 in about 0.75 s,
+  that took and when (10,000 parts in about 0.2 s, 50,000 in about 1 s,
   on a laptop). Its parts open in the lanes by their fields (`f.`), never
   by a row. A lane's field, a pick or a filter longer than 256 bytes is
   refused (400).
