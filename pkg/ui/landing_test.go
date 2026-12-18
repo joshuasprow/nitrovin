@@ -498,7 +498,7 @@ func TestLandingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time> · 1.2 s</p>`
+	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago data-age-ms="0"><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time><span class="stale-t" hidden>, may have changed</span></span> · 1.2 s</p>`
 	if !strings.Contains(body, took) {
 		t.Errorf("the scored source does not say how long it took:\n%s", body)
 	}
@@ -507,14 +507,18 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("a link carries the score on: %s", m[1])
 		}
 	}
-	// A card's figure links its request: its vehicle's rows, through the
-	// source's vocabularies; the commands are Developers', once.
+	// A card's figure is its own vehicle's request, which it links and
+	// whose commands it holds: they fetch that request, the vehicle's
+	// rows through the source's vocabularies, never the whole source's.
 	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
-	cards := body[strings.Index(body, `<section class="ready"`):strings.Index(body, `<footer class="foot">`)]
-	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || strings.Contains(cards, "curl -s ") {
-		t.Errorf("the vehicle cards' requests: %d served, inline %v, commands in a card %v; want served, never inline, the commands Developers' alone", len(bodies), strings.Contains(body, `with this body:`), strings.Contains(cards, "curl -s "))
+	fetched := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(body), -1)
+	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(fetched) != 2*len(bodies) {
+		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d commands fetch them; want served, never inline, two commands each", len(bodies), strings.Contains(body, `with this body:`), len(fetched))
 	} else {
 		target := html.UnescapeString(bodies[0][1])
+		if got := strings.TrimPrefix(strings.Trim(fetched[0][1], "'"), "http://example.com"); got != target {
+			t.Errorf("a card's commands fetch %s; want its own request, %s", got, target)
+		}
 		var req struct{ Rows []map[string]any }
 		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
 			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
@@ -563,7 +567,7 @@ func TestLandingSource(t *testing.T) {
 	}
 	// Ten minutes on, the score kept says the source may have changed.
 	h.clock = func() time.Time { return time.Date(2026, 12, 17, 14, 13, 30, 0, time.UTC) }
-	if page := get(t, h, "/?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago, may have changed</span>`) {
+	if page := get(t, h, "/?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago</span>`) || !strings.Contains(page, `<span class="stale-t">, may have changed</span>`) {
 		t.Error("a score 11 minutes old does not say the source may have changed")
 	}
 }
@@ -649,10 +653,17 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("after a move, a card's first row: %q; want the marketplace's, lane 2", m)
 	}
 
-	// A part ready for every partner is one cell; every other cell links
-	// to its fix's number in the list below.
-	if n := strings.Count(page, `<td class="cell accepted all" colspan="3">`); n != strings.Count(page, `<span class="vh">: `+strings.Join([]string{a.Profiles[0].Name, a.Profiles[1].Name, a.Profiles[2].Name}, ", ")+`</span></td>`) {
-		t.Errorf("%s: %d parts ready for all, not each naming its partners", href, n)
+	// A part ready for every partner is one cell, which opens to each
+	// partner's name for it and its request; every other cell links to
+	// its fix's number in the list below.
+	all := strings.Count(page, `<td class="cell accepted all" colspan="3"><details class="names"><summary>`)
+	if n := strings.Count(page, `<span class="vh">: `+strings.Join([]string{a.Profiles[0].Name, a.Profiles[1].Name, a.Profiles[2].Name}, ", ")+`</span></summary>`); all == 0 || n != all {
+		t.Errorf("%s: %d parts ready for all, %d naming their partners", href, all, n)
+	}
+	for _, p := range a.Profiles {
+		if n := strings.Count(page, `<li><span class="pname">`+p.Name+`</span> <button type="button" class="verdict" popovertarget="`); n != all {
+			t.Errorf("%s: %d parts ready for all say %s's name for them; want %d", href, n, p.Name, all)
+		}
 	}
 	for _, m := range regexp.MustCompile(`<a class="fixref" href="#(fix-\d+)">`).FindAllStringSubmatch(page, -1) {
 		if !strings.Contains(page, `<li class="vfix" id="`+m[1]+`">`) {
@@ -953,5 +964,55 @@ func TestLandingSourceChoice(t *testing.T) {
 		if !strings.Contains(body, sel) {
 			t.Errorf("the choice does not show %s", sel)
 		}
+	}
+}
+
+// TestLandingInventedMixed: a lane and a card say their partner is
+// invented only when invented and real partners mix; the intro then
+// says it of no partner. With every partner invented (the seed), only
+// the intro's pill says it.
+func TestLandingInventedMixed(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	if body := get(t, h, "/"); strings.Contains(body, ` · invented</p>`) || !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
+		t.Error("every partner invented: a lane or a card says so, or the intro does not")
+	}
+
+	// The marketplace made real: its note no longer says demo.
+	dir := t.TempDir()
+	entries, err := os.ReadDir(seedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(seedDir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Name() == "demo-ymm-marketplace.jsonl" {
+			b = regexp.MustCompile(`"note":"demo:[^"]*"`).ReplaceAll(b, []byte(`"note":"a year/make/model marketplace"`))
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open(demoDir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(f *vocab.File) bool { return f.Kind == vocab.KindCatalog || f.Kind == vocab.KindStock })
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	mixed := get(t, New(served{tr}, log.New(io.Discard, "", 0)), "/")
+	for lane, invented := range map[string]bool{"demo-interchange": true, "demo-aces-shaped": true, "demo-ymm-marketplace": false} {
+		if got := strings.Contains(laneOf(mixed, lane), ` · invented</p>`); got != invented {
+			t.Errorf("real and invented partners mixed: %s's lane says invented %v; want %v", lane, got, invented)
+		}
+	}
+	if !strings.Contains(mixed, `<span class="vh">Every value in it is invented</span>`) || strings.Contains(mixed, "every partner here") {
+		t.Error("real and invented partners mixed: the intro says every partner is invented")
 	}
 }

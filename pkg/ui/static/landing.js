@@ -48,25 +48,37 @@
   }
 })();
 
+// A link within a popover to a place on this page closes the popover,
+// so what it leads to is not left under it.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('[popover] a[href^="#"]');
+  if (a) a.closest("[popover]").hidePopover();
+});
+
 // A stock source's score: how long ago it was taken, as the server says
-// it (pkg/ui's agoText), kept up each half minute and marked once the source
-// may have changed (pkg/ui's staleScore); its time in the visitor's own
-// zone is the title. Score it and Score it again say they are reading (aria-busy),
-// the round one turning, until the page answers.
+// it (pkg/ui's agoText), counted up from the age the server measured
+// (data-age-ms), never from this browser's clock, each half minute, and
+// marked once the source may have changed (pkg/ui's staleScore); its time
+// in the visitor's own zone is the title. Score it and Score it again say
+// they are reading (aria-busy), the round one turning, until the page
+// answers.
 (() => {
   const STALE = 10 * 60e3;
   const time = document.querySelector("time[data-ago]");
   if (time) {
-    const at = Date.parse(time.dateTime);
+    const age = Number(time.dataset.ageMs) || 0;
+    const loaded = Date.now();
     const ago = time.querySelector(".ago");
     const line = time.closest(".took");
-    time.title = new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
+    const changed = line.querySelector(".stale-t");
+    time.title = new Date(Date.parse(time.dateTime)).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
     const tick = () => {
-      const ms = Math.max(0, Date.now() - at);
+      const ms = age + Math.max(0, Date.now() - loaded);
       const min = Math.floor(ms / 60e3);
       const words = min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 48 * 60 ? Math.floor(min / 60) + " h ago" : Math.floor(min / 1440) + " days ago";
       const stale = ms >= STALE;
-      ago.textContent = stale ? words + ", may have changed" : words;
+      ago.textContent = words;
+      changed.hidden = !stale;
       line.classList.toggle("stale", stale);
     };
     tick();
@@ -165,21 +177,24 @@
     section.removeAttribute("aria-busy");
   }
 
-  // places are where each lane of f stands, by its id.
+  // places are where each lane of f stands on the page, by its id.
   function places(f) {
-    return new Map([...f.querySelectorAll(".lane[data-lane]")].map((l) => [l.dataset.lane, l.getBoundingClientRect()]));
+    return new Map([...f.querySelectorAll(".lane[data-lane]")].map((l) => {
+      const r = l.getBoundingClientRect();
+      return [l.dataset.lane, { left: r.left + scrollX, top: r.top + scrollY }];
+    }));
   }
 
-  // glide slides each lane of f from where it stood (was) to where it
-  // stands now: it is put back with a transform, then let go (FLIP).
+  // glide slides each lane of f from where it stood on the page (was)
+  // to where it stands now: it is put back with a transform, then let go (FLIP).
   function glide(f, was) {
     const moving = [];
     for (const l of f.querySelectorAll(".lane[data-lane]")) {
       const a = was.get(l.dataset.lane);
       if (!a) continue;
       const b = l.getBoundingClientRect();
-      const dx = a.left - b.left;
-      const dy = a.top - b.top;
+      const dx = a.left - (b.left + scrollX);
+      const dy = a.top - (b.top + scrollY);
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
       l.style.transition = "none";
       l.style.transform = "translate(" + dx + "px, " + dy + "px)";
@@ -224,7 +239,6 @@
         } catch {}
       }
     }
-    if (was) glide(f, was);
     if (f.dataset.href && how !== "none") {
       // An open fix list keeps its fragment, so Back reopens it.
       const at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -272,6 +286,9 @@
       sf.prepend(...keep.map(([k, v]) => Object.assign(document.createElement("input"), { type: "hidden", name: k, value: v })));
     }
     if (restore) restore(f);
+    // The slide starts once focus and its scroll are settled, so they
+    // measure where the lanes stand, not where they slide from.
+    if (was) glide(f, was);
     const status = doc.querySelector("[data-live]");
     const now = summary(f);
     if (status && status.textContent.trim()) {

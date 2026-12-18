@@ -250,3 +250,8 @@ landing found the same fact said two to nine times, and prose where a mark would
   vehicle's its figure, each linking the commands. On an unscored stock source Developers says
   nothing of figures. An error page shows its status as a small badge and its heading in plain
   words. A VIN from an old link lands on its field (`#lane0-vin`), which a brief accent ring marks.
+- **After review.** A move's slide starts once focus and its scroll are settled, so a phone keeps
+  the moved lane's button on screen. A stale score says "may have changed" without a script too,
+  and its age counts up from the server's measure, not the visitor's clock. A stock source's
+  vehicle card holds its own request's commands (it has no page). A part ready for every partner
+  opens to each partner's name for it. A link inside a popover to a place on the page closes it.

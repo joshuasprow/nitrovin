@@ -201,9 +201,11 @@ type yardFig struct {
 	// enough to show; JQ picks the figure out of the answer; Value is
 	// what it picks, as JSON.
 	Body, Inline, JQ, Value string
-	// Run is where the request's commands are, a vehicle page's #dev;
-	// Pop the popover that holds them instead (Developers).
-	Run, Pop string
+	// Run is where the request's commands are, a vehicle page's #dev; a
+	// figure with no page of its own (a stock source's vehicle) holds
+	// them, Curl and MCP, itself.
+	Run       string
+	Curl, MCP string
 }
 
 // yardFigs numbers a page's figures. here marks a vehicle's own page,
@@ -432,7 +434,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 			}
 			jq := profileJQ(p.Name) + " | .parts | {accepted, total}"
 			cp.Fig = figs.addAt(stockRequestHref(input, g.VIN), "Parts of this "+n.Label+" ready for "+p.Name, jq, map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
-			cp.Fig.Pop = "api-dev"
+			cp.Fig.Curl, cp.Fig.MCP = figs.commands(cp.Fig.Body, jq)
 			c.Partners = append(c.Partners, cp)
 		}
 		return c, nil

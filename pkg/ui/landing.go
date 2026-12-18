@@ -326,11 +326,15 @@ type scoreAsk struct {
 
 // scoredStock is when a stock source's score was taken and how long it
 // took: When as a datetime, At in words (UTC), and Ago how long before
-// this answer, which landing.js keeps in the visitor's own time; Stale
-// once it is old enough that the source may have changed (staleScore).
+// this answer, which landing.js keeps up; Stale once it is old enough
+// that the source may have changed (staleScore), said in words with or
+// without a script.
 type scoredStock struct {
 	Took, When, At, Ago string
-	Stale               bool
+	// AgeMS is its age in milliseconds as this answer measures it, which
+	// landing.js counts up from, whatever the visitor's clock says.
+	AgeMS int64
+	Stale bool
 	// Again is Score it again, the same form.
 	Again *scoreAsk
 }
@@ -665,7 +669,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		ask.Hidden = append(ask.Hidden, hiddenField{scoreParam, "1"})
 		if s.scored {
 			at, age := s.stock.at.UTC(), h.now().Sub(s.stock.at)
-			lv.Scored = &scoredStock{Took: tookText(s.stock.took), When: at.Format(time.RFC3339), At: at.Format("15:04 UTC, 2 January 2006"), Ago: agoText(age), Stale: age >= staleScore, Again: ask}
+			lv.Scored = &scoredStock{Took: tookText(s.stock.took), When: at.Format(time.RFC3339), At: at.Format("15:04 UTC, 2 January 2006"), Ago: agoText(age), AgeMS: age.Milliseconds(), Stale: age >= staleScore, Again: ask}
 			// A score is no page for a search engine to keep, or to
 			// follow from.
 			v.robots = true

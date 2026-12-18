@@ -161,7 +161,7 @@ the time is the server's, in UTC. */}}
 {{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="took-row">
 <button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
-<p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <time datetime="{{.When}}" title="{{.At}}" data-ago><span class="ago">{{.Ago}}{{if .Stale}}, may have changed{{end}}</span><span class="abs">{{.At}}</span></time> · {{.Took}}</p>
+<p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <span class="when"><time datetime="{{.When}}" title="{{.At}}" data-ago data-age-ms="{{.AgeMS}}"><span class="ago">{{.Ago}}</span><span class="abs">{{.At}}</span></time><span class="stale-t"{{if not .Stale}} hidden{{end}}>, may have changed</span></span> · {{.Took}}</p>
 </div>
 {{with .Again.Choice}}<div class="vocabs">
 {{template "vocab-choice" .}}
@@ -349,8 +349,9 @@ each figure's path in the answer. */}}
 {{- end}}
 
 {{/* yard-fig is a figure's popover: what it is, its request's body, the
-jq that picks it and its value, and where the request's commands are.
-Its button is the caller's. */}}
+jq that picks it and its value, and the request's commands: a link to
+its vehicle's page, or, with no such page, the commands themselves. Its
+button is the caller's. */}}
 {{define "yard-fig" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
@@ -359,7 +360,9 @@ Its button is the caller's. */}}
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
-{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}{{with .Pop}}<p><button type="button" class="api-btn" popovertarget="{{.}}">Run it, in Developers</button></p>{{end}}
+{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}{{with .Curl}}<h4>HTTP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}{{with .MCP}}<h4>MCP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 </div>
 {{- end}}
 
@@ -453,7 +456,13 @@ Its button is the caller's. */}}
 <a class="word" href="{{.Href}}">{{.Word}}<span class="vh">: read lane by lane</span></a>
 <span class="facts">{{with .Stock}}<span class="code">{{.}}</span>{{end}}{{with .Code}} <span class="code">{{.}}</span>{{end}}{{with .Interchange}} <span class="code">{{.}}</span>{{end}}{{with .Grade}} <span>grade {{.}}</span>{{end}}{{with .Side}} <span>{{.}}</span>{{end}}{{with .Price}} <span>{{.}}</span>{{end}}</span>
 </th>
-{{if .AllReady}}<td class="cell accepted all" colspan="{{len .Cells}}"><span class="dots" aria-hidden="true">{{range .Cells}}<span class="dot accepted"></span>{{end}}</span> Ready for all {{len .Cells}}<span class="vh">: {{.Partners}}</span></td>
+{{if .AllReady}}<td class="cell accepted all" colspan="{{len .Cells}}"><details class="names"><summary><span class="dots" aria-hidden="true">{{range .Cells}}<span class="dot accepted"></span>{{end}}</span> Ready for all {{len .Cells}}<span class="vh">: {{.Partners}}</span></summary>
+<ul class="all-names">
+{{range .Cells}}<li><span class="pname">{{.Partner}}</span> <button type="button" class="verdict" popovertarget="{{.Fig.ID}}">{{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">{{.Partner}}&#8217;s request</span></button>
+{{template "yard-fig" .Fig}}
+</li>
+{{end}}</ul>
+</details></td>
 {{else}}{{range .Cells}}<td class="cell {{.Verdict}}">
 <span class="plabel" aria-hidden="true">{{.Partner}}</span>
 {{if eq .Verdict "accepted"}}<button type="button" class="verdict" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">Ready:</span></span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">its request</span></button>

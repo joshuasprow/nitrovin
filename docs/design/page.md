@@ -58,8 +58,10 @@ look, ADR 0027's, is described in
   translate answer, and the page sums nothing. Each opens a popover with
   the figure's path in the answer (jq), and a vehicle's its request's
   body and value. The commands, `/v1` and MCP, are said once: the
-  landing's in Developers (a partner card's and a stock vehicle card's
-  popover opens it), a Demo Yard vehicle's on its page (`#dev`). A
+  landing's in Developers (a partner card's popover opens it), a Demo
+  Yard vehicle's on its page (`#dev`, linked from its figures; following
+  a link to the page closes the popover). A stock source's vehicle has
+  no page, so its card's figure holds its own request's commands. A
   lane's popover lists the requests that gave its values, each with its
   commands.
 
@@ -93,9 +95,11 @@ One column, at most 80 rem wide, in this order:
    and a dashed empty bar, "Not scored yet" to a screen reader), and Score
    it, with the vocabularies its rows are read through, is in the
    section's head. Once scored, the head says when: a clock, how long ago
-   in the visitor's own time and how long it took ("just now · 31 ms",
-   its time in words as the title; the server's UTC without a script),
-   amber with "may have changed" once it is 10 minutes old; beside it a
+   and how long it took ("just now · 31 ms"; landing.js counts up from
+   the age the server measured, whatever the visitor's clock says, its
+   time in the visitor's zone as the title; the server's UTC without a
+   script), amber with "may have changed", said with or without a
+   script, once it is 10 minutes old; beside it a
    round ↻ Score it again, 44 px, `aria-busy` and turning while it reads
    (under reduced motion it turns not, and says "Scoring…").
 5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
@@ -293,7 +297,8 @@ are one link under them.
 A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner. A part
 ready for every partner is one cell, a filled dot a partner and "Ready
-for all 3" (the partners named in hidden text). Any other cell is its
+for all 3" (the partners named in hidden text), a `details` that opens
+to each partner's name for the part, each a button to its request. Any other cell is its
 state's mark, alone, a button that opens its request (its state in
 hidden text), with the part's names there when ready, or "Fix 2", a link
 to that fix in the numbered list below (the fix's sentence in hidden

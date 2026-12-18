@@ -417,6 +417,12 @@ li.fix > * { grid-column: 2; margin: 0; }
 /* A part ready for every partner: one cell, a dot each. */
 .cell.all { font-weight: 600; font-size: var(--t-small); }
 .cell.all .dots { display: inline-flex; margin-right: .4rem; vertical-align: middle; }
+/* It opens to each partner's name for the part, each its request. */
+.cell.all summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; }
+.all-names { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .5rem; font-weight: 400; font-size: var(--t-body); }
+.all-names li { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: .1rem 1rem; }
+.lp .all-names button.verdict { margin: 0; }
+@media (max-width: 30rem) { .all-names li { grid-template-columns: minmax(0, 1fr); } }
 .vfixes { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 .vfix { background: var(--held-bg); border: 1px solid color-mix(in srgb, var(--held) 35%, var(--line)); border-radius: 12px; padding: .85rem 1rem; }
 .vfixes.und .vfix { background: var(--unknown-bg); border: 1.5px dashed var(--line-strong); }
@@ -471,6 +477,7 @@ li.fix > * { grid-column: 2; margin: 0; }
 .took-row { display: flex; align-items: center; gap: .6rem; }
 .sec-head .took { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .took .clock { flex: none; color: var(--muted); }
+.stale-t[hidden] { display: none; }
 .sec-head .took.stale, .took.stale .clock { color: var(--held); }
 @media (scripting: enabled) {
   .took .abs { display: none; }
