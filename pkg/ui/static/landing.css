@@ -71,13 +71,19 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .intro { padding-block: clamp(1.25rem, 4vw, 3rem) 1.5rem; max-width: 56rem; }
 .intro h1 { font-size: var(--t-h1); font-weight: 760; letter-spacing: -.03em; line-height: 1.02; max-width: 17ch; }
 .lede { margin: 1.1rem 0 0; font-size: var(--t-h4); color: var(--muted); max-width: 60ch; text-wrap: pretty; }
-.scoring { margin-top: 1.4rem; font-size: var(--t-body); }
-.scoring p { margin: 0; }
-.choices ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; }
-.choices a { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; padding: .35rem .85rem; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--ink); text-decoration: none; background: var(--surface); line-height: 1.25; }
-.choices a small { color: var(--muted); font-size: var(--t-small); }
-.choices a[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The inventories, one chip each: a check on the one shown, where it is
+   read (a server or a browser), its parts as a badge; "Invented" said
+   once, a pill beside the one shown. */
+.choices ul { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1.4rem 0 0; padding: 0; list-style: none; }
+.choices li { display: inline-flex; align-items: center; gap: .5rem; }
+.choices a, .choices .chip-cur { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .35rem .85rem; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--ink); text-decoration: none; background: var(--surface); line-height: 1.25; }
+.choices a[aria-current], .choices .chip-cur { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .choices a:hover { border-color: var(--accent); }
+.choices svg { flex: none; }
+.choices .check { color: var(--accent); }
+.choices .where, .choices .add svg { color: var(--muted); }
+.n-badge { padding: .05rem .45rem; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); color: var(--muted); font: 650 var(--t-small)/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.pill { padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); font-size: var(--t-small); font-weight: 600; }
 .refusal { padding: 1rem 1.25rem; border-radius: var(--radius); background: var(--held-bg); color: var(--ink); border: 1px solid var(--held); }
 
 /* ---- Section heads -------------------------------------------------- */
@@ -434,13 +440,13 @@ li.fix > * { grid-column: 2; margin: 0; }
 
 /* ---- No inventory yet, a stock source's score ----------------------- */
 .none-yet { margin-top: clamp(1.5rem, 4vw, 2.5rem); }
-.ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; counter-reset: way; }
-@media (min-width: 60rem) { .ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.ways li { counter-increment: way; min-width: 0; padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-.ways li p { margin: .5rem 0 0; }
+/* The one way: start the server with one of two commands, each labelled;
+   a command wraps rather than hide its file's name. */
+.ways { max-width: 48rem; padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.ways p { margin: .9rem 0 0; }
 .ways .way-t { margin: 0; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.015em; }
-.ways .way-t::before { content: counter(way); display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .5rem; border-radius: 999px; border: 1px solid var(--line-strong); font: 700 var(--t-small)/1 var(--sans); color: var(--muted); vertical-align: .15em; }
-.ways pre, .msg pre { margin: .6rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-size: var(--t-small); }
+.ways .way-l { color: var(--muted); font-size: var(--t-small); font-weight: 600; }
+.ways pre, .msg pre { margin: .4rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-size: var(--t-small); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ways a { font-weight: 600; }
 .ways .way-go { display: inline-flex; align-items: center; min-height: 44px; }
 .score-ask { margin: 1rem 0 0; }

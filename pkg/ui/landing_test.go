@@ -92,7 +92,8 @@ func TestLanding(t *testing.T) {
 		`<section class="ready" id="ready" aria-labelledby="ready-h">`,
 		`<section class="vehicles" id="vehicles" aria-labelledby="veh-h">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
-		`<li><a href="/?demo=demo-yard" aria-current="page">The Demo Yard <small>invented, 2,000 parts</small></a></li>`,
+		`<li><a href="/?demo=demo-yard" aria-current="page"><svg class="check"`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it, and every partner here, is invented</span></span></li>`,
 		`<li><a href="/#files">Your own files</a></li>`,
 		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
@@ -217,7 +218,7 @@ func TestLanding(t *testing.T) {
 	t.Cleanup(func() { bare.Close() })
 	plain := New(served{bare}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
 	body = get(t, plain, "/")
-	for _, want := range []string{"<title>No inventory yet · nitrovin</title>", "No inventory to read yet", "<code>nitrovin serve --seed</code>", "Your own CSV, in this browser", `id="files"`} {
+	for _, want := range []string{"<title>No inventory yet · nitrovin</title>", "No inventory to read yet", "Start the server with&#8230;", "<code>nitrovin serve --seed</code>", "<code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code>", `id="files"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("with no inventory, / lacks %s", want)
 		}
@@ -293,8 +294,10 @@ func TestLandingLanes(t *testing.T) {
 	if got := laneOrderOf(moved); !slices.Equal(cards, got[1:]) {
 		t.Errorf("the cards %q; want the lanes' order %q", cards, got[1:])
 	}
-	if !strings.Contains(laneOf(moved, "demo-aces-shaped"), ` · invented</p>`) {
-		t.Error("the ACES-shaped lane does not say it is invented")
+	// Every partner here is invented, which the intro says once: no
+	// lane or card says it again.
+	if strings.Contains(moved, ` · invented</p>`) {
+		t.Error("a lane or a card says its partner is invented, which the intro says")
 	}
 	// A fix's example parts open in the moved order (#432).
 	egs := regexp.MustCompile(`<p class="eg">See one: <a href="([^"]+)"`).FindAllStringSubmatch(moved, -1)
@@ -841,7 +844,7 @@ func TestLibraryLanding(t *testing.T) {
 	if got := laneOrderOf(mine); len(got) != 4 || got[0] != "yard" {
 		t.Errorf("the file's lanes: %q", got)
 	}
-	if !strings.Contains(mine, `<strong>my-yard.csv</strong>`) {
+	if !strings.Contains(mine, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`) {
 		t.Error("the landing does not name the file")
 	}
 	// Nothing on it sends the file, or its name, to the server.
@@ -851,7 +854,7 @@ func TestLibraryLanding(t *testing.T) {
 	// A bare / in the browser opens on the visitor's file, with the
 	// server's Demo Yard a press away.
 	home := get(t, h, "/")
-	for _, want := range []string{`<strong>my-yard.csv</strong>`, `<a href="/?demo=demo-yard">The Demo Yard <small>invented</small></a>`, `<a href="/?file=my-yard.csv" aria-current="page">my-yard.csv`} {
+	for _, want := range []string{`<a href="/?demo=demo-yard">The Demo Yard</a>`, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the browser's / lacks %s", want)
 		}

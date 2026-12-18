@@ -175,10 +175,12 @@ func TestInventoryInputs(t *testing.T) {
 	h, _ := seedServer(t, d, true)
 	body := get(t, h, "/")
 	for _, want := range []string{
-		`<li><a href="/?demo=demo-yard" aria-current="page">The Demo Yard <small>invented, 2,000 parts</small></a></li>`,
-		`<li><a href="/?source=demo-shelf">demo-shelf <small>stock source on the server</small></a></li>`,
-		`<li><a href="/?source=demo-yard-stock">demo-yard-stock <small>stock source on the server</small></a></li>`,
-		`<li><a href="#files">Your own CSV <small>read in this browser, never uploaded</small></a></li>`,
+		`<li><a href="/?demo=demo-yard" aria-current="page"><svg class="check"`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a>`,
+		`<li><a href="/?source=demo-shelf" title="stock source on the server"><svg class="where"`,
+		`demo-shelf<span class="vh">, stock source on the server</span></a></li>`,
+		`demo-yard-stock<span class="vh">, stock source on the server</span></a></li>`,
+		`Your own CSV</a></li>`,
 		`<noscript><p class="note">Your own files need JavaScript: they are read in this browser and never uploaded.</p></noscript>`,
 	} {
 		if !strings.Contains(body, want) {
@@ -216,7 +218,7 @@ func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
 	body := get(t, h, "/?demo=demo-yard")
-	if !strings.Contains(body, "Every value in it, and every partner here, is invented.") {
+	if !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
 		t.Error("the Demo Yard is not said invented")
 	}
 	want, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))

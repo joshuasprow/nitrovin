@@ -75,13 +75,13 @@ func landingKey(k string) bool {
 // is its column map. score marks a stock source asked to be scored whole
 // (scoreParam), which no link the page draws carries on.
 type landingInput struct {
-	Label, What string
-	Invented    bool
-	local       bool
-	score       bool
-	query       url.Values
-	req         contract.AcceptanceRequest
-	Map         *mapView
+	Label    string
+	Invented bool
+	local    bool
+	score    bool
+	query    url.Values
+	req      contract.AcceptanceRequest
+	Map      *mapView
 }
 
 // scoreParam asks a stock source's landing to score the source whole:
@@ -240,16 +240,30 @@ func (in *landingInput) href(row int) string {
 	return s
 }
 
-// landingChoice is an inventory the landing can score instead.
+// landingChoice is an inventory the landing can score instead: Where it
+// is read ("server", "browser", "" for the Demo Yard), drawn as an icon
+// whose words, Hint, are its title and hidden text; Count its parts, ""
+// when not known.
 type landingChoice struct {
 	Label, Hint, Href string
+	Where, Count      string
 	Current           bool
+}
+
+// inventedNote is the one place the landing says what is invented: the
+// inventory, its partners or both, a pill beside the current inventory.
+type inventedNote struct {
+	Short, Long string
 }
 
 // landingView is the landing as its template draws it.
 type landingView struct {
 	Input   *landingInput
 	Choices []landingChoice
+	// OneChoice marks an inventory with no other to choose: its chip is
+	// no link. Invented says what is invented, nil for nothing.
+	OneChoice bool
+	Invented  *inventedNote
 	// Empty says how to give the server an inventory, when neither it nor
 	// the browser holds one: the landing then holds nothing else but the
 	// visitor's own files.
@@ -294,11 +308,11 @@ func footOf(info *contract.Info) footView {
 	return f
 }
 
-// emptyView is the landing of a server with no inventory and no
-// profile: what each way of adding one is, and where it is described.
+// emptyView is the landing of a server with no inventory: the commands
+// that start one with an inventory, and Docs, where they are described.
+// The visitor's own files are the section below it.
 type emptyView struct {
-	Profiles, Files bool
-	Docs            string
+	Docs string
 }
 
 // scoreAsk is a stock source's Score it: a GET form of the source, its
@@ -461,7 +475,7 @@ func (h *Handler) landingDemo(name string) (*landingInput, error) {
 	}
 	rows := y.rows
 	return &landingInput{
-		Label: "the Demo Yard", What: "an invented yard's export of " + count(len(rows)) + " parts", Invented: true,
+		Label: "the Demo Yard", Invented: true,
 		query: url.Values{"demo": {demoYard}},
 		req:   contract.AcceptanceRequest{Rows: rows, Vocabularies: demoYardVocabularies, Limit: contract.Value(int32(0))},
 	}, nil
@@ -491,7 +505,7 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 		}
 	}
 	return &landingInput{
-		Label: "stock source " + name, What: "read where it is loaded, on this nitrovin's server",
+		Label: "stock source " + name,
 		score: q.Get(scoreParam) != "",
 		query: query,
 		req:   contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))},
@@ -506,7 +520,7 @@ func (h *Handler) landingFile(name string, sent *mapView) (*landingInput, error)
 		return nil, err
 	}
 	return &landingInput{
-		Label: name, What: count(len(req.Rows)) + " parts, kept in this browser", local: true,
+		Label: name, local: true,
 		query: url.Values{"file": {name}},
 		req:   req,
 		Map:   m,
@@ -555,16 +569,16 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	v := view{title: "One inventory, every partner's language", template: "landing", data: lv}
 	if input == nil {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
-		lv.Empty = &emptyView{
-			Profiles: slices.ContainsFunc(info.Vocabularies, func(f contract.VocabularyFile) bool { return f.Kind == string(vocab.KindProfile) }),
-			Files:    lv.Files != nil,
-			Docs:     repoURL + "/blob/" + ref + "/docs/vocabularies.md",
-		}
+		lv.Empty = &emptyView{Docs: repoURL + "/blob/" + ref + "/docs/vocabularies.md"}
 		v.title = "No inventory yet"
 		return v, nil
 	}
 	if lv.Choices, err = h.landingChoices(in, input); err != nil {
 		return view{}, err
+	}
+	lv.OneChoice = len(lv.Choices) == 1 && lv.Files == nil
+	if input.Invented {
+		lv.Invented = &inventedNote{"Invented", "Every value in it is invented"}
 	}
 
 	if want >= 0 && hasFields(q) {
@@ -586,6 +600,22 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		lv.Error = words
 		return v, nil
+	}
+	// "Invented" is said once: of the inventory, its partners, or both;
+	// a lane and a card say it only when invented and real partners mix.
+	invented := 0
+	for _, p := range s.profiles {
+		if _, ok := partnerKind(p.Note); ok {
+			invented++
+		}
+	}
+	mixedPartners := invented > 0 && invented < len(s.profiles)
+	switch {
+	case invented == 0 || mixedPartners:
+	case input.Invented:
+		lv.Invented = &inventedNote{"Invented", "Every value in it, and every partner here, is invented"}
+	default:
+		lv.Invented = &inventedNote{"Invented partners", "Every partner here is invented"}
 	}
 	if len(s.profiles) == 0 {
 		lv.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in this browser, in Your own files below."
@@ -654,6 +684,11 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		// Every partner's list price in all is the inventory's.
 		if d := s.profiles[0].Dollars; d != nil {
 			lv.ListPrice = wholeMoney(d.Total)
+		}
+	}
+	if !mixedPartners {
+		for i := range lv.Cards {
+			lv.Cards[i].Invented = false
 		}
 	}
 	lv.Dev = scoreAPI("api-dev", "Every figure on this page", "Each partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance.", origin, body, bodyHref, ".total")
@@ -780,21 +815,21 @@ func (h *Handler) landingOffered() bool {
 func (h *Handler) landingChoices(in inventoryInputs, cur *landingInput) ([]landingChoice, error) {
 	var out []landingChoice
 	if in.DemoYard {
-		hint := "invented"
+		c := landingChoice{Label: "The Demo Yard", Href: homePath + "?demo=" + demoYard, Current: cur.query.Get("demo") == demoYard}
 		if h.yard != nil {
 			y, err := h.theYard()
 			if err != nil {
 				return nil, err
 			}
-			hint += ", " + count(len(y.rows)) + " parts"
+			c.Count = count(len(y.rows))
 		}
-		out = append(out, landingChoice{Label: "The Demo Yard", Hint: hint, Href: homePath + "?demo=" + demoYard, Current: cur.query.Get("demo") == demoYard})
+		out = append(out, c)
 	}
 	for _, s := range in.Sources {
-		out = append(out, landingChoice{Label: s.Name, Hint: "stock source on the server", Href: homePath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
+		out = append(out, landingChoice{Label: s.Name, Where: "server", Hint: "stock source on the server", Href: homePath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
 	}
 	for _, f := range in.Files {
-		out = append(out, landingChoice{Label: f.Name, Hint: "your file, in this browser", Href: homePath + "?" + url.Values{"file": {f.Name}}.Encode(), Current: cur.query.Get("file") == f.Name})
+		out = append(out, landingChoice{Label: f.Name, Where: "browser", Hint: "your file, in this browser", Count: count(f.Rows), Href: homePath + "?" + url.Values{"file": {f.Name}}.Encode(), Current: cur.query.Get("file") == f.Name})
 	}
 	return out, nil
 }

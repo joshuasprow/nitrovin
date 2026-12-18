@@ -48,16 +48,13 @@ it makes (#429). docs/design/page.md describes it. */}}
 <main id="main">
 <section class="intro" aria-labelledby="lp-h">
 <h1 id="lp-h">One inventory, in every partner&#8217;s language.</h1>
-<p class="lede">nitrovin reads the stock a yard already has, writes each part the way each partner names it, and shows how much is ready to send to each, and what would make more of it ready.</p>
-{{with .Input}}<div class="scoring">
-<p>Showing <strong>{{.Label}}</strong>, {{.What}}.{{if .Invented}} Every value in it, and every partner here, is invented.{{end}}</p>
-{{if or (gt (len $.Choices) 1) $.Files}}<nav class="choices" aria-label="Inventory">
+<p class="lede">nitrovin reads the stock a yard already has and shows how much each partner would take, and what would make more of it ready.</p>
+{{with .Input}}<nav class="choices" aria-label="Inventory">
 <ul>
-{{range $.Choices}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <small>{{.Hint}}</small></a></li>
-{{end}}{{if $.Files}}<li><a href="#files">Your own CSV <small>read in this browser, never uploaded</small></a></li>{{end}}
+{{range $.Choices}}<li>{{if $.OneChoice}}<span class="chip-cur" aria-current="page">{{template "choice-chip" .}}</span>{{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}{{with .Hint}} title="{{.}}"{{end}}>{{template "choice-chip" .}}</a>{{end}}{{if .Current}}{{with $.Invented}}<span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></span>{{end}}{{end}}</li>
+{{end}}{{if $.Files}}<li><a class="add" href="#files"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Your own CSV</a></li>{{end}}
 </ul>
 </nav>{{end}}
-</div>{{end}}
 </section>
 {{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
@@ -134,6 +131,13 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
 {{- end}}
 
+{{/* choice-chip is an inventory's chip: a check when it is the one
+shown, where it is read (a server or a browser, its words hidden), its
+name, and its parts as a badge. */}}
+{{define "choice-chip" -}}
+{{if .Current}}<svg class="check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}{{if eq .Where "server"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 4.75h1.5M4.5 11.25h1.5" stroke="currentColor" stroke-width="1.5"/></svg>{{else if eq .Where "browser"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 5.75h12.5" stroke="currentColor" stroke-width="1.5"/></svg>{{end}}{{.Label}}{{with .Count}}<span class="n-badge">{{.}}<span class="vh"> parts</span></span>{{end}}{{with .Hint}}<span class="vh">, {{.}}</span>{{end}}
+{{- end}}
+
 {{/* score-ask is a stock source's Score it: a GET form of the source's
 own query and score, which reads the source whole once. */}}
 {{define "score-ask" -}}
@@ -171,14 +175,16 @@ holds none: the ways of giving it one. */}}
 <section class="none-yet" aria-labelledby="empty-h">
 <div class="sec-head">
 <h2 id="empty-h">No inventory to read yet</h2>
-<p>This nitrovin holds no inventory{{if not .Profiles}} and no partner&#8217;s profile{{end}}, so there is no part to read lane by lane. Give it one:</p>
+<p>Give it one:</p>
 </div>
-<ol class="ways">
-<li><p class="way-t">The Demo Yard, an invented yard and its partners</p><p>Start the server with the seed built in:</p><pre tabindex="0"><code>nitrovin serve --seed</code></pre></li>
-<li><p class="way-t">Your yard&#8217;s stock and your partners&#8217; profiles</p><p>Load them on the server, a stock file or a connector beside the profiles:</p><pre tabindex="0"><code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code></pre><p><a class="way-go" href="{{.Docs}}">How to write a profile and a stock file</a></p></li>
-{{if .Files}}<li><p class="way-t">Your own CSV, in this browser</p><p>Load an inventory export and your partners&#8217; profiles in <a href="#files">Your own files</a>, below. They stay in this browser.</p></li>
-{{end}}
-</ol>
+<div class="ways">
+<h3 class="way-t">Start the server with&#8230;</h3>
+<p class="way-l">The Demo Yard, an invented yard and its partners</p>
+<pre tabindex="0"><code>nitrovin serve --seed</code></pre>
+<p class="way-l">Your yard&#8217;s stock, a file or a connector, beside your partners&#8217; profiles</p>
+<pre tabindex="0"><code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code></pre>
+<p><a class="way-go" href="{{.Docs}}">How to write a profile and a stock file</a></p>
+</div>
 </section>
 {{- end}}
 

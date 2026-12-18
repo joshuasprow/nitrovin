@@ -774,8 +774,15 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		}
 	}
 	lv.Hidden = append(lv.Hidden, hiddenField{lanesParam, strings.Join(c.order, ",")})
+	// A lane says its partner is invented only when invented and real
+	// partners mix: else the intro says it, once.
+	isInvented := func(s *laneSpec) bool { return s.Profile && s.Invented }
+	isReal := func(s *laneSpec) bool { return s.Profile && !s.Invented }
+	mixed := slices.ContainsFunc(list, isInvented) && slices.ContainsFunc(list, isReal)
 	for i := range runs {
-		lv.Lanes = append(lv.Lanes, runs[i].view)
+		v := runs[i].view
+		v.Invented = v.Invented && mixed
+		lv.Lanes = append(lv.Lanes, v)
 	}
 	if id := q.Get("moved"); id != "" {
 		if i := slices.Index(c.order, id); i >= 0 {

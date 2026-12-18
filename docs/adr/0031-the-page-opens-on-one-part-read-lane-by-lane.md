@@ -234,3 +234,9 @@ landing found the same fact said two to nine times, and prose where a mark would
   lane's number, the partner's name kept for screen readers. On a vehicle's page a part ready
   for every partner is one row; a cell shows its mark alone; the fixes are numbered, and each
   cell a fix holds back links to its number.
+- **The intro.** The lede is one clause the heading does not say. The "Showing …" sentence is
+  gone: the current inventory's chip has a check, each chip an icon for where it is read (a
+  server, a browser) and its parts as a badge, in place of hint prose. "Invented" is said once,
+  a pill beside the current chip, unless invented and real partners mix. A server with no
+  inventory shows one card, Start the server with…, holding both commands; the visitor's own
+  files are the section below it.

@@ -64,14 +64,22 @@ One column, at most 80 rem wide, in this order:
 
 1. **The header**: the name, which links to `/`, then Your own files
    (`/#files`), API, and Update now once a new release's worker waits.
-2. **The intro**: the page's one sentence of what nitrovin does, then
-   which inventory is shown and, when there is more than one, the others
-   as links (the Demo Yard, each stock source, each file this browser
-   holds, Your own CSV). On a visitor's file, **How nitrovin reads it**
-   (`#columns`) follows: its column map, each column's guess a select, and
-   Score with this map. A server with no inventory and a browser with none
-   show **No inventory to read yet**, the ways to add one, in place of
-   sections 3 to 5.
+2. **The intro**: the page's one clause of what nitrovin does that the
+   heading does not say, then the inventories, a chip each (the Demo
+   Yard, each stock source, each file this browser holds, then "+ Your
+   own CSV", which goes to Your own files). The one shown has a check
+   (and `aria-current`); a chip's icon says where it is read, a server or
+   this browser (the words are its title and hidden text), and its badge
+   its parts. "Invented" is said once, a pill beside the one shown: the
+   inventory, its partners ("Invented partners"), or both; a lane and a
+   card say "invented" only when invented and real partners mix. With
+   one inventory and no files its chip is no link. On a visitor's file,
+   **How nitrovin reads it** (`#columns`) follows: its column map, each
+   column's guess a select, and Score with this map. A server with no
+   inventory and a browser with none show **No inventory to read yet** in
+   place of sections 3 to 5: one card, Start the server with…, its two
+   commands each labelled (the seed, or a stock source beside profiles);
+   the visitor's own files are the section below it.
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
    another part, each led by its state's mark (Another part, ready
    everywhere; One that needs a fix; One that needs its trim or engine).
@@ -148,7 +156,7 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   keeps an open fix list's fragment (`#p0-fixes`) in place of `#part`.
 
 A lane's head is its name (a partner's in the data face), what it is
-(with "invented" for a synthetic partner, as its card says), its place as
+(with "invented" when invented and real partners mix), its place as
 a number, and, with a script, the grip; without one the grip is not drawn,
 since it would do nothing. Which lane it reads, "Reads demo-interchange",
 is the drawn arrow's and the place numbers' to see; the words are shown
