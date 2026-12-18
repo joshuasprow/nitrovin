@@ -574,22 +574,22 @@ func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedNam
 
 // vehicleView is one vehicle's page.
 type vehicleView struct {
-	Nav         landingNav
-	Back        string
-	Card        vehicleCard
-	Decoded     decodedName
-	DecodeHref  string
-	Locations   string
-	Partners    []partnerCol
-	Parts       []partRow
-	Fixes       []fixItem
-	Undecided   []fixItem
+	Nav        landingNav
+	Back       string
+	Card       vehicleCard
+	Decoded    decodedName
+	DecodeHref string
+	Locations  string
+	Partners   []partnerCol
+	Parts      []partRow
+	Fixes      []fixItem
+	Undecided  []fixItem
 	// UndecidedFrom is the first undecided item's number: the fixes and
 	// the undecided items are numbered as one list.
 	UndecidedFrom int
 	ReadyAll      int
-	ReadyAllFig *yardFig
-	Request     vehicleRequest
+	ReadyAllFig   *yardFig
+	Request       vehicleRequest
 	footView
 }
 

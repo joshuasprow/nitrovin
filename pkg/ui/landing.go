@@ -274,7 +274,7 @@ type landingView struct {
 	// card; "" when it carries no prices.
 	ListPrice string
 	Lanes     *lanesView
-	Cards []partnerCard
+	Cards     []partnerCard
 	// Score is a stock source's Score it, and Scored what its score
 	// found, nil for another inventory.
 	Score  *scoreAsk
