@@ -236,6 +236,8 @@ in from /ui/landing/lanes; the live region stays. */}}
 <span class="pos" aria-hidden="true">{{.Index}}</span>
 </div>
 {{if .Source}}<p class="reads src">Source: type or paste the part</p>
+{{with .Notice}}<p class="notice" role="note">{{.}}</p>
+{{end}}
 <div class="inputs">
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>

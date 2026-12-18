@@ -187,7 +187,12 @@ The lanes' order is display only.
   rides along every lane and wins: a lane's vehicle comes from it first.
 - **Order** is in the URL (`lanes=yard,demo-interchange,…`); the yard's
   lane stands first wherever a link names it, and has no grip, move or
-  remove. Each partner's lane has two move buttons
+  remove. A link from before that put a partner first and named the part
+  in its words (`f.part_terminology_id=…`, `f.base_vehicle_id=…`) opens in
+  the yard's words, each name the yard's lists hold one entry for
+  translated; for one they do not, the yard's lane says, in a dashed note,
+  that the link named the part in that partner's words and to enter the
+  rest there. Each partner's lane has two move buttons
   (`move=<lane>:left|right`, answered by a redirect to the moved chain),
   named by the order, which reads along a row or down a column: "Move
   demo-aces-shaped before demo-interchange", "… after …"; the first
@@ -290,11 +295,12 @@ Each of a reading lane's names is a slot:
   a lane picked up from this one, and on that lane's state ("Judged on a
   pick, not confirmed"); it never changes its own lane's verdict. When
   the lane is not ready, a line under the choice says what a pick can do,
-  from the acceptance of the row with the pick (else the first option) in
-  its field: "No pick makes it ready." and why ("Only the VIN's decode
-  tells the trim or engine demo-aces-shaped needs: add the VIN.", or the
-  fix still needed), or "A pick is not confirmed." and that the part is
-  ready once its own record names the right one. An open choice stops
+  from one acceptance request of the row with each option in its field, a
+  row an option: "A pick is not confirmed." and that the part is ready
+  once its own record names the right one, when any option is ready; else
+  "No pick makes it ready." and why ("Only the VIN's decode tells the trim
+  or engine demo-aces-shaped needs: add the VIN.", the fix every option
+  still needs, or that another rule holds each back). An open choice stops
   that name for a lane picked up from it until a pick is made.
 - **A filter**, on a choice of more than eight: a labelled search field
   ("Narrow the interchange numbers"), a live count ("Showing 6 of 44",
@@ -330,8 +336,10 @@ and in `--unknown` when the lane can't tell yet; never a bar down one
 side.
 
 An ACES-shaped partner says **position**, the row field `side` (left or
-right; "Position" wherever the page names the field), and its price rules
-say they are its feed's, not ACES fitment's.
+right; "Position" wherever the page names the field). Its profile's note,
+not its fix sentences, says its price rules are its own feed's, not ACES
+fitment's: a fix reads the same for every partner that asks it, so the
+fixes group by their words.
 
 ### How we made this connection
 

@@ -2,8 +2,13 @@ package ui
 
 import (
 	"context"
+	"io"
+	"log"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,6 +16,8 @@ import (
 	"testing"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // stateOf is the state lane id says in body: its words, "" for none.
@@ -185,5 +192,106 @@ func TestLanesPicked(t *testing.T) {
 	}
 	if l := laneOf(picked, "demo-interchange"); !strings.Contains(l, `<p class="picked">Picked, not confirmed</p>`) || !strings.Contains(l, `<span class="vh">Your pick, one of</span>`) {
 		t.Errorf("a pick is not marked as not confirmed\n%s", l)
+	}
+}
+
+// TestLanesPickOptions (#487): what a choice says a pick can do is
+// decided from every option. A yard's part code that reads as a fender
+// or an alternator gives the ACES-shaped receiver two part terminology
+// ids; without a position the fender's is held back and the
+// alternator's is not, so a pick is "not confirmed", never "no pick
+// makes it ready", whichever option comes first. Without a price either,
+// no option is ready, and the rule that holds back every one is said.
+func TestLanesPickOptions(t *testing.T) {
+	d := embedded(t)
+	files, err := vocab.Open(demoDir, seedDir, filepath.Join("testdata", "twotypes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(f *vocab.File) bool { return f.Kind == vocab.KindCatalog || f.Kind == vocab.KindStock })
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	h := New(served{tr}, log.New(io.Discard, "", 0))
+	input, err := h.landingDemo(demoYard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.req.Vocabularies = maps.Clone(input.req.Vocabularies)
+	input.req.Vocabularies["part_code"] = "test-two-codes"
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Limit: contract.Value(int32(0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	aces := func(price, pick string) string {
+		t.Helper()
+		q := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-aces-shaped"}, "f.part_code": {"TEST-FENDER-OR-ALT"}, "f.vin": {"1GNAC2AA8FR100003"}}
+		if price != "" {
+			q.Set("f.price", price)
+		}
+		if pick != "" {
+			q.Set("pick.demo-aces-shaped.demo-aces-parts", pick)
+		}
+		lv, _, err := h.newLanes(httptest.NewRequest("GET", "/?"+q.Encode(), nil), q, input, a.Profiles, nil, homePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		if err := tpl.ExecuteTemplate(&b, "lanes", lv); err != nil {
+			t.Fatal(err)
+		}
+		return laneOf(b.String(), "demo-aces-shaped")
+	}
+	lane := aces("100", "")
+	opts := regexp.MustCompile(`name="pick\.demo-aces-shaped\.demo-aces-parts" value="([^"]+)"`).FindAllStringSubmatch(lane, -1)
+	if len(opts) != 2 || !strings.Contains(lane, `<p class="need">Position</p>`) {
+		t.Fatalf("the ACES-shaped lane: %d options, or no position needed\n%s", len(opts), lane)
+	}
+	// Unpicked, and with either option picked, the fender's included.
+	for _, pick := range []string{"", opts[0][1], opts[1][1]} {
+		lane := aces("100", pick)
+		if !strings.Contains(lane, `<p class="choice-note"><strong>A pick is not confirmed.</strong>`) || strings.Contains(lane, "No pick makes it ready") {
+			t.Errorf("picked %q: one option of two is ready, and the choice does not say a pick is not confirmed\n%s", pick, lane)
+		}
+	}
+	if lane := aces("", ""); !strings.Contains(lane, `<p class="choice-note"><strong>No pick makes it ready.</strong> Whichever is picked, it needs this too: Give the part a list price.</p>`) {
+		t.Errorf("no option is ready: the choice does not say the rule that holds back every one\n%s", lane)
+	}
+}
+
+// TestLanesOldLinks (#487): a link from before the yard's lane stood
+// first may name the part in the words of the partner it put first. Its
+// names the yard's lists hold one entry for open in the yard's words; one
+// they do not leaves the part to enter, and the yard's lane says so.
+func TestLanesOldLinks(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	for _, c := range []struct {
+		target string
+		fields map[string]string
+		notice bool
+	}{
+		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-0128&f.vin=1GNAC2AA8FR100003", map[string]string{"part_code": "DEMO-TRN", "vin": "1GNAC2AA8FR100003"}, false},
+		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard,demo-interchange&f.part_terminology_id=DEMO-PT-0124&f.base_vehicle_id=DEMO-BV-1062&f.year=2017", map[string]string{"part_code": "DEMO-STR", "year": "2017", "make": "Ford", "model": "F-150"}, false},
+		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-9999", map[string]string{"part_code": "", "vin": ""}, true},
+	} {
+		body := get(t, h, c.target)
+		yard := laneOf(body, "yard")
+		if got := laneOrderOf(body); len(got) == 0 || got[0] != "yard" {
+			t.Errorf("%s: the lanes %q; want the yard's first", c.target, got)
+		}
+		for f, v := range c.fields {
+			if !strings.Contains(yard, `name="f.`+f+`" value="`+v+`"`) {
+				t.Errorf("%s: the yard's %s is not %q", c.target, f, v)
+			}
+		}
+		if got := strings.Contains(yard, `<p class="notice" role="note">This link named the part in demo-aces-shaped’s words`); got != c.notice {
+			t.Errorf("%s: the yard's lane says the link named the part in the partner's words: %v; want %v", c.target, got, c.notice)
+		}
+		if strings.Contains(body, "part_terminology_id=") {
+			t.Errorf("%s: the page carries the partner's field on", c.target)
+		}
 	}
 }

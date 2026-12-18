@@ -1,0 +1,2 @@
+{"fields":["code"],"format":1,"kind":"vocabulary","name":"test-two-codes","spine":"demo-part-types","subject":"part","version":"1"}
+{"entry":{"code":"TEST-FENDER-OR-ALT"},"mappings":[{"id":"fender","origin":"curated"},{"id":"alternator","origin":"curated"}],"note":"test only: a yard's part code that reads as two part types, one sold by its position"}

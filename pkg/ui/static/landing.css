@@ -177,6 +177,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* A moved lane's button is brought into view clear of the edge. */
 .lane button[name="move"] { scroll-margin-block: 1rem; }
 .facts { margin: 0; font-size: var(--t-small); color: var(--muted); }
+/* An old link that named the part in a partner's words the yard's do not
+   all hold. */
+.notice { margin: 0; padding: .5rem .7rem; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface); font-size: var(--t-small); }
 @media (scripting: enabled) {
   .lane .go:not(.pick-go) { display: none; }
 }

@@ -316,7 +316,8 @@ changed a verdict. The chain rule, read lane by lane, is replaced.
   needs the VIN. A reason code is shown only in a request popover.
 - **Terms.** The row field `side` is a part's **position**, as an ACES-shaped
   partner says it; the seed's ACES-shaped profile asks for a position, and
-  calls its price rules its feed's, not ACES fitment's.
+  its note, not its fix sentences, calls its price rules its own feed's, not
+  ACES fitment's, so its price fixes read as every partner's do.
 
 This replaces, above: "each partner's lane writes it in that partner's
 language, reading only the lane to its left"; the Why's "A part read lane by
