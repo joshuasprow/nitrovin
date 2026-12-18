@@ -35,6 +35,9 @@ type Set struct {
 	// qualifierElements are the elements the vocabularies' qualifiers
 	// name, built on first use.
 	qualifierElements func() []int32
+	// conditioned are the files with a mapping bounded by model years or
+	// qualified, built on first use.
+	conditioned func() map[*File]bool
 }
 
 // sortedEntry is a vocabulary entry with its normalized fields, its list
@@ -90,6 +93,20 @@ func NewSet(m Month, files []*File) (*Set, error) {
 		}
 		slices.Sort(out)
 		return slices.Compact(out)
+	})
+	s.conditioned = sync.OnceValue(func() map[*File]bool {
+		out := map[*File]bool{}
+		for _, f := range s.files {
+			for i := range f.Entries {
+				if slices.ContainsFunc(f.Entries[i].Mappings, func(mp Mapping) bool {
+					return mp.First != nil || mp.Last != nil || len(mp.Qualifiers) > 0
+				}) {
+					out[f] = true
+					break
+				}
+			}
+		}
+		return out
 	})
 	for _, f := range files {
 		s.byName[f.Name] = f
@@ -180,6 +197,16 @@ func (s *Set) Month() Month { return s.month }
 // reads (#474). Two decodes of the same make, model and model year that
 // agree on these elements' values translate alike.
 func (s *Set) QualifierElements() []int32 { return s.qualifierElements() }
+
+// Unconditioned reports whether the vocabulary, extension set or spine
+// named name has no mapping bounded by model years or qualified: a
+// translation from it, or to it, then reads neither the query's model
+// year nor its decode, and answers alike for every vehicle. false when
+// the set has no such file.
+func (s *Set) Unconditioned(name string) bool {
+	f := s.byName[name]
+	return f != nil && f.Kind != KindCatalog && slices.Contains(s.files, f) && !s.conditioned()[f]
+}
 
 // Files are the vocabularies, extension sets and spines, in load order:
 // what translate and list read. The catalog is Catalog's.

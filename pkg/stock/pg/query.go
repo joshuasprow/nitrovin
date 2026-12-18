@@ -37,8 +37,10 @@ type queries struct {
 	// stocked is a yard's best-stocked vehicles (Stocked), "" for a
 	// shelf and for a yard whose relation has no vin column.
 	stocked string
-	// list reads every row, a page at a time (List).
-	list string
+	// list reads every row, a page at a time (List); listOf reads them
+	// with only the members of their fields that names names (ListFields).
+	list   string
+	listOf func(names []string) string
 	// nv is how many vehicle columns there are: fields' (a vocabulary's
 	// fields), or vpic's three.
 	nv     int
@@ -48,6 +50,43 @@ type queries struct {
 
 // col is a relation column as a query reads it.
 func col(name string) string { return "r." + pgx.Identifier{name}.Sanitize() }
+
+// appendJSONKey appends name to b as jsonb writes an object's key: a JSON
+// string, with jsonb's escapes.
+func appendJSONKey(b []byte, name string) []byte {
+	const hex = "0123456789abcdef"
+	b = append(b, '"')
+	for i := range len(name) {
+		switch c := name[i]; c {
+		case '\b':
+			b = append(b, `\b`...)
+		case '\f':
+			b = append(b, `\f`...)
+		case '\n':
+			b = append(b, `\n`...)
+		case '\r':
+			b = append(b, `\r`...)
+		case '\t':
+			b = append(b, `\t`...)
+		case '"', '\\':
+			b = append(b, '\\', c)
+		default:
+			if c < ' ' {
+				b = append(b, '\\', 'u', '0', '0', hex[c>>4], hex[c&0xf])
+			} else {
+				b = append(b, c)
+			}
+		}
+	}
+	return append(b, '"')
+}
+
+// literal is s as an SQL string constant, an escape string, which reads
+// alike whatever standard_conforming_strings is. s holds no NUL, which no
+// text value does.
+func literal(s string) string {
+	return "E'" + strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(s) + "'"
+}
 
 // queries are the lookups of the source's relation, whose as_of column
 // has data type asOf ("" when it has none), whose columns padded are
@@ -72,10 +111,14 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 		asOfExpr = `to_char(` + col("as_of") + `, 'YYYY-MM-DD')`
 	}
 
+	// whole is a row's fields, the whole object, as a lookup serves them.
+	// jsonb's text: a json column keeps its input's, spaces and all.
+	whole := col("fields") + "::jsonb::text"
 	// selected is a matched row's columns, in result order (scan's): shelf
 	// names its fitment key or its part type, vehicles its vehicle and
-	// year, and byModel whether a yard row's decode matched.
-	selected := func(shelfKey, partType, vehicles, decoded bool, byModel string) string {
+	// year, byModel whether a yard row's decode matched, and fields its
+	// fields.
+	selected := func(shelfKey, partType, vehicles, decoded bool, byModel, fields string) string {
 		var b []string
 		b = append(b, col("id")+"::text AS c_id", col("location")+"::text AS c_location")
 		for _, c := range []string{"type", "number", "side"} {
@@ -110,8 +153,7 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 			}
 		}
 		b = append(b, byModel+" AS c_by_model")
-		// jsonb's text: a json column keeps its input's, spaces and all.
-		b = append(b, col("fields")+"::jsonb::text AS c_fields", asOfExpr+" AS c_as_of")
+		b = append(b, fields+" AS c_fields", asOfExpr+" AS c_as_of")
 		if vin && decoded {
 			b = append(b, col("vin")+"::text AS c_vin")
 		} else {
@@ -238,24 +280,40 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 	// orders its rows, and a keyset query, one per page, sorts every row
 	// after the last page's on every page (ADR 0020). Its result is
 	// scan's, every row in list 0.
-	q.list = "SELECT NULL::int4 AS list, NULL::int8 AS total, '{0}'::int4[] AS lists, NULL::text AS release, "
-	if s.info.Holds == stock.Shelf {
-		q.list += selected(true, true, true, false, "NULL::bool")
-	} else {
-		q.list += selected(false, false, true, true, "("+decoded+")")
+	listed := func(fields string) string {
+		head := "SELECT NULL::int4 AS list, NULL::int8 AS total, '{0}'::int4[] AS lists, NULL::text AS release, "
+		if s.info.Holds == stock.Shelf {
+			return head + selected(true, true, true, false, "NULL::bool", fields)
+		}
+		return head + selected(false, false, true, true, "("+decoded+")", fields)
 	}
-	q.list += " FROM " + rel + " r WHERE " + col("id") + " IS NOT NULL AND " + col("location") + " IS NOT NULL"
+	listWhere := " WHERE " + col("id") + " IS NOT NULL AND " + col("location") + " IS NOT NULL"
+	q.list = listed(whole) + " FROM " + rel + " r" + listWhere
+	// listOf is list with only the members of fields named, each a column
+	// after scan's, c_m0…, a member's text as jsonb gives it, null when
+	// the row lacks it (ListFields). fields is read once a row, in a
+	// subquery fenced with OFFSET 0: pulled up, a plain view's expression
+	// for it would be computed again for every member.
+	q.listOf = func(names []string) string {
+		var b strings.Builder
+		b.WriteString(listed("NULL::text"))
+		for i, name := range names {
+			b.WriteString(", (m.f -> " + literal(name) + ")::text AS c_m" + strconv.Itoa(i))
+		}
+		b.WriteString(" FROM " + rel + " r CROSS JOIN LATERAL (SELECT " + col("fields") + "::jsonb AS f OFFSET 0) m" + listWhere)
+		return b.String()
+	}
 
 	if s.info.Holds == stock.Shelf {
 		// A shelf's keys are each its list's: a row read is in that list.
 		const own = "SELECT list, n, c_id FROM f"
 		q.byFitment = page(
 			keys("k", 5, []string{"list", "type", "number", "side"}, []string{"int4[]", "text[]", "text[]", "text[]"}),
-			matched("k", "list", selected(true, false, false, false, "NULL::bool"),
+			matched("k", "list", selected(true, false, false, false, "NULL::bool", whole),
 				is("type", "k.type")+" AND "+is("number", "k.number")+" AND "+col("side")+" IS NOT DISTINCT FROM k.side"), own)
 		q.byVehicle = page(
 			keys("k", 5, append([]string{"list", "part_type", "year"}, vnames...), append([]string{"int4[]", "text[]", "int4[]"}, vtypes...)),
-			matched("k", "list", selected(false, true, true, false, "NULL::bool"),
+			matched("k", "list", selected(false, true, true, false, "NULL::bool", whole),
 				col("number")+" IS NULL AND "+is("part_type", "k.part_type")+" AND "+vehicleIs("k")+" AND "+
 					col("year")+" IS NOT NULL AND (k.year IS NULL OR "+col("year")+" = k.year)"), own)
 		return q
@@ -272,13 +330,13 @@ func (s *Source) queries(asOf string, padded map[string]bool, vin bool) *queries
 	// vehicles read each vehicle's rows once, not once a fitment (#354).
 	// lk's conditions are on the rows read, outside the fence, so no
 	// barrier ever sees them.
-	read := matched("km", "key", selected(false, false, true, true, "true"),
+	read := matched("km", "key", selected(false, false, true, true, "true", whole),
 		col("decoded_model")+" = km.model AND "+decoded+" AND "+within("km", col("decoded_year")))
 	with := keys("km", 5, []string{"key", "model", "first", "last"}, []string{"int4[]", "int4[]", "int4[]", "int4[]"})
 	next := 9
 	if len(vehicle) > 0 {
 		with += ",\n" + keys("kv", 9, append([]string{"key", "first", "last"}, vnames...), append([]string{"int4[]", "int4[]", "int4[]"}, vtypes...))
-		read += "\nUNION ALL\n" + matched("kv", "key", selected(false, false, true, true, "false"),
+		read += "\nUNION ALL\n" + matched("kv", "key", selected(false, false, true, true, "false", whole),
 			vehicleIs("kv")+" AND "+col("year")+" IS NOT NULL AND "+within("kv", col("year"))+" AND NOT ("+decoded+")")
 		next = 12 + len(vehicle)
 	}
@@ -649,7 +707,7 @@ func (s *Source) lookup(ctx context.Context, holds stock.Holds, n int, p stock.P
 	if err != nil {
 		return nil, stock.Meta{}, s.unavailable(ctx, err)
 	}
-	meta, err := scan(rows, q, s.order, holds, matched, out)
+	meta, err := scan(rows, q, s.order, nil, holds, matched, out)
 	if err != nil {
 		return nil, stock.Meta{}, s.unavailable(ctx, err)
 	}
@@ -669,8 +727,11 @@ func (s *Source) acquireFailed(ctx context.Context, pool *pgxpool.Pool, err erro
 
 // scan reads a lookup's result into out, one Result per list: each list's
 // total, then each row, its fields in order (the order the source's
-// header declares, nil for none), appended to every list it names.
-func scan(rows pgx.Rows, q *queries, order []string, holds stock.Holds, matched stock.Matched, out []stock.Result) (stock.Meta, error) {
+// header declares, nil for none), appended to every list it names. A
+// row's fields are its c_fields, or, when members is not nil, the object
+// of its member columns c_m0…, one for each of members, in jsonb's order
+// of their names (listOf).
+func scan(rows pgx.Rows, q *queries, order, members []string, holds stock.Holds, matched stock.Matched, out []stock.Result) (stock.Meta, error) {
 	var (
 		list                        *int32
 		total                       *int64
@@ -691,6 +752,11 @@ func scan(rows pgx.Rows, q *queries, order []string, holds stock.Holds, matched 
 	// fields are the driver's own bytes, good until the next row: a row
 	// keeps a copy of its own, made in the declared order.
 	dest = append(dest, &year, &dmake, &dmodel, &dyear, &byModel, &fields, &asOf, &vin)
+	values := make([]pgtype.DriverBytes, len(members))
+	for i := range values {
+		dest = append(dest, &values[i])
+	}
+	var built []byte
 	_, err := pgx.ForEachRow(rows, dest, func() error {
 		if release != nil {
 			meta.Release = *release
@@ -734,6 +800,21 @@ func scan(rows pgx.Rows, q *queries, order []string, holds stock.Holds, matched 
 		// is jsonb's, so an object starts with '{', and its keys come by
 		// length, then bytes, whatever their author wrote first: the
 		// header's order is the only one a connector's author can give.
+		if members != nil {
+			// The object jsonb gives of the members the row has.
+			built = append(built[:0], '{')
+			for i, v := range values {
+				if v == nil {
+					continue
+				}
+				if len(built) > 1 {
+					built = append(built, ", "...)
+				}
+				built = append(appendJSONKey(built, members[i]), ": "...)
+				built = append(built, v...)
+			}
+			fields = append(built, '}')
+		}
 		row.Fields = json.RawMessage("{}")
 		if len(fields) > 0 && fields[0] == '{' {
 			row.Fields = vocab.AppendStockFields(make([]byte, 0, len(fields)), fields, order)

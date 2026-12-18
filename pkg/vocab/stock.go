@@ -585,6 +585,21 @@ func AppendStockFields(dst, fields []byte, order []string) []byte {
 	return append(dst, fields[spans[len(spans)-1].end:]...)
 }
 
+// StockFieldValues reads fields, a stock row's fields (a JSON object, as
+// AppendStockFields takes one), for the members named names, as
+// encoding/json reads an object into a map, without decoding the others:
+// values[i] is the value of the member named names[i], as its JSON text,
+// nil when fields has none, the last one when the name repeats. values
+// has names' length.
+func StockFieldValues(fields []byte, names []string, values [][]byte) {
+	clear(values)
+	eachMember(fields, func(key, value []byte) {
+		if i := fieldRank(key, names); i < len(names) {
+			values[i] = value
+		}
+	})
+}
+
 // fieldSpan is one member of a row's fields: from its key's first byte to
 // just past its value, and where its name comes in the declared order,
 // after every name for a member the order does not name.

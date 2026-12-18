@@ -1027,7 +1027,8 @@ NITROVIN_STOCK_DSN=postgres://… nitrovin --vocab testdata/vocab --vocab testda
 that names a connector scores every row of its relation with an `id`
 and a `location`, read as of one moment: a `REPEATABLE READ`, `READ
 ONLY` transaction with a cursor over the relation, which reads 1,000
-rows a page, each page one `FETCH` under the statement timeout. A sync
+rows a page, each page one `FETCH` under the statement timeout, the
+next page fetched while acceptance scores the one before it. A sync
 that changes the relation meanwhile is not seen, so no row counts twice
 or goes missing. The cursor reads the relation once, in the order its
 plan reads the rows, with no sort and no index; unchanged rows are read
@@ -1047,6 +1048,13 @@ it is 2 or more: a reading past that waits its turn, bounded by the
 connect and statement timeouts, then answers the source `unavailable`,
 `all 3 of the readings of its rows it allows at once were open until
 this one's deadline`. It needs no grant beyond the lookups' `SELECT`.
+The reading selects only the members of `fields` acceptance reads, a
+[row's fields](api/README.md#acceptance-acceptance) (`stock_number`,
+`vin`, `price` and the rest), each as a column of its own
+(`fields::jsonb -> 'price'`), not the whole object: a member nothing
+scores is never sent. `fields` is computed once a row, in a `LATERAL`
+subquery, so a view that builds it is not asked to build it again for
+each member. Fit, stock and stocked lookups serve `fields` whole.
 
 **Where it runs.** The `nitrovin` binary's `serve`, stdio, CLI and MCP
 read a connector; its driver, `pgx` (MIT, [`pkg/stock/pg`](../pkg/stock/pg)),

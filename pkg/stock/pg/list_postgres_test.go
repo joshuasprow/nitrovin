@@ -10,8 +10,12 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -43,6 +47,25 @@ CREATE FUNCTION nvtest.gate() RETURNS boolean LANGUAGE sql VOLATILE AS
   $$ SELECT pg_advisory_lock_shared(441); SELECT pg_advisory_unlock_shared(441) $$;
 CREATE VIEW nvtest.gated AS SELECT * FROM nvtest.listed WHERE nvtest.gate()`
 
+// settled waits until reading p reads no page: the page it reads ahead
+// has been read.
+func settled(t *testing.T, p stock.Pages) {
+	t.Helper()
+	r := p.(*pages)
+	for i := 0; ; i++ {
+		r.mu.Lock()
+		reading := r.reading
+		r.mu.Unlock()
+		if !reading {
+			return
+		}
+		if i == 300 {
+			t.Fatal("the page read ahead was not read in 3 s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // listed is a row as a listing test writes it: its id, location, how it
 // matches, its part types and fields.
 func listed(r stock.Row) string {
@@ -54,13 +77,16 @@ func listed(r stock.Row) string {
 // time; each shelf row with its part types, as a lookup serves it
 // otherwise. A reading sees the relation as it was when it opened,
 // whatever changes meanwhile; the next reading sees the changes, and a
-// third, of unchanged rows, reads them in the same order. A page past the
-// statement timeout ends the reading, unavailable, and gives its
+// third, of unchanged rows, reads them in the same order. A reading reads
+// the page after the one it answered before it is asked for it. A page
+// past the statement timeout ends the reading, unavailable, and gives its
 // connection back; Close with a page under way returns at once, and the
-// page gives its connection back when it ends. With every reading the
-// source allows open, one fewer than its connections, another reading is
-// unavailable and a fit lookup still answers. A page that panics ends
-// its reading and gives its connection and its turn back.
+// page gives its connection back when it ends; a Next whose context ends
+// while its page is read answers at once, and the page, stopped, gives
+// its connection back. With every reading the source allows open, one
+// fewer than its connections, another reading is unavailable and a fit
+// lookup still answers. A page that panics ends its reading and gives its
+// connection and its turn back.
 func TestListPostgres(t *testing.T) {
 	conn, u := testDB(t)
 	exec(t, conn, listedRows)
@@ -146,15 +172,21 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 			t.Fatal(err)
 		}
 		defer p.Close()
-		var pages int
-		for ; pages < 2; pages++ {
-			if rows, _, err := p.Next(ctx); err != nil || len(rows) == 0 {
-				t.Fatalf("page %d: %d rows, %v", pages, len(rows), err)
-			}
+		if rows, _, err := p.Next(ctx); err != nil || len(rows) != 3 {
+			t.Fatalf("the first page: %d rows, %v", len(rows), err)
 		}
+		settled(t, p)
 		gate(true)
 		defer gate(false)
+		// The second page was read ahead, before the gate closed; the
+		// third, read ahead now, waits at the gate past the timeout.
 		start := time.Now()
+		if rows, _, err := p.Next(ctx); err != nil || len(rows) != 3 {
+			t.Fatalf("the second page, read ahead: %d rows, %v", len(rows), err)
+		}
+		if took := time.Since(start); took > 100*time.Millisecond {
+			t.Errorf("the second page, read ahead, took %v to answer", took)
+		}
 		_, _, err = p.Next(ctx)
 		u, _ := errors.AsType[*stock.Unavailable](err)
 		if want := "the query ran past its statement timeout, 300 ms"; u == nil || u.Reason != want {
@@ -218,6 +250,51 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 		}
 	})
 
+	t.Run("cancel", func(t *testing.T) {
+		s := connector(t, "nvtest.gated", u.String(), `,"statement_timeout_ms":10000`)
+		p, err := s.List(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		gate(true)
+		defer gate(false)
+		cctx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := p.Next(cctx)
+			done <- err
+		}()
+		for i := 0; ; i++ {
+			var n int
+			if err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE 'FETCH % FROM nitrovin_rows'`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 1 {
+				break
+			}
+			if i == 40 {
+				t.Fatal("the page never waited at the gate")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if u, _ := errors.AsType[*stock.Unavailable](err); u == nil || u.Reason != reasonCancelled {
+				t.Errorf("the page whose context ended: %v; want unavailable, %q", err, reasonCancelled)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("the page did not answer 1 s after its context ended")
+		}
+		for i := 0; s.pool.Stat().AcquiredConns() != 0; i++ {
+			if i == 300 {
+				t.Fatal("the stopped page held its connection 3 s after its context ended, the gate still closed")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+
 	t.Run("lookups keep a connection", func(t *testing.T) {
 		s := connector(t, "nvtest.listed", u.String(), `,"max_connections":3,"connect_timeout_ms":200,"statement_timeout_ms":200`)
 		var open []stock.Pages
@@ -262,14 +339,20 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 			t.Fatal(err)
 		}
 		defer p.Close()
-		if _, _, err := p.Next(ctx); err != nil {
-			t.Fatal(err)
-		}
 		p.(*pages).q = nil // scan reads the queries' vehicle columns first
 		func() {
 			defer func() {
-				if recover() == nil {
+				// The panic carries the stack of the read that panicked, though
+				// it was read apart from Next: its faulting frame is scan.
+				switch v := recover().(type) {
+				case nil:
 					t.Error("the page with no queries did not panic")
+				case *contract.LookupPanic:
+					if !strings.Contains(string(v.Stack), "pkg/stock/pg.scan(") {
+						t.Errorf("the panic's stack names no pg.scan, the frame that panicked:\n%s", v.Stack)
+					}
+				default:
+					t.Errorf("the page panicked with %T %v; want a *contract.LookupPanic with the read's stack", v, v)
 				}
 			}()
 			_, _, _ = p.Next(ctx)
@@ -378,7 +461,9 @@ ANALYZE parts.shelf, yard.vehicles`)
 					break
 				}
 				listed += len(rows)
-				if n, most := read(), listed*3000/r.listed+limit; n > most {
+				// The pages listed, the page read ahead, and one page more.
+				settled(t, p)
+				if n, most := read(), (listed+limit)*3000/r.listed+limit; n > most {
 					t.Fatalf("after %d rows listed, the scans have returned %d of %s's rows; want at most %d", listed, n, r.table, most)
 				}
 			}
@@ -594,5 +679,128 @@ func TestAcceptanceByVINPostgres(t *testing.T) {
 		if vin[id] != catalog[id] {
 			t.Errorf("%s by VIN: %s\nwant what it is by its catalog vehicle: %s", id, vin[id], catalog[id])
 		}
+	}
+}
+
+// TestListFieldsPostgres: a reading of some of fields' members answers
+// each row's fields as a whole reading does, less the other members: in
+// the header's order, then jsonb's, each member's text as jsonb gives it,
+// a member the row lacks absent, and an empty object for a row whose
+// fields are null or no object. A view that builds fields builds it once
+// a row, however many members are read.
+func TestListFieldsPostgres(t *testing.T) {
+	conn, u := testDB(t)
+	exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE;
+CREATE SCHEMA nvtest;
+CREATE TABLE nvtest.members (id text, location text, type text, number text, side text, part_type text,
+  vehicle_make text, vehicle_model text, year smallint, fields jsonb);
+INSERT INTO nvtest.members VALUES
+  ('M-1', 'north', 'mirror', 'MR-1001', 'left', NULL, NULL, NULL, NULL,
+   '{"vin": "1D7RV1GT5AS123456", "price": 129.50, "comments": "a long note", "q\"\\x": [1, {"b": null}], "grade": null, "zz": "Ünï \u0001"}'),
+  ('M-2', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '{"comments": "nothing read"}'),
+  ('M-3', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, NULL),
+  ('M-4', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '[1, 2]'),
+  ('M-5', 'north', 'mirror', 'MR-1001', 'right', NULL, NULL, NULL, NULL, '"text"');
+CREATE FUNCTION nvtest.build(id text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS
+  $$ BEGIN RAISE NOTICE 'built'; RETURN jsonb_build_object('price', 1, 'vin', id, 'comments', 'x'); END $$;
+CREATE VIEW nvtest.built AS SELECT id, location, type, number, side, part_type, vehicle_make, vehicle_model, year,
+  nvtest.build(id) AS fields FROM nvtest.members`)
+	t.Cleanup(func() { exec(t, conn, `DROP SCHEMA IF EXISTS nvtest CASCADE`) })
+	ctx := context.Background()
+
+	dir := t.TempDir()
+	header := `{"format":1,"kind":"stock","name":"shelf-live","version":"1","source":"shelf","catalog":"parts-catalog","fields":["price","vin"],"connector":{"postgres":{"relation":"nvtest.members","dsn_env":"DSN"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "shelf-live.jsonl"), []byte(header+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := vocab.Open("../../../testdata/vocab/fitment", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*vocab.File{}
+	for _, f := range files {
+		byName[f.Name] = f
+	}
+	s := New(stock.Declared{File: byName["shelf-live"], Catalog: byName["parts-catalog"], Vehicles: byName["catalog-models"]}, u.String())
+	t.Cleanup(s.Close)
+
+	// fields lists s, of the members named, or whole for nil: each row's
+	// id and fields.
+	fields := func(names []string) []string {
+		t.Helper()
+		var p stock.Pages
+		var err error
+		if names == nil {
+			p, err = s.List(ctx, 2)
+		} else {
+			p, err = s.ListFields(ctx, 2, names)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		var out []string
+		for {
+			rows, _, err := p.Next(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				return out
+			}
+			for _, r := range rows {
+				out = append(out, r.ID+" "+string(r.Fields))
+			}
+		}
+	}
+	whole := []string{
+		`M-1 {"price": 129.50, "vin": "1D7RV1GT5AS123456", "zz": "Ünï \u0001", "q\"\\x": [1, {"b": null}], "grade": null, "comments": "a long note"}`,
+		`M-2 {"comments": "nothing read"}`, `M-3 {}`, `M-4 {}`, `M-5 {}`,
+	}
+	if got := fields(nil); !slices.Equal(got, whole) {
+		t.Fatalf("the whole reading: %q\nwant %q", got, whole)
+	}
+	want := []string{
+		`M-1 {"price": 129.50, "vin": "1D7RV1GT5AS123456", "zz": "Ünï \u0001", "q\"\\x": [1, {"b": null}], "grade": null}`,
+		`M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`,
+	}
+	if got := fields([]string{"vin", "price", "absent", `q"\x`, "grade", "zz", "price", "nul\x00", "bad\xff"}); !slices.Equal(got, want) {
+		t.Errorf("the reading of some members: %q\nwant %q", got, want)
+	}
+	if got, want := fields([]string{}), []string{`M-1 {}`, `M-2 {}`, `M-3 {}`, `M-4 {}`, `M-5 {}`}; !slices.Equal(got, want) {
+		t.Errorf("the reading of no member: %q\nwant %q", got, want)
+	}
+
+	// The view's fields, built once a row: a reading of three of its
+	// members builds them five times for five rows, a notice each.
+	built := connector(t, "nvtest.built", u.String(), "")
+	q, _, err := built.ready(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgx.ParseConfig(u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notices atomic.Int32
+	cfg.OnNotice = func(*pgconn.PgConn, *pgconn.Notice) { notices.Add(1) }
+	nc, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close(ctx)
+	rows, err := nc.Query(ctx, q.listOf([]string{"vin", "price", "comments"}), pgx.QueryExecModeSimpleProtocol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if err := rows.Err(); err != nil || n != 5 {
+		t.Fatalf("the view's reading: %d rows, %v; want 5", n, err)
+	}
+	if got := notices.Load(); got != 5 {
+		t.Errorf("the view built fields %d times for 5 rows; want once a row", got)
 	}
 }
