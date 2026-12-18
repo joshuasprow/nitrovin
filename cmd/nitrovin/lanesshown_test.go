@@ -99,12 +99,12 @@ func TestLandingLanesShown(t *testing.T) {
 		tb.history(-1)
 		tb.until("Back from Show in lanes", landingLanes+`.join() === "`+shown+`,demo-ymm-wholesale"`)
 
-		// A long description's more opens the rest.
+		// A long description's more opens the rest. The Back above may
+		// still be redrawing the lanes once their order holds, and a
+		// click on a lane about to be replaced is lost, so the button is
+		// pressed until it says it is open; a redraw keeps it open.
 		more := `.lane[data-lane="demo-salvage-exchange"] [data-kind-more]`
-		tb.do(chromedp.Click(chromedp.CSS(more)))
-		if !eval[bool](tb, `document.querySelector('`+more+`').getAttribute("aria-expanded") === "true"`) {
-			t.Error("more does not open the description")
-		}
+		tb.until("more opens the description", `(b => !!b && (b.getAttribute("aria-expanded") === "true" || (b.click(), false)))(document.querySelector('`+more+`'))`)
 
 		// The scroller is a region the keyboard reaches and scrolls.
 		tb.do(chromedp.Navigate(srv.URL + allLanes))
