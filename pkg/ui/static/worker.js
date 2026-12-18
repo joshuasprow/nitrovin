@@ -278,7 +278,7 @@ const OLD_INVENTORY = '/ui/inventory';
 // LANDING_KEYS and LANDING_PREFIXES are the query keys of the landing,
 // LANDING_PATHS its request's body, its lanes section and a vehicle's
 // request body (landing.go, lanes.go, vehicles.go).
-const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'drop', 'dropped', 'add', 'added', 'vehicle', 'make', 'q', 'page', 'score'];
+const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'pickup', 'link', 'linked', 'drop', 'dropped', 'add', 'added', 'vehicle', 'make', 'q', 'page', 'score'];
 const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
 const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/yard/request'];
 const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));

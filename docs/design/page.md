@@ -1,8 +1,9 @@
 # The landing as built
 
 `GET /` is the **landing** (ADR 0031), nitrovin's one page: one part of an
-inventory read **lane by lane**, then each partner's **ready count**, then
-a card per vehicle with a dot per part, then **Your own files**.
+inventory in each partner's words, every partner's **lane** reading the
+yard's, then each partner's **ready count**, then a card per vehicle with
+a dot per part, then **Your own files**.
 This file describes it as built. The code is the source:
 [landing.html](../../pkg/ui/landing.html),
 [landing.css](../../pkg/ui/static/landing.css),
@@ -55,6 +56,16 @@ look, ADR 0027's, is described in
   never the source, and none carries `score` on. Its parts open in the
   lanes by their fields (`f.`), never by a row. A lane's field, a pick or a filter longer than 256 bytes is
   refused (400).
+- **A lane says what its card says.** A partner's lane reads the yard's
+  row, the row its card counts and `/v1/acceptance` judges, so its state
+  is theirs whatever the lanes' order (#487); only a lane the visitor
+  picks up reads another, and says so in its head. A pick is never
+  confirmed: it changes no verdict of its own lane. Sent back twice: a
+  chain read lane by lane, where a later partner lost what an earlier one
+  dropped and a move changed a verdict.
+- **One word a state.** Ready, After a fix, Can't tell yet, the same on
+  the lanes, the cards, their legend and a vehicle's page; a reason code
+  is in a request popover alone.
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   the figure's path in the answer (jq), and a vehicle's its request's
@@ -103,9 +114,10 @@ One column, at most 80 rem wide, in this order:
    place of sections 3 to 5: one card, Start the server with…, its two
    commands each labelled (the seed, or a stock source beside profiles);
    the visitor's own files are the section below it.
-3. **One part, read lane by lane** (`#part`): the lanes, then links to
-   another part, each led by its state's mark (Another part, ready
-   everywhere; One that needs a fix; One that needs its trim or engine).
+3. **One part, in each partner's words** (`#part`): the lanes, then links
+   to another part, each led by its state's mark (Another part, ready
+   everywhere; One that needs a fix; One that needs its trim or engine,
+   which some partner can't tell yet).
 4. **Ready to send, partner by partner** (`#ready`): **Fix first, across
    every partner** (`#fix-first`), then a card per partner, then the
    partners that can't read this inventory.
@@ -152,8 +164,10 @@ control focused in it is scrolled clear of the 64 px faded band at either
 edge. With a script it is a region and a tab stop only while it scrolls;
 from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
-down, an arrow only between a lane and the one beside it; under it they
-stack. The partner cards are two columns from 44 rem
+down; under it they stack. A partner's lane from the third place on has
+its link in the gap before it: between it and the lane beside it in a
+row, where the gaps cross when it starts a row of two (the corner it
+shares with the lane before), above it when stacked. The partner cards are two columns from 44 rem
 and three from 60 rem, in the lanes' order; from 60 rem a card whose fixes
 are open takes the whole row, its figures beside its fixes. Under 30 rem a
 fix's count sits above its words. Vehicle cards fill columns of at least
@@ -168,25 +182,46 @@ off a narrow or zoomed screen.
 
 A lane is one language: the yard's, or a partner's profile, which names a
 part in its part vocabulary and a vehicle in its vehicle vocabulary. The
-leftmost lane is the **source**: its fields are what is typed or pasted.
-Every lane after it **reads only the lane before it** (to its left in a
-row, above it in a column): each of its names
-is a `GET /v1/translate` from that lane's names, and its readiness is
-`POST /v1/acceptance` of that lane's fields against its own profile.
+yard's lane is first and the **source**: its fields are what is typed or
+pasted, the row every partner's card counts. Every partner's lane **reads
+the yard's** (#487): each of its names is a `GET /v1/translate` from the
+yard's names, and its readiness is `POST /v1/acceptance` of the yard's
+fields against its own profile, the row and the verdict its card counts.
+The lanes' order is display only.
 
-- **What a lane hands on:** its part names, its vehicle entry with the
-  vocabulary it is in, and the model year when known (from the VIN's
-  decode, the source's year, or the one year a base vehicle maps to). A
-  VIN, when the source has one, rides along every lane and wins: a lane's
-  vehicle comes from it first.
-- **Order** is in the URL (`lanes=yard,demo-interchange,…`). Each lane has
-  two move buttons (`move=<lane>:left|right`, answered by a redirect to
-  the moved chain), named by the order, which reads along a row or down a
-  column: "Move demo-aces-shaped before demo-interchange", "… after …".
-  Under 44 rem their arrows point up and down. After a move the moved lane
-  and its button are scrolled into view (smoothly, unless reduced motion
-  is asked for), since iOS Safari does not scroll to a focused button.
-  With a script, a lane also drags by its grip. The order names the lanes
+- **Picked up:** a partner's lane from the third place on can read the
+  lane before it instead, a partner's, to show how one partner's words
+  read into another's (`pickup=<lane>,…`). Its link, a 44 px round glyph
+  button in the gap before it (a broken link off; a joined one, filled
+  with ink, on), toggles it (`link=<lane>`, answered by a redirect),
+  `aria-pressed` and named in words, "demo-ymm-marketplace reads
+  demo-aces-shaped". A lane picked up says so in its head ("Picked up:
+  reads demo-aces-shaped", with the link glyph) and is edged in ink; its
+  names are translated from that lane's and its readiness is what reached
+  it, which its card does not count, so a fact the lane before does not
+  carry (a grade, an interchange number) is gone. Moved to the first
+  partner's place, after the yard's, it reads the yard's again.
+- **What a lane hands on** to a lane picked up from it: its part names,
+  its vehicle entry with the vocabulary it is in, the facts it carries,
+  and the model year when known (from the VIN's decode, the yard's year,
+  or the one year a base vehicle maps to). A VIN, when the yard has one,
+  rides along every lane and wins: a lane's vehicle comes from it first.
+- **Order** is in the URL (`lanes=yard,demo-interchange,…`); the yard's
+  lane stands first wherever a link names it, and has no grip, move or
+  remove. A link from before that put a partner first and named the part
+  in its words (`f.part_terminology_id=…`, `f.base_vehicle_id=…`) opens in
+  the yard's words, each name the yard's lists hold one entry for
+  translated; for one they do not, the yard's lane says, in a dashed note,
+  that the link named the part in that partner's words and to enter the
+  rest there. Each partner's lane has two move buttons
+  (`move=<lane>:left|right`, answered by a redirect to the moved chain),
+  named by the order, which reads along a row or down a column: "Move
+  demo-aces-shaped before demo-interchange", "… after …"; the first
+  partner's moves only later. Under 44 rem their arrows point up and
+  down. After a move the moved lane and its button are scrolled into view
+  (smoothly, unless reduced motion is asked for), since iOS Safari does
+  not scroll to a focused button. With a script, a partner's lane also
+  drags by its grip, among the partners. The order names the lanes
   shown; a partner it leaves out has no lane. With none named, the yard's
   lane and three partners show, taken from the default order: the yard,
   then the lanes that share a vocabulary with it, then those on the yard's
@@ -208,13 +243,14 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   its slot says "Not reached: <lane> writes it on <spine>; <list> maps
   onto <spine>, and no list bridges them". A lane whose parts are on a
   spine itself says "Not reached" with why when nothing reached it.
-- **The leftmost lane's fields** are `f.<field>`; a pick in a choice is
+- **The yard's fields** are `f.<field>`; a pick in a choice is
   `pick.<lane>.<vocabulary>`; a long choice's filter is
   `filter.<lane>.<vocabulary>`. A part to open is `row=<n>`.
-- **Live:** typing into the source redraws every lane after it, after a
-  300 ms pause, from `/ui/landing/lanes`; a move, a drag and a pick made
-  with the pointer redraw at once. The address bar follows.
-- **History:** a pick, a move and a drag are each a step of their own
+- **Live:** typing into the yard's lane redraws every lane after it,
+  after a 300 ms pause, from `/ui/landing/lanes`; a move, a drag, a link
+  and a pick made with the pointer redraw at once. The address bar
+  follows.
+- **History:** a pick, a move, a drag and a link are each a step of their own
   (`history.pushState`): Back undoes one and Forward makes it again, the
   lanes drawn in place from `/ui/landing/lanes`. Typing replaces the step
   it is in (`history.replaceState`), so Back never walks back keystroke by
@@ -226,12 +262,10 @@ its own hyphens, never mid-word), what it is (with "invented" when
 invented and real partners mix; cut at its first comma outside brackets,
 and a long one clamped to two lines with a 44 px "more" that opens the
 rest, whole without a script), its place as
-a number, and, with a script, the grip; without one the grip is not drawn,
-since it would do nothing. Which lane it reads, "Reads demo-interchange",
-is the drawn arrow's and the place numbers' to see; the words are shown
-only where no arrow joins two lanes (two columns, a lane that starts a
-row) and are a screen reader's everywhere. Its foot holds the move
-buttons, a partner's remove button and its API call, which lists every
+a number, and, for a partner, with a script, the grip; without one the
+grip is not drawn, since it would do nothing. Which lane it reads is said
+in its head when picked up; "Reads Your yard" is a screen reader's. Its
+foot holds a partner's move and remove buttons, and its API call, which lists every
 request that gave its values, in order: a 44 px `{ }` mark alone, its
 words ("API call for <lane>") hidden text and its title. Below 64 rem the
 foot may wrap.
@@ -267,85 +301,107 @@ Each of a reading lane's names is a slot:
   ("Vehicle on vPIC") it holds what the lane's acceptance names the part
   there; a file not loaded here, or nothing named, is a "Not listed" gap
   that says why ("demo-gone-parts is not loaded here, so no lane can
-  write the part in it"). The lane reading it says where the name went
-  ("… writes it on vPIC, which no lane reads from"). The yard's lane, read
-  from a partner, with no part list of its own, says so the same way.
+  write the part in it"). A lane picked up from it says where the name
+  went ("… writes it on vPIC, which no lane reads from").
 - **A choice**: a name that read as several, drawn as a stack of chips with
   its count as a badge, and under it "44 interchange numbers" (a screen
-  reader hears "One of 44 interchange numbers: pick one"). It opens to one
-  radio a candidate. An open choice stops that name for the lanes after
-  it until a pick is made.
+  reader hears "One of 44 interchange numbers: pick one") and, in
+  `--muted`, what tells the options apart, from each entry's own mappings:
+  what it reads as (its years, make and model, or part type) and each
+  qualifier, by its element's name ("Told apart by Displacement (L)"),
+  or "Nothing in demo-interchange-parts tells them apart". Each option
+  names what sets it apart ("2017 Ford F-150 · Displacement (L) 3.5"). It
+  opens to one radio a candidate. A pick is "Picked, not confirmed", a
+  dashed `--muted` pill under the name, on every name that rests on it in
+  a lane picked up from this one, and on that lane's state ("Judged on a
+  pick, not confirmed"); it never changes its own lane's verdict. When
+  the lane is not ready, a line under the choice says what a pick can do,
+  from one acceptance request of the row with each option in its field, a
+  row an option: "A pick is not confirmed." and that the part is ready
+  once its own record names the right one, when any option is ready; else
+  "No pick makes it ready." and why ("Only the VIN's decode tells the trim
+  or engine demo-aces-shaped needs: add the VIN.", the fix every option
+  still needs, or that another rule holds each back). An open choice stops
+  that name for a lane picked up from it until a pick is made.
 - **A filter**, on a choice of more than eight: a labelled search field
-  ("Narrow the interchange numbers"), a live count ("Showing 6 of 44",
-  `role="status"`), and, without a script, a Narrow button. It hides the
+  ("Narrow the interchange numbers"), a count ("Showing 6 of 44"), said
+  as it changes through the section's one live region, so a count drawn
+  into a redrawn form is never said again, and, without a script, a
+  Narrow button. It hides the
   options whose value and name do not hold what is typed, case aside;
   the pick made always stays in view.
 
 ### Readiness
 
-A reading lane on a partner's profile ends in its state, a pill with a
-mark:
+A partner's lane ends in its state, a pill with a mark, in the one word
+the cards, their legend and a vehicle's page use for it:
 
 | State | Mark | Means |
 | --- | --- | --- |
-| Ready | filled dot, green | the profile accepts what reached it |
-| Ready once you pick | filled dot, blue | accepted, with a choice still open |
-| Ready after a fix | ring, amber | a rule drops it; its rules name the fields |
-| Can't tell yet | dashed ring, grey | a rule is undecided |
-| Needs trim or engine | dotted ring, violet | undecided `no-decode`: the vehicle came without a VIN, and the partner lists it only by what a decode says |
-| Waiting for a part | dashed ring, grey | the source holds nothing yet (a stock source's first view): no acceptance runs, so no rule is drawn |
+| Ready | filled dot, green | the profile accepts the row the lane reads |
+| After a fix | ring, amber | a rule drops it; its rules name the fields |
+| Can't tell yet | dashed ring, grey | a rule is undecided: a field missing, or (`no-decode`) a vehicle without a VIN that the partner lists only by what a decode says |
+| Waiting for a part | dashed ring, grey | the yard's lane holds nothing yet (a stock source's first view): no acceptance runs, so no rule is drawn |
 
 What the lane needs is said once: under the state, each rule that holds
 the part back leads with the field it needs, a dashed chip in the state's
-colour (none for `no-decode`, which the violet state says), then is in
-the partner's own words, as its card says it (the card and the lane share
-one set of words, `ruleWords`; a vehicle's page takes an undecided rule's
-why from the same words): the rule's fix sentence, then its reason code,
-and, for an undecided rule, why it could not be decided. The card says the
-field after the reason code, since it has no chip. **Sent without** names
-the fields the partner does not carry, which the lanes after it lose.
+colour ("VIN" for `no-decode`), then is in the partner's own words, as its
+card says it (the card and the lane share one set of words, `ruleWords`;
+a vehicle's page takes an undecided rule's why from the same words): the
+rule's fix sentence and, for an undecided rule, why it could not be
+decided. The card says the field after the fix, since it has no chip. A
+reason code is the request popover's alone: the lane's API call lists
+each one with its path in the answer, as a card's does. **Sent without**
+names the fields the partner does not carry, which a lane picked up from
+it loses.
 Each rule is a box on `--sunk` with a full 1 px edge in `--held`, dashed
-and in `--unknown` when the lane can't tell yet or needs its trim or
-engine; never a bar down one side.
+and in `--unknown` when the lane can't tell yet; never a bar down one
+side.
+
+An ACES-shaped partner says **position**, the row field `side` (left or
+right; "Position" wherever the page names the field). Its profile's note,
+not its fix sentences, says its price rules are its own feed's, not ACES
+fitment's: a fix reads the same for every partner that asks it, so the
+fixes group by their words.
 
 ### How we made this connection
 
-Every reading lane, the yard's too when it is not first, ends in **How
-we made this connection**, a link-styled button (44 px high, in
-`--accent`) whose words hidden text finish ("…, from demo-interchange to
-demo-aces-shaped"). It opens a popover, the `.pop` of the API call at
-up to 64 rem wide, which draws the lane's connection as a flow read top
-to bottom, understood without its words: the lane before it, a square,
+Every partner's lane ends in **How we made this connection**, a
+link-styled button (44 px high, in `--accent`) whose words hidden text
+finish ("…, from Your yard to demo-aces-shaped"). It opens a popover, the
+`.pop` of the API call at up to 64 rem wide, which draws the lane's
+connection as a flow read top to bottom, understood without its words:
+the lane it reads (the yard's, or the lane before it once picked up), a square,
 forks into the strands, which merge into one way on to this lane, a
 square. Under the first square, on the line down to the fork, a
 `--muted` small line says why there are several ways: "demo-aces-shaped
 needs 2 things, one way for each: Part terminology id and Base vehicle
 id". One strand has no such line.
 
-A strand from the VIN starts at a square of its own, the first lane,
-level with the fork and beside it: the VIN is the source's, carried by
-every lane, not the lane before's. The fork reaches only the strands the
-lane before feeds, which come first; the merge takes them all. When the
-lane before is the first lane, or no other strand starts at it, the VIN's
-strand forks from the lane before like the rest.
+In a lane picked up, a strand from the VIN starts at a square of its own,
+the yard's lane, level with the fork and beside it: the VIN is the yard's,
+carried by every lane, not the lane before's. The fork reaches only the
+strands the lane read feeds, which come first; the merge takes them all.
+When the lane read is the yard's, or no other strand starts at it, the
+VIN's strand forks from it like the rest.
 
 - **A strand a name** (the part in each of its lists, the vehicle), side
   by side, each column at least 9 rem; narrower than they need, the
   strands scroll sideways in a focusable region ("Each name's way"),
   keeping the fork and the merge. A translated
-  name is three steps: **Took from <lane before>** (its name, in its
+  name is three steps: **Took from <lane read>** (its name, in its
   list), **Read as** (on its spine, or vPIC), **Written as** (in this
-  lane's list; "Your pick, one of 44" after a pick). A VIN's is **Took
-  its VIN from <first lane>**, the source whose VIN rides along every
+  lane's list; "Your pick, one of 44 …, not confirmed" after a pick). A
+  VIN's is **Took its VIN from Your yard**, whose VIN rides along every
   lane, **Decoded** (on vPIC, with the data month), **Written as**. A name
   carried as it was is one step, **Carried as it was from <lane
-  before>**; a gap one step, its
+  read>**; a gap one step, its
   words and why; an open choice ends the strand in **Waits on a pick**.
 - **Where they meet:** the strands end on one line, and the timeline goes
   on as one: **Checked against <lane>'s rules**, with the lane's state
   (its pill, the one colour in the dialog), what it needs and what it is
-  sent without, or **Not checked** and why (a lane no profile judges, a
-  refusal); then **Staff review**.
+  sent without, or **Not checked** and why (a refusal); then **Staff
+  review**.
 - **Staff review** lists each mapping the strands crossed, "from → to",
   with how it was set, read from its origin alone: `curated` "Set by a
   person", `derived` "Automatic: not reviewed", `seed` "Imported", none
@@ -366,17 +422,18 @@ stopped by a gap goes on to the merge dashed: nothing flows down it.
 None takes a state's colour. Under `forced-colors` the marks and lines
 take `CanvasText`.
 
-The dialog is drawn with its lane, so a move, a drag or Back draws it
-again from the new lane before. With a script, a dialog open when the
-lanes are drawn again opens again on the same lane, unless the lane is
-now first, where it reads none.
+The dialog is drawn with its lane, so a link, or a move, a drag or Back
+of a lane picked up, draws it again from the lane it now reads. With a
+script, a dialog open when the lanes are drawn again opens again on the
+same lane.
 
 ## The partner card
 
 The page has one vocabulary of states, drawn with the vehicles' marks
-everywhere: **Ready** (a filled dot), **after a fix** (a ring), **Can't
+everywhere: **Ready** (a filled dot), **After a fix** (a ring), **Can't
 tell yet** (a dashed ring); the lanes' pills, the cards' legend, the
-vehicles' key and a vehicle's page all use them. The section's lede says
+vehicles' key and a vehicle's page all use them, and a partner's lane
+says of a part what its card counts it as. The section's lede says
 the inventory's size and its list price in all, once.
 
 **Fix first, across every partner** stands above the cards, one list
@@ -398,12 +455,13 @@ a screen reader hears "1,309 of 2,000 parts ready to send"), a bar of
 ready, after a fix and can't tell yet, a legend of the other two states,
 and the list-price dollars ready. "What holds the rest back" opens the
 fixes, biggest first (most parts, then dollars), open on the first card:
-each its parts, the profile's fix, the reason code and field, its
-dollars, and up to three example parts that open in the lanes, in the
-lanes' current order. "Can't tell yet" (its counts grey) and "Ready, with
-one field left out" follow. The card's API call gives the acceptance
-request over the whole inventory as commands that print the card's
-ready figure, and each figure's path, the partner selected by name.
+each its parts, the profile's fix, its field, its dollars, and up to
+three example parts that open in the lanes, in the lanes' current order.
+"Can't tell yet" (its counts grey) and "Ready, with one field left out"
+follow. The card's API call gives the acceptance request over the whole
+inventory as commands that print the card's ready figure, and each
+fix's reason code with its path in the answer, the partner selected by
+name.
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -477,7 +535,6 @@ Colour says readiness and nothing else.
 | `--ready`, `--ready-bg` | `#14794a`, `#e3f3ea` | `#5ad09a`, `#143326` | ready |
 | `--held`, `--held-bg` | `#a84b06`, `#fbeedf` | `#f4ad62`, `#3a2614` | after a fix |
 | `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | can't tell yet |
-| `--decode`, `--decode-bg` | `#7a3fa8`, `#f2eafa` | `#d2a8f5`, `#2e2140` | trim or engine |
 
 ## Contrast pairs
 
@@ -496,7 +553,6 @@ Measured from the tokens (WCAG 2.x relative luminance):
 | held on held-bg | 5.0 | 7.5 |
 | held on sunk (a fix's count) | 4.9 | 9.4 |
 | unknown on unknown-bg | 5.0 | 6.5 |
-| decode on decode-bg | 5.8 | 7.6 |
 | field-line on surface | 3.6 | 3.4 |
 | field-line on sunk | 3.1 | 3.7 |
 
@@ -560,10 +616,11 @@ The page reads, draws and takes the Tab key in one order at every width:
 
 1. Skip to the page, the name, the header's tools.
 2. The other inventories.
-3. Lane by lane, left to right (top to bottom when stacked): the source's
-   fields, then in each reading lane its choices (the summary, then the
-   filter, the options and Go on with this pick), How we made this
-   connection, then its two move buttons and API call.
+3. Lane by lane, left to right (top to bottom when stacked): the yard's
+   fields and API call, then in each partner's lane its link (from the
+   third), its choices (the summary, then the filter, the options and Go
+   on with this pick), How we made this connection, then its two move
+   buttons, remove and API call.
 4. Another part, and the other part links.
 5. Fix first, each partner's link; then each partner card: What holds
    the rest back, its example parts, its API call.
@@ -575,7 +632,8 @@ The page reads, draws and takes the Tab key in one order at every width:
 
 The grip is for the pointer and hidden from assistive technology; the move
 buttons are the keyboard's way, and the dragging movement's alternative
-(WCAG 2.5.7). After a move the focus stays on the moved lane's button. In
+(WCAG 2.5.7). After a move the focus stays on the moved lane's button,
+after a link on that link. In
 a choice the arrow keys move the pick without redrawing; Go on with this
 pick, or Enter, sends it, and the focus returns to the choice. In a
 filter, Down and Enter (a phone's Search key) go to the first option
@@ -585,13 +643,33 @@ a code in capitals, with no correction or spelling; the year numeric. Every
 move and every change of a lane's readiness is said in a polite live
 region.
 
+For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
+
+- **A lane's popover opens on its Close** (`autofocus`, and landing.js
+  where the browser left the focus outside), and How we made this
+  connection stands right after its button, so the next stop is the
+  dialog, not the page under it.
+- **A choice opened by its summary** takes the focus to its pick, else
+  its first option shown; a choice the page draws open keeps the focus.
+- **A choice's summary is one stop**: its visible count, the chips and
+  what tells them apart are hidden, and one hidden sentence says it all,
+  the pick included ("Interchange number: DEMO-10199, Brake Rotor, Front,
+  your pick, not confirmed, one of 24 interchange numbers"). An option is
+  one stop too: its radio is named by its value and name, its visible
+  words hidden.
+- **A link to a section** (`#part`, `#ready`, `#vehicles`), loaded or
+  followed within the page, takes the focus to the section's heading
+  (`tabindex="-1"`, no ring), so a screen reader starts there, not at the
+  page's top.
+
 ## Without JavaScript
 
-- The lanes are one GET form to `/#part`. Translate sends the source's
+- The lanes are one GET form to `/#part`. Translate sends the yard's
   fields; the two move buttons send `move=`, which redirects to the
-  moved chain; Go on with this pick sends a pick; Narrow sends a filter,
-  and the server draws the choice open with the options it leaves out
-  hidden.
+  moved chain; a lane's link sends `link=`, which redirects with the lane
+  picked up or put back; Go on with this pick sends a pick; Narrow sends
+  a filter, and the server draws the choice open with the options it
+  leaves out hidden.
 - Details and popovers open natively; every link is a full page.
 - The vehicles' make and search are one GET form; their pages are links.
 - Score it is a GET form; a score's time is the server's, in UTC.

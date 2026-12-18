@@ -17,24 +17,25 @@ import (
 // landingLanes is the lanes' order on the page, by data-lane.
 const landingLanes = `[...document.querySelectorAll("form[data-lanes] .lane")].map(l => l.dataset.lane)`
 
-// reordered is the Demo Yard's chain that opens a long choice: the
-// marketplace's category, read by the interchange receiver, names many
-// interchange numbers.
-const reordered = "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
+// reordered is the Demo Yard's lanes with a long choice open: the
+// interchange receiver, picked up from the marketplace, reads its
+// category as many interchange numbers.
+const reordered = "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange"
 
-// TestLanding (#430, #432, ADR 0031) runs the landing in Chrome against a
-// server that loaded the seed (serve --seed), without JavaScript and with
-// it, axe auditing each state at 1280, 390 and 320 px in both colour
-// schemes: the Demo Yard's lanes, a reordered chain with its long choice
-// filtered, the part that needs its trim or engine, a part opened from a
-// fix, and a vehicle's page, whose parts open in the lanes. Without a
-// script a move is a page and the filter narrows on the server; with one
-// a move redraws in place, keeps the focus on the moved lane and says
-// so, a lane drags by its grip, typing into the first lane redraws the
-// lanes after it, the filter narrows as it is typed, and a pick made
-// with the keys waits for Enter. Back from a fix's example part reopens
-// the fix list where it was, Forward opens the part again, and Back
-// undoes a move made in the lanes. CI (CI set) needs the browser.
+// TestLanding (#430, #432, #487, ADR 0031) runs the landing in Chrome
+// against a server that loaded the seed (serve --seed), without
+// JavaScript and with it, axe auditing each state at 1280, 390 and 320 px
+// in both colour schemes: the Demo Yard's lanes, a lane picked up with
+// its long choice filtered, the part that needs its trim or engine, a
+// part opened from a fix, and a vehicle's page, whose parts open in the
+// lanes. Without a script a move and a lane's link are each a page and
+// the filter narrows on the server; with one a move redraws in place,
+// keeps the focus on the moved lane and says so, a lane's link picks it
+// up in place, a lane drags by its grip, typing into the yard's lane
+// redraws the lanes after it, the filter narrows as it is typed, and a
+// pick made with the keys waits for Enter. Back from a fix's example part
+// reopens the fix list where it was, Forward opens the part again, and
+// Back undoes a move made in the lanes. CI (CI set) needs the browser.
 func TestLanding(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -63,7 +64,7 @@ func TestLanding(t *testing.T) {
 			}
 		}
 	}
-	// open opens the choice in the lane that reads the marketplace.
+	// open opens the choice in the lane picked up from the marketplace.
 	open := func(tb *tab) string {
 		t.Helper()
 		lane := `.lane[data-lane="demo-interchange"]`
@@ -100,34 +101,40 @@ func TestLanding(t *testing.T) {
 		if shown == 0 || shown == all || !strings.Contains(tb.html(lane+" .filter-n"), "Showing ") {
 			t.Errorf("Narrow DEMO-1216: %d of %d shown, %s", shown, all, tb.html(lane+" .filter-n"))
 		}
-		audit(tb, "a reordered chain, its choice filtered", lane+" details.choice[open] .opt[hidden]")
+		audit(tb, "a lane picked up, its choice filtered", lane+" details.choice[open] .opt[hidden]")
 		tb.do(chromedp.Click(chromedp.CSS(lane+" .opt:not([hidden])")), chromedp.Click(chromedp.CSS(lane+" .pick-go")))
 		tb.wait(lane + ` input[type="radio"][checked]`)
-		if s := tb.html(lane + " .choice-t"); !strings.Contains(s, "Your pick, one of") {
+		if s := tb.html(lane + " summary"); !strings.Contains(s, "your pick, not confirmed") || !strings.Contains(tb.html(lane), `<p class="picked">Picked, not confirmed</p>`) {
 			t.Errorf("after Go on with this pick: %s", s)
 		}
 
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(`[data-more] a:last-child`)))
-		tb.wait(`.lane.st-decode[data-lane="demo-aces-shaped"]`)
-		audit(tb, "the part that needs its trim or engine", `.lane.st-decode[data-lane="demo-aces-shaped"]`)
+		tb.wait(`.lane.st-maybe[data-lane="demo-aces-shaped"] .choice-note`)
+		audit(tb, "the part that needs its trim or engine", `.lane.st-maybe[data-lane="demo-aces-shaped"] .choice-note`)
 
-		// The yard read from the marketplace holds two choices; a click
-		// on an option's words picks that option, in its own choice.
-		yard := `.lane[data-lane="yard"]`
-		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=1&lanes=demo-ymm-marketplace,yard,demo-interchange,demo-aces-shaped"))
-		tb.wait(yard + " details.choice")
-		if n := tb.count(yard + " details.choice"); n != 2 {
-			t.Fatalf("the yard's lane holds %d choices; want 2", n)
+		// A lane's link is a page: the marketplace picked up from the
+		// ACES-shaped lane says so in its head, and a click on an option's
+		// words in a choice picks that option.
+		market := `.lane[data-lane="demo-ymm-marketplace"]`
+		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=1"))
+		tb.wait(market)
+		tb.do(chromedp.Click(chromedp.CSS(market + ` button[name="link"]`)))
+		tb.wait(market + `.is-up button[name="link"][aria-pressed="true"]`)
+		if at := tb.at(); !strings.Contains(at, "pickup=demo-ymm-marketplace") || !strings.Contains(tb.html(market+" .reads.up"), "demo-aces-shaped") {
+			t.Errorf("after the marketplace's link: at %s, head %s", at, tb.html(market+" .reads.up"))
 		}
-		tb.do(chromedp.Click(chromedp.CSS(yard+" .slot:nth-child(1) details.choice > summary")), chromedp.Click(chromedp.CSS(yard+" .slot:nth-child(2) details.choice > summary")))
-		tb.wait(yard + ` details.choice[open] input[name="pick.yard.demo-interchange-parts"]`)
-		tb.do(chromedp.Click(chromedp.CSS(yard + ` label.opt:has(input[name="pick.yard.demo-interchange-parts"]) .chip-v`)))
-		if n := tb.count(yard + ` input[name="pick.yard.demo-interchange-parts"]:checked`); n != 1 || tb.count(yard+` input[name="pick.yard.demo-yard-codes"]:checked`) != 0 {
-			t.Errorf("a click on an interchange number: %d of them checked, and a part code checked too: %t", n, tb.count(yard+` input[name="pick.yard.demo-yard-codes"]:checked`) != 0)
+		audit(tb, "a lane picked up from the lane before it", market+".is-up")
+		inter := `.lane[data-lane="demo-interchange"]`
+		tb.do(chromedp.Navigate(srv.URL + reordered + "&row=1"))
+		tb.wait(inter + " details.choice")
+		tb.do(chromedp.Click(chromedp.CSS(inter + " details.choice > summary")))
+		tb.wait(inter + ` details.choice[open] label.opt`)
+		tb.do(chromedp.Click(chromedp.CSS(inter + ` label.opt:not([hidden]) .chip-v`)))
+		if n := tb.count(inter + ` input[name^="pick.demo-interchange."]:checked`); n != 1 {
+			t.Errorf("a click on an interchange number's words: %d checked; want 1", n)
 		}
-		audit(tb, "the yard read from a partner, both its choices open", yard+" details.choice")
 
 		// A fix's example part, its lanes saying why in each partner's
 		// words.
@@ -170,6 +177,49 @@ func TestLanding(t *testing.T) {
 		}
 	})
 
+	// Focus moves for a screen reader (#487): a lane's popover opens on
+	// its Close, with or without a script; with one, a choice opened by
+	// its summary takes the focus to its first option, and a link to a
+	// section, loaded or followed within the page, to its heading.
+	t.Run("focus", func(t *testing.T) {
+		for _, js := range []bool{false, true} {
+			tb := newTab(t, path, srv.URL, js)
+			tb.window(1280, 900)
+			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+			tb.wait("section.lanes")
+			for _, c := range [][2]string{
+				{`.lane[data-lane="demo-interchange"] .how-btn`, "how-lane1"},
+				{`.lane[data-lane="demo-interchange"] .api-btn`, "api-lane1"},
+			} {
+				tb.do(chromedp.Click(chromedp.CSS(c[0])))
+				// Without a script the page's own scripts never ran; the
+				// test's run only to read the focus.
+				if !js {
+					tb.scripts(true)
+				}
+				tb.until("the focus in "+c[1], `document.activeElement.matches("#`+c[1]+` .close")`)
+				if !js {
+					tb.scripts(false)
+				}
+				tb.do(chromedp.Click(chromedp.CSS("#" + c[1] + " .close")))
+				tb.wait("#" + c[1] + ":not(:popover-open)")
+			}
+			if !js {
+				continue
+			}
+			lane := open(tb)
+			tb.until("a choice opened, the focus on its first option", `document.activeElement.matches('`+lane+` .opt:not([hidden]) input[type=radio]')`)
+			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=5#part"))
+			tb.wait("html.js section.lanes")
+			tb.until("a link to #part", `document.activeElement.id === "part-h"`)
+			tb.do(chromedp.Click(chromedp.CSS(`.lane[data-lane="demo-interchange"] .how-btn`)))
+			tb.until("the focus in how-lane1, on a page with a fragment", `document.activeElement.matches("#how-lane1 .close")`)
+			tb.do(chromedp.Click(chromedp.CSS("#how-lane1 .close")))
+			eval[bool](tb, `(location.hash = "#vehicles", true)`)
+			tb.until("a link to #vehicles within the page", `document.activeElement.id === "veh-h"`)
+		}
+	})
+
 	t.Run("JavaScript on", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
@@ -181,13 +231,25 @@ func TestLanding(t *testing.T) {
 		// A move redraws in place, keeps the focus and says so.
 		tb.do(chromedp.Click(chromedp.CSS(`button[name="move"][value="demo-interchange:right"]`)))
 		tb.until("Move right", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace"`)
-		tb.until("the move said", `document.querySelector("[data-live]").textContent === "demo-interchange is lane 3 of 4, reading demo-aces-shaped."`)
+		tb.until("the move said", `document.querySelector("[data-live]").textContent === "demo-interchange is lane 3 of 4, reading Your yard."`)
 		if got := eval[string](tb, `document.activeElement.value || ""`); got != "demo-interchange:right" {
 			t.Errorf("after Move right the focus is on %q; want its button", got)
 		}
 		if at := tb.at(); !strings.Contains(at, url.QueryEscape("yard,demo-aces-shaped,demo-interchange")) || !eval[bool](tb, `window.marked === true`) {
 			t.Errorf("after Move right: at %s, or the page reloaded", at)
 		}
+
+		// A lane's link picks it up in place, keeps the focus, says so,
+		// and is a step Back undoes.
+		link := `.lane[data-lane="demo-ymm-marketplace"] button[name="link"]`
+		tb.do(chromedp.Click(chromedp.CSS(link)))
+		tb.until("the link", `!!document.querySelector('.lane.is-up[data-lane="demo-ymm-marketplace"]')`)
+		tb.until("the link said", `document.querySelector("[data-live]").textContent === "demo-ymm-marketplace reads demo-interchange."`)
+		if !eval[bool](tb, `document.activeElement.matches('`+link+`[aria-pressed="true"]')`) || !strings.Contains(tb.at(), "pickup=demo-ymm-marketplace") || !eval[bool](tb, `window.marked === true`) {
+			t.Errorf("after the link: focus on %q, at %s, or the page reloaded", eval[string](tb, `document.activeElement.outerHTML.slice(0, 120)`), tb.at())
+		}
+		tb.history(-1)
+		tb.until("Back from the link", `!document.querySelector('.lane.is-up') && !location.search.includes("pickup=")`)
 
 		// A lane drags by its grip: the marketplace, carried until its
 		// middle passes the first reading lane's. The focus left the
@@ -249,7 +311,7 @@ func TestLanding(t *testing.T) {
 			t.Errorf("filtered to 1216: %d shown of %d; want the %d holding it", shown, all, want)
 		}
 		tb.waitText(lane+" .filter-n", "Showing "+strconv.Itoa(shown)+" of "+strconv.Itoa(all))
-		tb.audit("a reordered chain, its choice filtered as it is typed")
+		tb.audit("a lane picked up, its choice filtered as it is typed")
 		key := func(k, code string, vk int64, text string) {
 			tb.call(func(ctx context.Context) error {
 				p := input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeKeyDown, Key: k, Code: code, WindowsVirtualKeyCode: vk, Text: text, UnmodifiedText: text}
@@ -282,7 +344,7 @@ func TestLanding(t *testing.T) {
 		}
 		key("Enter", "Enter", 13, "\r")
 		tb.until("Enter on a pick", `window.form !== `+form+` && document.activeElement.matches('`+lane+` details.choice > summary')`)
-		if s := tb.html(lane + " .choice-t"); !strings.Contains(s, "Your pick, one of") {
+		if s := tb.html(lane + " summary"); !strings.Contains(s, "your pick, not confirmed") {
 			t.Errorf("after Enter: %s", s)
 		}
 		if at := tb.at(); !strings.Contains(at, url.QueryEscape(picked)) || !eval[bool](tb, `window.marked === true`) {
@@ -292,7 +354,7 @@ func TestLanding(t *testing.T) {
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("html.js section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(`[data-more] a:last-child`)))
-		tb.wait(`.lane.st-decode[data-lane="demo-aces-shaped"]`)
+		tb.wait(`.lane.st-maybe[data-lane="demo-aces-shaped"] .choice-note`)
 		tb.audit("the part that needs its trim or engine")
 		if got := eval[[]string](tb, landingLanes); !slices.Equal(got, []string{"yard", "demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"}) {
 			t.Errorf("the part's lanes: %q", got)

@@ -87,7 +87,7 @@ var inventoryFields = []inventoryField{
 	{"grade", "Grade"},
 	{"price", "Price"},
 	{"location", "Location"},
-	{"side", "Side"},
+	{"side", "Position"},
 }
 
 // vehiclePrefix starts a column's field that holds one field of the
@@ -143,7 +143,7 @@ var headerFields = func() map[string]string {
 		"grade":        {"grade", "partgrade", "qualitygrade"},
 		"price":        {"price", "listprice", "retail", "retailprice", "sellprice", "sellingprice", "saleprice", "askingprice"},
 		"location":     {"location", "loc", "bin", "binlocation", "site", "branch", "store", "warehouse"},
-		"side":         {"side", "lr", "leftright"},
+		"side":         {"side", "position", "lr", "leftright"},
 	} {
 		for _, n := range names {
 			m[n] = field

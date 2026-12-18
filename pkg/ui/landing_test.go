@@ -239,13 +239,15 @@ func TestLanding(t *testing.T) {
 	}
 }
 
-// TestLandingLanes (#430): the lanes without JavaScript, as one GET form.
-// The default order puts the lanes that share the yard's vocabulary first;
-// a move answers with a redirect to the moved chain, whose new leftmost
-// lane holds what it held; the leftmost lane's fields are the part; a
-// choice of more than eight has a filter the server narrows by, keeping
-// the pick in view; and the part that needs its trim or engine reads so
-// in the lane of the partner that lists its vehicle by engine.
+// TestLandingLanes (#430, #487): the lanes without JavaScript, as one GET
+// form. The default order puts the lanes that share the yard's vocabulary
+// first; every partner's lane reads the yard's; a move answers with a
+// redirect to the moved chain, the yard's lane staying first; the yard's
+// fields are the part; a choice of more than eight has a filter the
+// server narrows by, keeping the pick in view; and the part that needs
+// its trim or engine can't be told yet in the lane of the partner that
+// lists its vehicle by engine, whose choice says what tells its options
+// apart and that no pick makes it ready.
 func TestLandingLanes(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
@@ -253,19 +255,22 @@ func TestLandingLanes(t *testing.T) {
 	if got, want := laneOrderOf(body), []string{"yard", "demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"}; !slices.Equal(got, want) {
 		t.Fatalf("the lanes: %q; want %q", got, want)
 	}
-	// The part opened is ready for every partner as the yard writes it.
-	// Read lane by lane it is ready for the first two; the ACES-shaped
-	// receiver sends it without its grade, which the marketplace, reading
-	// that lane, then needs.
+	// The part opened is ready for every partner as the yard writes it,
+	// and every lane reads the yard's: each is ready, though the
+	// ACES-shaped receiver before the marketplace sends it without its
+	// grade (#487).
 	ok := `<p class="state ok"><span class="dot" aria-hidden="true"></span>Ready</p>`
-	if !strings.Contains(laneOf(body, "demo-interchange"), ok) || !strings.Contains(laneOf(body, "demo-aces-shaped"), ok) {
-		t.Error("the part opened is not ready to send in the first two lanes")
+	for _, id := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
+		if l := laneOf(body, id); !strings.Contains(l, ok) || !strings.Contains(l, `<p class="vh">Reads Your yard</p>`) {
+			t.Errorf("%s: the part opened is not ready to send, or the lane does not read the yard's\n%s", id, l)
+		}
 	}
 	if l := laneOf(body, "demo-aces-shaped"); !strings.Contains(l, `<p class="without">Sent without: Grade</p>`) {
 		t.Error("the ACES-shaped lane does not say it sends no grade")
 	}
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Ready after a fix</p>`) || !strings.Contains(l, `<p class="need">Grade</p>`) {
-		t.Errorf("the marketplace, after a lane that drops the grade\n%s", l)
+	// The yard's lane stays first: no grip, no move, no link.
+	if y := laneOf(body, "yard"); strings.Contains(y, `class="grip"`) || strings.Contains(y, `name="move"`) || strings.Contains(y, `name="link"`) {
+		t.Errorf("the yard's lane can move, or be picked up\n%s", y)
 	}
 	for _, text := range []string{"Another part", "One that needs a fix", "One that needs its trim or engine"} {
 		if hrefOf(body, text) == "" {
@@ -290,8 +295,14 @@ func TestLandingLanes(t *testing.T) {
 	if got := laneOrderOf(moved); !slices.Equal(got, []string{"yard", "demo-aces-shaped", "demo-interchange", "demo-ymm-marketplace"}) {
 		t.Errorf("after Move right: %q", got)
 	}
-	if !strings.Contains(moved, `<p class="vh" role="status" data-live>demo-interchange is lane 3 of 4, reading demo-aces-shaped.</p>`) {
+	if !strings.Contains(moved, `<p class="vh" role="status" data-live>demo-interchange is lane 3 of 4, reading Your yard.</p>`) {
 		t.Error("the move is not said in the live region")
+	}
+	// The order is display only: every lane says what it said before.
+	for _, id := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
+		if !strings.Contains(laneOf(moved, id), ok) {
+			t.Errorf("after the move, %s is no longer ready", id)
+		}
 	}
 	// The partner cards stand in the lanes' order, and a synthetic
 	// partner's lane says it is invented, as its card does (#432).
@@ -319,17 +330,22 @@ func TestLandingLanes(t *testing.T) {
 		}
 	}
 
-	// A lane moved first is the source, holding what it held.
-	q.Set(moveParam, "demo-interchange:0")
+	// A lane moved to the first place lands after the yard's, which
+	// stays the source; the yard's lane does not move, and an old link
+	// that names it later draws it first.
+	q.Set(moveParam, "demo-ymm-marketplace:0")
 	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
 	first := get(t, h, hdr.Get("Location"))
-	src := laneOf(first, "demo-interchange")
-	if got := laneOrderOf(first); len(got) == 0 || got[0] != "demo-interchange" || !strings.Contains(src, `<p class="reads src">Source: type or paste the part</p>`) {
+	if got := laneOrderOf(first); !slices.Equal(got, []string{"yard", "demo-ymm-marketplace", "demo-interchange", "demo-aces-shaped"}) || !strings.Contains(laneOf(first, "yard"), `<p class="reads src">Source: type or paste the part</p>`) {
 		t.Fatalf("Move to the first place: %q", got)
 	}
-	ix := regexp.MustCompile(`name="f\.interchange" value="(DEMO-[0-9]+)"`).FindStringSubmatch(src)
-	if ix == nil {
-		t.Fatalf("the moved source lane holds no interchange number\n%s", src)
+	q.Set(moveParam, "yard:right")
+	if _, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil); !strings.Contains(hdr.Get("Location"), "lanes=yard%2Cdemo-interchange%2Cdemo-aces-shaped%2Cdemo-ymm-marketplace") || strings.Contains(hdr.Get("Location"), "moved=yard") {
+		t.Errorf("Move the yard: to %s; want nothing moved", hdr.Get("Location"))
+	}
+	q.Del(moveParam)
+	if got := laneOrderOf(get(t, h, "/?demo=demo-yard&lanes=demo-interchange,yard,demo-aces-shaped")); !slices.Equal(got, []string{"yard", "demo-interchange", "demo-aces-shaped"}) {
+		t.Errorf("an old link naming the yard second: %q", got)
 	}
 
 	// The leftmost lane's fields are the part: typed, it reads as its
@@ -344,10 +360,12 @@ func TestLandingLanes(t *testing.T) {
 	}
 
 	// A choice of more than eight has a filter; the server narrows it.
+	// The interchange receiver picked up from the marketplace reads its
+	// category as many interchange numbers.
 	order := "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
-	base := "/?demo=demo-yard&lanes=" + order
+	base := "/?demo=demo-yard&pickup=demo-interchange&lanes=" + order
 	long := laneOf(get(t, h, base), "demo-interchange")
-	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)role="status">Showing all (\d+)</p>`).FindStringSubmatch(long)
+	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)-n">Showing all (\d+)</p>`).FindStringSubmatch(long)
 	if m == nil {
 		t.Fatalf("the marketplace's category reads as several interchange numbers, with no filter\n%.2000s", long)
 	}
@@ -355,7 +373,7 @@ func TestLandingLanes(t *testing.T) {
 	if n <= choiceFilterAt {
 		t.Fatalf("a filter on a choice of %d", n)
 	}
-	if !strings.Contains(long, `<p class="filter-n" id="`+m[1]+`-n" role="status">Showing all `+m[2]+`</p>`) || strings.Contains(long, `" hidden>`) {
+	if !strings.Contains(long, `<p class="filter-n" id="`+m[1]+`-n">Showing all `+m[2]+`</p>`) || strings.Contains(long, `" hidden>`) {
 		t.Error("unfiltered, the choice does not show all its options")
 	}
 	values := regexp.MustCompile(`<input type="radio" id="[^"]+" name="(pick\.[^"]+)" value="([^"]+)"`).FindAllStringSubmatch(long, -1)
@@ -364,26 +382,31 @@ func TestLandingLanes(t *testing.T) {
 	}
 	field := strings.Replace(values[0][1], pickPrefix, filterPrefix, 1)
 	narrowed := laneOf(get(t, h, base+"&"+url.Values{field: {values[1][2]}}.Encode()), "demo-interchange")
-	if !strings.Contains(narrowed, `<details class="choice" open>`) || !strings.Contains(narrowed, `role="status">Showing 1 of `+m[2]+`</p>`) || strings.Count(narrowed, `" hidden>`) != n-1 {
+	if !strings.Contains(narrowed, `<details class="choice" open>`) || !strings.Contains(narrowed, `-n">Showing 1 of `+m[2]+`</p>`) || strings.Count(narrowed, `" hidden>`) != n-1 {
 		t.Errorf("filtered to %s: not one option shown of %d", values[1][2], n)
 	}
 	kept := laneOf(get(t, h, base+"&"+url.Values{field: {values[1][2]}, values[0][1]: {values[0][2]}}.Encode()), "demo-interchange")
-	if !strings.Contains(kept, `role="status">Showing 2 of `+m[2]+`</p>`) || !strings.Contains(kept, `value="`+values[0][2]+`" checked>`) {
+	if !strings.Contains(kept, `-n">Showing 2 of `+m[2]+`</p>`) || !regexp.MustCompile(`value="`+regexp.QuoteMeta(values[0][2])+`" aria-label="[^"]*" checked>`).MatchString(kept) {
 		t.Error("a filter hides the pick made")
 	}
 
-	// The part that needs its trim or engine.
+	// The part that needs its trim or engine: the partner can't tell yet,
+	// as its card says; the rule that waits on the decode needs the VIN;
+	// its choice says what tells the base vehicles apart, and that no pick
+	// makes the part ready.
 	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	aces := laneOf(decode, "demo-aces-shaped")
-	if !regexp.MustCompile(`<li class="lane st-decode" id="lane\d" data-lane="demo-aces-shaped"`).MatchString(decode) {
-		t.Error("the ACES-shaped lane of a part with no VIN is not drawn as needing its trim or engine")
+	if !regexp.MustCompile(`<li class="lane st-maybe" id="lane\d" data-lane="demo-aces-shaped"`).MatchString(decode) {
+		t.Error("the ACES-shaped lane of a part with no VIN is not drawn as can't tell yet")
 	}
 	for _, want := range []string{
-		`<p class="state decode"><span class="dot" aria-hidden="true"></span>Needs trim or engine</p>`,
-		// The rule that waits on the decode leads with no field: the
-		// state says it.
-		`<li class="rule"><p class="fix-do">`,
-		`<span class="vh">One of</span> 2 base vehicle ids<span class="vh">: pick one</span>`,
+		`<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`,
+		`<li class="rule"><p class="need">VIN</p><p class="fix-do">`,
+		`<span class="vh">Base vehicle id: one of 2 base vehicle ids: pick one. Told apart by Displacement (L)</span>`,
+		`<span class="choice-by" aria-hidden="true">Told apart by Displacement (L)</span>`,
+		`aria-label="DEMO-BV-1062, 2017 Ford F-150 · Displacement (L) 3.5"`,
+		`aria-label="DEMO-BV-1063, 2017 Ford F-150 · Displacement (L) 5.0"`,
+		`<p class="choice-note"><strong>No pick makes it ready.</strong> Only the VIN’s decode tells the trim or engine demo-aces-shaped needs: add the VIN.</p>`,
 	} {
 		if !strings.Contains(aces, want) {
 			t.Errorf("the ACES-shaped lane of a part with no VIN lacks %s\n%s", want, aces)
@@ -396,19 +419,19 @@ func TestLandingLanes(t *testing.T) {
 		t.Error("the part that needs its trim or engine has a VIN")
 	}
 
-	// The yard's lane, read from a partner, holds two part lists, each a
-	// choice: every element id stays the page's own.
+	// Lanes picked up in a chain, each with its choices: every element
+	// id stays the page's own.
 	for _, row := range []string{"1", "423"} {
-		page := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=demo-ymm-marketplace,yard,demo-interchange,demo-aces-shaped")
+		page := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange,demo-aces-shaped")
 		seen := map[string]bool{}
 		for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(page, -1) {
 			if seen[m[1]] {
-				t.Errorf("row %s, the yard read from the marketplace: id %q twice", row, m[1])
+				t.Errorf("row %s, lanes picked up: id %q twice", row, m[1])
 			}
 			seen[m[1]] = true
 		}
-		if n := strings.Count(laneOf(page, "yard"), `<details class="choice"`); n != 2 {
-			t.Errorf("row %s: the yard's lane holds %d choices; want its part code's and its interchange number's", row, n)
+		if n := strings.Count(page, `<details class="choice"`); n == 0 {
+			t.Errorf("row %s: lanes picked up hold no choice", row)
 		}
 	}
 
@@ -693,9 +716,10 @@ func TestLandingVehicles(t *testing.T) {
 	}
 }
 
-// TestLandingReasons (#432): a lane that is not ready says why in its
-// partner's own words, the fix sentence its card says for the same rule;
-// an undecided rule says why it could not be decided, as the card does.
+// TestLandingReasons (#432, #487): a lane that is not ready says why in
+// its partner's own words, the fix sentence its card says for the same
+// rule; an undecided rule says why it could not be decided, as the card
+// does. A reason code is the request popover's alone.
 func TestLandingReasons(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
@@ -717,31 +741,41 @@ func TestLandingReasons(t *testing.T) {
 		t.Fatalf("%s has no rule on %s", profile, field)
 		return contract.AcceptanceReason{}
 	}
-	body := get(t, h, "/")
-	// The marketplace, reading a lane that drops the grade, needs it.
+	// The marketplace picked up from a lane that drops the grade needs
+	// it.
+	body := get(t, h, "/?demo=demo-yard&pickup=demo-ymm-marketplace")
 	grade := fixOf("demo-ymm-marketplace", "grade")
 	// The lane leads the rule with the field it needs; the card says the
-	// field after the reason.
-	lane := `<p class="need">Grade</p><p class="fix-do">` + html.EscapeString(grade.Fix) + `</p><p class="fix-meta"><span class="code">` + grade.Reason + `</span></p>`
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, lane) {
+	// field after the fix.
+	lane := `<p class="need">Grade</p><p class="fix-do">` + html.EscapeString(grade.Fix) + `</p></li>`
+	l := laneOf(body, "demo-ymm-marketplace")
+	if !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, lane) {
 		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", lane, l)
 	}
-	card := `<p class="fix-do" aria-hidden="true">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta" aria-hidden="true"><span class="code">` + grade.Reason + `</span> · Grade`
+	card := `<p class="fix-do" aria-hidden="true">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta" aria-hidden="true">Grade · `
 	if !strings.Contains(body, card) {
 		t.Errorf("the card does not say the grade's fix as the lane does: want %s", card)
+	}
+	// The reason code is in the lane's request popover, and in no lane or
+	// card.
+	if strings.Contains(body, `<span class="code">`+grade.Reason+`</span>`) {
+		t.Errorf("a lane or a card shows the reason code %s", grade.Reason)
+	}
+	if !strings.Contains(body, `<tr><td>After a fix: `+grade.Reason+`</td><td><code>.rows[0].verdicts[0].reasons[0].reason</code></td></tr>`) {
+		t.Errorf("the lane's request popover does not give the reason code %s", grade.Reason)
 	}
 	// The part that needs its trim or engine says why it is undecided.
 	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	why := whyText(contract.UndecidedNoDecode, "vehicle")
-	if l := laneOf(decode, "demo-aces-shaped"); !strings.Contains(l, " · "+html.EscapeString(why)+"</p>") {
+	if l := laneOf(decode, "demo-aces-shaped"); !strings.Contains(l, `<p class="fix-meta">`+html.EscapeString(why)+"</p>") {
 		t.Errorf("the ACES-shaped lane does not say why it cannot judge the part (%q)\n%s", why, l)
 	}
 }
 
 // TestLandingUnread (#432): a lane whose partner speaks a file no lane
 // translates into, here one not loaded, still draws its part and vehicle
-// slots, each "Not listed" with why; the lane reading it says where the
-// name went.
+// slots, each "Not listed" with why; a lane picked up from it says where
+// the name went.
 func TestLandingUnread(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
@@ -760,7 +794,7 @@ func TestLandingUnread(t *testing.T) {
 	}
 	profiles[i].Vocabularies.Parts.Name = "demo-gone-parts"
 	profiles[i].Vocabularies.Vehicles.Name = "demo-gone-vehicles"
-	q := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-aces-shaped,demo-ymm-marketplace,demo-interchange"}}
+	q := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-aces-shaped,demo-ymm-marketplace,demo-interchange"}, pickupParam: {"demo-ymm-marketplace"}}
 	r := httptest.NewRequest("GET", "/?"+q.Encode(), nil)
 	lv, _, err := h.newLanes(r, q, input, profiles, s.row, homePath)
 	if err != nil {
@@ -1116,7 +1150,7 @@ func TestLandingLanesShown(t *testing.T) {
 	if got := laneOrderOf(added); got[len(got)-1] != "demo-ymm-wholesale" || len(got) != 5 {
 		t.Errorf("after Add: %q", got)
 	}
-	if !strings.Contains(added, `data-live>demo-ymm-wholesale is added: lane 5 of 5, reading demo-aces-shaped.</p>`) {
+	if !strings.Contains(added, `data-live>demo-ymm-wholesale is added: lane 5 of 5, reading Your yard.</p>`) {
 		t.Error("the addition is not said in the live region")
 	}
 
@@ -1188,10 +1222,12 @@ func howOf(body, id string) string {
 	return html.UnescapeString(strings.Trim(words, " |"))
 }
 
-// TestLandingConnection: every lane but the first opens how its
-// connection to the lane before it was made, a strand a name from that
-// lane's names, meeting at the lane's rules and the staff review of the
-// mappings crossed; a move draws it from the new lane before.
+// TestLandingConnection (#487): every partner's lane opens how its
+// connection to the lane it reads was made, the yard's, or the lane
+// before it once picked up: a strand a name from that lane's names,
+// meeting at the lane's rules and the staff review of the mappings
+// crossed. A move draws a picked-up lane's from its new lane before; a
+// lane that reads the yard's reads it wherever it stands.
 func TestLandingConnection(t *testing.T) {
 	h, _ := seedServer(t, embedded(t), false)
 	body := get(t, h, "/")
@@ -1199,21 +1235,21 @@ func TestLandingConnection(t *testing.T) {
 		t.Error("the source lane, which reads none, has a connection")
 	}
 	for _, id := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
-		if !regexp.MustCompile(`<button type="button" class="how-btn" popovertarget="how-lane\d">How we made this connection<span class="vh">, from `).MatchString(laneOf(body, id)) {
-			t.Errorf("%s has no How we made this connection", id)
+		if !regexp.MustCompile(`<button type="button" class="how-btn" popovertarget="how-lane\d">How we made this connection<span class="vh">, from Your yard to `).MatchString(laneOf(body, id)) {
+			t.Errorf("%s has no How we made this connection from the yard's lane", id)
 		}
 	}
 	aces := howOf(body, "demo-aces-shaped")
 	for _, want := range []string{
-		"From | demo-interchange | demo-aces-shaped needs 2 things, one way for each: Part terminology id and Base vehicle id | Part terminology id |",
+		"From | Your yard | demo-aces-shaped needs 2 things, one way for each: Part terminology id and Base vehicle id | Part terminology id |",
 		"| Into | demo-aces-shaped",
-		"Part terminology id | Took from demo-interchange | Interchange number DEMO-12186 | In demo-interchange-parts | Read as | Transmission | On demo-part-types | Written as | DEMO-PT-0128 | In demo-aces-parts",
-		// The VIN is the yard's, so its strand starts at the yard's own square.
-		"In demo-aces-parts | From | Your yard | Base vehicle id | Took its VIN from Your yard | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
+		"Part terminology id | Took from Your yard | Part code DEMO-TRN | In demo-yard-codes | Read as | Transmission | On demo-part-types | Written as | DEMO-PT-0128 | In demo-aces-parts",
+		// The lane read is the yard's, so the VIN's way forks from its square.
+		"In demo-aces-parts | Base vehicle id | Took its VIN from Your yard | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
 		"Written as | DEMO-BV-1049 | In demo-aces-vehicles",
 		"Where they meet | Checked against demo-aces-shaped’s rules | Ready | Sent without: Grade | Staff review | ",
-		"Not reviewed: 1 of 3 mappings were set by a person",
-		"Interchange number DEMO-12186 | maps to | Transmission | Imported",
+		"Not reviewed: 2 of 3 mappings were set by a person",
+		"Part code DEMO-TRN | maps to | Transmission | Set by a person",
 		"Transmission | maps to | DEMO-PT-0128 | Set by a person",
 		"Chevrolet Tahoe | maps to | DEMO-BV-1049 | Automatic: not reviewed",
 	} {
@@ -1224,34 +1260,29 @@ func TestLandingConnection(t *testing.T) {
 	if inter := howOf(body, "demo-interchange"); !strings.Contains(inter, "Interchange number | Carried as it was from Your yard | DEMO-12186 | The same list, demo-interchange-parts") {
 		t.Errorf("the interchange lane's connection does not carry its number as it was\n%s", inter)
 	} else if strings.Count(inter, "| From |") != 1 {
-		// The lane before is the first: the VIN's way forks from its square.
 		t.Errorf("the interchange lane's connection draws the yard twice\n%s", inter)
 	}
 
-	// Moved after the ACES-shaped lane, the interchange lane's connection
-	// reads that lane, and the ACES-shaped lane's reads the yard.
+	// Moved after the ACES-shaped lane, the interchange lane still reads
+	// the yard's; picked up, it reads the ACES-shaped lane, whose VIN way
+	// starts at the yard's own square.
 	q := url.Values{"lanes": {"yard,demo-interchange,demo-aces-shaped,demo-ymm-marketplace"}, moveParam: {"demo-interchange:right"}}
 	_, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
 	moved := get(t, h, hdr.Get("Location"))
-	if inter := howOf(moved, "demo-interchange"); !strings.HasPrefix(inter, "How we made this connection | Close | From | demo-aces-shaped |") || !strings.HasSuffix(inter, "| Into | demo-interchange") || !strings.Contains(inter, "Took from demo-aces-shaped | Part terminology id DEMO-PT-0128 | In demo-aces-parts") {
+	if inter := howOf(moved, "demo-interchange"); !strings.HasPrefix(inter, "How we made this connection | Close | From | Your yard |") {
 		t.Errorf("after the move, the interchange lane's connection\n%s", inter)
 	}
-	if aces := howOf(moved, "demo-aces-shaped"); !strings.Contains(aces, "From | Your yard |") {
-		t.Errorf("after the move, the ACES-shaped lane's connection\n%s", aces)
-	}
-
-	// The yard read from the ACES-shaped receiver crosses only mappings a
-	// person set: reviewed.
-	if yard := howOf(get(t, h, "/?demo=demo-yard&row=0&lanes=demo-aces-shaped,yard,demo-interchange"), "yard"); !strings.Contains(yard, "Staff review | Reviewed: all 3 mappings were set by a person") {
-		t.Errorf("the yard read from the ACES-shaped receiver is not reviewed\n%s", yard)
-	}
-
-	// The yard read from a partner: no profile judges it, and a choice
-	// still open stops its strand.
-	yard := howOf(get(t, h, "/?demo=demo-yard&row=1&lanes=demo-ymm-marketplace,yard,demo-interchange"), "yard")
-	for _, want := range []string{"From | demo-ymm-marketplace |", "Waits on a pick | One of 3 part codes", "Not checked | Your yard has no profile here, so no rules judge what reached it"} {
-		if !strings.Contains(yard, want) {
-			t.Errorf("the yard read from the marketplace: its connection lacks %q\n%s", want, yard)
+	up := get(t, h, "/?demo=demo-yard&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange")
+	inter := howOf(up, "demo-interchange")
+	for _, want := range []string{
+		"How we made this connection | Close | From | demo-aces-shaped |",
+		"Took from demo-aces-shaped | Part terminology id DEMO-PT-0128 | In demo-aces-parts",
+		"| Waits on a pick | One of 44 interchange numbers | From | Your yard | Make · Model | Took its VIN from Your yard |",
+		"Checked against demo-interchange’s rules | After a fix | Needs: Interchange number, Grade |",
+		"| Into | demo-interchange",
+	} {
+		if !strings.Contains(inter, want) {
+			t.Errorf("the interchange lane picked up from the ACES-shaped lane: its connection lacks %q\n%s", want, inter)
 		}
 	}
 }

@@ -192,7 +192,7 @@ holds none: the ways of giving it one. */}}
 partner's card, in its lane and on a vehicle's page. */}}
 {{define "rule" -}}
 <p class="fix-do">{{.Fix}}</p>
-<p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Field}} · {{.}}{{end}}{{with .Why}} · {{.}}{{end}}{{with .Dollars}} · {{.}}{{end}}</p>
+{{with .Meta}}<p class="fix-meta">{{.}}</p>{{end}}
 {{- end}}
 
 {{/* lanes is the lanes section: one GET form. landing.js swaps the form
@@ -200,11 +200,11 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes" -}}
 <section class="lanes" id="part" aria-labelledby="part-h">
 <div class="sec-head">
-<h2 id="part-h">One part, read lane by lane</h2>
-<p>Each lane writes the part in its partner&#8217;s words, reading only the lane before it. Type or paste a part into the first lane. Drag a lane, or move it, to change who reads whom.</p>
+<h2 id="part-h">One part, in each partner&#8217;s words</h2>
+<p>Every partner&#8217;s lane reads your yard&#8217;s, as its card does. Type or paste a part into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
 </div>
 {{template "lanes-form" .}}
-{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another part</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot decode" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
+{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another part</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot unknown" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
 <p class="vh" role="status" data-live>{{.Status}}</p>
 </section>
 {{- end}}
@@ -213,24 +213,29 @@ in from /ui/landing/lanes; the live region stays. */}}
 <form class="chain" method="get" action="{{.Action}}" data-lanes data-href="{{.Href}}" data-all="{{.All}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="lane-scroll" role="region" aria-label="The lanes" data-label="The lanes" tabindex="0" data-scroll>
-<ol class="lane-row" aria-label="Lanes, in the order each reads the one before">
+<ol class="lane-row" aria-label="Lanes: your yard, then each partner">
 {{range .Lanes}}{{template "lane" .}}{{end}}{{with .Add}}{{template "lane-add" .}}{{end}}</ol>
 </div>
 </form>
 {{- end}}
 
 {{define "lane" -}}
-<li class="lane{{if .Source}} is-source{{end}}{{with .State}} st-{{.}}{{end}}" id="{{.DOMID}}" data-lane="{{.ID}}" aria-labelledby="{{.DOMID}}-h">
-<div class="lane-head">
-<span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20" focusable="false"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span>
-<div class="who">
+<li class="lane{{if .Source}} is-source{{end}}{{if .PickedUp}} is-up{{end}}{{with .State}} st-{{.}}{{end}}" id="{{.DOMID}}" data-lane="{{.ID}}" aria-labelledby="{{.DOMID}}-h">
+{{with .Link}}<button type="submit" class="link{{if .On}} is-on{{end}}" name="link" value="{{$.ID}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="{{.Label}}">{{if .On}}<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.4 9.6l3.2-3.2M7.1 4.7l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.9 11.3l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>{{else}}<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7.1 4.7l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.9 11.3l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3M2.5 2.5l1.6 1.6M11.9 11.9l1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>{{end}}<span class="vh">{{.Label}}</span></button>
+{{end}}<div class="lane-head">
+{{if not .Source}}<span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20" focusable="false"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span>
+{{end}}<div class="who">
 <h3 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h3>
 <p class="kind{{if gt (len .Kind) 56}} is-long{{end}}" id="{{.DOMID}}-kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 {{if gt (len .Kind) 56}}<button type="button" class="kind-more" aria-expanded="false" aria-controls="{{.DOMID}}-kind" data-kind-more>more<span class="vh"> about {{.Name}}</span></button>
+{{end}}{{if .PickedUp}}<p class="reads up"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.4 9.6l3.2-3.2M7.1 4.7l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.9 11.3l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Picked up: reads <strong>{{.Reads}}</strong></span></p>
+{{else if .Reads}}<p class="vh">Reads {{.Reads}}</p>
 {{end}}</div>
 <span class="pos" aria-hidden="true">{{.Index}}</span>
 </div>
 {{if .Source}}<p class="reads src">Source: type or paste the part</p>
+{{with .Notice}}<p class="notice" role="note">{{.}}</p>
+{{end}}
 <div class="inputs">
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>
@@ -241,36 +246,37 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}{{with .Facts}}<p class="facts">{{.}}</p>{{end}}
 <button type="submit" class="go">Translate</button>
-{{else}}<p class="reads"><svg class="arrow" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true" focusable="false"><path d="M0 5h13M9 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Reads <strong>{{.Reads}}</strong></p>
-<div class="slots">
+{{else}}<div class="slots">
 {{range .Slots}}{{template "slot" .}}{{end}}</div>
 {{with .Problem}}<p class="refusal">{{.}}</p>{{end}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
-{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p><p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Why}} · {{.}}{{end}}</p></li>{{end}}</ul>{{end}}
+{{if .OnPick}}<p class="picked">Judged on a pick, not confirmed</p>{{end}}
+{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p>{{with .Why}}<p class="fix-meta">{{.}}</p>{{end}}</li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
-{{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>{{end}}
+{{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>
+{{template "how-pop" .}}{{end}}
 {{end}}<div class="lane-foot">
-<div class="moves">
-<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+{{if not .Source}}<div class="moves">
+<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if le .Index 2}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 <button type="submit" class="mv" name="move" value="{{.ID}}:right" title="{{.Later}}" aria-label="{{.Later}}"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-{{if .Profile}}<button type="submit" class="mv rm" name="drop" value="{{.ID}}" title="Remove {{.Name}}&#8217;s lane" aria-label="Remove {{.Name}}&#8217;s lane"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-{{end}}</div>
+<button type="submit" class="mv rm" name="drop" value="{{.ID}}" title="Remove {{.Name}}&#8217;s lane" aria-label="Remove {{.Name}}&#8217;s lane"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+</div>
+{{end}}
 <button type="button" class="api-btn icon" popovertarget="{{.API.ID}}" title="API call for {{.Name}}"><span class="vh">API call for {{.Name}}</span></button>
 </div>
 {{template "lane-pop" .API}}
-{{with .How}}{{template "how-pop" .}}{{end}}
 </li>
 {{end}}
 
 {{/* how-pop is a reading lane's "How we made this connection", drawn as
-a flow: the lane before it, a node, forks into a strand a name, but for a
+a flow: the lane it reads, a node, forks into a strand a name, but for a
 strand from the VIN, which starts at its own node, the first lane; the
 strands merge into the lane's rules, then the staff review of the
 mappings crossed, then this lane, a node. The arrows are the stylesheet's;
 the words say the same to a screen reader. */}}
 {{define "how-pop" -}}
 <div class="pop how" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h">How we made this connection</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<div class="pop-head"><h3 id="{{.ID}}-h">How we made this connection</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
 <div class="flow">
 <p class="flow-node"><span class="vh">From </span><span class="code">{{.From}}</span>{{with .Fork}}<span class="flow-why">{{.}}</span>{{end}}</p>
 <div class="how-scroll" role="region" aria-label="Each name&#8217;s way" tabindex="0">
@@ -317,8 +323,10 @@ lane, which adds its lane last. */}}
 {{if .Choice}}{{template "choice" .}}
 {{else if .Gap}}<p class="slot-gap"><span class="gap-t">{{.Gap}}</span>{{with .Why}}<span class="gap-why">{{.}}</span>{{end}}</p>
 {{else}}<p class="slot-v">{{.Value}}</p>{{with .Name}}<p class="slot-n">{{.}}</p>{{end}}
+{{end}}{{if .Picked}}<p class="picked">Picked, not confirmed</p>
 {{end}}{{if .Same}}<p class="slot-from"><svg class="same" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5.5h10M3 10.5h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="vh">As it was{{if .From}}:{{end}}</span> {{.From}}</p>{{else}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}{{end}}
-</div>
+{{with .Choice}}{{with .Note}}<p class="choice-note"><strong>{{.}}</strong> {{$.Choice.NoteWhy}}</p>
+{{end}}{{end}}</div>
 {{end}}
 
 {{/* choice is a name that read as several: a stack of chips with its
@@ -330,17 +338,19 @@ live count of those shown. landing.js narrows as it is typed. */}}
 {{$c := .Choice}}<details class="choice"{{if $c.Open}} open{{end}}>
 <summary>
 <span class="stack" aria-hidden="true">{{range $c.Behind}}<span class="chip ghost"></span>{{end}}{{with $c.Top}}<span class="chip top"><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</span>{{else}}<span class="chip top ask"><span class="chip-v">Pick one</span></span>{{end}}<span class="badge">{{$c.N}}</span></span>
-<span class="choice-t">{{if $c.Picked}}<span class="vh">Your pick, one of</span>{{else}}<span class="vh">One of</span>{{end}} {{$c.N}} {{$c.What}}{{if not $c.Picked}}<span class="vh">: pick one</span>{{end}}</span>
+<span class="choice-t" aria-hidden="true">{{$c.N}} {{$c.What}}</span>
+{{with $c.By}}<span class="choice-by" aria-hidden="true">{{.}}</span>{{end}}
+<span class="vh">{{.Label}}: {{with $c.Top}}{{.Text}}{{with .Name}}, {{.}}{{end}}, your pick, not confirmed, one of {{$c.N}} {{$c.What}}{{else}}one of {{$c.N}} {{$c.What}}: pick one{{end}}{{with $c.By}}. {{.}}{{end}}</span>
 </summary>
 <fieldset>
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
 <label for="{{.ID}}">Narrow the {{$c.What}}</label>
 <div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
-<p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
+<p class="filter-n" id="{{.ID}}-n">{{.Count}}</p>
 </div>
 {{end}}<div class="opts" id="{{$c.ListID}}">
-{{range $c.Options}}<label class="opt" for="{{.ID}}"{{if .Hidden}} hidden{{end}}><input type="radio" id="{{.ID}}" name="{{$c.Field}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</label>
+{{range $c.Options}}<label class="opt" for="{{.ID}}"{{if .Hidden}} hidden{{end}}><input type="radio" id="{{.ID}}" name="{{$c.Field}}" value="{{.Value}}" aria-label="{{.Text}}{{with .Name}}, {{.}}{{end}}"{{if .Checked}} checked{{end}}><span class="chip-v" aria-hidden="true">{{.Text}}</span>{{with .Name}}<span class="chip-n" aria-hidden="true">{{.}}</span>{{end}}</label>
 {{end}}</div>
 <button type="submit" class="go pick-go">Go on with this pick</button>
 </fieldset>
@@ -351,7 +361,7 @@ live count of those shown. landing.js narrows as it is typed. */}}
 values, in order. */}}
 {{define "lane-pop" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
 <p>{{.Lede}}</p>
 <ol class="steps">
 {{range .Steps}}<li>
@@ -410,7 +420,7 @@ same drawn for the eye, and its example parts, a list of links. */}}
 <p class="vh">{{.Parts}} parts: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
 <p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> parts</p>
 <p class="fix-do" aria-hidden="true">{{.Fix}}</p>
-<p class="fix-meta" aria-hidden="true"><span class="code">{{.Reason}}</span>{{with .Field}} · {{.}}{{end}}{{with .Why}} · {{.}}{{end}}{{with .Dollars}} · {{.}}{{end}}</p>
+{{with .Meta}}<p class="fix-meta" aria-hidden="true">{{.}}</p>{{end}}
 {{with .Also}}<p class="fix-also" aria-hidden="true">{{.}}</p>{{end}}
 {{with .Examples}}<ul class="eg" aria-label="See one">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
 </li>
