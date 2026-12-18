@@ -334,3 +334,45 @@ behaviour, which the landing no longer has.
   visual control and no extra row); a pick that makes its lane ready, marked
   (a blind pick still read as a match, and the lane would disagree with its
   card).
+
+## Amendment (2026-12-18): one fix-first list, a vehicle's parts by name, and commands by partner name
+
+A hallway test found no single "do this first" across partners, a vehicle's score opening JSON
+instead of its parts, and API hints that picked a partner by its place in `profiles`
+([#488](https://github.com/joshuasprow/nitrovin/issues/488)).
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **Fix first.** Above the partner cards, one list across every partner that reads the
+  inventory. A fix's side is its rule's kind, which `/v1/acceptance` now names on each reason
+  (`rule`, additive): required, one-of and placeholder rules are the yard's own records' and come
+  first, a fix several partners share being one by its rule's kind and field, in the words most
+  of them use, naming each partner with its own count; unmapped-* fixes are the partner's,
+  grouped by partner. Each list is sorted by the parts a fix unlocks for any one partner, then
+  the dollars; every count is a card's own (`reasons[].parts`), so the page still sums nothing.
+  A card's own list stays, biggest first, open on the first card.
+- **A partner that cannot read the inventory is in no count.** One whose part list is on
+  another spine than every list the yard reads, and whose scoreboard shows it read none (an
+  unmapped-part rule held parts back, and it accepted none), is no card, no vehicle row and no
+  part of a headline, of Fix first or of the part the lanes open on; it is named apart, with why
+  in one line. A partner on another spine with no such rule reads the inventory.
+- **A vehicle's score opens its parts.** A partner's dots and score are one button, its name
+  short, that lists the vehicle's parts by name, each with its state and its fix or why. The
+  request is behind `{ }`.
+- **A screen reader reaches what opened.** A fix list opened by a press focuses its first fix;
+  a request popover and a parts list open on their Close. A fix is one run of words, its
+  examples a list of links; a `{ }` mark is no word; a vehicle page's column header is its
+  partner's name alone, gone with the table under 48 rem, each cell then naming its partner.
+- **Commands select a partner by name.** Every path reads
+  `.profiles[] | select(.name == "…")`. A partner card's API call holds the request's commands,
+  whose jq prints the card's ready figure; on a visitor's file the request body is built by the
+  worker in the browser and saved by the visitor, and no command is run by the page.
+- **A stock part opens with what it was judged by.** `/v1/acceptance` echoes a stock row's
+  catalog `vehicle` and `year` (additive), so a part without a VIN opens in the lanes with them;
+  a scored source says what its data is as of.
+- **Removed:** Developers' "Run it" button inside a card's API call (the card holds the
+  commands), and the 32 px figure button in a vehicle's dot row (the row's one button is 44 px).
+- **Considered:** summing a shared fix's parts across partners (a part would count once a
+  partner), sorting by dollars first (a missing price, no dollars by definition, always came
+  last), grouping shared fixes by their words (two partners' words for one fix counted twice),
+  and a fix-first list with the cards' own lists dropped (a partner's owner reads only
+  that partner's).

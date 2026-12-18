@@ -193,6 +193,15 @@ func TestWorkerInventory(t *testing.T) {
 	if inBrowser := answer("the browser's file"); !slices.Equal(inBrowser, byServer) {
 		t.Errorf("the browser's scoreboards\n%q\nwant the server's\n%q", inBrowser, byServer)
 	}
+	// Developers offers the file's request body, built in this browser
+	// from its rows (#488); fetching it is the worker's, and the wire
+	// check below finds no request naming the file.
+	if href := eval[string](tb, `document.querySelector('#api-dev a[download="request.json"]')?.getAttribute("href") ?? ""`); href != "/ui/landing/request.json?file=my-yard.csv" {
+		t.Errorf("Developers on the file: request.json at %q", href)
+	}
+	if rows := eval[int](tb, `fetch("/ui/landing/request.json?file=my-yard.csv").then(r => r.json()).then(b => b.rows.length)`); rows != 2000 {
+		t.Errorf("the file's request.json, built in the browser: %d rows; want 2000", rows)
+	}
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)
 	t.Logf("the Demo Yard scored in the browser: %s", timing)
 	tb.audit("the column map and the score")

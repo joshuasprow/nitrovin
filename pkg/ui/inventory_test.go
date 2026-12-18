@@ -318,7 +318,7 @@ func TestLibraryInventory(t *testing.T) {
 	}
 	_, _, demo := response(t, server, "GET", "/?demo=demo-yard", nil)
 	sameScoreboards(t, "the browser's file", scoreboardOf(t, "the browser's file", body), scoreboardOf(t, "the server's Demo Yard", demo))
-	if regexp.MustCompile(`curl[^<]*my-yard`).MatchString(body) || strings.Contains(body, landingRequestPath) {
+	if regexp.MustCompile(`curl[^<]*(my-yard|` + regexp.QuoteMeta(landingRequestPath) + `)`).MatchString(body) {
 		t.Error("the landing on a visitor's file offers a command that sends it, or its name")
 	}
 

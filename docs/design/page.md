@@ -32,16 +32,17 @@ look, ADR 0027's, is described in
   `popovertarget`; a fix list and a choice are `details`.
 - **WCAG 2.2 AA in both colour schemes.** Text meets 4.5:1, a field's edge
   and every state's mark 3:1 (Contrast pairs). Every control is at least
-  44 px high, but a figure's button in a card's dot row, 32 px, above
-  WCAG 2.2's 24 px target size. On a coarse pointer (a finger) an open
+  44 px high. On a coarse pointer (a finger) an open
   choice's summary and the grip are 44 px too. Every state is checked at
   1280, 390 and 320 px.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
   worker draws it, and a bare `/` too once the browser holds a file. A
-  visitor's file is never uploaded, and nothing on its landing offers a
-  command that would send it or its name.
+  visitor's file is never uploaded, and nothing on its landing sends it
+  or its name. Its request body (`request.json?file=`) is built by the
+  worker in the browser, a link the visitor saves; the commands beside
+  it send the saved file only when the visitor runs them.
 - **A visit costs the lanes.** The Demo Yard's acceptance, the whole
   yard's and each vehicle's, is scored once while the server runs; a part
   asked for by `row=` is read from it, and a `row` that is no number from
@@ -68,13 +69,28 @@ look, ADR 0027's, is described in
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   the figure's path in the answer (jq), and a vehicle's its request's
-  body and value. The commands, `/v1` and MCP, are said once: the
-  landing's in Developers (a partner card's popover opens it), a Demo
-  Yard vehicle's on its page (`#dev`, linked from its figures; following
-  a link to the page closes the popover). A stock source's vehicle has
-  no page, so its card's figure holds its own request's commands. A
-  lane's popover lists the requests that gave its values, each with its
-  commands.
+  body and value. A path selects a partner by name
+  (`.profiles[] | select(.name == "…")`), never by its place in
+  `profiles`. A partner card's API call holds the landing's request as
+  `/v1` and MCP commands whose jq prints the card's ready figure, one
+  press from the card; Developers holds the same request whole. A Demo
+  Yard vehicle's commands are on its page (`#dev`, linked from its
+  figures; following a link to the page closes the popover). A stock
+  source's vehicle has no page, so its card's figure holds its own
+  request's commands. A lane's popover lists the requests that gave its
+  values, each with its commands.
+- **A partner that cannot read the inventory is in no count.** A
+  partner whose part list is on another spine than every list the yard
+  reads, and whose scoreboard shows it read none (an unmapped-part rule
+  held parts back and it accepted none), is no card, no vehicle row, no
+  part of "Fix first", a vehicle page's headline or the part the lanes
+  open on: it is named under the cards, in **Can't read this
+  inventory**, with why in one line. A partner on another spine with no
+  such rule reads the inventory like any other.
+- **What a press opens takes the focus.** Opening a card's What holds
+  the rest back focuses its first fix; every request popover and a
+  vehicle's parts list open on their Close (`autofocus`). A fix is one
+  run of words for a screen reader, its example parts a list of links.
 
 ## Composition
 
@@ -102,7 +118,9 @@ One column, at most 80 rem wide, in this order:
    to another part, each led by its state's mark (Another part, ready
    everywhere; One that needs a fix; One that needs its trim or engine,
    which some partner can't tell yet).
-4. **Ready to send, partner by partner** (`#ready`): a card per partner.
+4. **Ready to send, partner by partner** (`#ready`): **Fix first, across
+   every partner** (`#fix-first`), then a card per partner, then the
+   partners that can't read this inventory.
    For a stock source not scored yet, each card holds its place (a dash
    and a dashed empty bar, "Not scored yet" to a screen reader), and Score
    it, with the vocabularies its rows are read through, is in the
@@ -113,7 +131,10 @@ One column, at most 80 rem wide, in this order:
    script), amber with "may have changed", said with or without a
    script, once it is 10 minutes old; beside it a
    round ↻ Score it again, 44 px, `aria-busy` and turning while it reads
-   (under reduced motion it turns not, and says "Scoring…").
+   (under reduced motion it turns not, and says "Scoring…"). When the
+   source says what its rows are as of (a file's `as_of`, a connector's
+   oldest row's), the line ends "the source's data as of 12 November
+   2026".
 5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
    stock source.
 6. **Your own files** (`#files`): what the browser holds and the inputs
@@ -415,16 +436,32 @@ vehicles' key and a vehicle's page all use them, and a partner's lane
 says of a part what its card counts it as. The section's lede says
 the inventory's size and its list price in all, once.
 
+**Fix first, across every partner** stands above the cards, one list
+for every partner that reads the inventory, drawn from the cards' own
+figures. A fix's side is its rule's kind (`/v1`'s `reasons[].rule`):
+required, one-of and placeholder rules are fixes in the yard's own
+records, and come first; a fix the partners share is one by its rule's
+kind and field, said in the words most of them use. Its parts and its
+dollars are each the most it unlocks for any one partner, and it names
+each partner with that partner's own count, a link to its card's list.
+Then, under "Only the partner can fix these", the unmapped-vehicle and
+unmapped-part fixes, grouped by partner. Each list is sorted by the
+parts a fix unlocks, then its dollars, so a missing price (no dollars by
+definition) stands where its parts put it.
+
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
 a screen reader hears "1,309 of 2,000 parts ready to send"), a bar of
 ready, after a fix and can't tell yet, a legend of the other two states,
 and the list-price dollars ready. "What holds the rest back" opens the
-fixes: each its parts, the profile's fix, its field, its dollars, and up
-to three example parts that open in the lanes, in the lanes' current
-order. "Can't tell yet" (its counts grey) and "Ready, with one field left
-out" follow. The card's API call gives the acceptance request over the
-whole inventory, and each fix's reason code with its path in the answer.
+fixes, biggest first (most parts, then dollars), open on the first card:
+each its parts, the profile's fix, its field, its dollars, and up to
+three example parts that open in the lanes, in the lanes' current order.
+"Can't tell yet" (its counts grey) and "Ready, with one field left out"
+follow. The card's API call gives the acceptance request over the whole
+inventory as commands that print the card's ready figure, and each
+fix's reason code with its path in the answer, the partner selected by
+name.
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -444,8 +481,12 @@ and model, body and part count, the VIN, then a row per partner, in the
 lanes' order and labelled with its lane's number (the key under the form
 names each number once; a screen reader hears the partner's name in the
 row's button), with a dot per part in the vehicle's row order (filled
-ready, a ring after a fix, a dashed ring can't tell yet) and its count, a
-button that opens its request. A move in the lanes reorders and
+ready, a ring after a fix, a dashed ring can't tell yet) and its count.
+The dots and the count are one 44 px button that opens the partner's
+parts by name, each with its state and its fix or why; its name is
+short ("9 of 10 ready for demo-interchange; list parts"), and a dot's
+part and state are its title. The request is behind a `{ }`
+button beside it. A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
 with its vehicles counted ("All makes (380)", "HONDA (68)"), and a
 search, with one button; pages of 12 follow, and the parts with no VIN
@@ -460,17 +501,21 @@ state's mark, alone, a button that opens its request (its state in
 hidden text), with the part's names there when ready, or "Fix 2", a link
 to that fix in the numbered list below (the fix's sentence in hidden
 text); the fixes and what a partner can't tell are numbered as one list.
-Under 48 rem each part is a card. Each part's name links to its row in
+A column's header is the partner's name alone (what it calls the
+vehicle is the partners' list above), and a part's yard facts are one
+run of words. Under 48 rem each part is a card: the header is gone for
+the eye and a screen reader alike, and each cell starts with its
+partner's name. Each part's name links to its row in
 the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
 its fields (`f.`), at least 44 px high. Then the fixes that would make
 more of it ready, what a partner can't tell yet, and the page's request
 in full.
 
-A card's dots stay decorative (`aria-hidden`). A dot is 10 px, and a
-vehicle may have dozens in a row: a link a dot would be far under 24 px
-or would make the row several times as tall, and a screen reader would
-hear one link a part a partner. The card's heading already opens the
-vehicle's page, where each part is a 44 px link to its lanes.
+A dot is no control of its own. It is 10 px, and a vehicle may have
+dozens in a row: a link a dot would be far under 24 px or would make
+the row several times as tall. The row's one button opens the parts
+list instead, and the card's heading opens the vehicle's page, where
+each part is a 44 px link to its lanes.
 
 ## Colour
 
@@ -577,10 +622,10 @@ The page reads, draws and takes the Tab key in one order at every width:
    on with this pick), How we made this connection, then its two move
    buttons, remove and API call.
 4. Another part, and the other part links.
-5. Each partner card: What holds the rest back, its example parts, its
-   API call.
+5. Fix first, each partner's link; then each partner card: What holds
+   the rest back, its example parts, its API call.
 6. The vehicles: the make select, Find a vehicle and its button, each
-   card's heading and its figures, the pages.
+   card's heading, each row's parts button and its `{ }`, the pages.
 7. Your own files: Load your own files, then once the worker runs the
    inputs, EPA's vocabulary, each file's Refresh and Remove.
 8. Developers and the release.

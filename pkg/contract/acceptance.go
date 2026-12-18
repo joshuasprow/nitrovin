@@ -517,7 +517,11 @@ func (d *Dollars) UnmarshalJSON(b []byte) error {
 // Parts and Dollars where it is a row's primary reason, Also where it is
 // another of the row's.
 type AcceptanceReason struct {
-	Reason  string         `json:"reason"`
+	Reason string `json:"reason"`
+	// Rule is the rule's kind (vocab.RuleKind): what a caller tells a
+	// fix in the yard's own records (required, one-of, placeholder) from
+	// one in a list the partner keeps (unmapped-*) by.
+	Rule    string         `json:"rule"`
 	Field   string         `json:"field"`
 	Fix     string         `json:"fix"`
 	Parts   int            `json:"parts"`
@@ -564,8 +568,13 @@ type AcceptanceRowResult struct {
 	// /rows/<row>.
 	Row int `json:"row"`
 	// ID is a stock row's own id.
-	ID       string              `json:"id,omitempty"`
-	Fields   map[string]string   `json:"fields"`
+	ID     string            `json:"id,omitempty"`
+	Fields map[string]string `json:"fields"`
+	// Vehicle and Year are a stock row's catalog vehicle, its entry of
+	// the catalog's vehicle vocabulary by field, and its model year, when
+	// it names them; absent for the request's own rows.
+	Vehicle  map[string]string   `json:"vehicle,omitempty"`
+	Year     *int                `json:"year,omitempty"`
 	Problems []AcceptanceProblem `json:"problems,omitempty"`
 	// Verdicts are in the answer's Profiles order.
 	Verdicts []AcceptanceVerdict `json:"verdicts"`
@@ -1351,6 +1360,14 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		var res *AcceptanceRowResult
 		if page {
 			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles))}
+			if r.source != "" {
+				// A stock row's catalog vehicle and year, which no field
+				// of its own holds.
+				if r.vehicle != nil && len(r.vehicle.Entry) > 0 {
+					res.Vehicle = r.vehicle.Entry
+				}
+				res.Year = r.year
+			}
 		}
 		for _, sp := range a.profiles {
 			v, err := a.verdict(r, sp, priced, page)
@@ -2168,7 +2185,7 @@ func (a *acceptor) finish(used map[*vocab.File]bool) {
 			})
 			for _, i := range order {
 				rule, t := &sp.p.Rules[i], ts[i]
-				r := AcceptanceReason{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix, Parts: t.parts, Also: AcceptanceAlso{Parts: t.alsoParts}}
+				r := AcceptanceReason{Reason: rule.Reason, Rule: string(rule.Kind), Field: rule.Field, Fix: rule.Fix, Parts: t.parts, Also: AcceptanceAlso{Parts: t.alsoParts}}
 				if priced {
 					r.Dollars, r.Also.Dollars = new(t.dollars), new(t.alsoDollars)
 				}

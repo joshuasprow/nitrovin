@@ -1512,6 +1512,7 @@
       "required": ["reason", "field", "fix", "parts", "also"],
       "properties": {
         "reason": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1, "description": "The rule's kind, as its profile writes it: required, one-of, placeholder, unmapped-vehicle or unmapped-part; new kinds are additive." },
         "field": { "type": "string", "minLength": 1 },
         "fix": { "type": "string", "minLength": 1 },
         "parts": { "type": "integer", "minimum": 0 },
@@ -1562,6 +1563,8 @@
         "row": { "type": "integer", "minimum": 0, "description": "The row's index in its source; in the request's rows, /rows/<row>." },
         "id": { "type": "string", "minLength": 1, "description": "A stock row's own id." },
         "fields": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "The row's fields as read: strings, a number as its literal." },
+        "vehicle": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" }, "description": "A stock row's catalog vehicle, the entry of the catalog's vehicle vocabulary the row names, by field; absent for a row that names none, for a catalog whose vehicles are vpic, for a source read by VIN (acceptance_vehicle vin), and for the request's own rows." },
+        "year": { "type": "integer", "description": "A stock row's model year, when it names one; absent for a source read by VIN (acceptance_vehicle vin) and for the request's own rows." },
         "problems": {
           "type": "array",
           "minItems": 1,

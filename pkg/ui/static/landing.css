@@ -358,8 +358,25 @@ li.fix > * { grid-column: 2; margin: 0; }
 .fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
 .fix-meta { overflow-wrap: anywhere; }
 .fix-meta .code { font-size: var(--t-small); }
-.eg a { padding-block: .15rem; }
+/* A fix's example parts, and a shared fix's partners: lists of links,
+   one stop each for a screen reader; "See one:" is the eye's. */
+ul.eg, ul.by-partner { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; font-size: var(--t-small); }
+ul.eg::before { content: "See one:" / ""; color: var(--muted); }
+ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
+/* Fix first: one list across the partners, above their cards; the
+   yard's own fixes, then each partner's, grouped apart. */
+.first { margin: 0 0 1.25rem; padding: 1.1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.first h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; }
+.first h4 { margin: 1.4rem 0 .25rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
+.first h5 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
+.first-l { margin: .3rem 0 .4rem; font-size: var(--t-small); color: var(--muted); }
+@media (min-width: 60rem) { .first .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.unread { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+.unread h3 { font-size: var(--t-h4); font-weight: 700; }
+.unread p { margin: .2rem 0 .5rem; font-size: var(--t-small); color: var(--muted); }
+.unread ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; overflow-wrap: anywhere; }
+.unread .kind { color: var(--muted); }
 /* A partner opened grows in place, in its column: nothing beside or
    before it moves. */
 
@@ -393,7 +410,18 @@ li.fix > * { grid-column: 2; margin: 0; }
 .vcard .vin { margin: 0 0 .5rem; color: var(--muted); font: var(--t-small) var(--mono); letter-spacing: .02em; }
 .dotrows { list-style: none; margin: auto 0 0; padding: .45rem 0 0; border-top: 1px solid var(--line); }
 /* A partner's row: its lane's number, its dots, its count. */
-.dotrows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-height: 32px; }
+.dotrows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-height: 44px; }
+/* A partner's dots and score are one button: they open its parts. */
+.lp button.vscore { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 0; min-height: 44px; padding: .2rem .4rem; font: inherit; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; text-align: left; }
+.lp button.vscore:hover { border-color: var(--line-strong); background: var(--surface); }
+.vscore .score { white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; }
+.vscore .n { font-weight: 700; }
+.vscore .of { color: var(--muted); }
+.vparts { list-style: none; margin: .75rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.vparts li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: .6rem; }
+.vparts .vp-name { font-weight: 600; overflow-wrap: anywhere; }
+.vparts .vp-state { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
+.vparts .vp-why { grid-column: 2 / -1; font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; }
 .dotrows .pos { min-width: 1.5rem; height: 1.5rem; }
 .pname { font: var(--t-small) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .fig { font: inherit; color: var(--ink); background: transparent; cursor: pointer; border: 1px solid transparent; border-radius: 6px; min-height: 32px; padding: .1rem .4rem; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -446,7 +474,7 @@ li.fix > * { grid-column: 2; margin: 0; }
 .kk { color: var(--muted); font-size: var(--t-small); }
 .matrix tbody th { font-weight: 400; }
 .matrix a.word { display: flex; align-items: center; min-height: 44px; margin-block: -.6rem -.2rem; font-weight: 650; overflow-wrap: anywhere; }
-.matrix .facts { display: flex; flex-wrap: wrap; gap: .1rem .6rem; margin-top: .2rem; }
+.matrix .facts { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
 .plabel { display: none; }
 .pcols { display: none; }
 .lp button.verdict { font: inherit; color: var(--ink); text-align: left; cursor: pointer; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: .35rem .5rem; margin: -.35rem -.5rem; display: block; min-height: 44px; }
@@ -499,7 +527,9 @@ li.fix > * { grid-column: 2; margin: 0; }
   .pcols .pname { font-weight: 700; font-size: var(--t-small); color: var(--ink); }
   .matrix-wrap { background: transparent; border: 0; box-shadow: none; }
   .matrix, .matrix tbody, .matrix tr, .matrix th, .matrix td { display: block; width: 100%; }
-  .matrix thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The header is the partners' list above; each cell says its partner
+     (.plabel) instead, so a screen reader hears neither twice. */
+  .matrix thead { display: none; }
   .matrix tbody tr { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: .75rem; overflow: hidden; }
   .matrix tbody th { border-top: 0; background: var(--sunk); }
   .plabel { display: block; font-family: var(--mono); font-size: var(--t-small); color: var(--muted); margin-bottom: .3rem; }
@@ -663,7 +693,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 /* ---- Buttons and the request popovers ------------------------------- */
 .lp button { font: 600 var(--t-small) var(--sans); min-height: 44px; padding: .45rem 1rem; border-radius: 10px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
 .lp button.api-btn, .lp button.close { background: transparent; color: var(--accent); border-color: var(--line-strong); }
-.lp button.api-btn::before { content: "{ }"; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
+.lp button.api-btn::before { content: "{ }" / ""; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
 .lp button.api-btn:hover, .lp button.close:hover { border-color: var(--accent); }
 /* A lane's API call is its mark alone, a 44 px square: its words are
    hidden text and its title. */

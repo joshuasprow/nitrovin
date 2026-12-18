@@ -30,7 +30,13 @@
 # request (TestWorkerInventory), nor once its worker is outdated
 # (TestWorkerInventoryOutdated); the seed built in (TestSeed), served by
 # `serve --seed` with no files, scoring the Demo Yard as the same files on
-# --vocab do and offering it on the landing (TestServeSeed); and the
+# --vocab do and offering it on the landing (TestServeSeed); the landing's
+# one fix-first list against /v1/acceptance, by rule kind (TestFixFirst,
+# TestFixFirstByRule, TestAcceptanceRuleAndStockVehicle), a partner card's
+# commands run with curl and jq (TestCardCommands), a partner that reads
+# the inventory never set apart (TestUnreadPartnerAccepting), a stock
+# part opened with what it was judged by (TestStockPartOpens), and focus
+# moved to what a press opens (TestLandingFocus); and the
 # packages it runs built for js/wasm. The same decodes on the engine's
 # output, and the CLI's decodes of the answer key, need an artifact:
 # import.yml's artifact job runs them.
@@ -98,6 +104,7 @@ jobs:
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines} "cmd/nitrovin "{TestLanding,TestLandingLanesShown}
+            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

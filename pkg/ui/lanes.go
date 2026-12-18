@@ -2332,7 +2332,13 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 			return view{}, err
 		}
 		profiles, row = s.profiles, s.row
-		if at := pickHero(s.rows, -1); row == nil && at >= 0 {
+		// The first ready for every partner that reads the inventory,
+		// as the landing picks it.
+		specs, err := h.laneSpecs(input, s.profiles)
+		if err != nil {
+			return view{}, err
+		}
+		if at := pickHero(rowsWithout(s.rows, unreadPartners(specs, s.profiles)), -1); row == nil && at >= 0 {
 			row = &s.rows[at]
 		}
 	}

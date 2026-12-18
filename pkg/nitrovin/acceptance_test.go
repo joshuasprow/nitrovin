@@ -1122,3 +1122,53 @@ func TestAcceptanceByVIN(t *testing.T) {
 		}
 	}
 }
+
+// TestAcceptanceRuleAndStockVehicle (#488): each reason names its rule's
+// kind, which tells a fix in the yard's own records from one in a list
+// the partner keeps; and a stock row carries the catalog vehicle and year
+// it was judged by, which no field of its own holds.
+func TestAcceptanceRuleAndStockVehicle(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Rows: acceptanceRows(), Stock: []string{"yard-order"}, Limit: contract.Value(int32(0)), Each: func(contract.AcceptanceRowResult) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, p := range a.Profiles {
+		for _, r := range append(slices.Clone(p.Reasons), p.Undecided...) {
+			kinds[p.Name+" "+r.Reason] = r.Rule
+		}
+	}
+	for k, want := range map[string]string{
+		"receiver no-interchange":           "required",
+		"receiver unmapped-part":            "unmapped-part",
+		"marketplace placeholder-price":     "placeholder",
+		"marketplace no-vin-or-interchange": "one-of",
+	} {
+		if kinds[k] != want {
+			t.Errorf("%s: rule %q; want %q (all: %v)", k, kinds[k], want, kinds)
+		}
+	}
+	page, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Rows: acceptanceRows(), Stock: []string{"yard-order"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stock, own int
+	for _, r := range page.Rows {
+		switch {
+		case r.Source == "":
+			own++
+			if r.Vehicle != nil || r.Year != nil {
+				t.Errorf("the request's own row %d carries vehicle %v, year %v", r.Row, r.Vehicle, r.Year)
+			}
+		case r.ID == "V-1":
+			stock++
+			if r.Vehicle["make"] != "Dodge" || r.Vehicle["model"] != "Ram 1500" || r.Year == nil || *r.Year != 2011 || r.Fields["year"] != "" {
+				t.Errorf("yard-order V-1: vehicle %v, year %v, fields %v; want Dodge Ram 1500, 2011, outside its fields", r.Vehicle, r.Year, r.Fields)
+			}
+		}
+	}
+	if stock != 1 || own == 0 {
+		t.Errorf("%d rows of V-1 and %d of the request's own; want both", stock, own)
+	}
+}
