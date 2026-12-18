@@ -1169,7 +1169,7 @@ func howOf(body, id string) string {
 	if end := strings.Index(lane, ` data-lane="`); end >= 0 {
 		lane = lane[:end]
 	}
-	m := regexp.MustCompile(`(?s)<div class="pop how" .*?<section class="strand meet".*?</section>\n</div>`).FindString(lane)
+	m := regexp.MustCompile(`(?s)<div class="pop how" .*?<p class="flow-node"><span class="vh">Into .*?</p>`).FindString(lane)
 	words := regexp.MustCompile(`\s*(?:<[^>]+>\s*)+`).ReplaceAllString(m, " | ")
 	return html.UnescapeString(strings.Trim(words, " |"))
 }
@@ -1191,21 +1191,27 @@ func TestLandingConnection(t *testing.T) {
 	}
 	aces := howOf(body, "demo-aces-shaped")
 	for _, want := range []string{
-		"demo-interchange | to | demo-aces-shaped",
-		"Part terminology id | Took | Interchange number DEMO-12186 | In demo-interchange-parts | Read as | Transmission | On demo-part-types | Written as | DEMO-PT-0128 | In demo-aces-parts",
-		"Base vehicle id | Took its VIN | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
+		"From | demo-interchange | demo-aces-shaped needs 2 things, one way for each: Part terminology id and Base vehicle id | Part terminology id |",
+		"| Into | demo-aces-shaped",
+		"Part terminology id | Took from demo-interchange | Interchange number DEMO-12186 | In demo-interchange-parts | Read as | Transmission | On demo-part-types | Written as | DEMO-PT-0128 | In demo-aces-parts",
+		// The VIN is the yard's, so its strand starts at the yard's own square.
+		"In demo-aces-parts | From | Your yard | Base vehicle id | Took its VIN from Your yard | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
 		"Written as | DEMO-BV-1049 | In demo-aces-vehicles",
 		"Where they meet | Checked against demo-aces-shaped’s rules | Ready | Sent without: Grade | Staff review | ",
-		"Interchange number DEMO-12186 | maps to | Transmission",
-		"Transmission | maps to | DEMO-PT-0128",
-		"Chevrolet Tahoe | maps to | DEMO-BV-1049",
+		"Not reviewed: 1 of 3 mappings were set by a person",
+		"Interchange number DEMO-12186 | maps to | Transmission | Imported",
+		"Transmission | maps to | DEMO-PT-0128 | Set by a person",
+		"Chevrolet Tahoe | maps to | DEMO-BV-1049 | Automatic: not reviewed",
 	} {
 		if !strings.Contains(aces, want) {
 			t.Errorf("the ACES-shaped lane's connection lacks %q\n%s", want, aces)
 		}
 	}
-	if inter := howOf(body, "demo-interchange"); !strings.Contains(inter, "Interchange number | Carried as it was | DEMO-12186 | The same list, demo-interchange-parts") {
+	if inter := howOf(body, "demo-interchange"); !strings.Contains(inter, "Interchange number | Carried as it was from Your yard | DEMO-12186 | The same list, demo-interchange-parts") {
 		t.Errorf("the interchange lane's connection does not carry its number as it was\n%s", inter)
+	} else if strings.Count(inter, "| From |") != 1 {
+		// The lane before is the first: the VIN's way forks from its square.
+		t.Errorf("the interchange lane's connection draws the yard twice\n%s", inter)
 	}
 
 	// Moved after the ACES-shaped lane, the interchange lane's connection
@@ -1213,17 +1219,23 @@ func TestLandingConnection(t *testing.T) {
 	q := url.Values{"lanes": {"yard,demo-interchange,demo-aces-shaped,demo-ymm-marketplace"}, moveParam: {"demo-interchange:right"}}
 	_, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
 	moved := get(t, h, hdr.Get("Location"))
-	if inter := howOf(moved, "demo-interchange"); !strings.HasPrefix(inter, "How we made this connection | Close | demo-aces-shaped | to | demo-interchange") || !strings.Contains(inter, "Took | Part terminology id DEMO-PT-0128 | In demo-aces-parts") {
+	if inter := howOf(moved, "demo-interchange"); !strings.HasPrefix(inter, "How we made this connection | Close | From | demo-aces-shaped |") || !strings.HasSuffix(inter, "| Into | demo-interchange") || !strings.Contains(inter, "Took from demo-aces-shaped | Part terminology id DEMO-PT-0128 | In demo-aces-parts") {
 		t.Errorf("after the move, the interchange lane's connection\n%s", inter)
 	}
-	if aces := howOf(moved, "demo-aces-shaped"); !strings.Contains(aces, "Your yard | to | demo-aces-shaped") {
+	if aces := howOf(moved, "demo-aces-shaped"); !strings.Contains(aces, "From | Your yard |") {
 		t.Errorf("after the move, the ACES-shaped lane's connection\n%s", aces)
+	}
+
+	// The yard read from the ACES-shaped receiver crosses only mappings a
+	// person set: reviewed.
+	if yard := howOf(get(t, h, "/?demo=demo-yard&row=0&lanes=demo-aces-shaped,yard,demo-interchange"), "yard"); !strings.Contains(yard, "Staff review | Reviewed: all 3 mappings were set by a person") {
+		t.Errorf("the yard read from the ACES-shaped receiver is not reviewed\n%s", yard)
 	}
 
 	// The yard read from a partner: no profile judges it, and a choice
 	// still open stops its strand.
 	yard := howOf(get(t, h, "/?demo=demo-yard&row=1&lanes=demo-ymm-marketplace,yard,demo-interchange"), "yard")
-	for _, want := range []string{"demo-ymm-marketplace | to | Your yard", "Waits on a pick | One of 3 part codes", "Not checked | Your yard has no profile here, so no rules judge what reached it"} {
+	for _, want := range []string{"From | demo-ymm-marketplace |", "Waits on a pick | One of 3 part codes", "Not checked | Your yard has no profile here, so no rules judge what reached it"} {
 		if !strings.Contains(yard, want) {
 			t.Errorf("the yard read from the marketplace: its connection lacks %q\n%s", want, yard)
 		}
@@ -1251,9 +1263,34 @@ func TestConnectionReview(t *testing.T) {
 		for _, m := range c.mapped {
 			v.Slots = append(v.Slots, slotView{Kind: "part", Label: "Part", Value: "x", mapped: m})
 		}
-		r := connection(v, "yard").Review
+		r := connection(v, "yard", "yard").Review
 		if r.Done != c.done || r.Text != c.text {
 			t.Errorf("%s: done %v, %q; want %v, %q", c.name, r.Done, r.Text, c.done, c.text)
+		}
+	}
+
+	// A VIN's strand starts at the first lane's own square, after the
+	// strands the lane before forks into; never when the lane before is
+	// the first, or when no strand forks from it.
+	vin := slotView{Kind: "vehicle", Label: "Vehicle", Value: "v", vin: true}
+	part := slotView{Kind: "part", Label: "Part", Value: "x"}
+	for _, c := range []struct {
+		name, left string
+		slots      []slotView
+		forked     int
+		sources    []string
+	}{
+		{"from a partner", "partner", []slotView{vin, part}, 1, []string{"", "yard"}},
+		{"from the first lane", "yard", []slotView{vin, part}, 2, []string{"", ""}},
+		{"only the VIN", "partner", []slotView{vin}, 1, []string{""}},
+	} {
+		cx := connection(&laneView{DOMID: "lane2", Name: "p", Slots: c.slots}, c.left, "yard")
+		var sources []string
+		for _, st := range cx.Strands {
+			sources = append(sources, st.Source)
+		}
+		if cx.Forked != c.forked || !slices.Equal(sources, c.sources) || cx.Strands[0].Label != c.slots[len(c.slots)-1].Label {
+			t.Errorf("%s: forked %d, sources %q, first %q; want %d, %q, %q", c.name, cx.Forked, sources, cx.Strands[0].Label, c.forked, c.sources, c.slots[len(c.slots)-1].Label)
 		}
 	}
 	for origin, want := range map[string]string{"curated": "Set by a person", "derived": "Automatic: not reviewed", "seed": "Imported", "": "Its list does not say"} {

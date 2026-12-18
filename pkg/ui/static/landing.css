@@ -677,27 +677,58 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .pop ul { margin: 0; padding-left: 1.1rem; font-size: var(--t-body); }
 
 /* ---- How we made this connection ------------------------------------
-   A reading lane's link to its dialog, under its state; the dialog a
-   timeline a name (a strand), side by side where they fit, which meet on
-   one line and go on as one: the lane's rules, then the staff review.
-   The marks are ink, never a state's colour: colour says readiness. */
+   A reading lane's link to its dialog, under its state. The dialog is a
+   flow read top to bottom without its words: the lane before it, a
+   square, forks into a strand a name, each step a dot and each arrow what
+   it led to; the strands merge into one arrow to the lane's rules, then
+   the staff review, then this lane, a square. A gap's way on is dashed:
+   nothing flows down it. The marks are ink and the arrows --muted, never
+   a state's colour: colour says readiness. Too narrow for its strands
+   side by side, the strands scroll sideways, keeping the fork. */
 .lp button.how-btn { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; margin: -.5rem 0 -.6rem; padding: 0 .1rem; border: 0; border-radius: 4px; background: none; color: var(--accent); font: 600 var(--t-small)/1.3 var(--sans); text-align: left; text-decoration: underline; text-underline-offset: .2em; }
-.how-route { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; }
-.pop .how-route { margin-top: .9rem; color: var(--ink); font-weight: 650; }
-.how-route .arrow, .how-map .arrow { flex: none; color: var(--muted); }
-.how-strands { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.75rem; border-bottom: 2px solid var(--line-strong); }
+.pop.how { width: min(64rem, calc(100vw - 1.5rem)); }
+.flow { --r: .5rem; --gap: 1.75rem; --col: 9rem; margin-top: 1.1rem; }
+.flow-node, .how-strands, .flow h4, .tl-step { position: relative; }
+.pop .flow-node { margin: 0; padding-left: 1.75rem; color: var(--ink); font: 650 var(--t-body)/1.4rem var(--mono); overflow-wrap: anywhere; }
+.flow-node::after { content: ""; position: absolute; left: 0; top: .2rem; width: 1rem; height: 1rem; border-radius: 3px; background: var(--ink); }
+/* Why the way splits, on the line down to the fork. */
+.flow-why { display: block; margin-top: .35rem; color: var(--muted); font: var(--t-small)/1.4 var(--sans); text-wrap: pretty; }
+/* The lines: --muted, 2 px; an arrow ends in a head 12 px wide. */
+.flow-node:first-child::before, .how-strands::before, .how-strands::after, .flow h4::before, .tl-step::before { content: ""; position: absolute; background: var(--muted); }
+.flow h4::before, .tl-step::before { left: calc(var(--r) - 6px); width: 12px; clip-path: polygon(5px 0, 7px 0, 7px calc(100% - 7px), 12px calc(100% - 7px), 6px 100%, 0 calc(100% - 7px), 5px calc(100% - 7px)); }
+.flow-node:first-child::before { left: calc(var(--r) - 1px); width: 2px; top: calc(1.2rem + 3px); bottom: calc(-.6rem - 2px); }
+.how-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.how-strands { display: grid; gap: 0 var(--gap); padding: 1.2rem 0 .6rem; }
+.how-strands::before, .how-strands::after { left: calc(var(--r) - 1px); height: 2px; }
+.how-strands::before { top: .6rem; }
+/* The merge points at the first strand's line, which goes on down. */
+.how-strands::after { left: calc(var(--r) + 3px); bottom: calc(.6rem - 7px); height: 12px; clip-path: polygon(0 6px, 7px 0, 7px 5px, 100% 5px, 100% 7px, 7px 7px, 7px 12px); }
+/* The merge runs from the first strand's line to the last's (--n); the
+   fork to the last the lane before feeds (--k): a strand from the VIN
+   starts at its own square, the first lane, beside the fork. */
+.how-strands { --n: 1; --k: 1; --w: calc((100% - (var(--n) - 1) * var(--gap)) / var(--n)); grid-template-columns: repeat(var(--n), minmax(var(--col), 1fr)); min-width: calc(var(--n) * var(--col) + (var(--n) - 1) * var(--gap)); }
+.how-strands.n2 { --n: 2; } .how-strands.n3 { --n: 3; } .how-strands.n4 { --n: 4; } .how-strands.n5 { --n: 5; }
+.how-strands.k2 { --k: 2; } .how-strands.k3 { --k: 3; } .how-strands.k4 { --k: 4; } .how-strands.k5 { --k: 5; }
+.how-strands::before { right: calc((var(--n) - var(--k)) * (var(--w) + var(--gap)) + var(--w) - var(--r) - 1px); }
+.how-strands::after { right: calc(var(--w) - var(--r) - 1px); }
+.how-strands.k1::before, .how-strands.n1::after { display: none; }
+/* A strand's own square sits level with the fork. */
+.pop .strand > .flow-node { margin: -1.2rem 0 .6rem; }
 .how-strands .strand { display: flex; flex-direction: column; }
 .how-strands .tl { flex: 1; display: flex; flex-direction: column; }
 .how-strands .tl-step:last-child { flex: 1; }
-.how .strand h4 { margin: 1.25rem 0 .6rem; }
+.pop .flow h4 { margin: 0 0 .5rem; padding-left: 1.75rem; }
+.flow h4::before { top: calc(-.6rem + 2px); bottom: calc(-.7rem + 3px); }
+.meet { margin-top: 0; }
 .tl { list-style: none; margin: 0; padding: 0; }
-.tl-step { position: relative; padding: 0 0 1.1rem 1.75rem; }
-.tl-step::before { content: ""; position: absolute; left: calc(.5rem - 1px); top: .35rem; bottom: 0; width: 2px; background: var(--line-strong); }
+.tl-step { padding: 0 0 1.1rem 1.75rem; }
+.tl-step::before { top: calc(1.2rem + 3px); bottom: calc(-.2rem + 3px); }
+.how-strands .tl-step:last-child::before { left: calc(var(--r) - 1px); width: 2px; bottom: -2px; clip-path: none; }
+.how-strands .tl-step.is-gap::before { background: repeating-linear-gradient(to bottom, var(--muted) 0 4px, transparent 4px 8px); }
 .tl-step::after { content: ""; position: absolute; left: 0; top: .2rem; width: 1rem; height: 1rem; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ink); background: var(--ink); box-shadow: 0 0 0 3px var(--surface); }
 .tl-step.is-gap::after { border-style: dashed; border-color: var(--muted); background: var(--surface); }
 .tl-step.review::after { background: var(--surface); }
 .tl-step.review.is-done::after { background: var(--ink); }
-.meet .tl-step:last-child::before { display: none; }
 .pop .tl p { margin: .15rem 0 0; }
 .pop .tl .tl-what { margin: 0; color: var(--ink); font-weight: 650; }
 .pop .tl .tl-v { color: var(--ink); overflow-wrap: anywhere; }
@@ -706,6 +737,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .pop .tl .state { margin-top: .2rem; }
 .pop .how-maps { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .4rem; font-size: var(--t-small); }
 .how-maps li { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
+.how-map .arrow { flex: none; color: var(--muted); }
 .how-map { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--ink); font-weight: 600; }
 .how-set { color: var(--muted); }
 
@@ -729,6 +761,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
   .dot.dropped, .dot.unknown, .dot.decode { border-color: CanvasText; }
   .badge { border: 1px solid CanvasText; }
   .slot.is-gap .slot-gap { border-color: CanvasText; }
-  .tl-step::after, .tl-step.review.is-done::after { border-color: CanvasText; background: CanvasText; }
+  .tl-step::after, .tl-step.review.is-done::after, .flow-node::after { border-color: CanvasText; background: CanvasText; }
+  .flow-node:first-child::before, .how-strands::before, .how-strands::after, .flow h4::before, .tl-step::before { background: CanvasText; }
   .tl-step.is-gap::after, .tl-step.review::after { background: Canvas; }
 }

@@ -378,15 +378,23 @@ type laneView struct {
 // new lane before.
 type connectionView struct {
 	ID, From, To string
-	Strands      []strandView
-	Check        checkView
-	Review       reviewView
+	// Fork says why the way splits: what this lane needs, one strand
+	// each; "" for one strand.
+	Fork    string
+	Strands []strandView
+	// Forked counts the strands the lane before forks into, the first;
+	// the rest start at their own Source.
+	Forked int
+	Check  checkView
+	Review reviewView
 }
 
-// strandView is one name's way through a connection.
+// strandView is one name's way through a connection. Source names the
+// lane it starts at when that is not the lane before: the first lane,
+// whose VIN rides along every lane.
 type strandView struct {
-	ID, Label string
-	Steps     []cxStep
+	ID, Label, Source string
+	Steps             []cxStep
 }
 
 // cxStep is one step of a strand: what was done, the name it gave, and
@@ -438,8 +446,10 @@ func originWords(origin string) string {
 }
 
 // connection is lane v's connection to the lane before it, left: its
-// slots' strands, its rules, and the review of the mappings crossed.
-func connection(v *laneView, left string) *connectionView {
+// slots' strands, its rules, and the review of the mappings crossed. A
+// strand from the VIN starts at source, the first lane, when that is not
+// left and some other strand starts at left.
+func connection(v *laneView, left, source string) *connectionView {
 	cx := &connectionView{ID: "how-" + v.DOMID, From: left, To: v.Name}
 	var crossed []cxMapping
 	for _, s := range v.Slots {
@@ -447,6 +457,9 @@ func connection(v *laneView, left string) *connectionView {
 			continue
 		}
 		st := strandView{ID: fmt.Sprintf("%s-s%d", cx.ID, len(cx.Strands)), Label: s.Label, Steps: s.trail}
+		if s.vin {
+			st.Source = source
+		}
 		if len(st.Steps) == 0 {
 			switch {
 			case s.Gap != "":
@@ -463,6 +476,30 @@ func connection(v *laneView, left string) *connectionView {
 				crossed = append(crossed, m)
 			}
 		}
+	}
+	// The strands from the lane before come first, so its fork is one line.
+	slices.SortStableFunc(cx.Strands, func(a, b strandView) int {
+		return cmp.Compare(len(a.Source), len(b.Source))
+	})
+	cx.Forked = len(cx.Strands)
+	for i, st := range cx.Strands {
+		if st.Source != "" {
+			cx.Forked = i
+			break
+		}
+	}
+	if source == left || cx.Forked == 0 {
+		for i := range cx.Strands {
+			cx.Strands[i].Source = ""
+		}
+		cx.Forked = len(cx.Strands)
+	}
+	if n := len(cx.Strands); n > 1 {
+		labels := make([]string, n)
+		for i, st := range cx.Strands {
+			labels[i] = st.Label
+		}
+		cx.Fork = fmt.Sprintf("%s needs %d things, one way for each: %s and %s", v.Name, n, strings.Join(labels[:n-1], ", "), labels[n-1])
 	}
 	switch {
 	case v.Problem != "":
@@ -603,6 +640,9 @@ type slotView struct {
 	// mappings it crossed. Empty for a gap and a name no request gave.
 	trail  []cxStep
 	mapped []cxMapping
+	// vin marks a name reached from the VIN, the source's, not the left
+	// lane's.
+	vin bool
 }
 
 // choiceView is a name that read as several: the visitor picks one. It
@@ -1178,7 +1218,7 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 		}
 		v.API.ID = "api-" + v.DOMID
 		if i > 0 {
-			v.How = connection(v, runs[i-1].spec.Name)
+			v.How = connection(v, runs[i-1].spec.Name, runs[0].spec.Name)
 		}
 		runs = append(runs, run)
 	}
@@ -1330,7 +1370,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			}
 			froms = append(froms, fromName{q: entryQuery(e.Vocab, e.Entry, t.Name), what: c.entryWords(left.spec, e)})
 		}
-		slot, got, isOpen, steps := h.slot(c, s, t, "part", in.part(t.Name), froms)
+		slot, got, isOpen, steps := h.slot(c, s, left.spec.Name, t, "part", in.part(t.Name), froms)
 		if slot.Gap != "" && len(froms) == 0 && len(across) > 0 {
 			slot.Why = left.spec.Name + " writes it on " + strings.Join(across, " and ") + "; " + t.Name + " maps onto " + t.Spine + ", and no list bridges them"
 		}
@@ -1379,7 +1419,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			}
 			froms = []fromName{{q: q, what: what}}
 		}
-		slot, got, isOpen, steps := h.slot(c, s, *s.Vehicles, "vehicle", carried, froms)
+		slot, got, isOpen, steps := h.slot(c, s, left.spec.Name, *s.Vehicles, "vehicle", carried, froms)
 		if slot.Gap != "" {
 			slot.Why = cmp.Or(slot.Why, whyGap(left, "vehicle"))
 			run.gaps["vehicle"] = true
@@ -1400,7 +1440,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		vehicleAt = len(v.Slots) - 1
 	}
 	if s.ID == yardLane {
-		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, Same: true, From: "a VIN rides along every lane"}
+		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, Same: true, From: "a VIN rides along every lane", vin: true}
 		if in.vin == "" {
 			vin = slotView{Kind: "vehicle", Label: fieldLabel("vin"), Gap: "Not reached", Why: "No partner's language names a VIN"}
 		}
@@ -1560,10 +1600,10 @@ type fromName struct {
 }
 
 // slot is lane s's name in vocabulary t: carried as it was when the left
-// lane holds it in t, else translated from the first of froms that t's
-// spine knows. got is the name it holds, nil for none; open reports a
-// choice not yet made.
-func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carried *heldEntry, froms []fromName) (slot slotView, got *heldEntry, open bool, steps []apiStep) {
+// lane, named left, holds it in t, else translated from the first of
+// froms that t's spine knows. got is the name it holds, nil for none;
+// open reports a choice not yet made.
+func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind string, carried *heldEntry, froms []fromName) (slot slotView, got *heldEntry, open bool, steps []apiStep) {
 	slot = slotView{Kind: kind, Label: t.label()}
 	defer func() {
 		// A name that says what the value does adds nothing.
@@ -1574,7 +1614,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	if carried != nil {
 		e := *carried
 		slot.Value, slot.Name, slot.Same, slot.From = entryText(t.Fields, e.Entry), e.Name, true, "the same list, "+t.Name
-		slot.trail = []cxStep{{What: "Carried as it was", Value: slot.Value, Code: true, Detail: "The same list, " + t.Name + ", so nothing changes it"}}
+		slot.trail = []cxStep{{What: "Carried as it was from " + left, Value: slot.Value, Code: true, Detail: "The same list, " + t.Name + ", so nothing changes it"}}
 		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
 	}
@@ -1609,14 +1649,16 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 		return slot, nil, false, steps
 	}
 	if tr.Vehicle != nil {
+		slot.vin = true
 		decoded := cmp.Or(vinName(tr), "No make or model")
 		slot.trail = []cxStep{
-			{What: "Took its VIN", Value: tr.From.VIN, Code: true, Detail: "A VIN rides along every lane and wins"},
+			// The VIN is the source's: the first lane's, carried by every lane.
+			{What: "Took its VIN from " + c.specs[c.order[0]].Name, Value: tr.From.VIN, Code: true, Detail: "A VIN rides along every lane and wins"},
 			{What: "Decoded", Value: decoded, Detail: "On vPIC, data month " + tr.DataMonth},
 		}
 	} else {
 		slot.trail = []cxStep{
-			{What: "Took", Value: upperFirst(from.what), Detail: "In " + from.q.Get("from.vocabulary")},
+			{What: "Took from " + left, Value: upperFirst(from.what), Detail: "In " + from.q.Get("from.vocabulary")},
 			{What: "Read as", Value: spineNames(tr), Detail: "On " + spineWhere(tr)},
 		}
 		slot.mapped = spineMappings(tr, upperFirst(from.what))

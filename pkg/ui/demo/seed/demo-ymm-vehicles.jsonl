@@ -1,28 +1,28 @@
 {"fields":["make","model"],"format":1,"kind":"vocabulary","name":"demo-ymm-vehicles","subject":"vehicle","version":"2026.12-demo"}
-{"entry":{"make":"Acura","model":"TLX"},"mappings":[{"model":5354}]}
-{"entry":{"make":"Audi","model":"Q7"},"mappings":[{"model":3679}]}
-{"entry":{"make":"BMW","model":"X3"},"mappings":[{"model":1719}]}
-{"entry":{"make":"Chevrolet","model":"Equinox"},"mappings":[{"model":1847}]}
-{"entry":{"make":"Chevrolet","model":"Malibu"},"mappings":[{"model":1834}]}
-{"entry":{"make":"Chevrolet","model":"Silverado 1500"},"mappings":[{"model":1850}]}
-{"entry":{"make":"Chevrolet","model":"Tahoe"},"mappings":[{"model":1852}]}
-{"entry":{"make":"Ford","model":"F-150"},"mappings":[{"model":1801}]}
-{"entry":{"make":"Honda","model":"Accord"},"mappings":[{"model":1861}]}
-{"entry":{"make":"Honda","model":"CR-V"},"mappings":[{"model":1865}]}
-{"entry":{"make":"Honda","model":"Civic"},"mappings":[{"model":1863}]}
-{"entry":{"make":"Honda","model":"Odyssey"},"mappings":[{"model":1869}]}
-{"entry":{"make":"Honda","model":"Pilot"},"mappings":[{"model":1864}]}
-{"entry":{"make":"Hyundai","model":"Sonata"},"mappings":[{"model":2459}]}
-{"entry":{"make":"Jeep","model":"Grand Cherokee"},"mappings":[{"model":1949}]}
-{"entry":{"make":"Kia","model":"Soul"},"mappings":[{"model":2460}]}
-{"entry":{"make":"Mazda","model":"Mazda 3"},"mappings":[{"model":2074}]}
-{"entry":{"make":"Mercedes-Benz","model":"C Class"},"mappings":[{"model":2085}]}
-{"entry":{"make":"Mercedes-Benz","model":"GLE"},"mappings":[{"model":5886}]}
-{"entry":{"make":"Nissan","model":"Altima"},"mappings":[{"model":1904}]}
-{"entry":{"make":"Ram","model":"1500"},"mappings":[{"model":13620}]}
-{"entry":{"make":"Tesla","model":"Model 3"},"mappings":[{"model":17834}]}
-{"entry":{"make":"Toyota","model":"C-HR"},"mappings":[{"model":17213}]}
-{"entry":{"make":"Toyota","model":"Camry"},"mappings":[{"model":2469}]}
-{"entry":{"make":"Toyota","model":"Corolla"},"mappings":[{"model":2208}]}
-{"entry":{"make":"Toyota","model":"RAV4"},"mappings":[{"model":2217}]}
-{"entry":{"make":"Volkswagen","model":"Jetta"},"mappings":[{"model":3137}]}
+{"entry":{"make":"Acura","model":"TLX"},"mappings":[{"model":5354,"origin":"derived"}]}
+{"entry":{"make":"Audi","model":"Q7"},"mappings":[{"model":3679,"origin":"derived"}]}
+{"entry":{"make":"BMW","model":"X3"},"mappings":[{"model":1719,"origin":"derived"}]}
+{"entry":{"make":"Chevrolet","model":"Equinox"},"mappings":[{"model":1847,"origin":"derived"}]}
+{"entry":{"make":"Chevrolet","model":"Malibu"},"mappings":[{"model":1834,"origin":"derived"}]}
+{"entry":{"make":"Chevrolet","model":"Silverado 1500"},"mappings":[{"model":1850,"origin":"curated"}]}
+{"entry":{"make":"Chevrolet","model":"Tahoe"},"mappings":[{"model":1852,"origin":"derived"}]}
+{"entry":{"make":"Ford","model":"F-150"},"mappings":[{"model":1801,"origin":"derived"}]}
+{"entry":{"make":"Honda","model":"Accord"},"mappings":[{"model":1861,"origin":"derived"}]}
+{"entry":{"make":"Honda","model":"CR-V"},"mappings":[{"model":1865,"origin":"derived"}]}
+{"entry":{"make":"Honda","model":"Civic"},"mappings":[{"model":1863,"origin":"derived"}]}
+{"entry":{"make":"Honda","model":"Odyssey"},"mappings":[{"model":1869,"origin":"derived"}]}
+{"entry":{"make":"Honda","model":"Pilot"},"mappings":[{"model":1864,"origin":"derived"}]}
+{"entry":{"make":"Hyundai","model":"Sonata"},"mappings":[{"model":2459,"origin":"derived"}]}
+{"entry":{"make":"Jeep","model":"Grand Cherokee"},"mappings":[{"model":1949,"origin":"curated"}]}
+{"entry":{"make":"Kia","model":"Soul"},"mappings":[{"model":2460,"origin":"derived"}]}
+{"entry":{"make":"Mazda","model":"Mazda 3"},"mappings":[{"model":2074,"origin":"curated"}]}
+{"entry":{"make":"Mercedes-Benz","model":"C Class"},"mappings":[{"model":2085,"origin":"curated"}]}
+{"entry":{"make":"Mercedes-Benz","model":"GLE"},"mappings":[{"model":5886,"origin":"curated"}]}
+{"entry":{"make":"Nissan","model":"Altima"},"mappings":[{"model":1904,"origin":"derived"}]}
+{"entry":{"make":"Ram","model":"1500"},"mappings":[{"model":13620,"origin":"derived"}]}
+{"entry":{"make":"Tesla","model":"Model 3"},"mappings":[{"model":17834,"origin":"derived"}]}
+{"entry":{"make":"Toyota","model":"C-HR"},"mappings":[{"model":17213,"origin":"derived"}]}
+{"entry":{"make":"Toyota","model":"Camry"},"mappings":[{"model":2469,"origin":"derived"}]}
+{"entry":{"make":"Toyota","model":"Corolla"},"mappings":[{"model":2208,"origin":"derived"}]}
+{"entry":{"make":"Toyota","model":"RAV4"},"mappings":[{"model":2217,"origin":"derived"}]}
+{"entry":{"make":"Volkswagen","model":"Jetta"},"mappings":[{"model":3137,"origin":"derived"}]}
