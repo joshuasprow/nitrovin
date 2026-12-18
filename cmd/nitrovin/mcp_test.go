@@ -284,7 +284,7 @@ func mcpSession(t *testing.T, path, vocab, version string, calls []mcpCall) sess
 func mcpHTTPSession(t *testing.T, d decodeService, version string, calls []mcpCall) session {
 	t.Helper()
 	var stderr bytes.Buffer
-	a, err := newAPI(d, log.New(&stderr, "", 0), &stderr, nil, "")
+	a, err := newAPI(d, log.New(&stderr, "", 0), &stderr, "")
 	if err != nil {
 		t.Fatal(err)
 	}

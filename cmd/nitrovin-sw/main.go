@@ -200,9 +200,6 @@ func (w *worker) serve(method, url, hx, restore, body string) map[string]any {
 			float64(time.Since(start).Microseconds())/1000, m.HeapInuse, m.Sys,
 			m.NumGC-before.NumGC, float64(m.PauseTotalNs-before.PauseTotalNs)/1e6, m.TotalAlloc-before.TotalAlloc,
 			blobReads.Load()-reads, float64(blobWaited.Load()-waited)/1e6)
-		if d := w.lib.FitTook(); d > 0 {
-			timing += fmt.Sprintf(", fit;dur=%.2f", float64(d.Microseconds())/1000)
-		}
 		rec.h.Set("Server-Timing", timing)
 	}
 	headers := map[string]any{}
@@ -247,7 +244,7 @@ func (w *worker) inventory(name string, data []byte) (href, msg string, err erro
 	if err != nil {
 		return "", "", err
 	}
-	return rec.Href(), "Kept " + rec.Name + " (" + rec.RowsText() + " rows) in this browser.", nil
+	return rec.Href(), "Kept " + rec.Name + " (" + rec.RowsText() + " rows).", nil
 }
 
 // reset drops the Library, which the next request opens again: the

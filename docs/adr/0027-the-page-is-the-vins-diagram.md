@@ -1,12 +1,15 @@
 ---
-status: accepted; superseded by ADR 0031 for `/` when the server or browser has an inventory; it holds for `/?from.vin=`
+status: superseded by ADR 0031
 ---
 
 # The page is the VIN's diagram, and takes a VIN alone
 
-> **Superseded for `/`.** ADR 0031 opens `/` on one part read lane by lane.
-> This ADR still draws the plate's pages: `/?from.vin=…` and part-number
-> mode.
+> **Superseded.** ADR 0031 opens `/` on one part read lane by lane, and its
+> 2026-12-18 amendment ([#456](https://github.com/joshuasprow/nitrovin/issues/456))
+> removes the plate's pages: `/?from.vin=…`, `/?vin=…`, `/ui/decode` and
+> `/ui/translate` move to `/` with the VIN in the yard's lane, and
+> part-number mode and the Vocabularies dialog are gone. The text below is
+> the decision as it was taken; none of it holds.
 
 `GET /`, nitrovin's one page for browsers, is the VIN decoder drawn as the
 VIN's diagram: a plate of 17 cells under six groups, a card for each group, and
@@ -15,7 +18,7 @@ vPIC's spine. It reads a VIN (`from.vin`) and nothing else. This was decided
 and built on draft PR [#303](https://github.com/joshuasprow/nitrovin/pull/303),
 whose description holds the spec (2026-11-17). The references behind it, and
 what the page took of them, are in
-[docs/research/vin-page.md](../research/vin-page.md) (section 9) and
+[docs/research/vin-page.md](https://github.com/joshuasprow/nitrovin/blob/954a8cc1e52dfd9485fcd8b69145c231368de80d/docs/research/vin-page.md) (section 9) and
 [docs/research/textures.md](../research/textures.md). `/v1`, the CLI and MCP do
 not change.
 

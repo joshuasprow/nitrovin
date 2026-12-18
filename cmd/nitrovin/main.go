@@ -269,7 +269,7 @@ func commandUsage(c command, fs *flag.FlagSet) string {
 
 // decoder loads the data and the vocabularies beside it (translator).
 func (e *env) decoder() (*nitrovin.Decoder, error) {
-	t, _, err := e.load()
+	t, err := e.load()
 	if err != nil {
 		return nil, err
 	}
@@ -285,17 +285,16 @@ func (e *env) decoder() (*nitrovin.Decoder, error) {
 // file (ADR 0020) reads its DSN from the environment variable it names,
 // and connects on its first lookup.
 func (e *env) translator() (*nitrovin.Translator, error) {
-	t, _, err := e.load()
+	t, err := e.load()
 	return t, err
 }
 
-// load is translator with the artifact's bytes, for a command that reads
-// more of the data than a decode carries: serve's form reads the
-// error-code table.
-func (e *env) load() (*nitrovin.Translator, []byte, error) {
-	d, data, err := e.loadData()
+// load is the translator: the data, with the files --vocab,
+// $NITROVIN_VOCAB and --seed name.
+func (e *env) load() (*nitrovin.Translator, error) {
+	d, err := e.loadData()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	paths, from := e.vocab, "--vocab"
 	if len(paths) == 0 {
@@ -321,13 +320,13 @@ func (e *env) load() (*nitrovin.Translator, []byte, error) {
 		t, err = nitrovin.NewTranslatorWith(d, nitrovin.TranslatorConfig{Connect: pg.Connect(e.getenv)}, files...)
 	}
 	if err != nil {
-		return nil, nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("%s: %v", from, err))
+		return nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("%s: %v", from, err))
 	}
 	e.loaded = append(e.loaded, t)
 	for _, f := range t.Drift() {
 		writeFinding(e.stderr, f)
 	}
-	return t, data, nil
+	return t, nil
 }
 
 // writeFinding writes f to w as one line of compact JSON.
@@ -341,21 +340,19 @@ func writeFinding(w io.Writer, f vocab.Finding) error {
 }
 
 // loadData loads the data alone: --data, then $NITROVIN_DATA, then the
-// artifact embedded in the binary. It returns the artifact's bytes too.
-func (e *env) loadData() (*nitrovin.Decoder, []byte, error) {
+// artifact embedded in the binary.
+func (e *env) loadData() (*nitrovin.Decoder, error) {
 	path, from := e.data, "--data"
 	if path == "" {
 		path, from = e.getenv("NITROVIN_DATA"), "NITROVIN_DATA"
 	}
 	if path == "" {
-		data := embedded.Artifact()
-		d, err := nitrovin.Load(data, contract.DataSourceEmbedded)
+		d, err := nitrovin.Load(embedded.Artifact(), contract.DataSourceEmbedded)
 		if err != nil {
-			return nil, nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("embedded data: %v", err))
+			return nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("embedded data: %v", err))
 		}
-		return d, data, nil
+		return d, nil
 	}
-	// nitrovin.Open, keeping the bytes.
 	abs, err := filepath.Abs(path)
 	var data []byte
 	if err == nil {
@@ -366,9 +363,9 @@ func (e *env) loadData() (*nitrovin.Decoder, []byte, error) {
 		d, err = nitrovin.Load(data, abs)
 	}
 	if err != nil {
-		return nil, nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("%s %s: %v", from, path, err))
+		return nil, contract.NewProblem(contract.Internal, "", fmt.Sprintf("%s %s: %v", from, path, err))
 	}
-	return d, data, nil
+	return d, nil
 }
 
 // printVersion prints `nitrovin v1.2.0 (data 2026_10)`.

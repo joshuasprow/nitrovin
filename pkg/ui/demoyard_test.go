@@ -24,8 +24,8 @@ import (
 //
 //	go test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard
 //
-// They live in demo/seed (seedDir), not embedded, so Load demo does not
-// offer them.
+// They live in demo/seed (seedDir), apart from the demo set; seed.go
+// embeds them in the server's build alone.
 //
 // Every id in them is invented and starts DEMO- (TestDemoSynthetic). The
 // vehicles are vPIC's own, which is public: each VIN is a stem of a vPIC
@@ -286,6 +286,28 @@ func (r *rng) pick(weights []int) int {
 		n -= w
 	}
 	panic("pick: unreachable")
+}
+
+// The check digit (49 CFR 565.15): each character's value, each
+// position's weight.
+const vinWeights = "8765432X098765432" // X is 10; position 9, the digit itself, weighs 0
+
+func vinValue(c byte) (int, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0'), true
+	case c >= 'A' && c <= 'H':
+		return int(c-'A') + 1, true
+	case c >= 'J' && c <= 'N':
+		return int(c-'J') + 1, true
+	case c == 'P':
+		return 7, true
+	case c == 'R':
+		return 9, true
+	case c >= 'S' && c <= 'Z':
+		return int(c-'S') + 2, true
+	}
+	return 0, false
 }
 
 // vinCheck is a VIN's check digit, position 9 (49 CFR 565.15).
@@ -947,8 +969,9 @@ func TestDemoYard(t *testing.T) {
 	}
 }
 
-// TestDemoSeedNotOffered: Load demo offers the demo set alone; no file it
-// loads is one of the seed's, which stays out of the demo's pages.
+// TestDemoSeedNotOffered: the demo set and the seed share no file name,
+// so `serve --vocab pkg/ui/demo --vocab pkg/ui/demo/seed` loads them side
+// by side, as `serve --seed` does.
 func TestDemoSeedNotOffered(t *testing.T) {
 	des, err := os.ReadDir(seedDir)
 	if err != nil {
@@ -960,7 +983,7 @@ func TestDemoSeedNotOffered(t *testing.T) {
 	for _, f := range theDemo().files {
 		for _, de := range des {
 			if f.FileName == de.Name() || f.Name == strings.TrimSuffix(de.Name(), filepath.Ext(de.Name())) {
-				t.Errorf("Load demo loads %s (%s), a seed file", f.Name, f.FileName)
+				t.Errorf("the demo set holds %s (%s), a seed file's name", f.Name, f.FileName)
 			}
 		}
 	}

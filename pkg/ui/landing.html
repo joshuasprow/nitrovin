@@ -1,9 +1,12 @@
-{{/* The landing (landing.go, lanes.go, vehicles.go; #430, ADR 0031): its
-own layout, landing.css, and landing.js, which only enhances it. Without
-JavaScript the lanes are one GET form, their move buttons and a long
-choice's Narrow its submit buttons, and popovers and details open as they
-are. No inline script or style: CSP refuses both. docs/design/page.md
-describes it. */}}
+{{/* The landing (landing.go, lanes.go, vehicles.go, files.go; #430,
+#456, ADR 0031): the one layout, landing.css, landing.js, which only
+enhances the lanes, and files.js, which loads the visitor's own files into
+the browser. Without JavaScript the lanes are one GET form, their move
+buttons and a long choice's Narrow its submit buttons, and popovers and
+details open as they are; only the visitor's own files need a script. No
+inline script or style: CSP refuses both. The referrer meta keeps a page's
+URL, which can name a file only this browser holds, out of every request
+it makes (#429). docs/design/page.md describes it. */}}
 {{define "landing-page" -}}
 <!doctype html>
 <html lang="en">
@@ -16,6 +19,7 @@ describes it. */}}
 {{- if .Assets}}
 <link rel="stylesheet" href="{{.Assets}}/landing.css">
 <script src="{{.Assets}}/landing.js" defer></script>
+<script src="{{.Assets}}/files.js" defer></script>
 {{- end}}
 </head>
 <body class="lp">
@@ -30,61 +34,68 @@ describes it. */}}
 <a class="brand" href="/">nitrovin</a>
 <nav aria-label="Tools">
 <ul>
-<li><a href="/?from.vin=">Decode a VIN</a></li>
-<li><a href="{{.PartMode}}">Find a part by number</a></li>
-<li><a href="/ui/inventory">Inventories</a></li>
-<li><a href="{{.APIDocs}}">API</a></li>
+{{if .Files}}<li><a href="/#files">Your own files</a></li>
+{{end}}<li><a href="{{.APIDocs}}">API</a></li>
+{{if .Files}}<li class="update"><button type="button" id="update-now">Update now</button></li>
+{{end}}
 </ul>
 </nav>
 </header>
 {{- end}}
 
 {{define "landing" -}}
-{{template "lp-top" .}}
+{{template "lp-top" .Nav}}
 <main id="main">
 <section class="intro" aria-labelledby="lp-h">
 <h1 id="lp-h">One inventory, in every partner&#8217;s language.</h1>
-<p class="lede">nitrovin reads the stock a yard already has, writes each part the way each partner names it, and shows how much is ready to send to each, and what would make more of it ready.</p>
-<div class="scoring">
-<p>Showing <strong>{{.Input.Label}}</strong>, {{.Input.What}}.{{if .Input.Invented}} Every value in it, and every partner here, is invented.{{end}}</p>
-{{if or (gt (len .Choices) 1) .OwnFile}}<nav class="choices" aria-label="Inventory">
+<p class="lede">nitrovin reads the stock a yard already has and shows how much each partner would take, and what would make more of it ready.</p>
+{{with .Input}}<nav class="choices" aria-label="Inventory">
 <ul>
-{{range .Choices}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <small>{{.Hint}}</small></a></li>
-{{end}}{{with .OwnFile}}<li><a href="{{.}}">Your own CSV <small>read in this browser, never uploaded</small></a></li>{{end}}
+{{range $.Choices}}<li>{{if $.OneChoice}}<span class="chip-cur" aria-current="page">{{template "choice-chip" .}}</span>{{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}{{with .Hint}} title="{{.}}"{{end}}>{{template "choice-chip" .}}</a>{{end}}{{if .Current}}{{with $.Invented}}<span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></span>{{end}}{{end}}</li>
+{{end}}{{if $.Files}}<li><a class="add" href="#files"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Your own CSV</a></li>{{end}}
 </ul>
 </nav>{{end}}
-</div>
 </section>
+{{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
+{{with .Input}}{{with .Map}}{{template "column-map" .}}{{end}}{{end}}
 
 {{with .Lanes}}{{template "lanes" .}}{{end}}
 
-{{with .Cards}}<section class="ready" aria-labelledby="ready-h">
+{{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>All {{$.Total}} parts of {{$.Input.Label}}, checked against each partner&#8217;s rules. Open a partner to see what would make more of them ready.</p>
-</div>
+{{with $.Score}}{{template "score-ask" .}}
+{{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
+{{with $.Scored}}{{template "score-again" .}}{{end}}
+{{end}}</div>
 <div class="cards">
-{{range .}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
+{{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 </header>
-<p class="big"><span class="n">{{.Ready}}</span> <span class="unit">ready to send</span></p>
-<p class="of">of {{.Total}} parts</p>
-<svg class="bar" role="img" aria-label="{{.Bar.Label}}" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
+<p class="big" aria-hidden="true"><span class="n">&#8212;</span></p>
+<svg class="bar" role="img" aria-label="Not scored yet" viewBox="0 0 1 1" preserveAspectRatio="none" focusable="false"></svg>
+</article>
+{{else}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
+<header class="card-head">
+<h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
+<p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
+</header>
+<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} parts ready to send</span></p>
+<svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
 <rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
 <rect class="b-held" x="{{.Bar.HeldX}}" y="0" width="{{.Bar.Held}}" height="1"/>
 <rect class="b-unknown" x="{{.Bar.UnknownX}}" y="0" width="{{.Bar.Unknown}}" height="1"/>
 </svg>
 <ul class="legend">
-<li><span class="sw b-ready" aria-hidden="true"></span>{{.Ready}} ready</li>
-<li><span class="sw b-held" aria-hidden="true"></span>{{.Held}} after a fix</li>
-{{if .UnknownN}}<li><span class="sw b-unknown" aria-hidden="true"></span>{{.Unknown}} not judged yet</li>{{end}}
+<li><span class="dot dropped" aria-hidden="true"></span>{{.Held}} after a fix</li>
+{{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span>{{.Unknown}} can&#8217;t tell yet</li>{{end}}
 </ul>
 {{with .Dollars}}<p class="money">{{.}}</p>{{end}}
 {{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
-<summary>What would make {{.Held}} more ready</summary>
+<summary>What holds the rest back</summary>
 {{with .Fixes}}<ol class="fixes">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
@@ -93,8 +104,8 @@ describes it. */}}
 {{with .Examples}}<p class="eg">See one: {{range $i, $e := .}}{{if $i}}, {{end}}<a href="{{$e.Href}}">{{$e.Label}}</a>{{end}}</p>{{end}}
 </li>
 {{end}}</ol>{{end}}
-{{with .Undecided}}<h4>Not judged yet</h4>
-<ul class="fixes">
+{{with .Undecided}}<h4><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</h4>
+<ul class="fixes und">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
 {{template "rule" .}}
@@ -104,26 +115,77 @@ describes it. */}}
 {{with .NotCarried}}<h4>Ready, with one field left out</h4>
 <ul class="carried">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </details>{{end}}
-<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call for {{.Name}}</button>
-{{template "api-pop" .API}}
+<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
+{{template "card-pop" .API}}
 </article>
-{{end}}</div>
-</section>{{end}}
-
-{{with .ScoreHref}}<section class="ready" aria-labelledby="ready-h">
-<div class="sec-head">
-<h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>A stock source is read where it is loaded, so it is scored when you ask, not on every visit. <a href="{{.}}">Score every part of {{$.Input.Label}}</a>.</p>
-</div>
+{{end}}{{end}}</div>
 </section>{{end}}
 
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
+{{with .Files}}{{template "own-files" .}}{{end}}
 </main>
 <footer class="foot">
-<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
-<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>
+{{if .Dev.ID}}<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
+{{end}}{{template "version" .}}
 </footer>
-{{template "api-pop" .Dev}}
+{{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
+{{- end}}
+
+{{/* choice-chip is an inventory's chip: a check when it is the one
+shown, where it is read (a server, or this browser with the kept mark,
+its words hidden), its name, and its parts as a badge. */}}
+{{define "choice-chip" -}}
+{{if .Current}}<svg class="check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}{{if eq .Where "server"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 4.75h1.5M4.5 11.25h1.5" stroke="currentColor" stroke-width="1.5"/></svg>{{else if eq .Where "browser"}}<svg class="where" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="11" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.4"/><rect x="6.1" y="6" width="3.8" height="3" rx=".5" fill="currentColor"/><path d="M6.9 6V5.1a1.1 1.1 0 0 1 2.2 0V6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>{{end}}{{.Label}}{{with .Count}}<span class="n-badge">{{.}}<span class="vh"> parts</span></span>{{end}}{{with .Hint}}<span class="vh">, {{.}}</span>{{end}}
+{{- end}}
+
+{{/* score-ask is a stock source's Score it: a GET form of the source's
+own query and score, which reads the source whole once. */}}
+{{define "score-ask" -}}
+<form class="score-ask" method="get" action="/#ready">
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}{{with .Choice}}<div class="vocabs">
+{{template "vocab-choice" .}}
+</div>
+{{end}}<button type="submit" class="go" aria-describedby="score-why">Score it</button>
+<p class="vh" id="score-why">Reads every part of {{.Source}} once, where it is loaded.</p>
+</form>
+{{- end}}
+
+{{/* score-again is a scored stock source's time and Score it again: when
+the score was taken and how long it took, which landing.js says in the
+visitor's own time and marks once the source may have changed, and the
+same form, a round button that turns while it reads. Without a script
+the time is the server's, in UTC. */}}
+{{define "score-again" -}}
+<form class="score-ask again" method="get" action="/#ready">
+{{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<div class="took-row">
+<button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
+<p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <span class="when"><time datetime="{{.When}}" title="{{.At}}" data-ago data-age-ms="{{.AgeMS}}"><span class="ago">{{.Ago}}</span><span class="abs">{{.At}}</span></time><span class="stale-t"{{if not .Stale}} hidden{{end}}>, may have changed</span></span> · {{.Took}}</p>
+</div>
+{{with .Again.Choice}}<div class="vocabs">
+{{template "vocab-choice" .}}
+</div>
+{{end}}</form>
+{{- end}}
+
+{{/* empty is the landing of a server with no inventory, in a browser that
+holds none: the ways of giving it one. */}}
+{{define "empty" -}}
+<section class="none-yet" aria-labelledby="empty-h">
+<div class="sec-head">
+<h2 id="empty-h">No inventory to read yet</h2>
+<p>Give it one:</p>
+</div>
+<div class="ways">
+<h3 class="way-t">Start the server with&#8230;</h3>
+<p class="way-l">The Demo Yard, an invented yard and its partners</p>
+<pre tabindex="0"><code>nitrovin serve --seed</code></pre>
+<p class="way-l">Your yard&#8217;s stock, a file or a connector, beside your partners&#8217; profiles</p>
+<pre tabindex="0"><code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code></pre>
+<p><a class="way-go" href="{{.Docs}}">How to write a profile and a stock file</a></p>
+</div>
+</section>
 {{- end}}
 
 {{/* rule is one rule of a profile in words (ruleWords): the same on a
@@ -142,7 +204,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <p>Each lane writes the part in its partner&#8217;s words, reading only the lane before it. Type or paste a part into the first lane. Drag a lane, or move it, to change who reads whom.</p>
 </div>
 {{template "lanes-form" .}}
-{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}">Show another part</a>{{end}}{{with .Mixed}}<a href="{{.}}">Show a part that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}">Show a part that needs its trim or engine</a>{{end}}</p>{{end}}
+{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another part</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot decode" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
 <p class="vh" role="status" data-live>{{.Status}}</p>
 </section>
 {{- end}}
@@ -170,7 +232,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>
 <input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Code}} autocapitalize="characters" autocorrect="off"{{else}} autocapitalize="words"{{end}}{{with .Mode}} inputmode="{{.}}"{{end}}{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
-{{if .Hint}}<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
+<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>
 </div>
 {{end}}</div>
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -181,8 +243,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{range .Slots}}{{template "slot" .}}{{end}}</div>
 {{with .Problem}}<p class="refusal">{{.}}</p>{{end}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
-{{with .Needs}}<div class="needs"><p class="needs-k">Needs</p><ul>{{range .}}<li{{if .Decode}} class="need-decode"{{end}}>{{if .Decode}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2M3.4 3.4l1.6 1.6M11 11l1.6 1.6M3.4 12.6 5 11M11 5l1.6-1.6" stroke="currentColor" stroke-width="1.6"/></svg>{{end}}{{.Label}}</li>{{end}}</ul></div>{{end}}
-{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{template "rule" .}}</li>{{end}}</ul>{{end}}
+{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p><p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Why}} · {{.}}{{end}}</p></li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
 {{end}}<div class="lane-foot">
 <div class="moves">
@@ -202,7 +263,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{if .Choice}}{{template "choice" .}}
 {{else if .Gap}}<p class="slot-gap"><span class="gap-t">{{.Gap}}</span>{{with .Why}}<span class="gap-why">{{.}}</span>{{end}}</p>
 {{else}}<p class="slot-v">{{.Value}}</p>{{with .Name}}<p class="slot-n">{{.}}</p>{{end}}
-{{end}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}
+{{end}}{{if .Same}}<p class="slot-from"><svg class="same" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5.5h10M3 10.5h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="vh">As it was{{if .From}}:{{end}}</span> {{.From}}</p>{{else}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}{{end}}
 </div>
 {{end}}
 
@@ -215,12 +276,12 @@ live count of those shown. landing.js narrows as it is typed. */}}
 {{$c := .Choice}}<details class="choice"{{if $c.Open}} open{{end}}>
 <summary>
 <span class="stack" aria-hidden="true">{{range $c.Behind}}<span class="chip ghost"></span>{{end}}{{with $c.Top}}<span class="chip top"><span class="chip-v">{{.Text}}</span>{{with .Name}}<span class="chip-n">{{.}}</span>{{end}}</span>{{else}}<span class="chip top ask"><span class="chip-v">Pick one</span></span>{{end}}<span class="badge">{{$c.N}}</span></span>
-<span class="choice-t">{{if $c.Picked}}Your pick, one of {{$c.N}}{{else}}One of {{$c.N}} {{$c.What}}: pick one{{end}}</span>
+<span class="choice-t">{{if $c.Picked}}<span class="vh">Your pick, one of</span>{{else}}<span class="vh">One of</span>{{end}} {{$c.N}} {{$c.What}}{{if not $c.Picked}}<span class="vh">: pick one</span>{{end}}</span>
 </summary>
 <fieldset>
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
-<label for="{{.ID}}">Narrow the {{$c.N}} {{$c.What}}</label>
+<label for="{{.ID}}">Narrow the {{$c.What}}</label>
 <div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
 <p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
 </div>
@@ -256,12 +317,24 @@ values, in order. */}}
 </div>
 {{- end}}
 
+{{/* card-pop is a partner card's API call: where each of its figures is
+in the answer to the page's one request, whose commands are
+Developers'. */}}
+{{define "card-pop" -}}
+<div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+<div class="pop-head"><h3 id="{{.ID}}-h" class="code">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<table class="figs"><thead><tr><th scope="col">Figure</th><th scope="col">Path (jq)</th></tr></thead>
+<tbody>{{range .Figures}}<tr><td>{{.What}}</td><td><code>{{.Path}}</code></td></tr>{{end}}</tbody></table>
+<p><button type="button" class="api-btn" popovertarget="api-dev">Run it, in Developers</button></p>
+</div>
+{{- end}}
+
 {{/* api-pop is one request popover: the request on /v1 and on MCP, and
 each figure's path in the answer. */}}
 {{define "api-pop" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
-<p>{{.Lede}}</p>
+<p>{{.Lede}}{{with .Docs}} <a href="{{.}}">The API&#8217;s documentation</a>.{{end}}</p>
 {{with .Body}}<h4>The request</h4>
 <pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 {{with .BodyHref}}<p>The body is long: <a href="{{.}}">download request.json</a>, every row, its columns mapped to row fields.</p>{{end}}
@@ -275,20 +348,21 @@ each figure's path in the answer. */}}
 </div>
 {{- end}}
 
-{{/* yard-fig is a figure's popover: what it is, its value, and its
-request over /v1 and MCP. Its button is the caller's. */}}
+{{/* yard-fig is a figure's popover: what it is, its request's body, the
+jq that picks it and its value, and the request's commands: a link to
+its vehicle's page, or, with no such page, the commands themselves. Its
+button is the caller's. */}}
 {{define "yard-fig" -}}
 <div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
 <dl class="rq-dl">
-<div><dt>Request</dt><dd><code>POST /v1/acceptance</code> with <a href="{{.Body}}">this body</a></dd></div>
+<div><dt>Request</dt><dd><code>POST /v1/acceptance</code>{{if .Body}} with <a href="{{.Body}}">this body</a>{{else}} with this body:<pre tabindex="0"><code>{{.Inline}}</code></pre>{{end}}</dd></div>
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
-<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.Curl}}</code></pre>
-<h4>MCP</h4>
-<pre tabindex="0"><code>{{.MCP}}</code></pre>
+{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}{{with .Curl}}<h4>HTTP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}{{with .MCP}}<h4>MCP</h4>
+<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
 </div>
 {{- end}}
 
@@ -298,32 +372,29 @@ request over /v1 and MCP. Its button is the caller's. */}}
 
 {{define "vehicles" -}}
 <section class="vehicles" id="vehicles" aria-labelledby="veh-h">
-<div class="sec-head veh-head">
-<div>
+<div class="sec-head">
 <h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
 <p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
 </div>
 <form class="find" method="get" action="/#vehicles" role="search">
-{{with .Make}}<input type="hidden" name="make" value="{{.}}">{{end}}
-<label for="find-q">Find a vehicle</label>
-<div class="row"><input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"><button type="submit">Find</button></div>
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<div class="field"><label for="find-make">Make</label>
+<select id="find-make" name="make"><option value=""{{if not .Make}} selected{{end}}>All makes ({{.Vehicles}})</option>
+{{range .Makes}}<option value="{{.Name}}"{{if .Current}} selected{{end}}>{{.Name}} ({{.Count}})</option>
+{{end}}</select></div>
+<div class="field find-q"><label for="find-q">Find a vehicle</label>
+<input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"></div>
+<button type="submit">Find</button>
 </form>
-</div>
-<nav class="makes" aria-label="Makes">
-<ul>
-<li><a href="{{.All}}"{{if not .Make}} aria-current="true"{{end}}>All makes</a></li>
-{{range .Makes}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}} <span class="count">{{.Count}}</span></a></li>
-{{end}}</ul>
-</nav>
-<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>Not ready yet</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span></p>
+<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span>{{range .Lanes}}<span class="key" data-partner="{{.Name}}"><span class="pos" aria-hidden="true">{{.Pos}}</span><span class="pname">{{.Name}}</span></span>{{end}}</p>
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
-<h3><a href="{{.Href}}">{{.Label}}</a></h3>
+<h3><a href="{{.Href}}">{{.Label}}{{if .InLanes}}<span class="vh">: its VIN, read lane by lane</span>{{end}}</a></h3>
 <p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
 {{with .VIN}}<p class="vin">{{.}}</p>{{end}}
 <ul class="dotrows" aria-label="Ready, by partner">
-{{range .Partners}}<li>
-<span class="pname">{{.Name}}</span>
+{{range .Partners}}<li data-partner="{{.Name}}">
+<span class="pos" aria-hidden="true">{{.Pos}}</span>
 {{template "dots" .Dots}}
 <button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span><span class="vh"> ready for {{.Name}}: its request</span></button>
 {{template "yard-fig" .Fig}}
@@ -353,7 +424,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div class="vhead-side">
 <p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> parts ready for every partner: its request</span></button> <span>ready for every partner</span></p>
 {{template "yard-fig" .ReadyAllFig}}
-{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode</a></p>{{end}}
+{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode (JSON)</a></p>{{end}}
 </div>
 </header>
 
@@ -385,16 +456,20 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <a class="word" href="{{.Href}}">{{.Word}}<span class="vh">: read lane by lane</span></a>
 <span class="facts">{{with .Stock}}<span class="code">{{.}}</span>{{end}}{{with .Code}} <span class="code">{{.}}</span>{{end}}{{with .Interchange}} <span class="code">{{.}}</span>{{end}}{{with .Grade}} <span>grade {{.}}</span>{{end}}{{with .Side}} <span>{{.}}</span>{{end}}{{with .Price}} <span>{{.}}</span>{{end}}</span>
 </th>
-{{range .Cells}}<td class="cell {{.Verdict}}">
-<span class="plabel" aria-hidden="true">{{.Partner}}</span>
-<button type="button" class="verdict" popovertarget="{{.Fig.ID}}">
-{{if eq .Verdict "accepted"}}<span class="st">Ready</span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}
-{{else if eq .Verdict "dropped"}}<span class="st">Not yet</span> <span class="fix">{{.Fix}}</span>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
-{{else}}<span class="st">Can&#8217;t tell yet</span> <span class="fix">{{.Why}}</span>{{end}}
-<span class="vh">: its request</span></button>
+{{if .AllReady}}<td class="cell accepted all" colspan="{{len .Cells}}"><details class="names"><summary><span class="dots" aria-hidden="true">{{range .Cells}}<span class="dot accepted"></span>{{end}}</span> Ready for all {{len .Cells}}<span class="vh">: {{.Partners}}</span></summary>
+<ul class="all-names">
+{{range .Cells}}<li><span class="pname">{{.Partner}}</span> <button type="button" class="verdict" popovertarget="{{.Fig.ID}}">{{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">{{.Partner}}&#8217;s request</span></button>
 {{template "yard-fig" .Fig}}
+</li>
+{{end}}</ul>
+</details></td>
+{{else}}{{range .Cells}}<td class="cell {{.Verdict}}">
+<span class="plabel" aria-hidden="true">{{.Partner}}</span>
+{{if eq .Verdict "accepted"}}<button type="button" class="verdict" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">Ready:</span></span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">its request</span></button>
+{{else}}<button type="button" class="verdict mark" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">{{if eq .Verdict "dropped"}}After a fix{{else}}Can&#8217;t tell yet{{end}}: its request</span></span></button><a class="fixref" href="#fix-{{.FixN}}">Fix {{.FixN}}<span class="vh">: {{.Fix}}{{with .Why}}, {{.}}{{end}}</span></a>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
+{{end}}{{template "yard-fig" .Fig}}
 </td>
-{{end}}</tr>
+{{end}}{{end}}</tr>
 {{end}}</tbody>
 </table>
 </div>
@@ -403,8 +478,8 @@ request over /v1 and MCP. Its button is the caller's. */}}
 {{if .Fixes}}<section aria-labelledby="fix-h">
 <h2 id="fix-h">What would make more of it ready</h2>
 <ol class="vfixes">
-{{range .Fixes}}<li class="vfix">
-<p class="vfix-t">{{.Fix}}</p>
+{{range .Fixes}}<li class="vfix" id="fix-{{.N}}">
+<p class="vfix-t"><span class="fixno" aria-hidden="true">{{.N}}</span><span class="vh">Fix {{.N}}:</span> {{.Fix}}</p>
 <ul class="vfix-p">
 {{range .Partners}}<li>
 {{with .Fig}}<button type="button" class="fig" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">more ready</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
@@ -418,12 +493,12 @@ request over /v1 and MCP. Its button is the caller's. */}}
 </section>
 {{end}}{{if .Undecided}}<section aria-labelledby="und-h">
 <h2 id="und-h">What a partner can&#8217;t tell yet</h2>
-<ol class="vfixes und">
-{{range .Undecided}}<li class="vfix">
-<p class="vfix-t">{{.Fix}}</p>
+<ol class="vfixes und" start="{{.UndecidedFrom}}">
+{{range .Undecided}}<li class="vfix" id="fix-{{.N}}">
+<p class="vfix-t"><span class="fixno" aria-hidden="true">{{.N}}</span><span class="vh">Fix {{.N}}:</span> {{.Fix}}</p>
 <ul class="vfix-p">
 {{range .Partners}}<li>
-{{with .Fig}}<button type="button" class="fig quiet" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">undecided</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
+{{with .Fig}}<button type="button" class="fig quiet" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">can&#8217;t tell yet</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
 <span class="for">for <span class="pname">{{.Name}}</span></span>{{if .Parts}} <span class="which">{{range $i, $p := .Parts}}{{if $i}}, {{end}}{{$p}}{{end}}</span>{{end}}
 </li>
 {{end}}</ul>
@@ -431,7 +506,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 {{end}}</ol>
 </section>
 {{end}}
-<section class="dev" aria-labelledby="dev-h">
+<section class="dev" id="dev" aria-labelledby="dev-h">
 <h2 id="dev-h">This page&#8217;s request</h2>
 <p class="sub">Every figure above is one answer to this request, scored by the same code on every surface. Pipe it to <code>/v1/acceptance</code>, or hand it to the MCP <code>acceptance</code> tool as its arguments.</p>
 <p><code>POST /v1/acceptance</code> with <a href="{{.Request.Body}}">this body</a></p>
@@ -447,5 +522,185 @@ request over /v1 and MCP. Its button is the caller's. */}}
 </main>
 <footer class="foot">
 <p>Every vehicle, part and partner on this page is invented: the seed&#8217;s Demo Yard, scored by this nitrovin as you load it.</p>
+{{template "version" .}}
 </footer>
 {{- end}}
+
+{{/* column-map is how the landing reads a visitor's file (#429, #456):
+each column with its first values and the field it holds, guessed or kept
+for its header, a vehicle's field among them; the fields no column holds;
+the vocabularies; and whether it carries prices. A press keeps the map for
+the file's header and scores the file with it. Open while it is a guess or
+was refused; the worker draws it, as it draws the landing on the file. */}}
+{{define "column-map" -}}
+<section class="colmap" id="columns" aria-labelledby="columns-h">
+<div class="sec-head">
+<h2 id="columns-h">How nitrovin reads <span class="code">{{.File}}</span>{{template "kept" .}}</h2>
+<p class="read">{{.Size}} · <span id="inventory-read">{{.Read.Text}}</span></p>
+</div>
+<details class="map"{{if or .Saved.IsZero .Problem}} open{{end}}>
+<summary>{{if .Saved.IsZero}}Its columns, guessed{{with .HowAll}} {{.}}{{end}}: check them{{else}}Its columns, kept for this header {{.Saved.Format "2006-01-02 15:04"}} UTC{{end}}</summary>
+<form method="post" action="/ui/landing/inventory/map" class="map-form">
+<input type="hidden" name="file" value="{{.File}}">
+{{with .Problem}}<p class="refusal" role="alert">{{.}}</p>
+{{end}}<ol class="cols" aria-label="Its columns, in order">
+{{range .Columns}}{{$col := .}}<li class="col">
+<label for="column-{{.Index}}" class="col-h">{{.Header}}</label>
+<p class="col-v" id="column-{{.Index}}-v">{{range $i, $v := .Values}}{{if $i}}, {{end}}{{$v}}{{else}}No value in its first rows{{end}}</p>
+<select id="column-{{.Index}}" name="column" aria-describedby="column-{{.Index}}-v{{if $.ShowHow .}} column-{{.Index}}-how{{end}}" data-how="{{.How}}">
+<option value=""{{if eq .Field ""}} selected{{end}}>Ignore</option>
+{{range .FieldsOffered}}<option value="{{.Field}}"{{if eq .Field $col.Field}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+{{if $.ShowHow .}}<p id="column-{{.Index}}-how" class="hint">{{.HowText}}</p>
+{{end}}</li>
+{{end}}</ol>
+{{with .Unfilled}}<p class="unfilled" id="unfilled">No column holds: {{range $i, $f := .}}{{if $i}}, {{end}}{{$f}}{{end}}.</p>
+{{end}}<div class="vocabs">
+{{template "vocab-choice" .Vocab}}
+<div class="check"><input type="checkbox" id="map-unpriced" name="unpriced" value="true"{{if .Unpriced}} checked{{end}}><label for="map-unpriced">It carries no prices</label></div>
+</div>
+<button type="submit" class="go" id="score-map">Score with these columns</button>
+</form>
+</details>
+</section>
+{{- end}}
+
+{{/* vocab-choice is the part vocabularies the part codes and the
+interchange numbers are entries of, and the vehicle vocabulary the
+vehicles are. */}}
+{{define "vocab-choice" -}}
+{{$c := .}}<div class="field"><label for="vocab-part-code">Part codes are entries of</label>
+<select id="vocab-part-code" name="part_code"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.PartCode}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+<div class="field"><label for="vocab-interchange">Interchange numbers are entries of</label>
+<select id="vocab-interchange" name="interchange"><option value="">No vocabulary</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{end}}</select></div>
+<div class="field"><label for="vocab-vehicle">Vehicles are entries of</label>
+<select id="vocab-vehicle" name="{{if .Source}}vehicle_vocabulary{{else}}vehicle{{end}}"><option value="">No vocabulary</option>
+{{range .Vehicles}}<option value="{{.Name}}"{{if eq .Name $c.Vehicle}} selected{{end}}>{{.Name}} ({{.FieldsText}})</option>
+{{end}}</select></div>
+{{- end}}
+
+{{/* own-files is the visitor's own files' section as the page draws it:
+what it is for and where a file goes, said with or without a script.
+files.js shows Load your own files, starts the browser's translator on
+its press, or at once where it is installed, and fills #own-panel with
+the worker's panel; #own-state says the translator's state and
+#own-told how a load went. */}}
+{{define "own-files" -}}
+<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js" data-release="{{.Release}}"{{if .InBrowser}} data-drawn="browser"{{end}}>
+<div class="sec-head">
+<h2 id="files-h">Your own files</h2>
+<p>Read your own inventory in your partners&#8217; languages. A file you load stays in this browser: nitrovin reads it there, as WebAssembly in a Service Worker, and never uploads it. Only an inventory&#8217;s VINs go to the server, to be decoded.</p>
+</div>
+<noscript><p class="note">Your own files need JavaScript.</p></noscript>
+<div class="own-start" data-own-start hidden>
+<button type="button" class="go" id="own-open">Load your own files</button>
+<p class="hint">Starts nitrovin&#8217;s translator in this browser, about 12 MB, once.</p>
+</div>
+<p class="own-state" id="own-state" role="status"></p>
+<p class="own-told" id="own-told" role="status"></p>
+<div class="own-panel" id="own-panel"></div>
+</section>
+{{- end}}
+
+{{/* own-panel is the worker's panel (GET /ui/landing/files), which
+files.js puts in the section: the loaders, EPA's vocabulary to load, the
+inventories this browser keeps with Refresh and Remove, the partners'
+files with Remove, and what the server holds. files.js fills #own-usage. */}}
+{{define "own-panel" -}}
+<div class="loaders">
+<div class="loader">
+<input type="file" id="own-csv" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-max-bytes="{{.Inputs.MaxBytesValue}}" aria-describedby="own-csv-hint">
+<label for="own-csv" class="pick">Choose an inventory CSV</label>
+<p id="own-csv-hint" class="hint">Up to {{.Inputs.MaxBytes}} and {{.Inputs.MaxRows}} rows</p>
+<p class="loading" role="status"></p>
+</div>
+<div class="loader">
+<input type="file" id="own-jsonl" class="file-in" multiple accept=".jsonl,application/jsonl" aria-describedby="own-jsonl-hint">
+<label for="own-jsonl" class="pick">Choose profiles, vocabularies or a catalog</label>
+<p id="own-jsonl-hint" class="hint">.jsonl files · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}}</p>
+<p class="loading" role="status"></p>
+</div>
+{{with .Offer}}<div class="loader">
+{{if .Held}}<p class="hint">EPA&#8217;s vehicle names {{.Version}} loaded</p>
+{{else}}<button type="button" class="pick" id="load-epa" data-url="{{.URL}}" data-file="{{.Name}}.jsonl" aria-describedby="load-epa-hint">Load EPA&#8217;s vehicle names</button>
+<p id="load-epa-hint" class="hint">{{.Name}} {{.Version}} · {{.SizeText}}{{with .Replaces}} · replaces {{.}}{{end}}</p>
+<p class="loading" role="status"></p>
+{{end}}</div>{{end}}
+</div>
+{{with .Inputs.Files}}<h3 class="own-h">Your inventories</h3>
+<ul class="own-list" id="own-inventories">
+{{range $i, $f := .}}<li class="own-item">
+<p class="own-name"><a href="{{.Href}}">{{.Name}}</a>{{template "kept" .}}</p>
+<p class="hint">{{.RowsText}} rows, {{.SizeText}}, stored {{.Stored.Format "2006-01-02 15:04"}} UTC</p>
+<div class="own-acts">
+<input type="file" id="refresh-{{$i}}" class="file-in" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-refresh="{{.Name}}">
+<label for="refresh-{{$i}}" class="pick small">Refresh<span class="vh"> {{.Name}} with a newer export</span></label>
+<form method="post" action="/ui/landing/inventory/remove"><input type="hidden" name="file" value="{{.Name}}"><button type="submit" class="small">Remove<span class="vh"> {{.Name}}</span></button></form>
+</div>
+</li>
+{{end}}</ul>{{end}}
+{{with .Files}}<h3 class="own-h">Your partners&#8217; files</h3>
+<ul class="own-list" id="own-stored">
+{{range .}}{{$r := .}}<li class="own-item" data-name="{{.Name}}">
+<p class="own-name code">{{.Name}}{{template "kept" .}}</p>
+<p class="hint">{{with .What}}{{.}} · {{end}}{{.Version}} · {{.File.SizeText}}{{with .File}}{{if .Catalog}}{{if .Fitments}} · {{.FitmentsText}} fitments{{end}}{{else if .Holds}} · a {{.Holds}}{{with .StockCatalog}} of {{.}}{{end}}, {{.Lines}} rows{{else if .Lines}} · {{.Lines}} lines{{end}}{{end}}</p>
+<p class="own-status">{{if .Fault}}<span class="error">Left out: {{.Fault}}</span>{{else if .Drift}}Drift from data {{$.DataMonth}}: {{.DriftText}}{{else}}Linked, no drift{{end}}{{with .File.Skipped}} · not checked in a browser: {{$r.File.SkippedText}} drift, a server checks it{{end}}</p>
+{{with .DriftExamples}}<details class="drift"><summary>Where it drifts</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+<div class="own-acts">
+<form method="post" action="/ui/landing/files/remove"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="small">Remove<span class="vh"> {{.Name}}</span></button></form>
+</div>
+</li>
+{{end}}</ul>{{end}}
+<details class="own-more"><summary>On this server, and in this browser&#8217;s storage</summary>
+<p>vPIC is built in.{{if .Server}} This server loaded {{range $i, $f := .Server}}{{if $i}}, {{end}}<span class="code">{{.Name}}</span>{{end}}.{{end}}</p>
+<p id="own-usage" class="hint"></p>
+</details>
+{{- end}}
+
+{{/* kept is the mark of a file this browser keeps, never uploaded: the
+one place, with Your own files' opening sentence, that says so. */}}
+{{define "kept"}}<svg class="kept" role="img" aria-label="Kept in this browser, never uploaded" viewBox="0 0 16 16" width="16" height="16" focusable="false"><title>Kept in this browser, never uploaded</title><rect x="2.5" y="2.5" width="11" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 13.5h14" stroke="currentColor" stroke-width="1.4"/><rect x="6.1" y="6" width="3.8" height="3" rx=".5" fill="currentColor"/><path d="M6.9 6V5.1a1.1 1.1 0 0 1 2.2 0V6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>{{end}}
+
+{{/* own-refused is a remove the browser refused: the files that link to
+what was asked would break. Remove all takes them too. */}}
+{{define "own-refused" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><a class="brand" href="/">nitrovin</a></header>
+<main id="main" class="msg">
+<h1>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}} cannot go alone</h1>
+<ul class="links" aria-label="What links to {{range $i, $n := .Names}}{{if $i}} and {{end}}{{$n}}{{end}}">
+{{range .Dependants}}<li><span class="code">{{.}}</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">{{range $i, $n := $.Names}}{{if $i}}, {{end}}{{$n}}{{end}}</span></li>
+{{end}}</ul>
+<form method="post" action="/ui/landing/files/remove">
+{{range .Names}}<input type="hidden" name="name" value="{{.}}">
+{{end}}<input type="hidden" name="all" value="true">
+<button type="submit" class="go">Remove {{.All}}</button>
+</form>
+<p><a href="{{.Back}}">Keep them, and go back to your files</a></p>
+</main>
+{{- end}}
+
+{{/* error-page is the one full-page error, unknown paths and the pages
+that are gone included. */}}
+{{define "error-page" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><a class="brand" href="/">nitrovin</a></header>
+<main id="main" class="msg">
+<p class="status"><span class="code-badge">{{.Status}} {{.Title}}</span></p>
+<h1>{{.Heading}}</h1>
+<p>{{.Message}}</p>
+<p><a class="go-link" href="{{.BackHref}}">{{.BackText}}</a></p>
+</main>
+{{with .Version}}<footer class="foot">
+{{template "version" $}}
+</footer>
+{{end}}
+{{- end}}
+
+{{/* version is a foot's release: its version, linked to its release when
+it is one, and its data month. */}}
+{{define "version"}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>{{end}}

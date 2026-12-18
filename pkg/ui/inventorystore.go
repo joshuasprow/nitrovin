@@ -29,7 +29,7 @@ type InventoryRecord struct {
 func (r InventoryRecord) SizeText() string { return sizeText(r.Size) }
 func (r InventoryRecord) RowsText() string { return count(r.Rows) }
 
-// Href is the file's page.
+// Href is the landing on the file.
 func (r InventoryRecord) Href() string { return inventoryFileHref(r.Name) }
 
 // InventoryDisk is where the browser keeps inventory files and their
@@ -97,7 +97,7 @@ func (l *Library) inventory(name string) (*inventoryFile, InventoryRecord, error
 	}
 	if i < 0 || !ok {
 		return nil, InventoryRecord{}, &pageError{Status: http.StatusNotFound, Message: "This browser holds no inventory file named " + name +
-			". An inventory file stays in the browser it was loaded into: open this link there, or load the file again in Vocabularies."}
+			". An inventory file stays in the browser it was loaded into: open this link there, or load the file again in Your own files, on /"}
 	}
 	f, err := readInventory(name, text)
 	return f, recs[i], err

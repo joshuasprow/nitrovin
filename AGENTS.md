@@ -50,7 +50,7 @@ flowchart LR
 | `pkg/contract` | Wire types, request parsers, `Problem`, `Null[T]`, `Translator`/`Fitter`: the code side of `docs/api/`. |
 | `pkg/nitrovin` | The public Go entry point: `Decoder`, `NewTranslator`, `TranslatorConfig`, `Version()`. |
 | `pkg/vocab`, `pkg/fitment`, `pkg/stock` | Vocabularies (faults, drift, compiled catalog, spine); the catalog `Reader`; stock `Source`s and the `stock/pg` connector. |
-| `pkg/ui` | htmx pages. Its Go API is the one `pkg/*` API that is not v1. |
+| `pkg/ui` | The page, `/` (server-rendered; `landing.js`, `files.js`). Its Go API is the one `pkg/*` API that is not v1. |
 | `cmd/nitrovin` | The CLI and server, one file per subcommand. |
 | `cmd/nitrovin-sw`, `cmd/libnitrovin` | The js/wasm Service Worker; the C ABI (`-buildmode=c-shared`). |
 | `cmd/nitrovin-import`, `cmd/nitrovin-epa` | Offline builders for the artifact and the EPA vocabulary. |
@@ -170,13 +170,14 @@ gh issue list --search 'in:title "Deploy failed" OR in:title "Release failed" OR
 
 ## Design Changes
 
-A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind every page, and the rest describes the landing (ADR 0031). The plate's pages (`/?from.vin=`) keep `ui.css` and ADR 0027's look.
+A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind it, and the rest describes the landing (ADR 0031), the one page.
 
 - **Read the ground rules before proposing.** State which a change serves, and which it breaks, if any, where it is proposed.
 - **Prototype when a decision is reopened.** A request that questions what the page does gets two or three variants on the real page, on a throwaway branch, before any is built in. A variant differs in structure, not colour.
 - **Say what a change removes.** A redesign drops things: a switch, a link, a heading. List each one in the report and in the pull request, as a decision to review.
 - **Ask when a design word could mean two things.** Build the parts that are clear, and put the question once, with the reading taken and the reason against the other.
-- **Look at it full.** Before showing a change, load the Demo Yard (`serve --seed`), reorder the lanes so a long choice opens and filter it, open the part that needs its trim or engine, and look at 390 and 1280 px in both colour schemes.
+- **Look at it full.** Before showing a change, load the Demo Yard (`serve --seed`), reorder the lanes so a long choice opens and filter it, open the part that needs its trim or engine, load a CSV in Your own files and map its columns, and look at 320, 390 and 1280 px in both colour schemes.
+- **An old URL keeps working.** Public links reach the page; a page removed answers `301` to where its content went, or `410 Gone` with a link to `/` when nothing took it (`pkg/ui/gone.go`), never a bare `404`.
 - **A correction made twice becomes a rule.** Add it to page.md's ground rules, with what was sent back, in the pull request that fixes it.
 - **Every font size is a step of the type scale.** [page.md's "Type scale"](docs/design/page.md#type-scale) has six, each at least 1.25 times the one below; a new size is a new step, or none.
 - **DESIGN.md is a map and stays within 1,600 bytes.** Past that, the Impeccable skill's `doctor` reports `design-md-sprawl`, and its `context` carries only the files DESIGN.md names. Detail goes in docs/design/page.md. The map's headings "Colors", "Typography" and "Components" are the names `doctor` looks for (`design-md-coverage`), so they keep that spelling.
@@ -213,7 +214,7 @@ A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), th
   | `NITROVIN_PSQL` (+ an artifact from the same dump) | the decoder's `*Postgres` oracle tests; the importer's `TestPostgres` (+ `NITROVIN_MONTH`) |
   | `NITROVIN_STOCK_PG_DSN` | `pkg/stock/pg`. **Only ever point it at a throwaway server.** The tests create and drop schema `stock` and role `nitrovin_stock`, the names [docs/vocabularies.md](docs/vocabularies.md) tells deployers to use. |
   | `NITROVIN_EPA_VOCAB` | the EPA benchmark set |
-  | Chrome present | `TestForm`, `TestWorker*`, `TestVocabPage`, `TestVocabTranslate`, `TestFitCard`, `TestStockStrip`, `TestPartTypePicker`, `TestPartMode`, `TestReveal`, `TestLanding`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
+  | Chrome present | `TestLanding`, `TestOwnFiles`, `TestWorker*`. They skip locally without Chrome but **fail when `CI` is set**. `-short` skips the slow worker runs. |
   | `NITROVIN_INVENTORY_BUDGET` (say `5s`) + Chrome | `TestWorkerInventoryScale`: a 10,000-row inventory picked, mapped and scored in the browser, within the budget |
 
 - **CI requires PASS, not skip.** Several workflows grep `--- PASS: <Test> ` for hard-coded lists:

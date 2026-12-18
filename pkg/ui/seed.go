@@ -18,10 +18,9 @@ import (
 // demo set's spine, vocabularies and extension set they stand on, from the
 // binary, so a server started with no files of its own offers the Demo
 // Yard. The demo's catalog and stock stay out: a server with a catalog
-// keeps a visitor's own catalog, and Load demo, out of the browser (one
-// catalog per nitrovin), and the Demo Yard scores without one. Load demo
-// then loads the rest of the demo beside them (demoServerHeld). The
-// browser's module leaves the seed out: it is the server's.
+// keeps a visitor's own catalog out of the browser (one catalog per
+// nitrovin), and the Demo Yard scores without one. The browser's module
+// leaves the seed out: it is the server's.
 
 //go:embed demo/seed/*.jsonl
 var seedFS embed.FS

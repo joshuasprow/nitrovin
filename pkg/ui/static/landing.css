@@ -1,8 +1,8 @@
-/* The landing's stylesheet (landing.html, #430, ADR 0031). It stands
-   alone: the landing loads it and nothing else. A quiet, plain page whose
+/* The landing's stylesheet (landing.html, #430, #456, ADR 0031). It
+   stands alone: every page loads it and nothing else. A quiet, plain page whose
    one loud thing is the part handed lane to lane: names are set in the
    data face, prose in the system's. Colour says only readiness: green
-   ready, amber after a fix, grey not judged, violet a trim or engine to
+   ready, amber after a fix, grey can't tell yet, violet a trim or engine to
    learn, blue a choice to make. A gap is a dashed slot, a choice a stack
    of chips with its count. docs/design/page.md describes it; every font
    size is a step of the type scale below. */
@@ -71,13 +71,19 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .intro { padding-block: clamp(1.25rem, 4vw, 3rem) 1.5rem; max-width: 56rem; }
 .intro h1 { font-size: var(--t-h1); font-weight: 760; letter-spacing: -.03em; line-height: 1.02; max-width: 17ch; }
 .lede { margin: 1.1rem 0 0; font-size: var(--t-h4); color: var(--muted); max-width: 60ch; text-wrap: pretty; }
-.scoring { margin-top: 1.4rem; font-size: var(--t-body); }
-.scoring p { margin: 0; }
-.choices ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; }
-.choices a { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; padding: .35rem .85rem; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--ink); text-decoration: none; background: var(--surface); line-height: 1.25; }
-.choices a small { color: var(--muted); font-size: var(--t-small); }
-.choices a[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The inventories, one chip each: a check on the one shown, where it is
+   read (a server or a browser), its parts as a badge; "Invented" said
+   once, a pill beside the one shown. */
+.choices ul { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1.4rem 0 0; padding: 0; list-style: none; }
+.choices li { display: inline-flex; align-items: center; gap: .5rem; }
+.choices a, .choices .chip-cur { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .35rem .85rem; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--ink); text-decoration: none; background: var(--surface); line-height: 1.25; }
+.choices a[aria-current], .choices .chip-cur { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .choices a:hover { border-color: var(--accent); }
+.choices svg { flex: none; }
+.choices .check { color: var(--accent); }
+.choices .where, .choices .add svg { color: var(--muted); }
+.n-badge { padding: .05rem .45rem; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); color: var(--muted); font: 650 var(--t-small)/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.pill { padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); font-size: var(--t-small); font-weight: 600; }
 .refusal { padding: 1rem 1.25rem; border-radius: var(--radius); background: var(--held-bg); color: var(--ink); border: 1px solid var(--held); }
 
 /* ---- Section heads -------------------------------------------------- */
@@ -104,9 +110,12 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .grip svg { fill: currentColor; }
 .grip:hover { color: var(--ink); background: var(--sunk); }
 /* The grip drags only with the script: without it the move buttons are
-   the way, and the head drops the grip's column. */
-html:not(.js) .grip { display: none; }
-html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
+   the way, and the head drops the grip's column. A media query, not a
+   class the script sets, so the first paint is the last. */
+@media (scripting: none) {
+  .grip { display: none; }
+  .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .lane.is-source .grip:hover { background: var(--bg); }
 .who { min-width: 0; }
 .who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -117,6 +126,10 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .reads .arrow { flex: none; color: var(--muted); }
 .reads strong { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
 .reads.src { color: var(--ink); font-weight: 600; }
+/* What a lane reads is the drawn arrow and the place numbers' to see:
+   its words are a screen reader's, but where no arrow joins it (two
+   columns, a lane that starts a row; below). */
+.lane .reads:not(.src) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The source's fields. */
 .inputs { display: grid; gap: .7rem; }
@@ -125,8 +138,27 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .field input:hover { border-color: var(--muted); }
 .field input:focus-visible { outline-offset: 0; border-color: var(--accent); }
 .hint { margin: .3rem 0 0; font-size: var(--t-small); color: var(--muted); }
+/* A source field's hint holds its line, said or not, so a hint said
+   later moves nothing. */
+.inputs .field .hint { min-block-size: 1lh; }
+/* The field an old link came for (#lane0-vin): brought into view below
+   its lane's head, with a brief accent ring; a still one under reduced
+   motion. */
+.field input:target { scroll-margin-block-start: min(28rem, 55vh); animation: came-for 2.4s var(--ease-out) both; }
+@keyframes came-for {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  12%, 70% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field input:target { animation: none; box-shadow: 0 0 0 3px var(--accent); }
+}
+/* A moved lane's button is brought into view clear of the edge. */
+.lane button[name="move"] { scroll-margin-block: 1rem; }
 .facts { margin: 0; font-size: var(--t-small); color: var(--muted); }
-.js .lane .go:not(.pick-go) { display: none; }
+@media (scripting: enabled) {
+  .lane .go:not(.pick-go) { display: none; }
+}
 
 /* A lane's names: a value, a choice, or a gap. */
 .slots { display: grid; gap: .75rem; }
@@ -136,6 +168,8 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .slot-v { font: 650 var(--t-body)/1.3 var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .slot-n { font-size: var(--t-body); }
 .slot-from { margin-top: .2rem !important; font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
+/* A name carried as it was: a pass-through mark, its words hidden. */
+.slot-from .same { vertical-align: -.2em; }
 .slot.is-gap .slot-gap { display: flex; flex-direction: column; gap: .1rem; margin-top: .2rem; padding: .55rem .7rem; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--sunk); }
 .gap-t { font-weight: 650; font-size: var(--t-body); color: var(--muted); }
 .gap-why { font-size: var(--t-small); color: var(--muted); }
@@ -161,7 +195,6 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .choice summary:hover .chip.ghost:nth-child(2) { transform: translate(.95rem, -.55rem) rotate(-4deg); }
 .choice summary:hover .chip.ghost:nth-child(3) { transform: translate(.4rem, -.25rem) rotate(2.5deg); }
 .choice summary:hover .choice-t { text-decoration-thickness: 2px; }
-.choice[open] .stack { display: none; }
 .choice fieldset { margin: .35rem 0 0; padding: 0; border: 0; min-width: 0; }
 .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)); gap: .5rem; max-height: 17.5rem; overflow: auto; padding: .35rem .25rem .5rem; overscroll-behavior: contain; }
 .opt { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: .35rem .6rem; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; line-height: 1.2; transition: transform .2s var(--ease-out), box-shadow .2s, border-color .2s; }
@@ -192,17 +225,13 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 /* no-decode: the vehicle is known, but not its trim or engine. */
 .state.decode { color: var(--decode); background: var(--decode-bg); }
 .state.decode .dot { background: transparent; border: 2px dotted currentColor; }
-.needs li.need-decode { display: inline-flex; align-items: center; gap: .3rem; border-style: dotted; border-color: var(--decode); color: var(--decode); background: var(--decode-bg); }
-.st-decode .needs li:not(.need-decode) { border-color: var(--unknown); color: var(--unknown); }
 .lane.st-decode { border-color: color-mix(in srgb, var(--decode) 45%, var(--line)); }
-.needs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .4rem; }
-.needs-k { margin: 0; font-size: var(--t-small); font-weight: 650; color: var(--muted); }
-.needs ul { display: contents; list-style: none; }
-.needs li { font-size: var(--t-small); font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
-.st-maybe .needs li { border-color: var(--unknown); color: var(--unknown); }
-/* Why, in the partner's words: each rule's fix as its card says it. */
+/* Why, in the partner's words: each rule's fix as its card says it, led
+   by the field it needs, a dashed chip: what the lane needs, said once. */
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border-left: 3px solid var(--held); }
+.rule .need { display: inline-block; margin: 0 0 .3rem; font-size: var(--t-small); font-weight: 600; padding: .1rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
+.st-maybe .rule .need, .st-decode .rule .need { border-color: var(--unknown); color: var(--unknown); }
 .st-maybe .rule, .st-decode .rule { border-left-style: dashed; border-left-color: var(--unknown); }
 .rule p { margin: 0; overflow-wrap: anywhere; }
 .rule .fix-do { font-size: var(--t-small); font-weight: 600; }
@@ -216,7 +245,7 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .lp button.mv:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 43.99rem) { .mv svg { transform: rotate(90deg); } }
 .lanes .more { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
-.lanes .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.lanes .more a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-weight: 600; }
 .lanes[aria-busy="true"] .lane:not(.is-source) { opacity: .72; transition: opacity .2s .15s; }
 
 @media (min-width: 44rem) and (max-width: 63.99rem) {
@@ -229,6 +258,7 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
   .lane:nth-child(even)::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
   .lane:nth-child(even)::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
   .lane:nth-child(odd)::before, .lane:nth-child(odd)::after { content: none; }
+  .lane:nth-child(odd) .reads:not(.src) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 }
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across. */
@@ -245,17 +275,18 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.25rem 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: var(--shadow); min-width: 0; }
 .card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .card-head .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
-.big { margin: .6rem 0 0; display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+/* The ready figure, "1,309 / 2,000", led by the ready mark; a screen
+   reader hears it in words. */
+.big { margin: .6rem 0 0; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.big .dot { width: 14px; height: 14px; }
 .big .n { font-size: var(--t-h2); font-weight: 750; letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; }
-.big .unit { font-weight: 600; }
-.of { margin: 0; color: var(--muted); font-size: var(--t-body); }
+.big .of { color: var(--muted); font-size: var(--t-h4); font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { display: block; width: 100%; height: 12px; margin-top: .4rem; border-radius: 999px; overflow: hidden; background: var(--unknown-bg); }
 .b-ready { fill: var(--bar-ready); background: var(--bar-ready); }
 .b-held { fill: var(--bar-held); background: var(--bar-held); }
 .b-unknown { fill: var(--bar-unknown); background: var(--bar-unknown); }
 .legend { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .legend li { display: inline-flex; align-items: center; gap: .4rem; }
-.sw { width: .7rem; height: .7rem; border-radius: 3px; display: inline-block; }
 .money { margin: .1rem 0 0; font-size: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .why-not { margin-top: .6rem; border-top: 1px solid var(--line); }
@@ -266,51 +297,42 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .why-not summary:hover { color: var(--accent); }
 .why-not h4 { margin: 1.4rem 0 .5rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
 .fixes { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
-.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .75rem; padding: .7rem .75rem; border-radius: 10px; background: var(--sunk); }
-.fix > * { grid-column: 2; margin: 0; }
+li.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .75rem; padding: .7rem .75rem; border-radius: 10px; background: var(--sunk); }
+li.fix > * { grid-column: 2; margin: 0; }
 .fix .fix-n { grid-column: 1; grid-row: 1 / span 4; font-size: var(--t-small); color: var(--muted); line-height: 1.2; }
 .fix .fix-n strong { display: block; font-size: var(--t-h4); color: var(--held); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.und .fix .fix-n strong { color: var(--unknown); }
+.why-not h4 .dot { margin-right: .5rem; vertical-align: .1em; }
 .fix-do { font-weight: 550; }
 .fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
 .fix-meta { overflow-wrap: anywhere; }
 .fix-meta .code { font-size: var(--t-small); }
 .eg a { padding-block: .15rem; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
-@media (min-width: 60rem) {
-  /* A partner opened: every card takes a row, its figures on the left
-     and what holds the rest back beside them. */
-  .cards:has(details[open]) { grid-template-columns: minmax(0, 1fr); }
-  .cards:has(details[open]) .card { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); column-gap: 2.25rem; row-gap: .5rem; align-items: start; align-content: start; }
-  .cards:has(details[open]) .card > * { grid-column: 1; }
-  .cards:has(details[open]) .card > .why-not { grid-column: 2; grid-row: 1 / span 9; margin-top: 0; border-top: 0; }
-  .cards:has(details[open]) .why-not summary { padding-top: 0; min-height: 44px; }
-  .cards:has(details[open]) .fixes { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
-}
+/* A partner opened grows in place, in its column: nothing beside or
+   before it moves. */
 
 /* ---- Vehicles: a dot a part ----------------------------------------- */
 .vehicles { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; }
-.veh-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; max-width: none; }
-.veh-head > div { max-width: 56rem; }
 .count { color: var(--muted); font-weight: 500; font-size: var(--t-h4); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.find { margin: 0; min-width: min(100%, 22rem); }
-.find label { display: block; font-size: var(--t-small); font-weight: 650; margin-bottom: .25rem; }
-.find .row { display: flex; gap: .5rem; }
-.find input { flex: 1; min-width: 0; min-height: 44px; padding: .45rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
+/* One GET form: a make, with its vehicles counted, and a search. */
+.find { margin: 0; display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem; }
+.find .field { min-width: 0; }
+.find .find-q { flex: 1 1 16rem; }
+.lp .find select { width: auto; max-width: 100%; }
+.find input { width: 100%; min-height: 44px; padding: .45rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
 .find input::placeholder { color: var(--muted); opacity: 1; }
-.makes ul { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: 0; padding: 0 0 .3rem; }
-.makes a { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; white-space: nowrap; text-decoration: none; color: var(--ink); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: .25rem .8rem; font-size: var(--t-small); }
-.makes a:hover { border-color: var(--accent); }
-.makes a .count { font-size: var(--t-small); }
-.makes a[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.makes a[aria-current] .count { color: inherit; }
+.lp .find button { font-size: var(--t-body); padding-inline: 1.25rem; }
 .dot-key { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .9rem 0 1rem; font-size: var(--t-small); }
 .dot-key .key { display: inline-flex; align-items: center; gap: .4rem; }
+.dot-key .pos { min-width: 1.5rem; height: 1.5rem; }
 /* Filled ready, a ring not ready yet, a dashed ring can't tell. */
 .dots { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-width: 0; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .dot.accepted { background: var(--ready); }
 .dot.dropped { border: 2px solid var(--held); }
 .dot.unknown { border: 2px dashed var(--unknown); }
+.dot.decode { border: 2px dotted var(--decode); }
 .vcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .vcard { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem .8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .2rem; transition: border-color .15s; }
 .vcard:hover { border-color: var(--line-strong); }
@@ -320,7 +342,9 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .vcard .meta { margin: 0; color: var(--muted); font-size: var(--t-small); }
 .vcard .vin { margin: 0 0 .5rem; color: var(--muted); font: var(--t-small) var(--mono); letter-spacing: .02em; }
 .dotrows { list-style: none; margin: auto 0 0; padding: .45rem 0 0; border-top: 1px solid var(--line); }
-.dotrows li { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-height: 32px; }
+/* A partner's row: its lane's number, its dots, its count. */
+.dotrows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-height: 32px; }
+.dotrows .pos { min-width: 1.5rem; height: 1.5rem; }
 .pname { font: var(--t-small) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .fig { font: inherit; color: var(--ink); background: transparent; cursor: pointer; border: 1px solid transparent; border-radius: 6px; min-height: 32px; padding: .1rem .4rem; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lp button.fig { font: inherit; background: transparent; color: var(--ink); border-color: transparent; min-height: 32px; padding: .1rem .4rem; }
@@ -385,12 +409,28 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .dropped .st::before { border: 2px solid var(--held); }
 .unknown .st { color: var(--unknown); }
 .unknown .st::before { border: 2px dashed var(--unknown); }
-.verdict .fix { font-size: var(--t-small); color: var(--muted); }
-.verdict .more { color: var(--muted); font-size: var(--t-small); white-space: nowrap; }
+.cell .more { color: var(--muted); font-size: var(--t-small); white-space: nowrap; }
+/* A cell not ready: its mark (its request), and the number of its fix. */
+.lp button.verdict.mark { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 44px; margin: -.35rem .1rem -.35rem -.5rem; vertical-align: middle; }
+.verdict.mark .st { margin-right: 0; }
+.fixref { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; font-weight: 600; font-size: var(--t-small); }
+/* A part ready for every partner: one cell, a dot each. */
+.cell.all { font-weight: 600; font-size: var(--t-small); }
+.cell.all .dots { display: inline-flex; margin-right: .4rem; vertical-align: middle; }
+/* It opens to each partner's name for the part, each its request. */
+.cell.all summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; }
+.all-names { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .5rem; font-weight: 400; font-size: var(--t-body); }
+.all-names li { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: .1rem 1rem; }
+.lp .all-names button.verdict { margin: 0; }
+@media (max-width: 30rem) { .all-names li { grid-template-columns: minmax(0, 1fr); } }
 .vfixes { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 .vfix { background: var(--held-bg); border: 1px solid color-mix(in srgb, var(--held) 35%, var(--line)); border-radius: 12px; padding: .85rem 1rem; }
 .vfixes.und .vfix { background: var(--unknown-bg); border: 1.5px dashed var(--line-strong); }
+.vfix { scroll-margin-top: 1rem; }
+.vfix:target { outline: 3px solid var(--accent); outline-offset: 2px; }
 .vfix-t { margin: 0 0 .4rem; font-weight: 650; }
+.fixno { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; margin-right: .5rem; border-radius: 999px; border: 1.5px solid var(--held); color: var(--held); font: 700 var(--t-small)/1 var(--sans); font-variant-numeric: tabular-nums; }
+.und .fixno { border-style: dashed; border-color: var(--unknown); color: var(--unknown); }
 .vfix-p { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
 .vfix-p li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; }
 .vfix-p .for, .vfix-p .which { color: var(--ink); }
@@ -414,9 +454,161 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
   .matrix tbody th { border-top: 0; background: var(--sunk); }
   .plabel { display: block; font-family: var(--mono); font-size: var(--t-small); color: var(--muted); margin-bottom: .3rem; }
   .matrix .c-part { width: 100%; }
-  .dotrows li { grid-template-columns: minmax(0, 1fr) auto; }
-  .dotrows .dots { grid-column: 1 / -1; grid-row: 2; padding-bottom: .3rem; }
 }
+
+/* ---- No inventory yet, a stock source's score ----------------------- */
+.none-yet { margin-top: clamp(1.5rem, 4vw, 2.5rem); }
+/* The one way: start the server with one of two commands, each labelled;
+   a command wraps rather than hide its file's name. */
+.ways { max-width: 48rem; padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.ways p { margin: .9rem 0 0; }
+.ways .way-t { margin: 0; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.015em; }
+.ways .way-l { color: var(--muted); font-size: var(--t-small); font-weight: 600; }
+.ways pre, .msg pre { margin: .4rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-size: var(--t-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ways a { font-weight: 600; }
+.ways .way-go { display: inline-flex; align-items: center; min-height: 44px; }
+.score-ask { margin: 1rem 0 0; }
+.score-ask .vocabs { margin: 0 0 1rem; }
+.lp .score-ask button { font-size: var(--t-body); padding-inline: 1.25rem; }
+/* A score's time: a clock, how long ago in the visitor's own time (the
+   server's UTC without a script), and how long it took; amber once the
+   source may have changed, which its words say too. Beside it, Score it
+   again, a round button that turns while it reads. */
+.took-row { display: flex; align-items: center; gap: .6rem; }
+.sec-head .took { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.took .clock { flex: none; color: var(--muted); }
+.stale-t[hidden] { display: none; }
+.sec-head .took.stale, .took.stale .clock { color: var(--held); }
+@media (scripting: enabled) {
+  .took .abs { display: none; }
+  .took .ago { display: inline; }
+}
+@media (scripting: none) { .took .ago { display: none; } }
+.score-ask.again .vocabs { margin: .75rem 0 0; }
+.lp .score-ask button.again { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; flex: none; min-width: 44px; min-height: 44px; padding: 0 .6rem; background: transparent; color: var(--accent); border-color: var(--line-strong); border-radius: 999px; }
+.lp .score-ask button.again:hover { border-color: var(--accent); }
+.again .busy-t { display: none; }
+.again.busy svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .again.busy svg { animation: none; }
+  .again.busy .busy-t { display: inline; }
+}
+/* A partner not scored yet holds its card's place: a dash, and a dashed
+   empty bar. */
+.card.unscored .big .n { color: var(--muted); }
+.card.unscored .bar { background: transparent; border: 1.5px dashed var(--unknown); }
+
+/* ---- A visitor's file: how nitrovin reads its columns --------------- */
+.colmap { margin-top: clamp(1.5rem, 4vw, 2.5rem); scroll-margin-top: 1rem; }
+.colmap .sec-head h2 .code { letter-spacing: -.04em; overflow-wrap: anywhere; }
+.colmap .read { color: var(--ink); }
+.map { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.map summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding: .5rem 1.1rem; font-weight: 650; }
+.map summary::-webkit-details-marker { display: none; }
+.map summary::after { content: ""; flex: none; width: .55rem; height: .55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+.map[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.map summary:hover { color: var(--accent); }
+.map-form { padding: 0 1.1rem 1.1rem; border-top: 1px solid var(--line); }
+.map-form .refusal { margin: 1rem 0 0; }
+.cols { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; padding-top: 1rem; }
+.col { min-width: 0; padding: .7rem .8rem; border-radius: 10px; background: var(--sunk); display: flex; flex-direction: column; gap: .3rem; }
+.col-h { font: 700 var(--t-body)/1.25 var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.col-v { margin: 0; font: var(--t-small)/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.col .hint { margin: 0; }
+.lp select { width: 100%; min-height: 44px; padding: .4rem 2rem .4rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
+.lp select:hover { border-color: var(--muted); }
+.lp select:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.unfilled { margin: 1rem 0 0; color: var(--muted); }
+.vocabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-top: 1rem; align-items: end; }
+.check { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+.check input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+.check label { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+.map-form .go { margin-top: 1rem; font-size: var(--t-body); }
+.remove-own { margin: .75rem 0 0; }
+.lp button.quiet, .lp button.small, .lp .own-acts button { background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.lp button.quiet:hover, .lp button.small:hover, .lp .own-acts button:hover { border-color: var(--accent); }
+
+/* ---- Your own files ------------------------------------------------- */
+.own { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; padding: clamp(1rem, 3vw, 1.5rem); border: 1.5px dashed var(--line-strong); border-radius: var(--radius); }
+.own.dropping { border-color: var(--accent); background: var(--accent-bg); }
+.own .sec-head p { max-width: 62ch; }
+.note { margin: 0; padding: .75rem 1rem; border-radius: 10px; background: var(--sunk); }
+.own-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.own-start[hidden] { display: none; }
+/* With a script, Load your own files holds its place from the first
+   paint, unseen until files.js knows no worker is installed, so showing
+   it moves nothing; where one is, the panel takes its place (gone). */
+@media (scripting: enabled) { .own-start[hidden] { display: flex; visibility: hidden; } }
+.own-start.gone { display: none; }
+.own-start .hint { margin: 0; }
+.lp .own-start button { font-size: var(--t-body); padding-inline: 1.25rem; }
+/* The translator's state holds its line while empty, so a state said
+   later moves nothing. */
+.own-state, .own-told { margin: .6rem 0 0; font-size: var(--t-small); color: var(--muted); }
+.own-state { min-block-size: 1lh; }
+.own-told:empty { display: none; }
+/* How far a load is, in the card it was started from, on a line kept for
+   it. */
+.loader .loading { min-block-size: 1lh; margin: .3rem 0 0; font-size: var(--t-small); font-weight: 600; color: var(--ink); }
+/* The panel while the translator is of another release: kept, dimmed,
+   and inert. */
+.own-panel.paused { opacity: .55; }
+.own-told { color: var(--ink); font-weight: 600; }
+.loaders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .9rem; margin-top: 1rem; }
+.loader { position: relative; min-width: 0; padding: .9rem 1rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.loader .hint { margin-top: .5rem; }
+/* A file input is drawn as its label, a button 44 px high; the input stays
+   in the page, so the keyboard and iOS's picker reach it, and its focus
+   shows on the label. */
+.file-in { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.lp .pick { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .45rem 1rem; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: 600 var(--t-body) var(--sans); cursor: pointer; text-align: center; }
+.lp .pick:hover { filter: brightness(1.08); }
+.file-in:focus-visible + .pick { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lp .pick.small, .lp button.small { font-size: var(--t-small); background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.lp .pick.small:hover { filter: none; border-color: var(--accent); }
+.own-h { margin: 1.75rem 0 .6rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
+.own-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.own-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem 1rem; padding: .7rem .9rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.own-item > :not(.own-acts) { grid-column: 1; margin: 0; }
+.own-item .own-acts { grid-column: 2; grid-row: 1 / span 4; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: end; }
+.own-acts form { margin: 0; }
+.own-name { font-weight: 700; overflow-wrap: anywhere; }
+/* A file this browser keeps wears the kept mark: a laptop with a lock. */
+.kept { flex: none; margin-left: .45rem; vertical-align: -.15em; color: var(--muted); }
+.own-name a + .kept { vertical-align: middle; }
+.own-name a { display: inline-flex; align-items: center; min-height: 44px; }
+.own-name.code { font-size: var(--t-body); letter-spacing: -.01em; }
+.own-status { font-size: var(--t-small); }
+.own-status .error { color: var(--held); font-weight: 600; }
+.drift summary, .own-more summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--accent); }
+.drift ul { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
+.own-more { margin-top: 1.25rem; }
+.own-more p { margin: .4rem 0 0; }
+@media (max-width: 30rem) {
+  .own-item { grid-template-columns: minmax(0, 1fr); }
+  .own-item .own-acts { grid-column: 1; grid-row: auto; justify-content: start; margin-top: .3rem; }
+}
+
+/* ---- Update now, and a page that says one thing --------------------- */
+/* Update now floats over the page, out of the header's flow, so showing
+   it moves nothing: a pill at the top right, slid in. Its width holds
+   either label, "Update now" and "Updating…". */
+.top li.update { position: fixed; z-index: 5; inset-block-start: .75rem; inset-inline-end: max(.75rem, env(safe-area-inset-right)); display: flex; align-items: center; visibility: hidden; transform: translateY(calc(-100% - 1rem)); transition: transform .25s var(--ease-out), visibility 0s linear .25s; }
+html[data-update] .top li.update { visibility: visible; transform: none; transition: transform .25s var(--ease-out); }
+.top li.update button { min-inline-size: 9.5rem; box-shadow: var(--lift); }
+@media (prefers-reduced-motion: reduce) { .top li.update, html[data-update] .top li.update { transition: none; } }
+.msg { padding-block: clamp(1.25rem, 4vw, 3rem); max-width: 56rem; }
+.msg h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+/* An error's status: a small badge in the data face; the heading says
+   it in plain words. */
+.msg .status { margin: 0 0 .6rem; }
+.code-badge { display: inline-block; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); font: 600 var(--t-small)/1.4 var(--mono); color: var(--muted); }
+.msg p { margin: 1rem 0 0; max-width: 62ch; }
+.msg form { margin: 1.25rem 0 0; }
+.msg .links { margin: 1rem 0 0; padding-left: 1.1rem; }
+.msg .links li { margin-top: .25rem; }
+.msg .go-link, .vhead .go-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 
 /* ---- Buttons and the request popovers ------------------------------- */
 .lp button { font: 600 var(--t-small) var(--sans); min-height: 44px; padding: .45rem 1rem; border-radius: 10px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
@@ -455,10 +647,11 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .why-not summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
+  .why-not summary::after, .map summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
 }
 @media (forced-colors: active) {
   .dot.accepted, .st::before, .state .dot { background: CanvasText; }
+  .dot.dropped, .dot.unknown, .dot.decode { border-color: CanvasText; }
   .badge { border: 1px solid CanvasText; }
   .slot.is-gap .slot-gap { border-color: CanvasText; }
 }

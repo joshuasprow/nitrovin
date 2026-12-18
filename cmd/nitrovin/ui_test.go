@@ -29,11 +29,11 @@ func (uiService) Info() contract.Info {
 
 // TestUI: serve hands /ui and everything under it to pkg/ui, which answers
 // HTML with its CSP, never a problem and never CORS: an unknown path is the
-// error page (a fragment for htmx), a fault the 500 page, and the
+// error page, a fault the 500 page, and the
 // release's assets are immutable.
 func TestUI(t *testing.T) {
 	newUI := func(d decodeService) *api {
-		a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, nil, "*")
+		a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "*")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,27 +43,19 @@ func TestUI(t *testing.T) {
 	for _, c := range []struct {
 		a       *api
 		target  string
-		htmx    bool
 		status  int
 		want    string
 		cache   string
 		content string
 	}{
-		{good, "/ui/nothing", false, 404, "<!doctype html>", "", "text/html; charset=utf-8"},
-		{good, "/ui/nothing", true, 404, "<p><strong>Not Found.</strong> There is no page at /ui/nothing.</p>", "", "text/html; charset=utf-8"},
-		{good, "/ui/r/v0.1.8/2026_10/blake3:00ff/htmx.min.js", false, 200, "var htmx=function()", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
-		{good, "/ui/r/v0.1.7/2026_09/blake3:00ff/htmx.min.js", false, 404, "<!doctype html>", "", "text/html; charset=utf-8"},
-		{bad, "/ui/nothing", false, 500, "<h1>Internal Server Error</h1>", "", "text/html; charset=utf-8"},
+		{good, "/ui/nothing", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
+		{good, "/ui/r/v0.1.8/2026_10/blake3:00ff/landing.js", 200, "use strict", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{good, "/ui/r/v0.1.7/2026_09/blake3:00ff/landing.js", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
+		{bad, "/ui/nothing", 500, "<span class=\"code-badge\">500 Internal Server Error</span>", "", "text/html; charset=utf-8"},
 	} {
 		name := c.target
-		if c.htmx {
-			name += " (htmx)"
-		}
 		r := httptest.NewRequest("GET", c.target, nil)
 		r.Header.Set("Origin", "https://example.com")
-		if c.htmx {
-			r.Header.Set("HX-Request", "true")
-		}
 		w := httptest.NewRecorder()
 		c.a.ServeHTTP(w, r)
 		h := w.Result().Header
@@ -79,6 +71,22 @@ func TestUI(t *testing.T) {
 			if got := h.Get(k); got != v {
 				t.Errorf("%s: %s %q; want %q", name, k, got, v)
 			}
+		}
+	}
+
+	// A browser's bad link outside /v1 and /mcp is the page's 404; an
+	// API client's is a problem.
+	for _, c := range []struct{ target, accept, content string }{
+		{"/nothing", "text/html,application/xhtml+xml", "text/html; charset=utf-8"},
+		{"/nothing", "", "application/problem+json"},
+		{"/v1/nothing", "text/html", "application/problem+json"},
+	} {
+		r := httptest.NewRequest("GET", c.target, nil)
+		r.Header.Set("Accept", c.accept)
+		w := httptest.NewRecorder()
+		good.ServeHTTP(w, r)
+		if w.Code != 404 || w.Result().Header.Get("Content-Type") != c.content {
+			t.Errorf("GET %s, Accept %q: %d %s; want 404 %s", c.target, c.accept, w.Code, w.Result().Header.Get("Content-Type"), c.content)
 		}
 	}
 
@@ -116,7 +124,7 @@ func TestServePublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, nil, "*")
+	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, "*")
 	if err != nil {
 		t.Fatal(err)
 	}

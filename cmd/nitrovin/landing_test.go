@@ -75,7 +75,7 @@ func TestLanding(t *testing.T) {
 	}
 
 	t.Run("JavaScript off", func(t *testing.T) {
-		tb := newTab(t, path, srv.URL, &requestLog{}, false)
+		tb := newTab(t, path, srv.URL, false)
 		tb.window(1280, 900)
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("section.lanes")
@@ -150,8 +150,28 @@ func TestLanding(t *testing.T) {
 		}
 	})
 
+	// On a phone a move slides the lanes down to their new places, motion
+	// on: once the slide and the scroll to the focus are still, the moved
+	// lane's focused button is on screen.
+	t.Run("a move on a phone", func(t *testing.T) {
+		tb := newTab(t, path, srv.URL, true)
+		tb.window(390, 800)
+		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.wait("html.js section.lanes")
+		if eval[bool](tb, `matchMedia("(prefers-reduced-motion: reduce)").matches`) {
+			t.Fatal("the browser asks for reduced motion; want motion on")
+		}
+		tb.do(chromedp.Click(chromedp.CSS(`button[name="move"][value="demo-interchange:right"]`)))
+		tb.until("Move later", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace"`)
+		eval[bool](tb, `new Promise(r => setTimeout(() => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); }, 400))`)
+		got := eval[[]float64](tb, `(b => (r => [r.top, r.bottom, innerHeight])(b.getBoundingClientRect()))(document.activeElement)`)
+		if v := eval[string](tb, `document.activeElement.value || ""`); v != "demo-interchange:right" || got[0] < 0 || got[1] > got[2] {
+			t.Errorf("after a move at 390×800 the focus is on %q at %v..%v; want its button within the %v px screen", v, got[0], got[1], got[2])
+		}
+	})
+
 	t.Run("JavaScript on", func(t *testing.T) {
-		tb := newTab(t, path, srv.URL, &requestLog{}, true)
+		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("html.js section.lanes")

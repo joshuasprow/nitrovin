@@ -26,9 +26,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/zeebo/blake3"
 
-	// Aliased: the package's tests name a helper artifact.
-	dataartifact "github.com/joshuasprow/nitrovin-data/pkg/artifact"
-
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/ui"
@@ -145,17 +142,13 @@ func serve(e *env, addr, cors string) (err error) {
 		}
 		ph.close()
 	}()
-	t, data, err := e.load()
+	t, err := e.load()
 	if err != nil {
 		return err
 	}
 	d := loaded{t.Decoder(), t}
-	texts, err := errorTexts(data) // the bytes d opened: no error
-	if err != nil {
-		return err
-	}
 	logger := log.New(ph.logTo(e.stderr, severityError), "nitrovin: ", 0)
-	handler, err := newAPI(d, logger, ph.logTo(e.stderr, severityWarn), texts, cors)
+	handler, err := newAPI(d, logger, ph.logTo(e.stderr, severityWarn), cors)
 	if err != nil {
 		return err
 	}
@@ -248,13 +241,10 @@ func (l loaded) File(name string) ([]byte, error) {
 }
 
 // pages is what the pages (pkg/ui) answer from on the server: the API's
-// service and its data's error-code table.
+// service.
 type pages struct {
 	decodeService
-	errorTexts map[int]string
 }
-
-func (p pages) ErrorTexts() map[int]string { return p.errorTexts }
 
 // ListAll is List without the server-only rule (#440), for the names a
 // page's answer carries: the pages answer on the server, where those
@@ -278,28 +268,8 @@ func (p pages) LoadInfo() contract.Info {
 	return p.Info()
 }
 
-// errorTexts reads the error-code table of the artifact data: each code's
-// text as NHTSA's ErrorText spells it ("1 - Check Digit (9th position)
-// does not calculate properly"), by id.
-func errorTexts(data []byte) (map[int]string, error) {
-	a, err := dataartifact.Open(data)
-	if err != nil {
-		return nil, err
-	}
-	t := a.Table("errorcode")
-	ids, names := t.Int32s("id"), t.Strings("name")
-	texts := make(map[int]string, len(ids))
-	for i, id := range ids {
-		if s, ok := names.At(i); ok {
-			texts[int(id)] = strings.TrimSpace(s)
-		}
-	}
-	return texts, nil
-}
-
 // decodeService is what the API answers with: loaded, or a fault injected
-// in a test. With the error-code table (pages) it is the pages'
-// ui.Backend.
+// in a test. It is the pages' ui.Backend too (pages).
 type decodeService interface {
 	Info() contract.Info
 	// Release is the release answering, as ui.Release names it; "" when
@@ -344,10 +314,8 @@ type api struct {
 }
 
 // newAPI is the API answering with d. The MCP server's diagnostics go to
-// stderr; errorTexts is the data's error-code table, each code's text by
-// id, for the decode form (nil shows the codes alone); cors is
-// checkOrigin's.
-func newAPI(d decodeService, log *log.Logger, stderr io.Writer, errorTexts map[int]string, cors string) (*api, error) {
+// stderr; cors is checkOrigin's.
+func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string) (*api, error) {
 	server, err := newMCPServer(d, stderr)
 	if err != nil {
 		return nil, err
@@ -360,7 +328,7 @@ func newAPI(d decodeService, log *log.Logger, stderr io.Writer, errorTexts map[i
 		JSONResponse:        true,
 		MaxRequestBodyBytes: contract.MaxBody,
 	})
-	h := ui.New(pages{d, errorTexts}, log)
+	h := ui.New(pages{d}, log)
 	if w := embeddedWorker(); w != nil {
 		h.WithWorker(*w)
 	}
@@ -395,6 +363,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	allow, handle := a.route(path)
 	switch {
+	case handle == nil && path != "/mcp" && !strings.HasPrefix(path, "/v1/") && strings.Contains(r.Header.Get("Accept"), "text/html"):
+		// A browser that follows a bad link gets the page's 404, not
+		// JSON: the API's paths answer a problem whatever is asked.
+		a.ui.ServeHTTP(w, r)
 	case handle == nil:
 		a.problem(w, contract.NewProblem(contract.NotFound, "", "no route "+path))
 	case cors && r.Method == http.MethodOptions:

@@ -2,14 +2,13 @@ package ui
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"html/template"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -47,11 +46,8 @@ func (b backend) Decode(req contract.Request) (contract.Decode, error) {
 	return contract.Decode{VIN: req.VIN, ErrorCodes: []int{0}, Attributes: contract.VpicAttributes{}}, nil
 }
 
-func (backend) ErrorTexts() map[int]string { return nil }
-
-// Translate, List and Fit answer from no files: the catalog is vPIC
-// alone, a VIN reaches nothing on it, nothing else translates, and no
-// catalog is loaded.
+// Translate and List answer from no files: the catalog is vPIC alone, a
+// VIN reaches nothing on it, and nothing else translates.
 func (backend) Translate(req contract.TranslateRequest) (contract.Translation, error) {
 	if req.From.VIN != "" {
 		return contract.Translation{From: contract.TranslationFrom{VIN: req.From.VIN, Status: contract.FromUnknown}, Spine: []contract.SpineEntry{}, To: []contract.Translated{}}, nil
@@ -61,14 +57,6 @@ func (backend) Translate(req contract.TranslateRequest) (contract.Translation, e
 
 func (backend) List(contract.ListRequest) (contract.List, error) {
 	return contract.List{Entries: []contract.ListEntry{contract.CatalogEntry{Name: "vpic", Kind: "spine", Version: "2026_10", Subject: "vehicle"}}}, nil
-}
-
-func (backend) Fit(context.Context, contract.FitRequest) (contract.Fit, error) {
-	return contract.Fit{Status: contract.FitNoCatalog}, nil
-}
-
-func (backend) Stocked(context.Context, contract.StockedRequest) (contract.Stocked, error) {
-	return contract.Stocked{}, nil
 }
 
 func (backend) Acceptance(context.Context, contract.AcceptanceRequest) (contract.Acceptance, error) {
@@ -125,10 +113,8 @@ func response(t *testing.T, h http.Handler, method, target string, header http.H
 	return w.Code, w.Result().Header, w.Body.String()
 }
 
-var htmx = http.Header{"Hx-Request": {"true"}}
-
-// checkHTML checks what every page and fragment carries: HTML, the CSP,
-// Vary: HX-Request and testInfo's release.
+// checkHTML checks what every page carries: HTML, the CSP and testInfo's
+// release.
 func checkHTML(t *testing.T, name string, header http.Header) {
 	t.Helper()
 	checkHTMLOf(t, name, header, Release(testInfo))
@@ -141,7 +127,6 @@ func checkHTMLOf(t *testing.T, name string, header http.Header, release string) 
 	for k, want := range map[string]string{
 		"Content-Type":            "text/html; charset=utf-8",
 		"Content-Security-Policy": CSP,
-		"Vary":                    "HX-Request",
 		"X-Content-Type-Options":  "nosniff",
 		ReleaseHeader:             release,
 	} {
@@ -155,21 +140,17 @@ func checkHTMLOf(t *testing.T, name string, header http.Header, release string) 
 }
 
 // checkPage checks body is a whole page in the layout, titled title,
-// linking the release's htmx, copy.js, plate.js and stylesheet, its header
-// naming testInfo's version, which is no tagged release.
+// linking the release's stylesheet and scripts.
 func checkPage(t *testing.T, name, body, title string) {
 	t.Helper()
 	for _, want := range []string{
 		"<!doctype html>\n",
 		"<title>" + title + " · nitrovin</title>",
-		`<meta name="htmx-config" content="{&#34;allowEval&#34;:false,`,
-		`<link rel="stylesheet" href="` + testAssetsAttr + `/ui.css">`,
-		`<script src="` + testAssetsAttr + `/htmx.min.js" defer></script>`,
-		`<script src="` + testAssetsAttr + `/copy.js" defer></script>`,
-		`<script src="` + testAssetsAttr + `/plate.js" defer></script>`,
-		`<a class="brand" href="/">nitrovin</a>` + "\n",
-		`<small class="version">v0.1.9-0.20261110120000-0123456789ab&#43;dirty · data 2026_10</small>` + "\n",
-		`<div id="ui-error" role="alert"></div>`,
+		`<meta name="referrer" content="no-referrer">`,
+		`<link rel="stylesheet" href="` + testAssetsAttr + `/landing.css">`,
+		`<script src="` + testAssetsAttr + `/landing.js" defer></script>`,
+		`<script src="` + testAssetsAttr + `/files.js" defer></script>`,
+		`<body class="lp">`,
 		"</html>\n",
 	} {
 		if !strings.Contains(body, want) {
@@ -181,41 +162,19 @@ func checkPage(t *testing.T, name, body, title string) {
 	}
 }
 
-// TestStubRoute walks a route as a page and as a fragment: without
-// HX-Request, or with it while htmx restores history, the fragment in the
-// layout; with it, the fragment alone, clearing the error slot.
+// TestStubRoute walks a route: its body in the layout, HEAD answered, a
+// POST refused.
 func TestStubRoute(t *testing.T) {
 	h := stubHandler(t, nil)
-
-	for name, header := range map[string]http.Header{
-		"page":            nil,
-		"history restore": {"Hx-Request": {"true"}, "Hx-History-Restore-Request": {"true"}},
-	} {
-		status, hdr, body := response(t, h, "GET", "/ui/stub", header)
-		if status != 200 {
-			t.Errorf("%s: %d; want 200", name, status)
-		}
-		checkHTML(t, name, hdr)
-		checkPage(t, name, body, "Stub")
-		if !strings.Contains(body, "<main id=\"ui-main\" hx-history-elt hx-history=\"false\">\n<p id=\"stub\">hello</p>\n</main>") {
-			t.Errorf("%s: the fragment is not the page's main:\n%s", name, body)
-		}
-	}
-
-	status, hdr, body := response(t, h, "GET", "/ui/stub", htmx)
+	status, hdr, body := response(t, h, "GET", "/ui/stub", nil)
 	if status != 200 {
-		t.Errorf("fragment: %d; want 200", status)
+		t.Errorf("page: %d; want 200", status)
 	}
-	checkHTML(t, "fragment", hdr)
-	if want := `<title>Stub · nitrovin</title><p id="stub">hello</p><div id="ui-error" role="alert" hx-swap-oob="true"></div>`; body != want {
-		t.Errorf("fragment:\n%s\nwant\n%s", body, want)
+	checkHTML(t, "page", hdr)
+	checkPage(t, "page", body, "Stub")
+	if !strings.Contains(body, "<body class=\"lp\">\n<p id=\"stub\">hello</p>\n</body>") {
+		t.Errorf("the body is not the page's:\n%s", body)
 	}
-	for _, k := range []string{"HX-Retarget", "HX-Reswap"} {
-		if hdr.Get(k) != "" {
-			t.Errorf("fragment: %s %q, though the route names no target", k, hdr.Get(k))
-		}
-	}
-
 	if status, _, _ := response(t, h, "HEAD", "/ui/stub", nil); status != 200 {
 		t.Errorf("HEAD: %d; want 200", status)
 	}
@@ -227,24 +186,24 @@ func TestStubRoute(t *testing.T) {
 	checkPage(t, "POST", body, "Method Not Allowed")
 }
 
-// TestErrors: every error has its real status, as the one error page for
-// a page request and as the error fragment, for the error slot, for htmx.
+// TestErrors: every error has its real status, on the one error page,
+// which links the landing.
 func TestErrors(t *testing.T) {
 	refused := stubHandler(t, contract.NewProblem(contract.InvalidRequest, "/from/vocabulary", `no vocabulary "fleet" is loaded`))
 	faulty := stubHandler(t, io.ErrUnexpectedEOF)
 	for _, c := range []struct {
-		name    string
-		h       *Handler
-		target  string
-		status  int
-		title   string
-		message string
+		name           string
+		h              *Handler
+		target         string
+		status         int
+		title, heading string
+		message        string
 	}{
-		{"unknown path", stubHandler(t, nil), "/ui/nothing", 404, "Not Found", "There is no page at /ui/nothing."},
-		{"/ui itself", stubHandler(t, nil), "/ui/", 404, "Not Found", "There is no page at /ui/."},
-		{"escaped path", stubHandler(t, nil), "/ui/%3Cscript%3E", 404, "Not Found", "There is no page at /ui/&lt;script&gt;."},
-		{"refusal", refused, "/ui/stub", 400, "Bad Request", "no vocabulary &#34;fleet&#34; is loaded"},
-		{"fault", faulty, "/ui/stub", 500, "Internal Server Error", "nitrovin failed: unexpected EOF"},
+		{"unknown path", stubHandler(t, nil), "/ui/nothing", 404, "Not Found", "There is nothing here", "There is no page at /ui/nothing."},
+		{"/ui itself", stubHandler(t, nil), "/ui/", 404, "Not Found", "There is nothing here", "There is no page at /ui/."},
+		{"escaped path", stubHandler(t, nil), "/ui/%3Cscript%3E", 404, "Not Found", "There is nothing here", "There is no page at /ui/&lt;script&gt;."},
+		{"refusal", refused, "/ui/stub", 400, "Bad Request", "nitrovin cannot read this request", "no vocabulary &#34;fleet&#34; is loaded"},
+		{"fault", faulty, "/ui/stub", 500, "Internal Server Error", "nitrovin failed", "nitrovin failed: unexpected EOF"},
 	} {
 		status, hdr, body := response(t, c.h, "GET", c.target, nil)
 		if status != c.status {
@@ -252,17 +211,8 @@ func TestErrors(t *testing.T) {
 		}
 		checkHTML(t, c.name, hdr)
 		checkPage(t, c.name, body, c.title)
-		if want := "<h1>" + c.title + "</h1>\n<p>" + c.message + "</p>"; !strings.Contains(body, want) {
+		if want := `<header class="top"><a class="brand" href="/">nitrovin</a></header>` + "\n" + `<main id="main" class="msg">` + "\n<p class=\"status\"><span class=\"code-badge\">" + strconv.Itoa(c.status) + " " + c.title + "</span></p>\n<h1>" + c.heading + "</h1>\n<p>" + c.message + "</p>\n" + `<p><a class="go-link" href="/">`; !strings.Contains(body, want) {
 			t.Errorf("%s: page lacks %q:\n%s", c.name, want, body)
-		}
-
-		status, hdr, body = response(t, c.h, "GET", c.target, htmx)
-		if status != c.status {
-			t.Errorf("%s: fragment %d; want %d", c.name, status, c.status)
-		}
-		checkHTML(t, c.name+" fragment", hdr)
-		if want := "<p><strong>" + c.title + ".</strong> " + c.message + "</p>"; body != want {
-			t.Errorf("%s: fragment\n%s\nwant\n%s", c.name, body, want)
 		}
 	}
 }
@@ -273,7 +223,8 @@ type panicky struct{ backend }
 func (panicky) Info() contract.Info { panic("injected fault") }
 
 // TestPanic: a panic is the 500 error page, which links no assets and
-// names no release or version when the release is what failed.
+// names no release or version, and has no foot, when the release is what
+// failed.
 func TestPanic(t *testing.T) {
 	h := New(panicky{}, log.New(io.Discard, "", 0))
 	status, hdr, body := response(t, h, "GET", "/ui/nothing", nil)
@@ -281,16 +232,17 @@ func TestPanic(t *testing.T) {
 		t.Errorf("%d; want 500", status)
 	}
 	checkHTMLOf(t, "panic", hdr, "")
-	if !strings.Contains(body, "<h1>Internal Server Error</h1>\n<p>nitrovin failed: injected fault</p>") || strings.Contains(body, "/ui/r/") ||
-		!strings.Contains(body, `<a class="brand" href="/">nitrovin</a>`+"\n"+`</header>`) || !strings.Contains(body, `<footer>`+"\n"+`<small class="version"></small>`) {
+	if !strings.Contains(body, "<h1>nitrovin failed</h1>\n<p>nitrovin failed: injected fault</p>") || strings.Contains(body, "/ui/r/") ||
+		!strings.Contains(body, `<header class="top"><a class="brand" href="/">nitrovin</a></header>`) || strings.Contains(body, "<footer") {
 		t.Errorf("page:\n%s", body)
 	}
 }
 
-// TestVersion: every whole page's foot shows the running release's
-// version, linked to its release on GitHub when it is a
-// tagged release, and every response names the release (ReleaseHeader),
-// assets and /sw.js included.
+// TestVersion: the foot of the landing and of the error page shows the
+// running release's version, linked to its release on GitHub when it is
+// a tagged release, and every
+// response names the release (ReleaseHeader), errors, assets and /sw.js
+// included.
 func TestVersion(t *testing.T) {
 	for version, want := range map[string]string{
 		"v0.3.4":                `<small class="version"><a href="https://github.com/joshuasprow/nitrovin/releases/tag/v0.3.4">v0.3.4</a>`,
@@ -303,16 +255,16 @@ func TestVersion(t *testing.T) {
 		h := New(backend{info: info}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
 		for _, target := range []string{"/", "/ui/nothing"} {
 			_, hdr, body := response(t, h, "GET", target, nil)
-			// The release is the foot's, on every page.
-			_, foot, _ := strings.Cut(body, "<footer>")
-			if !strings.Contains(body, `<a class="brand" href="/">nitrovin</a>`+"\n") || !strings.Contains(foot, "\n"+want) {
+			// The release is the foot's.
+			_, foot, _ := strings.Cut(body, `<footer class="foot">`)
+			if !strings.Contains(foot, "\n"+want) {
 				t.Errorf("%s %s: the foot lacks %s\n%s", version, target, want, body)
 			}
 			if got := hdr.Get(ReleaseHeader); got != Release(info) {
 				t.Errorf("%s %s: %s %q; want %q", version, target, ReleaseHeader, got, Release(info))
 			}
 		}
-		for _, target := range []string{"/sw.js", assetsPath(Release(info)) + "/ui.css", "/ui/r/v0.0.1/2026_10/blake3:00ff/ui.css"} {
+		for _, target := range []string{"/sw.js", assetsPath(Release(info)) + "/landing.css", "/ui/r/v0.0.1/2026_10/blake3:00ff/landing.css"} {
 			if _, hdr, _ := response(t, h, "HEAD", target, nil); hdr.Get(ReleaseHeader) != Release(info) {
 				t.Errorf("%s HEAD %s: %s %q; want %q", version, target, ReleaseHeader, hdr.Get(ReleaseHeader), Release(info))
 			}
@@ -325,12 +277,11 @@ func TestVersion(t *testing.T) {
 func TestAssets(t *testing.T) {
 	h := stubHandler(t, nil)
 	for name, contentType := range map[string]string{
-		"brushed.svg": "image/svg+xml",
-		"copy.js":     "text/javascript; charset=utf-8",
-		"htmx.min.js": "text/javascript; charset=utf-8",
-		"paper.svg":   "image/svg+xml",
-		"plate.js":    "text/javascript; charset=utf-8",
-		"ui.css":      "text/css; charset=utf-8",
+		"landing.css": "text/css; charset=utf-8",
+		"landing.js":  "text/javascript; charset=utf-8",
+		"files.js":    "text/javascript; charset=utf-8",
+		"disk.js":     "text/javascript; charset=utf-8",
+		"worker.js":   "text/javascript; charset=utf-8",
 	} {
 		want, err := files.ReadFile("static/" + name)
 		if err != nil {
@@ -352,7 +303,7 @@ func TestAssets(t *testing.T) {
 		}
 	}
 	for _, target := range []string{
-		"/ui/r/v0.1.8/2026_10/blake3:00ff/htmx.min.js",
+		"/ui/r/v0.1.8/2026_10/blake3:00ff/landing.css",
 		testAssets + "/nothing.js",
 		testAssets + "/",
 		testAssets,
@@ -368,7 +319,7 @@ func TestAssets(t *testing.T) {
 			t.Errorf("%s: Cache-Control %q", target, hdr.Get("Cache-Control"))
 		}
 	}
-	if status, hdr, _ := response(t, h, "POST", testAssets+"/ui.css", nil); status != 405 || hdr.Get("Allow") != "GET, HEAD" {
+	if status, hdr, _ := response(t, h, "POST", testAssets+"/landing.css", nil); status != 405 || hdr.Get("Allow") != "GET, HEAD" {
 		t.Errorf("POST: %d, Allow %q; want 405, GET, HEAD", status, hdr.Get("Allow"))
 	}
 }
@@ -435,26 +386,6 @@ func TestPublished(t *testing.T) {
 		if status, hdr, _ := response(t, h, "POST", target, nil); status != 405 || hdr.Get("Allow") != "GET, HEAD" {
 			t.Errorf("POST %s: %d, Allow %q; want 405, GET, HEAD", target, status, hdr.Get("Allow"))
 		}
-	}
-}
-
-// htmxSHA256 is static/htmx.min.js's sha256: dist/htmx.min.js of npm's
-// htmx.org at htmxVersion, whose tarball npm lists with integrity
-// sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==.
-const htmxSHA256 = "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
-
-// TestHTMXPin holds the vendored htmx to its pin: the file is the one
-// release's, unedited, and says it is htmxVersion.
-func TestHTMXPin(t *testing.T) {
-	b, err := files.ReadFile("static/htmx.min.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != htmxSHA256 {
-		t.Errorf("static/htmx.min.js has sha256 %x; the pin is %s", sum, htmxSHA256)
-	}
-	if !strings.Contains(string(b), `version:"`+htmxVersion+`"`) {
-		t.Errorf("static/htmx.min.js does not say it is version %s", htmxVersion)
 	}
 }
 

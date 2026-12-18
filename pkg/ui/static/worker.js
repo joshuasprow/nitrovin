@@ -5,38 +5,34 @@
 // server's pages) over the files this browser holds in IndexedDB and the
 // server's, which it links from their release URLs.
 //
-// - It answers the page (/) once this browser holds a file: the page's
-//   "Also known as" is then over the browser's vocabularies and the
-//   server's, and its parts that fit are the browser's catalog's. It
-//   answers an old link to /ui/translate the same way, by moving it to
-//   the page as the server does, an entry list (/ui/vocabularies/<name>)
-//   of a file it holds, its compiled catalog's lines among them,
-//   /ui/files, and the browser's compiled catalog's download
-//   (/ui/files/catalog); everything else goes to the server unchanged,
-//   and so does the page of a browser that holds no file.
 // - A file reaches it by postMessage from the page, never by a request: no
 //   file's bytes are ever sent to the server. A yard stock file's VINs
 //   alone go to the server's POST /v1/decode, once, as it loads.
 // - A visitor's inventory file (#429) reaches it the same way, and stays
-//   in IndexedDB. Its page (/ui/inventory?file=<name>), its column map's
-//   form and its removal are the module's alone, with a server-only file
-//   on the server too, and an outdated worker never sends them to the
-//   server either (kept): they name a file only this browser holds.
-//   Scoring it sends the server its VINs, to POST /v1/decode, and no
-//   row. The Demo Yard and a stock source are the server's, so their
-//   pages are the server's answers, with JavaScript on or off.
-// - The landing (/ with no question of the plate's, pkg/ui's landing.go)
-//   is the server's when the server opens / on an inventory of its own
-//   (config.landing): it scores the server's Demo Yard or stock against
-//   the server's profiles. On a visitor's file (file=) it is the
-//   module's, as that file's inventory page is, and so is a bare / once
+//   in IndexedDB. The landing on it (/?file=<name>), and its column map's
+//   and removal's forms, are the module's alone, and an outdated worker
+//   never sends them to the server either (kept): they name a file only
+//   this browser holds. So are the forms that remove the browser's other
+//   files, and the forms of the pages before the landing (#456), which an
+//   open old page could still send: the module answers them as gone.
+//   Scoring a visitor's file sends the server its VINs, to POST
+//   /v1/decode, and no row.
+// - The landing (/, pkg/ui's landing.go) is the server's when the server
+//   opens / on an inventory of its own (config.landing): it scores the
+//   server's Demo Yard or stock against the server's profiles. On a
+//   visitor's file (file=) it is the module's, and so is a bare / once
 //   this browser holds an inventory file: it opens on that file, its
 //   choices linking the other files and the server's Demo Yard. On a
-//   server with no landing, a landing the module drew asks the module
-//   for its redraws too.
+//   server with no landing of its own, the landing is the module's once
+//   this browser holds any file, its redraws too; else the server's,
+//   which says how to add an inventory. The panel of the browser's files
+//   (/ui/landing/files) is the module's.
+// - An old link to the inventory page (/ui/inventory?…) moves to the
+//   landing here, as the server moves it, so a file's name in it never
+//   reaches the server.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
-//   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
+//   files.js posts {op: "skipWaiting"} to it, then reloads); once active it
 //   controls the pages that have none (clients.claim). It keeps its
 //   release's assets in a cache of its own.
 // - It answers only while the server runs its release. The server names
@@ -45,7 +41,7 @@
 //   HEAD, while the module draws the answer); a 404 for one of its
 //   release's assets that names none says the same. Once the server runs
 //   another release the worker is outdated and answers nothing: every
-//   request but an inventory file's goes to the server unchanged, it
+//   request but one naming a browser file goes to the server unchanged, it
 //   fetches none of its release's assets, it refuses a load, and an
 //   inventory file's request (kept), in words, and the pages it controls
 //   hear {op: "outdated"}, so they say so and offer Update now,
@@ -62,7 +58,7 @@
 const config = self.nitrovinConfig;
 const CACHE = 'nitrovin ' + config.release;
 // The assets a page or the module needs, kept per release.
-const ASSETS = ['htmx.min.js', 'ui.css', 'landing.css', 'landing.js', 'copy.js', 'plate.js', 'vocab.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
+const ASSETS = ['landing.css', 'landing.js', 'files.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
   .map((name) => config.assets + '/' + name);
 // The header the server names its release in (pkg/ui's ReleaseHeader).
 const RELEASE = 'Nitrovin-Release';
@@ -91,22 +87,8 @@ function heard(res, path) {
   return res;
 }
 
-// CURRENT_URL is the header htmx names the page's URL in, on every request
-// it sends. The URL can name a file only this browser holds, and nothing
-// on the server reads it: plate.js leaves it out, and the worker drops it
-// from what it passes to the server as well (sent).
-const CURRENT_URL = 'HX-Current-URL';
-
-// sent is req as it goes to the server: without CURRENT_URL.
-function sent(req) {
-  if (!req.headers.has(CURRENT_URL)) return req;
-  const headers = new Headers(req.headers);
-  headers.delete(CURRENT_URL);
-  return new Request(req, { headers });
-}
-
 // network is the server's answer to req.
-const network = (req) => fetch(sent(req)).then((res) => heard(res, new URL(req.url).pathname));
+const network = (req) => fetch(req).then((res) => heard(res, new URL(req.url).pathname));
 
 // current resolves whether the server runs this worker's release, asking
 // its /sw.js (a HEAD, whose answer names it), one question at a time. A
@@ -178,7 +160,7 @@ async function kept(req, make) {
     const res = await (making || make());
     if (!outdated) return res;
   } else if (making) making.catch(() => {});
-  return new Response('This inventory file is read in this browser alone: ' + skew() +
+  return new Response('This request names a file read in this browser alone: ' + skew() +
     '. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again.',
     { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Referrer-Policy': 'no-referrer' } });
 }
@@ -279,62 +261,68 @@ function boot() {
   return booting;
 }
 
-// The page, and the page that translated before it, whose old links move
-// to it; and the browser's compiled catalog, as a download.
+// The landing; and serverOnly, whether the server holds a file it keeps
+// to itself (#440): never published, so the landing's answers are the
+// server's, but for a visitor's inventory file.
 const PAGE = '/';
-// serverOnly is whether the server holds a file it keeps to itself
-// (#440): never published, so the page's answers are the server's.
 const serverOnly = (config.server_only || []).length > 0;
-const MOVED = '/ui/translate';
-const DOWNLOAD = '/ui/files/catalog';
-// INVENTORY is the inventory's page, and INVENTORY_POSTS the forms that
-// change the browser's inventory files.
-const INVENTORY = '/ui/inventory';
-const INVENTORY_POSTS = ['/ui/inventory/map', '/ui/inventory/remove'];
+// OWN is the worker's panel; KEPT the forms that name a file only this
+// browser holds: the landing's, and those of the pages before it, which
+// the module answers as gone (pkg/ui's gone.go).
+const OWN = '/ui/landing/files';
+const KEPT = ['/ui/landing/files/remove', '/ui/landing/inventory/map', '/ui/landing/inventory/remove',
+  '/ui/inventory/map', '/ui/inventory/remove', '/ui/files/remove'];
+// OLD_INVENTORY is the inventory page before the landing (#456), whose
+// links move to the landing on the same inventory.
+const OLD_INVENTORY = '/ui/inventory';
 // LANDING_KEYS and LANDING_PREFIXES are the query keys of the landing,
 // LANDING_PATHS its request's body, its lanes section and a vehicle's
-// request body (landing.go, lanes.go, vehicles.go). The landing is the
-// server's when it opens / on an inventory of its own (config.landing),
-// but for a visitor's file (file=), which only this browser holds; on
-// a server with none, / is the page's, as below.
-const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'vehicle', 'make', 'q', 'page'];
+// request body (landing.go, lanes.go, vehicles.go).
+const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'vehicle', 'make', 'q', 'page', 'score'];
 const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
 const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/yard/request'];
 const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));
 
-// heldInventories is how many inventory files this browser holds.
+// heldInventories is how many inventory files this browser holds, and
+// heldAny whether it holds any file at all.
 const heldInventories = () => self.nitrovinDisk.inventories().then((fs) => fs.length, () => 0);
+const heldAny = () => Promise.all([storedNames(), heldInventories()]).then(([names, n]) => names.size > 0 || n > 0);
 
-// fileName is the name a downloaded catalog is saved as.
-const fileName = (c) => c.record.name.replace(/[^A-Za-z0-9._-]/g, '_') + '.compiled';
-
-// download answers with the compiled catalog this browser holds, read from
-// IndexedDB as it streams to the visitor's disk. vocab.js saves it from a
-// blob URL instead ({op: "download"}): a browser may send a link's
-// download to the server without asking the worker.
-async function download() {
-  const c = await self.nitrovinDisk.catalog();
-  if (!c) {
-    return new Response('This browser holds no compiled catalog to download.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+// oldInventory is where a link to the inventory page moves: the landing
+// on the inventory it named, a stock source's vehicle vocabulary under
+// the landing's name for it, else the landing's own files.
+function oldInventory(url) {
+  const q = new URLSearchParams();
+  for (const [k, v] of url.searchParams) {
+    if (['demo', 'source', 'file', 'part_code', 'interchange'].includes(k)) q.append(k, v);
+    if (k === 'vehicle') q.append('vehicle_vocabulary', v);
   }
-  return new Response(c.blob, {
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'Content-Length': String(c.blob.size),
-      'Content-Disposition': 'attachment; filename="' + fileName(c) + '"',
-    },
-  });
+  return new URL(q.size > 0 ? PAGE + '?' + q : PAGE + '#files', location.origin).href;
 }
 
 // The worker answers a request only while it is not outdated, and what it
 // draws itself (own) only while the server runs its release; a request
-// naming an inventory file it answers whatever the server runs (kept).
+// naming a file only this browser holds it answers whatever the server
+// runs (kept).
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
-  const landing = (url.pathname === PAGE && [...url.searchParams.keys()].every(landingKey)) || LANDING_PATHS.includes(url.pathname);
-  if (INVENTORY_POSTS.includes(url.pathname) || ((url.pathname === INVENTORY || landing) && url.searchParams.has('file'))) {
+  if (url.pathname === OLD_INVENTORY) {
+    e.respondWith(Response.redirect(oldInventory(url), 301));
+    return;
+  }
+  const keys = [...url.searchParams.keys()];
+  const landing = (url.pathname === PAGE && keys.every(landingKey)) || LANDING_PATHS.includes(url.pathname);
+  // A request naming a visitor's file stays here whatever else its query
+  // holds (a tracker's key, say): the module drops what the landing does
+  // not read, and the file's name never reaches the server.
+  const names = (url.pathname === PAGE || LANDING_PATHS.includes(url.pathname)) && url.searchParams.has('file');
+  if (KEPT.includes(url.pathname) || names) {
     e.respondWith(kept(e.request, () => serve(e.request)));
+    return;
+  }
+  if (url.pathname === OWN) {
+    e.respondWith(own(e.request, () => serve(e.request)));
     return;
   }
   if (landing && config.landing) {
@@ -348,62 +336,28 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(network(e.request));
     return;
   }
-  if (landing && url.pathname !== PAGE) {
-    // On a server with no landing of its own, a landing is one this
-    // browser drew (below), so its redraws are the module's too.
-    e.respondWith(storedNames().then((stored) => (stored.size > 0 ? own(e.request, () => serve(e.request)) : network(e.request))));
+  if (landing && !serverOnly) {
+    // On a server with no landing of its own, the landing is the
+    // module's once this browser holds a file: it is over the files the
+    // browser holds and the server's.
+    e.respondWith(heldAny().then((any) => (any ? own(e.request, () => serve(e.request)) : network(e.request))));
     return;
   }
   if (outdated) {
-    // The server answers this one, without CURRENT_URL; whether it still
-    // runs another release is asked beside it.
+    // The server answers this one; whether it still runs another release
+    // is asked beside it.
     e.waitUntil(again());
-    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
     return;
   }
   if (url.pathname.startsWith(config.assets + '/')) {
     e.respondWith(caches.match(e.request, { cacheName: CACHE }).then((r) => r || network(e.request)));
     return;
   }
-  if (url.pathname === '/ui/files' || url.pathname === '/ui/files/remove') {
-    e.respondWith(own(e.request, () => serve(e.request)));
-    return;
-  }
-  if (url.pathname === INVENTORY) {
-    e.respondWith(network(e.request));
-    return;
-  }
-  if (url.pathname === DOWNLOAD) {
-    e.respondWith(own(e.request, download));
-    return;
-  }
-  // An old link moves here as the server moves it (pkg/ui's moved), with
-  // the VIN it named and nothing else, and the server never sees it.
-  if (url.pathname === MOVED) {
-    const vin = url.searchParams.get('from.vin') || url.searchParams.get('vin');
-    const to = PAGE + (vin ? '?' + new URLSearchParams({ 'from.vin': vin }) : '');
-    e.respondWith(own(e.request, async () => Response.redirect(new URL(to, location.origin).href, 301)));
-    return;
-  }
-  // The page is the module's once this browser holds a file: its "Also
-  // known as" is over the browser's vocabularies and the server's, and
-  // its parts that fit over the catalog of either.
-  // A server holding a server-only file (#440) answers the page itself:
-  // the browser never holds that file, so its answers need the server.
-  if (url.pathname === PAGE) {
-    if (serverOnly) {
-      e.respondWith(network(e.request));
-      return;
-    }
-    e.respondWith(storedNames().then((stored) => (stored.size > 0 ? own(e.request, () => serve(e.request)) : network(e.request))));
-    return;
-  }
-  // An entry list is the module's when the file is this browser's.
+  // A vocabulary's entries were a page before the landing: the module
+  // answers that it is gone when the file is this browser's, so its name
+  // never reaches the server.
   const list = '/ui/vocabularies/';
-  if (!url.pathname.startsWith(list)) {
-    if (e.request.headers.has(CURRENT_URL)) e.respondWith(network(e.request));
-    return;
-  }
+  if (!url.pathname.startsWith(list)) return;
   const name = decodeURIComponent(url.pathname.slice(list.length));
   e.respondWith(storedNames().then((stored) => (stored.has(name) ? own(e.request, () => serve(e.request)) : network(e.request))));
 });
@@ -415,7 +369,7 @@ async function serve(req) {
     const body = req.method === 'POST' ? await req.text() : '';
     const r = await self.nitrovin.serve(req.method, req.url, req.headers.get('HX-Request') || '',
       req.headers.get('HX-History-Restore-Request') || '', body);
-    if (req.url.endsWith('/ui/files/remove')) forget();
+    if (new URL(req.url).pathname === '/ui/landing/files/remove') forget();
     if (r.status >= 300 && r.status < 400 && r.headers.Location) {
       return Response.redirect(new URL(r.headers.Location, location.origin).href, r.status);
     }
@@ -439,22 +393,14 @@ async function serve(req) {
 // event. {op: "compiler"} on a MessageChannel answers with what it needs,
 // {config}, or {refused} in words when this worker is outdated; {op:
 // "catalog"} after it stored one opens the files again, answered on a
-// MessageChannel once done. {op: "download"} answers with the stored
-// catalog, {blob, name}, or {message}; {op: "left"} drops what a compile
-// not running left and answers with what is left, {bytes}: a compile's
+// MessageChannel once done. {op: "left"} drops what a compile not
+// running left and answers with what is left, {bytes}: a compile's
 // running.
 self.addEventListener('message', (e) => {
   const op = e.data && e.data.op;
   if (op === 'compiler' && e.ports[0]) {
     const port = e.ports[0];
     e.waitUntil(current().then((ok) => port.postMessage(ok ? { config } : { refused: stale() })));
-    return;
-  }
-  if (op === 'download' && e.ports[0]) {
-    const port = e.ports[0];
-    e.waitUntil(self.nitrovinDisk.catalog().then(
-      (c) => port.postMessage(c ? { blob: c.blob, name: fileName(c) } : { message: 'this browser holds no compiled catalog.' }),
-      (err) => port.postMessage({ message: String(err) })));
     return;
   }
   if (op === 'left' && e.ports[0]) {

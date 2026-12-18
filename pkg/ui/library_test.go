@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -504,6 +505,19 @@ func stored(l *Library) []string {
 	return out
 }
 
+// refText is a spine entry's reference in words: "vPIC model 1938".
+func refText(r contract.SpineRef) string {
+	switch {
+	case r.Make != 0:
+		return "vPIC make " + strconv.Itoa(int(r.Make))
+	case r.Model != 0:
+		return "vPIC model " + strconv.Itoa(int(r.Model))
+	case r.Ext != "":
+		return r.Ext
+	}
+	return r.Spine + " " + r.ID
+}
+
 // translateLines is a translation's spine and targets as lines.
 func translateLines(t *testing.T, l *Library, q string) []string {
 	t.Helper()
@@ -755,11 +769,11 @@ func TestLibraryDecode(t *testing.T) {
 	}
 }
 
-// TestBrowserPages: the worker's handler lists the merged catalog, each
-// row marked by where it lives, with the drift of each file, offers EPA's
-// vocabulary unless the browser holds it, and refuses a remove with
-// dependants as the panel, sent to it whatever the status; the server's
-// says the files need the worker.
+// TestBrowserPages: the worker's panel lists the browser's files, each
+// with what it is and the drift of each file, and the server's by name;
+// offers EPA's vocabulary unless the browser holds it; and refuses a
+// remove with dependants as a page of its own that offers to remove them
+// all. The server's says the files need the worker.
 func TestBrowserPages(t *testing.T) {
 	s, d := server(t, "parts"), newDisk()
 	l := open(t, s, d)
@@ -774,14 +788,16 @@ func TestBrowserPages(t *testing.T) {
 	}
 	offer := &Offer{Name: "fleet", Version: "2026.12", Blake3: "ff00", Size: 956_057, URL: testAssets + "/vocab/ff00/fleet.jsonl"}
 	h := NewInBrowser(l, BrowserConfig{Offer: offer}, log.New(io.Discard, "", 0))
-	status, _, body := response(t, h, "GET", "/ui/files", htmx)
+	status, _, body := response(t, h, "GET", ownFilesPath, nil)
 	for _, want := range []string{
-		`<tr data-where="vpic"><th scope="row"><a href="/ui/vocabularies/vpic">vpic</a></th>` + "\n<td>spine of vehicles\n", `<dd class="version">2026_10</dd>` + "\n<dt>Kept in</dt><dd>built in</dd>",
-		`<tr data-where="server"><th scope="row"><a href="/ui/vocabularies/parts">parts</a></th>` + "\n<td>spine of parts\n", `<dd class="version">2026.11</dd>` + "\n<dt>Kept in</dt><dd>this server</dd>",
-		`<tr data-where="browser"><th scope="row"><a href="/ui/vocabularies/classics">classics</a></th>` + "\n<td>extension set of vehicles → vpic, ", "<dt>Kept in</dt><dd>this browser: classics.jsonl, ",
-		`<td>vocabulary of vehicles: make, model → vpic, `,
-		`<button type="submit">Remove<span class="visually-hidden"> fleet</span></button>`,
-		`id="vocab-files"`,
+		`<li class="own-item" data-name="classics">` + "\n" + `<p class="own-name code">classics<svg class="kept" role="img" aria-label="Kept in this browser, never uploaded"`,
+		`</svg></p>` + "\n" + `<p class="hint">extension set of vehicles → vpic · `,
+		`<li class="own-item" data-name="fleet">` + "\n" + `<p class="own-name code">fleet<svg class="kept"`,
+		`</svg></p>` + "\n" + `<p class="hint">vocabulary of vehicles: make, model → vpic · `,
+		`<p class="own-status">Linked, no drift</p>`,
+		`<button type="submit" class="small">Remove<span class="vh"> fleet</span></button>`,
+		`This server loaded <span class="code">parts</span>.`,
+		`id="own-csv"`, `id="own-jsonl"`,
 		`id="load-epa" data-url="` + testAssetsAttr + `/vocab/ff00/fleet.jsonl" data-file="fleet.jsonl"`,
 		"956 kB", "replaces 2026.11",
 	} {
@@ -789,34 +805,31 @@ func TestBrowserPages(t *testing.T) {
 			t.Errorf("files lack %s:\n%s", want, body)
 		}
 	}
-	if status != 200 || strings.Contains(body, "Remove parts") {
+	if status != 200 || strings.Contains(body, "Remove<span class=\"vh\"> parts") {
 		t.Errorf("files: %d\n%s", status, body)
 	}
 	offer.Blake3 = fleet
-	if _, _, body := response(t, h, "GET", "/ui/files", htmx); strings.Contains(body, "load-epa") || !strings.Contains(body, "EPA 2026.12 loaded") {
+	if _, _, body := response(t, h, "GET", ownFilesPath, nil); strings.Contains(body, "load-epa") || !strings.Contains(body, "EPA&#8217;s vehicle names 2026.12 loaded") {
 		t.Errorf("files with the offer held:\n%s", body)
 	}
-	form := func(v string, header http.Header) (int, http.Header, string) {
-		r := httptest.NewRequest("POST", "/ui/files/remove", strings.NewReader(v))
+	form := func(v string) (int, http.Header, string) {
+		r := httptest.NewRequest("POST", ownFilesRemovePath, strings.NewReader(v))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		for k, vs := range header {
-			r.Header[k] = vs
-		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w.Code, w.Result().Header, w.Body.String()
 	}
-	status, hdr, body := form("name=classics", htmx)
-	if status != http.StatusConflict || hdr.Get("HX-Retarget") != filesTarget || !strings.Contains(body, "classics cannot go alone: fleet link to it.") || !strings.Contains(body, `name="all" value="true"`) {
-		t.Errorf("refused remove: %d %v\n%s", status, hdr, body)
+	status, _, body = form("name=classics")
+	if status != http.StatusConflict || !strings.Contains(body, `<li><span class="code">fleet</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">classics</span></li>`) || !strings.Contains(body, "Remove classics and fleet</button>") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
+		t.Errorf("refused remove: %d\n%s", status, body)
 	}
-	status, hdr, _ = form("name=classics&all=true", nil)
-	if status != http.StatusSeeOther || hdr.Get("Location") != homePath || len(l.Files()) != 0 {
-		t.Errorf("remove all without htmx: %d %v, %d files", status, hdr, len(l.Files()))
+	status, hdr, _ := form("name=classics&all=true")
+	if status != http.StatusSeeOther || hdr.Get("Location") != "/#files" || len(l.Files()) != 0 {
+		t.Errorf("remove all: %d %v, %d files", status, hdr, len(l.Files()))
 	}
 
 	srv := New(backend{info: testInfo}, log.New(io.Discard, "", 0))
-	for _, m := range []string{"GET /ui/files", "POST /ui/files/remove"} {
+	for _, m := range []string{"GET " + ownFilesPath, "POST " + ownFilesRemovePath} {
 		method, path, _ := strings.Cut(m, " ")
 		status, _, body := response(t, srv, method, path, nil)
 		if status != http.StatusNotFound || !strings.Contains(body, "never uploaded") {
@@ -850,13 +863,13 @@ func TestBrowserDrift(t *testing.T) {
 	d.records["broken"] = Record{Name: "broken", FileName: "broken.jsonl", Blake3: "00", Size: 3}
 	d.texts["00"] = []byte("{}\n")
 	h := NewInBrowser(open(t, s, d), BrowserConfig{}, log.New(io.Discard, "", 0))
-	_, _, body := response(t, h, "GET", "/ui/files", htmx)
+	_, _, body := response(t, h, "GET", ownFilesPath, nil)
 	for _, want := range []string{
-		"<details><summary>Drift: 1 make, 1 model, 4 qualifier</summary><ul><li>line 4: /mappings/0/make: vPIC make 99999 is not in data month 2026_10</li><li>line 5: /mappings/0/model: vPIC model 99999 is not in data month 2026_10</li><li>line 2: ",
-		"<details><summary>Drift: 1 extension</summary>",
-		`<tr data-where="browser"><th scope="row">broken</th>`,
+		"Drift from data 2026_10: 1 make, 1 model, 4 qualifier</p>\n" + `<details class="drift"><summary>Where it drifts</summary><ul><li>line 4: /mappings/0/make: vPIC make 99999 is not in data month 2026_10</li><li>line 5: /mappings/0/model: vPIC model 99999 is not in data month 2026_10</li><li>line 2: `,
+		"Drift from data 2026_10: 1 extension</p>",
+		`<p class="own-name code">broken<svg class="kept"`,
 		`<span class="error">Left out: broken.jsonl:1: `,
-		`<button type="submit">Remove<span class="visually-hidden"> broken</span></button>`,
+		`<button type="submit" class="small">Remove<span class="vh"> broken</span></button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("files lack %s:\n%s", want, body)
@@ -879,7 +892,7 @@ func TestServiceWorker(t *testing.T) {
 		t.Errorf("sw.wasm without a module: %d", status)
 	}
 	_, _, body := response(t, h, "GET", "/", nil)
-	if !strings.Contains(body, "Built without the browser translator") || strings.Contains(body, "data-worker") {
+	if strings.Contains(body, `id="files"`) || strings.Contains(body, "data-worker") || strings.Contains(body, "Your own") {
 		t.Errorf("the page without a module:\n%s", body)
 	}
 
@@ -896,8 +909,7 @@ func TestServiceWorker(t *testing.T) {
 	// With no catalog and no stock on the server, the config is these
 	// bytes: what it says of a catalog costs such a server nothing.
 	if want := `self.nitrovinConfig = {"assets":"` + testAssets + `","release":"` + Release(testInfo) + `","decoder_version":"` + testInfo.DecoderVersion + `","data_month":"2026_10","artifact_hash":"blake3:00ff",` +
-		`"files":[{"name":"fleet","kind":"","version":"","blake3":"ab12","url":"` + testAssets + `/vocab/ab12/fleet.jsonl"},{"name":"broken","kind":"","version":"","blake3":"cd34","url":"` + testAssets + `/vocab/cd34/broken.jsonl"}],` +
-		`"data_release":"https://github.com/joshuasprow/nitrovin-data/releases?q=202610"};` + "\n"; !strings.Contains(body, want) {
+		`"files":[{"name":"fleet","kind":"","version":"","blake3":"ab12","url":"` + testAssets + `/vocab/ab12/fleet.jsonl"},{"name":"broken","kind":"","version":"","blake3":"cd34","url":"` + testAssets + `/vocab/cd34/broken.jsonl"}]};` + "\n"; !strings.Contains(body, want) {
 		t.Errorf("/sw.js with no catalog:\n%s\nwant the config\n%s", body, want)
 	}
 	// A server's catalog stays on the server: a licensed catalog is never
@@ -905,9 +917,8 @@ func TestServiceWorker(t *testing.T) {
 	// compiles none (ADR 0023), and what the pages read of it: its spine,
 	// its vehicle vocabulary and its filed-under vocabulary (#393). Its
 	// stock is never published either: the worker learns each source's
-	// name and kind, which the page's fit asks the server for (#323),
-	// and never its version or hash, which change with every reload
-	// (ADR 0029).
+	// name and kind, which the landing offers (#323), and never its
+	// version or hash, which change with every reload (ADR 0029).
 	withCatalog := testInfo
 	catalog := contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "fleet", FiledUnder: "part-codes"}
 	yard := contract.VocabularyFile{Name: "yard-stock", Kind: "stock", Version: "2", Blake3: "ef56", StockCounts: &contract.StockCounts{Source: "yard", Rows: new(4)}}
@@ -958,13 +969,13 @@ func TestServiceWorker(t *testing.T) {
 		t.Errorf("sw.wasm: %d %v", status, hdr)
 	}
 	_, _, body = response(t, h, "GET", "/", nil)
-	if !strings.Contains(body, `data-worker="/sw.js"`) || !strings.Contains(body, "/vocab.js") {
+	if !strings.Contains(body, `data-worker="/sw.js"`) || !strings.Contains(body, "/files.js") || !strings.Contains(body, `<section class="own" id="files"`) {
 		t.Errorf("the page with a module:\n%s", body)
 	}
-	// A link naming a file this server lacks says where such a file lives.
+	// A vocabulary's entries were a page before the landing: gone.
 	status, _, body = response(t, h, "GET", "/ui/vocabularies/mine", nil)
-	if status != 404 || !strings.Contains(body, "open this link in the browser that holds it") {
-		t.Errorf("a browser file's link on the server: %d\n%s", status, body)
+	if status != http.StatusGone || !strings.Contains(body, "GET /v1/vocabularies/mine lists a file this server loaded") {
+		t.Errorf("/ui/vocabularies/mine: %d\n%s", status, body)
 	}
 
 	// EPA's vocabulary is offered, and published among the release's
@@ -1060,26 +1071,12 @@ func TestLibraryServerOnly(t *testing.T) {
 	if _, err := l.Compile(bytes.NewReader(catalog), "catalog.jsonl", int64(len(catalog)), vocab.DirScratch(t.TempDir()), quiet); err == nil || !strings.Contains(err.Error(), `spine "part-types", which this nitrovin keeps on its server (server-only)`) {
 		t.Errorf("compiling a catalog on a server-only spine: %v", err)
 	}
-
-	// The server's catalog on a server-only spine is never asked about
-	// part type by part type: that would page the spine out.
-	s = server(t, "classics", "fleet")
-	s.info.Vocabularies = append(s.info.Vocabularies,
-		contract.VocabularyFile{Name: "part-types", Kind: "spine", Version: "1", ServerOnly: true},
-		contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "vpic"})
-	l = open(t, s, newDisk())
-	asked := len(s.gets)
-	if _, known := l.ServerCatalogTypes([]string{"engine", "mirror"}); known || len(s.gets) != asked {
-		t.Errorf("ServerCatalogTypes on a server-only spine: known %v, asked %q", known, s.gets[asked:])
-	}
 }
 
 // TestLibraryServerOnlyCatalog: a server-only catalog (#443). The
-// server's keeps its mark through the worker's config, and the browser
-// asks the server nothing of its part types. A visitor's own catalog on
-// their own server-only filed-under vocabulary is server-only in the
-// browser's info, its list refused; part mode searches and the fit card
-// offers no way to its lines.
+// server's keeps its mark through the worker's config. A visitor's own
+// catalog on their own server-only filed-under vocabulary is server-only
+// in the browser's info, its list refused.
 func TestLibraryServerOnlyCatalog(t *testing.T) {
 	s := server(t, "classics", "fleet")
 	s.info.Vocabularies = append(s.info.Vocabularies, contract.VocabularyFile{Name: "parts-catalog", Kind: "catalog", Version: "1", Blake3: "cd34", Spine: "part-types", Vehicles: "vpic", ServerOnly: true})
@@ -1087,14 +1084,12 @@ func TestLibraryServerOnlyCatalog(t *testing.T) {
 	if i := slices.IndexFunc(info.Vocabularies, func(v contract.VocabularyFile) bool { return v.Name == "parts-catalog" }); i < 0 || !info.Vocabularies[i].ServerOnly {
 		t.Errorf("the worker's config lost the catalog's mark: %+v", info.Vocabularies)
 	}
-	l := open(t, s, newDisk())
-	asked := len(s.gets)
-	if _, known := l.ServerCatalogTypes([]string{"engine", "mirror"}); !l.ServerCatalog().ServerOnly || known || len(s.gets) != asked {
-		t.Errorf("ServerCatalogTypes on a server-only catalog: known %v, asked %q", known, s.gets[asked:])
+	if l := open(t, s, newDisk()); !l.ServerCatalog().ServerOnly {
+		t.Errorf("the browser's server catalog lost its mark: %+v", l.ServerCatalog())
 	}
 
 	ds := newDecoderServer(t, embedded(t))
-	l = openWith(t, ds, newDisk())
+	l := openWith(t, ds, newDisk())
 	head, rest, _ := strings.Cut(string(fitmentFile(t, "part-codes")), "\n")
 	codes := []byte(strings.TrimSuffix(head, "}") + `,"server_only":true}` + "\n" + rest)
 	if _, err := l.Load([]Picked{
@@ -1112,12 +1107,5 @@ func TestLibraryServerOnlyCatalog(t *testing.T) {
 	}
 	if _, err := l.List(contract.ListRequest{Of: "parts-catalog"}); err == nil || !strings.Contains(err.Error(), "server-only") {
 		t.Errorf("listing the browser's server-only catalog: %v", err)
-	}
-	h := NewInBrowser(l, BrowserConfig{Info: l.Info()}, log.New(io.Discard, "", 0))
-	if status, _, body := response(t, h, "GET", "/?from.fitment.number=", nil); status != 200 || !strings.Contains(body, `name="part.find"`) {
-		t.Errorf("part mode over a server-only catalog: %d, no search\n%s", status, body)
-	}
-	if s := fitSection(t, h, "/?from.vin=1HGCM82633A004352"); !strings.Contains(s, "parts-catalog has no") || strings.Contains(s, "/ui/vocabularies/parts-catalog") {
-		t.Errorf("the fit card of a vehicle the server-only catalog lacks:\n%s", s)
 	}
 }

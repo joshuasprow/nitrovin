@@ -8,23 +8,28 @@ import (
 	"html"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // hrefOf is the URL of the link whose text is text in body, unescaped; ""
 // for none.
 func hrefOf(body, text string) string {
-	m := regexp.MustCompile(`href="([^"]*)"[^>]*>` + regexp.QuoteMeta(text) + `<`).FindStringSubmatch(body)
+	m := regexp.MustCompile(`href="([^"]*)"[^>]*>(?:<span[^>]*></span>)?` + regexp.QuoteMeta(text) + `<`).FindStringSubmatch(body)
 	if m == nil {
 		return ""
 	}
@@ -65,12 +70,13 @@ func get(t *testing.T, h http.Handler, target string) string {
 	return body
 }
 
-// TestLanding (#430, ADR 0031): with the seed loaded, / opens on the Demo
-// Yard: one part read lane by lane, a card a profile whose figures are the
-// acceptance's own over the whole yard, and its vehicles. Its request is
-// the inventory's, and the worker's config sends the landing to the
-// server. A query that asks the plate anything, and a server with no
-// profile, get the plate.
+// TestLanding (#430, #456, ADR 0031): with the seed loaded, / opens on the
+// Demo Yard: one part read lane by lane, a card a profile whose figures
+// are the acceptance's own over the whole yard, and its vehicles. Its
+// request is the inventory's, and the worker's config sends the landing
+// to the server. A link to the plate that is gone moves to the landing
+// for good, its VIN in the yard lane; a server with no inventory and no
+// profile opens on how to add one, and tells its worker so.
 func TestLanding(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
@@ -83,18 +89,23 @@ func TestLanding(t *testing.T) {
 		"<title>One inventory, every partner&#39;s language · nitrovin</title>",
 		`<section class="lanes" id="part" aria-labelledby="part-h">`,
 		`<form class="chain" method="get" action="/#part" data-lanes`,
-		`<section class="ready" aria-labelledby="ready-h">`,
+		`<section class="ready" id="ready" aria-labelledby="ready-h">`,
 		`<section class="vehicles" id="vehicles" aria-labelledby="veh-h">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
-		`<li><a href="/?demo=demo-yard" aria-current="page">The Demo Yard <small>invented, 2,000 parts</small></a></li>`,
-		`<li><a href="/?from.vin=">Decode a VIN</a></li>`,
+		`<li><a href="/?demo=demo-yard" aria-current="page"><svg class="check"`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it, and every partner here, is invented</span></span></li>`,
+		`<li><a href="/#files">Your own files</a></li>`,
+		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
+		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the landing lacks %s", want)
 		}
 	}
-	if strings.Contains(body, `id="vin-form"`) {
-		t.Error("the landing draws the plate")
+	for _, gone := range []string{`"/?from.vin`, "/ui/inventory", "/ui/vocabularies", "vin-form", "plate"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the landing names %s, of the pages that are gone", gone)
+		}
 	}
 
 	// Each partner's card says the acceptance's own counts.
@@ -108,10 +119,11 @@ func TestLanding(t *testing.T) {
 	for i, p := range want.Profiles {
 		for _, s := range []string{
 			`<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`,
-			`<p class="big"><span class="n">` + count(p.Parts.Accepted) + `</span> <span class="unit">ready to send</span></p>` + "\n" + `<p class="of">of ` + count(p.Parts.Total) + ` parts</p>`,
-			`<li><span class="sw b-held" aria-hidden="true"></span>` + count(p.Parts.Dropped) + ` after a fix</li>`,
-			`<summary>What would make ` + count(p.Parts.Dropped) + ` more ready</summary>`,
-			`<p class="money">` + wholeMoney(p.Dollars.Accepted) + ` of ` + wholeMoney(p.Dollars.Total) + ` list price is ready</p>`,
+			`<span class="n">` + count(p.Parts.Accepted) + `</span> <span class="of">/ ` + count(p.Parts.Total) + `</span></span><span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`,
+			`<li><span class="dot dropped" aria-hidden="true"></span>` + count(p.Parts.Dropped) + ` after a fix</li>`,
+			`<summary>What holds the rest back</summary>`,
+			`<p class="money">` + wholeMoney(p.Dollars.Accepted) + ` ready</p>`,
+			`<span class="list-price">` + wholeMoney(p.Dollars.Total) + `</span> at list price`,
 		} {
 			if !strings.Contains(body, s) {
 				t.Errorf("%s's card lacks %s", p.Name, s)
@@ -146,25 +158,81 @@ func TestLanding(t *testing.T) {
 		t.Error("/sw.js does not say the server opens / on its own inventory")
 	}
 
-	// The plate, asked for, is the plate.
-	for _, target := range []string{"/?from.vin=", "/?from.vin=1FTEW1EG7FFA12345"} {
-		if body := get(t, h, target); strings.Contains(body, `class="lanes"`) || !strings.Contains(body, `<form id="vin-form" class="plate-form"`) {
-			t.Errorf("GET %s: not the plate", target)
+	// A link to the plate, or to a page before the landing, moves to it
+	// for good, with the VIN it named in the yard lane and nothing else.
+	for target, want := range map[string]string{
+		"/?from.vin=":                              "/",
+		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/?from.fitment.number=X&surprise":         "/?f.interchange=X#lane0-interchange",
+		"/?from.fitment.number=&surprise":          "/",
+		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
+		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#lane0-vin",
+		"/vocab":                       "/",
+		"/ui/inventory?demo=demo-yard": "/?demo=demo-yard",
+		"/ui/inventory?source=demo-shelf&vehicle=demo-yard-vehicles&part_code=demo-yard-codes": "/?part_code=demo-yard-codes&source=demo-shelf&vehicle_vocabulary=demo-yard-vehicles",
+		"/ui/inventory?file=my+yard.csv": "/?file=my+yard.csv",
+		"/ui/inventory":                  "/#files",
+		"/ui/vocabularies":               "/#files",
+		"/ui/files":                      "/#files",
+	} {
+		status, hdr, _ := response(t, h, "GET", target, nil)
+		if status != http.StatusMovedPermanently || hdr.Get("Location") != want {
+			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
-	if body := get(t, h, "/?from.fitment.number="); strings.Contains(body, `class="lanes"`) {
-		t.Error("part-number mode draws the landing")
+	// A key the landing does not read, a tracker's or a newer release's,
+	// is dropped for now only (302): the landing's own keys stay.
+	for target, want := range map[string]string{
+		"/?source=demo-shelf&utm_source=x": "/?source=demo-shelf",
+		"/?fbclid=1&demo=demo-yard&row=3":  "/?demo=demo-yard&row=3",
+		"/?surprise":                       "/",
+	} {
+		status, hdr, _ := response(t, h, "GET", target, nil)
+		if status != http.StatusFound || hdr.Get("Location") != want {
+			t.Errorf("GET %s: %d to %q; want 302 to %q", target, status, hdr.Get("Location"), want)
+		}
+	}
+	// The fragment names the field the link came for, which the page
+	// rings.
+	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `<input id="lane0-vin" name="f.vin" value="1FTEW1EG7FFA12345"`) {
+		t.Error("a VIN moved to the yard lane is not in its field, #lane0-vin")
+	}
+	// The forms and a download of the pages that are gone, and a
+	// vocabulary's entries, are gone, whatever the method; the page says
+	// so in plain words, its status shown, and links Your own files, or,
+	// for a list, the landing.
+	for m, link := range map[string]string{"POST /ui/inventory/map": "/#files", "POST /ui/inventory/remove": "/#files", "POST /ui/files/remove": "/#files", "GET /ui/files/catalog": "/#files", "GET /ui/vocabularies/demo-yard-codes": "/"} {
+		method, target, _ := strings.Cut(m, " ")
+		status, _, body := response(t, h, method, target, nil)
+		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="`+link+`">`) || !strings.Contains(body, `<p class="status"><span class="code-badge">410 Gone</span></p>`) || strings.Contains(body, "<h1>Gone</h1>") {
+			t.Errorf("%s: %d; want 410, said in words, with a link to %s\n%.600s", m, status, link, body)
+		}
 	}
 
-	// A server with no profile opens on the plate, and tells its worker so.
+	// Any other error's heading is in plain words too, its status the
+	// badge.
+	if status, _, body := response(t, h, "GET", "/ui/nope", nil); status != http.StatusNotFound || !strings.Contains(body, `<span class="code-badge">404 Not Found</span>`) || !strings.Contains(body, "<h1>There is nothing here</h1>") {
+		t.Errorf("an unknown page: %d\n%.600s", status, body)
+	}
+
+	// A server with no inventory and no profile opens on how to add one,
+	// and tells its worker so.
 	bare, err := nitrovin.NewTranslator(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { bare.Close() })
 	plain := New(served{bare}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-	if body := get(t, plain, "/"); strings.Contains(body, `class="lanes"`) || !strings.Contains(body, `id="vin-form"`) {
-		t.Error("with no profile, / is not the plate")
+	body = get(t, plain, "/")
+	for _, want := range []string{"<title>No inventory yet · nitrovin</title>", "No inventory to read yet", "Start the server with&#8230;", "<code>nitrovin serve --seed</code>", "<code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code>", `id="files"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("with no inventory, / lacks %s", want)
+		}
+	}
+	if strings.Contains(body, `class="lanes"`) {
+		t.Error("with no inventory, / draws lanes")
 	}
 	if sw := get(t, plain, "/sw.js"); strings.Contains(sw, `"landing"`) {
 		t.Error("with no profile, /sw.js says the server opens / on an inventory")
@@ -189,24 +257,24 @@ func TestLandingLanes(t *testing.T) {
 	// Read lane by lane it is ready for the first two; the ACES-shaped
 	// receiver sends it without its grade, which the marketplace, reading
 	// that lane, then needs.
-	ok := `<p class="state ok"><span class="dot" aria-hidden="true"></span>Ready to send</p>`
+	ok := `<p class="state ok"><span class="dot" aria-hidden="true"></span>Ready</p>`
 	if !strings.Contains(laneOf(body, "demo-interchange"), ok) || !strings.Contains(laneOf(body, "demo-aces-shaped"), ok) {
 		t.Error("the part opened is not ready to send in the first two lanes")
 	}
 	if l := laneOf(body, "demo-aces-shaped"); !strings.Contains(l, `<p class="without">Sent without: Grade</p>`) {
 		t.Error("the ACES-shaped lane does not say it sends no grade")
 	}
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Ready after a fix</p>`) || !strings.Contains(l, `<li>Grade</li>`) {
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Ready after a fix</p>`) || !strings.Contains(l, `<p class="need">Grade</p>`) {
 		t.Errorf("the marketplace, after a lane that drops the grade\n%s", l)
 	}
-	for _, text := range []string{"Show another part", "Show a part that needs a fix", "Show a part that needs its trim or engine"} {
+	for _, text := range []string{"Another part", "One that needs a fix", "One that needs its trim or engine"} {
 		if hrefOf(body, text) == "" {
 			t.Errorf("no %s", text)
 		}
 	}
 
 	// A move: a redirect to the moved chain, announced.
-	chain := hrefOf(body, "Show another part")
+	chain := hrefOf(body, "Another part")
 	u, err := url.Parse(chain)
 	if err != nil {
 		t.Fatal(err)
@@ -234,8 +302,10 @@ func TestLandingLanes(t *testing.T) {
 	if got := laneOrderOf(moved); !slices.Equal(cards, got[1:]) {
 		t.Errorf("the cards %q; want the lanes' order %q", cards, got[1:])
 	}
-	if !strings.Contains(laneOf(moved, "demo-aces-shaped"), ` · invented</p>`) {
-		t.Error("the ACES-shaped lane does not say it is invented")
+	// Every partner here is invented, which the intro says once: no
+	// lane or card says it again.
+	if strings.Contains(moved, ` · invented</p>`) {
+		t.Error("a lane or a card says its partner is invented, which the intro says")
 	}
 	// A fix's example parts open in the moved order (#432).
 	egs := regexp.MustCompile(`<p class="eg">See one: <a href="([^"]+)"`).FindAllStringSubmatch(moved, -1)
@@ -277,7 +347,7 @@ func TestLandingLanes(t *testing.T) {
 	order := "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
 	base := "/?demo=demo-yard&lanes=" + order
 	long := laneOf(get(t, h, base), "demo-interchange")
-	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the (\d+) interchange numbers</label>`).FindStringSubmatch(long)
+	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)role="status">Showing all (\d+)</p>`).FindStringSubmatch(long)
 	if m == nil {
 		t.Fatalf("the marketplace's category reads as several interchange numbers, with no filter\n%.2000s", long)
 	}
@@ -303,15 +373,17 @@ func TestLandingLanes(t *testing.T) {
 	}
 
 	// The part that needs its trim or engine.
-	decode := get(t, h, hrefOf(body, "Show a part that needs its trim or engine"))
+	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	aces := laneOf(decode, "demo-aces-shaped")
 	if !regexp.MustCompile(`<li class="lane st-decode" id="lane\d" data-lane="demo-aces-shaped"`).MatchString(decode) {
 		t.Error("the ACES-shaped lane of a part with no VIN is not drawn as needing its trim or engine")
 	}
 	for _, want := range []string{
 		`<p class="state decode"><span class="dot" aria-hidden="true"></span>Needs trim or engine</p>`,
-		`<li class="need-decode">`,
-		`One of 2 base vehicle ids: pick one`,
+		// The rule that waits on the decode leads with no field: the
+		// state says it.
+		`<li class="rule"><p class="fix-do">`,
+		`<span class="vh">One of</span> 2 base vehicle ids<span class="vh">: pick one</span>`,
 	} {
 		if !strings.Contains(aces, want) {
 			t.Errorf("the ACES-shaped lane of a part with no VIN lacks %s\n%s", want, aces)
@@ -359,24 +431,144 @@ func TestLandingLanes(t *testing.T) {
 	}
 }
 
-// TestLandingSource (#430): a stock source's landing is the lanes alone,
-// scored on no visit: a source may be a live connector. Its counts are
-// on its inventory page, one press away, and it opens on no row.
+// TestLandingSource (#430, #456): a stock source's landing is the lanes
+// alone on a visit, scored on none: a source may be a live connector. A
+// HEAD, and the lanes section, score nothing whatever they ask. Its Score
+// it, a GET form, scores it whole once and says how long that took and
+// when: a card a profile, the acceptance's own over the source, and a
+// card a vehicle, whose request is served short (stockRequestPath), never
+// inline; search engines are asked to keep none of it. The score is kept:
+// the page's plain links (a part, a make, a page of vehicles) read it,
+// never the source, and none carries the score on. Its parts open in the
+// lanes by their fields, never by a row.
 func TestLandingSource(t *testing.T) {
 	d := embedded(t)
-	h, _ := seedServer(t, d, true)
+	h, tr := seedServer(t, d, true)
+	ticks := []time.Time{time.Date(2026, 12, 17, 14, 2, 0, 0, time.UTC), time.Date(2026, 12, 17, 14, 2, 1, 200_000_000, time.UTC)}
+	h.clock = func() time.Time {
+		now := ticks[0]
+		if len(ticks) > 1 {
+			ticks = ticks[1:]
+		}
+		return now
+	}
 	body := get(t, h, "/?source=demo-yard-stock")
 	if got := laneOrderOf(body); len(got) != 4 || got[0] != "yard" {
 		t.Fatalf("the source's lanes: %q", got)
 	}
-	if strings.Contains(body, `<section class="ready" aria-labelledby="ready-h">`+"\n"+`<div class="sec-head">`+"\n"+`<h2 id="ready-h">Ready to send, partner by partner</h2>`+"\n"+`<p>All `) || strings.Contains(body, `class="card"`) {
-		t.Error("a stock source's landing draws counts")
+	if strings.Contains(body, `class="card"`) || strings.Contains(body, `class="vcard"`) {
+		t.Error("a stock source's landing draws counts on a plain visit")
 	}
-	if !strings.Contains(body, `<a href="/ui/inventory?source=demo-yard-stock">Score every part of stock source demo-yard-stock</a>`) {
-		t.Error("a stock source's landing does not link its counts")
+	// Each partner's card holds its place, not scored yet.
+	if n := strings.Count(body, `<article class="card unscored"`); n != 3 || !strings.Contains(body, `<svg class="bar" role="img" aria-label="Not scored yet"`) {
+		t.Errorf("a stock source's landing draws %d placeholder cards; want 3, each not scored yet", n)
+	}
+	// With no part typed, the lanes wait for one: no rule holds back a
+	// part that is not there.
+	for _, lane := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
+		if l := laneOf(body, lane); !strings.Contains(l, `<p class="state maybe"><span class="dot" aria-hidden="true"></span>Waiting for a part</p>`) || strings.Contains(l, `<ul class="rules"`) {
+			t.Errorf("%s, no part typed: not waiting for a part\n%s", lane, l)
+		}
+	}
+	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`) ||
+		!strings.Contains(body, `<select id="vocab-vehicle" name="vehicle_vocabulary">`) || !strings.Contains(body, `<button type="submit" class="go" aria-describedby="score-why">Score it</button>`) {
+		t.Errorf("a stock source's landing offers no Score it with its vocabulary choice:\n%s", body)
+	}
+	// Score it keeps the lanes as they stand: their order and the part
+	// typed.
+	if b := get(t, h, "/?source=demo-yard-stock&lanes=demo-interchange,yard&f.stock_number=DEMO-Y-01"); !strings.Contains(b, `<input type="hidden" name="f.stock_number" value="DEMO-Y-01">`) || !strings.Contains(b, `<input type="hidden" name="lanes" value="demo-interchange,yard">`) {
+		t.Error("Score it drops the lanes' order or the part typed")
 	}
 	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
 		t.Errorf("a stock source's row: %d; want 400", status)
+	}
+	kept := url.Values{"source": {"demo-yard-stock"}}.Encode()
+	for _, m := range []string{"HEAD /?source=demo-yard-stock&score=1", "GET " + lanesPath + "?source=demo-yard-stock&score=1"} {
+		method, target, _ := strings.Cut(m, " ")
+		if status, _, _ := response(t, h, method, target, nil); status != http.StatusOK || h.kept.get(kept) != nil {
+			t.Errorf("%s: %d, and it scored the source; want 200 and no score", m, status)
+		}
+	}
+
+	status, hdr, body := response(t, h, "GET", "/?source=demo-yard-stock&score=1", nil)
+	if status != http.StatusOK || hdr.Get("X-Robots-Tag") != "noindex, nofollow" {
+		t.Errorf("the scored source: %d, X-Robots-Tag %q; want 200 and noindex, nofollow", status, hdr.Get("X-Robots-Tag"))
+	}
+	want, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{"demo-yard-stock"}, Limit: contract.Value(int32(0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago data-age-ms="0"><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time><span class="stale-t" hidden>, may have changed</span></span> · 1.2 s</p>`
+	if !strings.Contains(body, took) {
+		t.Errorf("the scored source does not say how long it took:\n%s", body)
+	}
+	for _, m := range regexp.MustCompile(`<a href="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		if u, err := url.Parse(html.UnescapeString(m[1])); err == nil && u.Query().Has(scoreParam) {
+			t.Errorf("a link carries the score on: %s", m[1])
+		}
+	}
+	// A card's figure is its own vehicle's request, which it links and
+	// whose commands it holds: they fetch that request, the vehicle's
+	// rows through the source's vocabularies, never the whole source's.
+	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
+	fetched := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(body), -1)
+	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(fetched) != 2*len(bodies) {
+		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d commands fetch them; want served, never inline, two commands each", len(bodies), strings.Contains(body, `with this body:`), len(fetched))
+	} else {
+		target := html.UnescapeString(bodies[0][1])
+		if got := strings.TrimPrefix(strings.Trim(fetched[0][1], "'"), "http://example.com"); got != target {
+			t.Errorf("a card's commands fetch %s; want its own request, %s", got, target)
+		}
+		var req struct{ Rows []map[string]any }
+		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
+			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
+		}
+	}
+	for i, p := range want.Profiles {
+		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
+			t.Errorf("no card for %s", p.Name)
+		}
+		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`; !strings.Contains(body, s) {
+			t.Errorf("%s's card lacks %s", p.Name, s)
+		}
+	}
+	if n := strings.Count(body, `<li class="vcard">`); n == 0 {
+		t.Error("the scored source draws no vehicle")
+	}
+	for _, m := range regexp.MustCompile(`<h3><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
+		u, err := url.Parse(html.UnescapeString(m[1]))
+		if err != nil || u.Query().Get("source") != "demo-yard-stock" || u.Query().Get("f.vin") == "" || u.Query().Get("f.stock_number") == "" || u.Query().Has("score") || u.Query().Has("row") {
+			t.Errorf("a vehicle card opens %s; want its first part in the lanes by its fields, unscored", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`<p class="eg">See one: <a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
+		u, err := url.Parse(html.UnescapeString(m[1]))
+		if err != nil || u.Query().Has("row") || u.Query().Has("score") || !hasFields(u.Query()) {
+			t.Errorf("an example part opens %s; want it by its fields, unscored", m[1])
+		}
+		// The part opens in the lanes, the score kept, reading nothing
+		// of the source.
+		if page := get(t, h, html.UnescapeString(m[1])); !strings.Contains(page, took) || !strings.Contains(page, `class="lanes"`) {
+			t.Errorf("%s: not the lanes over the score kept", m[1])
+		}
+		break
+	}
+	// So does a make of the vehicles.
+	if m := regexp.MustCompile(`<option value="([^"]+)">[^<]+ \(\d+\)</option>`).FindStringSubmatch(body); m == nil {
+		t.Error("the scored source draws no make")
+	} else {
+		target := "/?" + (url.Values{"source": {"demo-yard-stock"}, "make": {m[1]}}).Encode() + "#vehicles"
+		if page := get(t, h, target); !strings.Contains(page, took) || !strings.Contains(page, `<li class="vcard">`) {
+			t.Errorf("%s: not the vehicles of the score kept", target)
+		}
+	}
+	if form := body[strings.Index(body, `<form class="chain"`):]; strings.Contains(form[:strings.Index(form, "</form>")], `name="score"`) {
+		t.Error("the lanes' form carries the score on")
+	}
+	// Ten minutes on, the score kept says the source may have changed.
+	h.clock = func() time.Time { return time.Date(2026, 12, 17, 14, 13, 30, 0, time.UTC) }
+	if page := get(t, h, "/?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago</span>`) || !strings.Contains(page, `<span class="stale-t">, may have changed</span>`) {
+		t.Error("a score 11 minutes old does not say the source may have changed")
 	}
 }
 
@@ -428,7 +620,7 @@ func TestLandingVehicles(t *testing.T) {
 	if n := strings.Count(page, `<th scope="row" class="c-part">`); n != len(req.Rows) {
 		t.Errorf("%s: %d parts drawn; want %d", href, n, len(req.Rows))
 	}
-	if !strings.Contains(page, `<a class="go-link" href="/?from.vin=`+vin+`">Its full decode</a>`) {
+	if !strings.Contains(page, `<a class="go-link" href="/v1/decode/`+vin+`">Its full decode (JSON)</a>`) {
 		t.Errorf("%s: no link to its decode", href)
 	}
 
@@ -450,12 +642,43 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("a vehicle the yard does not hold: %d; want 404", status)
 	}
 
-	// A make's vehicles are that make's.
-	mk := regexp.MustCompile(`<li><a href="(/\?make=[^"]+)">([^<]+) <span class="count">(\d+)</span></a></li>`).FindStringSubmatch(body)
+	// Each card's rows stand in the lanes' order, each numbered as its
+	// lane is.
+	rows := regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">(\d)</span>`).FindAllStringSubmatch(body, 3)
+	if len(rows) != 3 || rows[0][1] != "demo-interchange" || rows[0][2] != "2" || rows[1][1] != "demo-aces-shaped" || rows[1][2] != "3" || rows[2][2] != "4" {
+		t.Errorf("a card's rows: %q; want the lanes' order, numbered 2 to 4", rows)
+	}
+	moved := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped")
+	if m := regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">2</span>`).FindStringSubmatch(moved); m == nil || m[1] != "demo-ymm-marketplace" {
+		t.Errorf("after a move, a card's first row: %q; want the marketplace's, lane 2", m)
+	}
+
+	// A part ready for every partner is one cell, which opens to each
+	// partner's name for it and its request; every other cell links to
+	// its fix's number in the list below.
+	all := strings.Count(page, `<td class="cell accepted all" colspan="3"><details class="names"><summary>`)
+	if n := strings.Count(page, `<span class="vh">: `+strings.Join([]string{a.Profiles[0].Name, a.Profiles[1].Name, a.Profiles[2].Name}, ", ")+`</span></summary>`); all == 0 || n != all {
+		t.Errorf("%s: %d parts ready for all, %d naming their partners", href, all, n)
+	}
+	for _, p := range a.Profiles {
+		if n := strings.Count(page, `<li><span class="pname">`+p.Name+`</span> <button type="button" class="verdict" popovertarget="`); n != all {
+			t.Errorf("%s: %d parts ready for all say %s's name for them; want %d", href, n, p.Name, all)
+		}
+	}
+	for _, m := range regexp.MustCompile(`<a class="fixref" href="#(fix-\d+)">`).FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(page, `<li class="vfix" id="`+m[1]+`">`) {
+			t.Errorf("%s: a cell links to %s, which is no fix on the page", href, m[1])
+		}
+	}
+
+	// A make's vehicles are that make's: the form's make select counts
+	// them.
+	mk := regexp.MustCompile(`<option value="([^"]+)">([^<]+) \((\d+)\)</option>`).FindStringSubmatch(body)
 	if mk == nil {
 		t.Fatal("no make to filter by")
 	}
-	only := get(t, h, html.UnescapeString(mk[1]))
+	mk[1] = "/?make=" + url.QueryEscape(mk[1]) + "#vehicles"
+	only := get(t, h, mk[1])
 	if !strings.Contains(only, mk[2]+` vehicles <span class="count">`+mk[3]+`</span>`) {
 		t.Errorf("%s: not %s's %s vehicles", mk[1], mk[2], mk[3])
 	}
@@ -493,15 +716,18 @@ func TestLandingReasons(t *testing.T) {
 	body := get(t, h, "/")
 	// The marketplace, reading a lane that drops the grade, needs it.
 	grade := fixOf("demo-ymm-marketplace", "grade")
-	rule := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
-	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, rule) {
-		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", rule, l)
+	// The lane leads the rule with the field it needs; the card says the
+	// field after the reason.
+	lane := `<p class="need">Grade</p><p class="fix-do">` + html.EscapeString(grade.Fix) + `</p><p class="fix-meta"><span class="code">` + grade.Reason + `</span></p>`
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, lane) {
+		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", lane, l)
 	}
-	if !strings.Contains(body, rule) || strings.Count(body, rule) < 2 {
-		t.Errorf("the card and the lane do not say the grade's fix alike: %d times", strings.Count(body, rule))
+	card := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
+	if !strings.Contains(body, card) {
+		t.Errorf("the card does not say the grade's fix as the lane does: want %s", card)
 	}
 	// The part that needs its trim or engine says why it is undecided.
-	decode := get(t, h, hrefOf(body, "Show a part that needs its trim or engine"))
+	decode := get(t, h, hrefOf(body, "One that needs its trim or engine"))
 	why := whyText(contract.UndecidedNoDecode, "vehicle")
 	if l := laneOf(decode, "demo-aces-shaped"); !strings.Contains(l, " · "+html.EscapeString(why)+"</p>") {
 		t.Errorf("the ACES-shaped lane does not say why it cannot judge the part (%q)\n%s", why, l)
@@ -519,7 +745,7 @@ func TestLandingUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.landingScore(context.Background(), input, 0)
+	s, err := h.landingScore(httptest.NewRequest("GET", "/", nil), input, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,14 +857,14 @@ func TestLibraryLanding(t *testing.T) {
 	}
 	mine := get(t, h, "/?file=my-yard.csv")
 	demo := get(t, server, "/?demo=demo-yard")
-	figures := regexp.MustCompile(`<p class="big"><span class="n">[0-9,]+</span>`)
+	figures := regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`)
 	if got, want := figures.FindAllString(mine, -1), figures.FindAllString(demo, -1); len(got) != 3 || !slices.Equal(got, want) {
 		t.Errorf("the browser's figures %q; want the server's %q", got, want)
 	}
 	if got := laneOrderOf(mine); len(got) != 4 || got[0] != "yard" {
 		t.Errorf("the file's lanes: %q", got)
 	}
-	if !strings.Contains(mine, `<strong>my-yard.csv</strong>`) {
+	if !strings.Contains(mine, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`) {
 		t.Error("the landing does not name the file")
 	}
 	// Nothing on it sends the file, or its name, to the server.
@@ -648,9 +874,145 @@ func TestLibraryLanding(t *testing.T) {
 	// A bare / in the browser opens on the visitor's file, with the
 	// server's Demo Yard a press away.
 	home := get(t, h, "/")
-	for _, want := range []string{`<strong>my-yard.csv</strong>`, `<a href="/?demo=demo-yard">The Demo Yard <small>invented</small></a>`, `<a href="/?file=my-yard.csv" aria-current="page">my-yard.csv`} {
+	for _, want := range []string{`<a href="/?demo=demo-yard">The Demo Yard</a>`, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the browser's / lacks %s", want)
 		}
+	}
+}
+
+// TestWorkerLandingKeys: the worker routes the landing by the query keys
+// it reads (worker.js's LANDING_KEYS and LANDING_PREFIXES), which are
+// the landing's own (landingKeys, landingPrefixes).
+func TestWorkerLandingKeys(t *testing.T) {
+	js, err := os.ReadFile("static/worker.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := func(name string) []string {
+		m := regexp.MustCompile(`(?m)^const ` + name + ` = \[([^\]]*)\];`).FindSubmatch(js)
+		if m == nil {
+			t.Fatalf("worker.js has no %s", name)
+		}
+		var out []string
+		for _, q := range regexp.MustCompile(`'([^']*)'`).FindAllSubmatch(m[1], -1) {
+			out = append(out, string(q[1]))
+		}
+		slices.Sort(out)
+		return out
+	}
+	for name, want := range map[string][]string{"LANDING_KEYS": landingKeys, "LANDING_PREFIXES": landingPrefixes} {
+		want = slices.Sorted(slices.Values(want))
+		if got := list(name); !slices.Equal(got, want) {
+			t.Errorf("worker.js's %s %q; want the landing's %q", name, got, want)
+		}
+	}
+}
+
+// TestLandingSourceChoice (#456): a link to a stock source alone opens on
+// the vocabulary choice its rows say, so Score it scores what the link
+// naming that choice scores; its selects show the choice.
+func TestLandingSourceChoice(t *testing.T) {
+	d := embedded(t)
+	h0, _ := seedServer(t, d, false)
+	y, err := h0.theYard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Demo Yard's rows with a VIN, as a stock source.
+	var b strings.Builder
+	b.WriteString(`{"format":1,"kind":"stock","name":"yard-own","version":"1","source":"yard","as_of":"2026-12-01"}` + "\n")
+	for i, r := range y.rows {
+		f := maps.Clone(r.Fields)
+		vin, loc := f["vin"], f["location"]
+		if vin == "" || loc == "" {
+			continue
+		}
+		delete(f, "vin")
+		delete(f, "location")
+		line, err := json.Marshal(map[string]any{"id": "R" + strconv.Itoa(i), "vin": vin, "location": loc, "fields": f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	path := filepath.Join(t.TempDir(), "yard-own.jsonl")
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	own, err := vocab.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, append(seedFiles(t, false), own...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	h := New(served{tr}, log.New(io.Discard, "", 0))
+	cards := func(target string) []string {
+		return regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`).FindAllString(get(t, h, target), -1)
+	}
+	bound := "/?source=yard-own&part_code=" + demoYardVocabularies["part_code"] + "&interchange=" + demoYardVocabularies["interchange"] + "&vehicle_vocabulary=" + demoYardVocabularies["vehicle"] + "&score=1"
+	want := cards(bound)
+	if got := cards("/?source=yard-own&score=1"); len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("the source alone scores %q; want the bound link's %q", got, want)
+	}
+	body := get(t, h, "/?source=yard-own")
+	for _, sel := range []string{`<option value="` + demoYardVocabularies["part_code"] + `" selected>`, `<option value="` + demoYardVocabularies["interchange"] + `" selected>`} {
+		if !strings.Contains(body, sel) {
+			t.Errorf("the choice does not show %s", sel)
+		}
+	}
+}
+
+// TestLandingInventedMixed: a lane and a card say their partner is
+// invented only when invented and real partners mix; the intro then
+// says it of no partner. With every partner invented (the seed), only
+// the intro's pill says it.
+func TestLandingInventedMixed(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	if body := get(t, h, "/"); strings.Contains(body, ` · invented</p>`) || !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
+		t.Error("every partner invented: a lane or a card says so, or the intro does not")
+	}
+
+	// The marketplace made real: its note no longer says demo.
+	dir := t.TempDir()
+	entries, err := os.ReadDir(seedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(seedDir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Name() == "demo-ymm-marketplace.jsonl" {
+			b = regexp.MustCompile(`"note":"demo:[^"]*"`).ReplaceAll(b, []byte(`"note":"a year/make/model marketplace"`))
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open(demoDir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(f *vocab.File) bool { return f.Kind == vocab.KindCatalog || f.Kind == vocab.KindStock })
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	mixed := get(t, New(served{tr}, log.New(io.Discard, "", 0)), "/")
+	for lane, invented := range map[string]bool{"demo-interchange": true, "demo-aces-shaped": true, "demo-ymm-marketplace": false} {
+		if got := strings.Contains(laneOf(mixed, lane), ` · invented</p>`); got != invented {
+			t.Errorf("real and invented partners mixed: %s's lane says invented %v; want %v", lane, got, invented)
+		}
+	}
+	if !strings.Contains(mixed, `<span class="vh">Every value in it is invented</span>`) || strings.Contains(mixed, "every partner here") {
+		t.Error("real and invented partners mixed: the intro says every partner is invented")
 	}
 }

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,14 +18,13 @@ import (
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
-	"github.com/joshuasprow/nitrovin/pkg/stock"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // A Library is the files the browser's Service Worker translates with
 // (ADR 0013): the server's, which it links from their published URLs
 // (FilePath), and the browser's own, kept in IndexedDB (a Disk) and never
-// sent anywhere. It answers the vocabulary pages as the server does, through
+// sent anywhere. It answers the landing as the server does, through
 // the same core (contract.Translator over a vocab.Set) beside the release's
 // spine bundle; a VIN is decoded by the server's /v1/decode. It holds no
 // JavaScript, so its rules are tested where Go runs: cmd/nitrovin-sw gives
@@ -44,14 +42,14 @@ import (
 //
 // The browser may also hold one catalog (ADR 0023), compiled here from
 // its JSON Lines (Compile) and read in place from IndexedDB, linked with
-// the rest and answering fit (Fit). A stored catalog this release cannot
+// the rest, as a profile's acceptance reads it. A stored catalog this release cannot
 // open, or whose spine or vehicle vocabulary is no longer the file it was
 // compiled against, is listed with the reason and "pick the source again
 // to recompile"; it is never compiled again behind the visitor's back.
 //
-// And it may hold stock files (stock.go), which fit lists as the server
-// does: a shelf beside its own catalog, a yard whose VINs the server
-// decodes once, as it loads.
+// It holds no stock file (#456): stock is read on a server, and a
+// visitor's inventory is its CSV export (inventory.go). A stock file
+// stored by an older release is listed with that fault, to be removed.
 type Library struct {
 	info   contract.Info
 	month  *vocab.Bundle
@@ -63,15 +61,6 @@ type Library struct {
 	// nothing else of it. A zero Name when the server has none: one
 	// catalog per nitrovin (ADR 0023), so the browser then compiles none.
 	serverCatalog contract.VocabularyFile
-	// serverStock are the server's stock sources as its worker config
-	// names them, never published: the page's fit asks the server for
-	// their stock while the server holds the catalog (ADR 0019).
-	serverStock []contract.VocabularyFile
-	// serverTypes are whether the server's catalog has a fitment of each
-	// part type asked about, by id, each asked of the server once
-	// (ServerCatalogTypes): the server's catalog does not change while
-	// the worker runs.
-	serverTypes sync.Map
 	// serverOnly are the server's files its headers mark server-only
 	// (#440), as its worker config names them: never fetched, and a file
 	// that needs one does not link here.
@@ -84,17 +73,9 @@ type Library struct {
 	// indexes and reading them.
 	indexRead, indexParse time.Duration
 
-	// fitTook is how long the last Fit took, for FitTook.
-	fitTook atomic.Int64
-
 	// mu serializes changes; state is what the pages answer from.
 	mu    sync.Mutex
 	state atomic.Pointer[shelf]
-
-	// shelfDrift is each shelf's drift, by its blake3, as measured
-	// against a catalog (stockDriftOf), kept in its stored index too.
-	driftMu    sync.Mutex
-	shelfDrift map[string]*stockDrift
 }
 
 // Disk is the browser's IndexedDB, as the worker's script keeps it:
@@ -192,12 +173,10 @@ type StoredFile struct {
 	Holds, StockCatalog string
 }
 
-// shelf is the files at one moment, the set the linked ones make, and
-// the stock sources of its stock files, in the set's order.
+// shelf is the files at one moment, and the set the linked ones make.
 type shelf struct {
 	server, browser []*held
 	set             *vocab.Set
-	stock           []stock.Source
 	// drift is the linked files' drift, measured once, when a page first
 	// shows it: a translation never needs it.
 	driftOnce sync.Once
@@ -206,8 +185,7 @@ type shelf struct {
 
 // held is one file: the server's or the browser's, read (file) or not,
 // and why it is left out (fault). catalog marks the browser's compiled
-// catalog, which IndexedDB keeps apart from the other files. decodes are a
-// yard file's VINs as the server decoded them, kept with its index.
+// catalog, which IndexedDB keeps apart from the other files.
 type held struct {
 	name    string
 	server  bool
@@ -215,7 +193,6 @@ type held struct {
 	rec     Record
 	file    *vocab.File
 	fault   string
-	decodes map[string]*vinDecode
 }
 
 // OpenLibrary opens the browser's files beside the server whose release
@@ -224,8 +201,8 @@ type held struct {
 // index when this release stored one, else parsed again and its index
 // stored; the stored catalog is opened in place (vocab.OpenCompiled). The
 // server's catalog and stock, which info lists too, are not read: the
-// catalog only stops the browser compiling one, and the page's fit asks
-// the server for both. The error is a Library that cannot answer at
+// catalog only stops the browser compiling one, and the server scores
+// its own stock. The error is a Library that cannot answer at
 // all: no spine bundle, or a stored list it cannot read.
 func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error) {
 	var timings []string
@@ -249,7 +226,7 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 	if month.Name() != info.DataMonth {
 		return nil, fmt.Errorf("the spine bundle is of data month %s, the release's %s", month.Name(), info.DataMonth)
 	}
-	l := &Library{info: info, month: month, disk: disk, remote: remote, now: time.Now, shelfDrift: map[string]*stockDrift{}}
+	l := &Library{info: info, month: month, disk: disk, remote: remote, now: time.Now}
 	s := &shelf{}
 	for _, v := range info.Vocabularies {
 		switch v.Kind {
@@ -257,7 +234,7 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 			l.serverCatalog = v
 			continue
 		case string(vocab.KindStock):
-			l.serverStock = append(l.serverStock, v)
+			// The server's to score: never published.
 			continue
 		}
 		if v.ServerOnly {
@@ -265,7 +242,7 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 			continue
 		}
 		h := &held{name: v.Name, server: true}
-		h.file, _, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
+		h.file, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
 			status, body, err := remote.Get(FilePath(info, v))
 			if err == nil && status != http.StatusOK {
 				err = fmt.Errorf("HTTP %d from %s", status, FilePath(info, v))
@@ -284,16 +261,14 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 	}
 	for _, rec := range records {
 		h := &held{name: rec.Name, rec: rec}
-		var kept stockStored
-		h.file, kept, err = l.read(rec.Blake3, browserPath(rec.FileName, rec.Name), func() ([]byte, error) { return disk.Text(rec.Blake3) })
-		h.decodes = kept.Decodes
-		if kept.Drift != nil {
-			l.shelfDrift[rec.Blake3] = kept.Drift
-		}
-		if err != nil {
+		h.file, err = l.read(rec.Blake3, browserPath(rec.FileName, rec.Name), func() ([]byte, error) { return disk.Text(rec.Blake3) })
+		switch {
+		case err != nil:
 			h.fault = err.Error()
-		} else if h.file.Name != rec.Name {
+		case h.file.Name != rec.Name:
 			h.file, h.fault = nil, fmt.Sprintf("its header names it %q now", h.file.Name)
+		case h.file.Kind == vocab.KindStock:
+			h.file, h.fault = nil, "a stock file no longer loads in this browser: stock is read on a server, and your inventory is its CSV export. Remove it."
 		}
 		s.browser = append(s.browser, h)
 	}
@@ -305,10 +280,10 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 	}
 	if ok {
 		h := openCatalog(rec, r)
-		// A server that gained a catalog since answers fit: one catalog
-		// per nitrovin, and one answer to one link (ADR 0023).
+		// A server that gained a catalog since holds the one: one
+		// catalog per nitrovin, and one answer to one link (ADR 0023).
 		if l.serverCatalog.Name != "" {
-			h.file, h.fault = nil, fmt.Sprintf("this server has a catalog now, %s; one catalog per nitrovin, so fit answers from the server's. Remove this browser's.", l.serverCatalog.Name)
+			h.file, h.fault = nil, fmt.Sprintf("this server has a catalog now, %s; one catalog per nitrovin, so the server's is the one. Remove this browser's.", l.serverCatalog.Name)
 		}
 		s.browser = append(s.browser, h)
 		slices.SortFunc(s.browser, func(a, b *held) int { return strings.Compare(a.name, b.name) })
@@ -350,46 +325,37 @@ func browserPath(fileName, name string) string {
 // none, so its text is read at every open). A yard whose
 // VINs cannot be decoded now (the server is out of reach) is an error,
 // its index not stored, so the next open tries again.
-func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab.File, stockStored, error) {
+func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab.File, error) {
 	t0 := time.Now()
 	idx, err := l.disk.Index(blake3)
 	t1 := time.Now()
 	l.indexRead += t1.Sub(t0)
 	if err == nil && idx != nil {
-		f, kept, err := readStoredIndex(idx)
+		f, err := vocab.ReadIndex(idx)
 		l.indexParse += time.Since(t1)
 		if err == nil && hex.EncodeToString(f.Hash[:]) == blake3 && f.Path == path {
-			return f, kept, nil
+			return f, nil
 		}
 	}
 	data, err := text()
 	if err != nil {
-		return nil, stockStored{}, err
+		return nil, err
 	}
 	f, err := vocab.Read(path, bytes.NewReader(data))
 	if err != nil {
-		return nil, stockStored{}, errors.New(faultText(err))
+		return nil, errors.New(faultText(err))
 	}
 	if got := hex.EncodeToString(f.Hash[:]); got != blake3 {
-		return nil, stockStored{}, fmt.Errorf("its bytes changed: blake3 %s, not %s", got, blake3)
+		return nil, fmt.Errorf("its bytes changed: blake3 %s, not %s", got, blake3)
 	}
-	data = nil // the File holds none of it: a collection may take it while the yard decodes
-	decodes, err := l.decodeYard(f, func(string) {})
-	if err != nil {
-		return nil, stockStored{}, err
-	}
-	kept := stockStored{Decodes: decodes}
-	written, err := storedIndex(f, kept)
-	if err != nil {
-		return nil, stockStored{}, err
-	}
-	if written == nil {
-		return f, kept, nil
+	written, err := storedIndex(f)
+	if err != nil || written == nil {
+		return f, err
 	}
 	if err := l.disk.PutIndex(blake3, written); err != nil {
-		return nil, stockStored{}, fmt.Errorf("storing its index: %w", err)
+		return nil, fmt.Errorf("storing its index: %w", err)
 	}
-	return f, kept, nil
+	return f, nil
 }
 
 // faultText is a load's error in words: its first faults, and how many
@@ -491,12 +457,11 @@ func (l *Library) Opened() string { return l.opened }
 // and files, but for the catalog and stock: the browser's catalog, when it
 // holds one that links, and its stock files that link, as /v1/info lists
 // them, each with its drift; never the server's catalog, which the
-// browser does not read (the page's fit asks the server's /v1/fit while
-// it has one, pageFit), nor its stock, which it does not publish.
+// browser does not read, nor its stock, which it does not publish.
 func (l *Library) Info() contract.Info { return l.infoWith(true) }
 
-// LoadInfo is Info without the drift, which the pages but the files'
-// panel never show: the page never waits on measuring it.
+// LoadInfo is Info without the drift, which only the files' panel
+// shows: the landing never waits on measuring it.
 func (l *Library) LoadInfo() contract.Info { return l.infoWith(false) }
 
 // infoWith is Info, its drift measured when drift is set.
@@ -517,8 +482,6 @@ func (l *Library) infoWith(drift bool) contract.Info {
 			if v.Compiled != nil {
 				v.Compiled.DriftMonthDiffers = v.Compiled.DriftMonth != info.DataMonth
 			}
-		case h.file.Kind == vocab.KindStock:
-			v = stockFile(h)
 		default:
 			continue
 		}
@@ -534,75 +497,6 @@ func (l *Library) infoWith(drift bool) contract.Info {
 // its name, its spine, its vehicle vocabulary and its filed-under
 // vocabulary; a zero Name when it has none.
 func (l *Library) ServerCatalog() contract.VocabularyFile { return l.serverCatalog }
-
-// serverTypeAsks is how many part types ServerCatalogTypes asks the
-// server about at once.
-const serverTypeAsks = 8
-
-// ServerCatalogTypes reports, for each part type in ids, whether the
-// server's catalog has a fitment of it: a one-line page of the catalog's
-// lines of the type, asked of the server once per type and at most
-// serverTypeAsks at a time. Known is false when any ask failed; a failed
-// ask is not kept, so a later page asks again. It asks nothing, and
-// knows nothing, while the catalog's spine is server-only (#440): one
-// ask per type would page the spine out; nor while the catalog is
-// (#443), whose lines the server refuses to list.
-func (l *Library) ServerCatalogTypes(ids []string) (has map[string]bool, known bool) {
-	if l.serverCatalog.ServerOnly || slices.ContainsFunc(l.serverOnly, func(v contract.VocabularyFile) bool { return v.Name == l.serverCatalog.Spine }) {
-		return nil, false
-	}
-	var (
-		wg     sync.WaitGroup
-		failed atomic.Bool
-		slots  = make(chan struct{}, serverTypeAsks)
-	)
-	for _, id := range ids {
-		if _, ok := l.serverTypes.Load(id); ok {
-			continue
-		}
-		wg.Add(1)
-		slots <- struct{}{}
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			has, ok := l.askServerType(id)
-			if !ok {
-				failed.Store(true)
-				return
-			}
-			l.serverTypes.Store(id, has)
-		}()
-	}
-	wg.Wait()
-	if failed.Load() {
-		return nil, false
-	}
-	has = make(map[string]bool, len(ids))
-	for _, id := range ids {
-		v, _ := l.serverTypes.Load(id)
-		has[id] = v.(bool)
-	}
-	return has, true
-}
-
-// askServerType asks the server whether its catalog has a fitment of
-// part type id; ok is false when it gave no answer.
-func (l *Library) askServerType(id string) (has, ok bool) {
-	q := url.Values{"where.type": {id}, "limit": {"1"}}
-	status, body, err := l.remote.Get("/v1/vocabularies/" + url.PathEscape(l.serverCatalog.Name) + "/entries?" + q.Encode())
-	if err != nil || status != http.StatusOK {
-		return false, false
-	}
-	var page struct {
-		Entries []json.RawMessage `json:"entries"`
-	}
-	if json.Unmarshal(body, &page) != nil {
-		return false, false
-	}
-	return len(page.Entries) > 0, true
-}
-
-// ServerStock are the server's stock sources, each its name and kind.
-func (l *Library) ServerStock() []contract.VocabularyFile { return l.serverStock }
 
 // ServerOnly are the server's server-only files (#440), each its name,
 // kind and version: the browser holds none of them.
@@ -723,24 +617,12 @@ func (l *Library) list(s *shelf, hs []*held) []StoredFile {
 func (l *Library) drift(s *shelf) []vocab.Finding {
 	s.driftOnce.Do(func() {
 		var files []*vocab.File
-		var stocks []*held
-		var cat *held
 		for _, h := range s.all() {
-			switch {
-			case !h.linked():
-			case h.file.Kind == vocab.KindStock:
-				stocks = append(stocks, h)
-			default:
+			if h.linked() {
 				files = append(files, h.file)
-				if h.catalog {
-					cat = h
-				}
 			}
 		}
 		s.drift = vocab.Drift(l.month, files)
-		for _, h := range stocks {
-			s.drift = append(s.drift, l.stockDriftOf(h, cat)...)
-		}
 	})
 	return s.drift
 }
@@ -755,18 +637,9 @@ func (l *Library) translator(s *shelf) contract.Translator {
 // (a newer server: the worker updates once its pages close), and in words
 // when the server cannot be reached.
 func (l *Library) Translate(req contract.TranslateRequest) (contract.Translation, error) {
-	return l.translate(req, nil)
-}
-
-// translate is Translate, a VIN's decode dec when it is not nil: the one
-// the page decoded already (decodeVIN), which is not asked for again.
-func (l *Library) translate(req contract.TranslateRequest, dec *contract.VINDecode) (contract.Translation, error) {
 	t := l.translator(l.state.Load())
 	var decodeErr error
 	t.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
-		if dec != nil {
-			return *dec, nil
-		}
 		d, _, err := l.decode(vin, year, now)
 		decodeErr = err
 		return d, err
@@ -778,314 +651,16 @@ func (l *Library) translate(req contract.TranslateRequest, dec *contract.VINDeco
 	return tr, err
 }
 
-// Fit answers as /v1/fit does, from the catalog the browser holds (none
-// answers no-catalog), a VIN decoded by the server's /v1/decode as for
-// Translate.
-func (l *Library) Fit(ctx context.Context, req contract.FitRequest) (contract.Fit, error) {
-	return l.fit(ctx, req, nil)
-}
-
-// pageFit is the page's fit (fit.go): Fit over dec, the VIN's decode the
-// page has already, when it is not nil; or, while the server holds the
-// catalog (one catalog per nitrovin, ADR 0023), the server's own
-// /v1/fit, as the browser does not read it, with raw its body.
-func (l *Library) pageFit(ctx context.Context, req contract.FitRequest, dec *contract.VINDecode) (fit contract.Fit, raw []byte, err error) {
-	if l.serverCatalog.Name != "" {
-		return l.serverFit(req)
-	}
-	fit, err = l.fit(ctx, req, dec)
-	return fit, nil, err
-}
-
-// fit is Fit, a VIN's decode dec when it is not nil, which is not asked
-// for again.
-func (l *Library) fit(ctx context.Context, req contract.FitRequest, dec *contract.VINDecode) (contract.Fit, error) {
-	start := time.Now()
-	// A Fit within the clock's resolution (a millisecond, in some
-	// browsers) still counts: at least a nanosecond.
-	defer func() { l.fitTook.Store(int64(max(time.Since(start), time.Nanosecond))) }()
-	f := l.fitter(l.state.Load())
-	var decodeErr error
-	f.Decode = func(vin string, year contract.Null[int32], now time.Time) (contract.VINDecode, error) {
-		if dec != nil {
-			return *dec, nil
-		}
-		d, _, err := l.decode(vin, year, now)
-		decodeErr = err
-		return d, err
-	}
-	fit, err := f.Fit(ctx, req)
-	if err != nil && decodeErr != nil {
-		return fit, decodeErr
-	}
-	return fit, err
-}
-
-// serverFit is req answered by the server's GET /v1/fit, and the body it
-// came in: the page's requests alone, from a VIN, with a part type of the
-// catalog's spine and a page, or from a fitment key, with the vehicle
-// vocabularies to name its vehicles in and a page, each with the stock
-// it asks for; its refusal as the server gave it, and in words when the
-// server cannot be reached.
-func (l *Library) serverFit(req contract.FitRequest) (contract.Fit, []byte, error) {
-	q := url.Values{}
-	what := "the fit of " + req.From.VIN
-	if k := req.From.Fitment; k != nil {
-		q.Set("from.fitment.type", k.Type)
-		q.Set("from.fitment.number", k.Number)
-		if k.Side != "" {
-			q.Set("from.fitment.side", k.Side)
-		}
-		what = "part " + k.Number
-	} else {
-		q.Set("from.vin", req.From.VIN)
-	}
-	if len(req.To) > 0 {
-		q["to"] = req.To
-	}
-	if p := req.Part; p != nil {
-		q.Set("part.spine", p.Spine)
-		q.Set("part.id", p.ID)
-	}
-	if len(req.Stock) > 0 {
-		q["stock"] = req.Stock
-	}
-	if req.Limit != 0 {
-		q.Set("limit", strconv.Itoa(req.Limit))
-	}
-	if req.After != "" {
-		q.Set("after", req.After)
-	}
-	status, body, err := l.remote.Get("/v1/fit?" + q.Encode())
-	if err != nil {
-		return contract.Fit{}, nil, &pageError{Status: http.StatusServiceUnavailable, Message: "Answering " + what +
-			" needs this nitrovin's server, whose catalog it is, and the server could not be reached: this browser may be offline."}
-	}
-	if status != http.StatusOK {
-		var p contract.Problem
-		if json.Unmarshal(body, &p) == nil && p.Status != 0 && p.Type != contract.Internal {
-			return contract.Fit{}, nil, &p
-		}
-		return contract.Fit{}, nil, &pageError{Status: http.StatusBadGateway, Message: fmt.Sprintf("The server answered HTTP %d to %s: %s", status, what, p.Detail)}
-	}
-	var w serverFitJSON
-	if err := json.Unmarshal(body, &w); err != nil {
-		return contract.Fit{}, nil, fmt.Errorf("reading the server's answer to %s: %w", what, err)
-	}
-	fit, err := w.fit()
-	return fit, body, err
-}
-
-// serverFitJSON is the server's fit (contract.Fit's JSON), as far as the
-// page's card reads it; the Developers dialog shows the body itself. Its
-// catalog's vehicles are read by the catalog's kind, and its lists of
-// conditions from their wire form.
-type serverFitJSON struct {
-	Status     contract.FitStatus     `json:"status"`
-	Catalog    *contract.FitCatalog   `json:"catalog"`
-	Vehicle    *contract.Vehicle      `json:"vehicle"`
-	Models     []serverFitModel       `json:"models"`
-	PartTypes  []contract.FitPartType `json:"part_types"`
-	Candidates []struct {
-		Fitment      contract.Fitment  `json:"fitment"`
-		Reached      contract.FitReach `json:"reached"`
-		Applications []struct {
-			Vehicle     json.RawMessage      `json:"vehicle"`
-			First       contract.Null[int32] `json:"first"`
-			Last        contract.Null[int32] `json:"last"`
-			Options     string               `json:"options"`
-			Unconfirmed []json.RawMessage    `json:"unconfirmed"`
-			Confirmed   []json.RawMessage    `json:"confirmed"`
-		} `json:"applications"`
-		Shelf *serverStockList `json:"shelf"`
-		Yard  *serverStockList `json:"yard"`
-	} `json:"candidates"`
-	// Fitment, Reached, Retired and Vehicles are a fitment key's answer;
-	// its vehicles' names are read as far as the page reads them.
-	Fitment  *contract.Fitment    `json:"fitment"`
-	Reached  contract.FitReach    `json:"reached"`
-	Retired  *contract.FitRetired `json:"retired"`
-	Vehicles []struct {
-		Vehicle json.RawMessage      `json:"vehicle"`
-		First   contract.Null[int32] `json:"first"`
-		Last    contract.Null[int32] `json:"last"`
-		Options string               `json:"options"`
-		Spine   []struct {
-			contract.SpineRef
-			Name string `json:"name"`
-		} `json:"spine"`
-		To []struct {
-			Vocabulary string `json:"vocabulary"`
-			Entries    []struct {
-				Entry map[string]string `json:"entry"`
-			} `json:"entries"`
-		} `json:"to"`
-	} `json:"vehicles"`
-	Shelf          *serverStockList `json:"shelf"`
-	Yard           *serverStockList `json:"yard"`
-	ShelfByVehicle *serverStockList `json:"shelf_by_vehicle"`
-	Total          int              `json:"total"`
-	Next           string           `json:"next"`
-	Now            time.Time        `json:"now"`
-	DataMonth      string           `json:"data_month"`
-	DecoderVersion string           `json:"decoder_version"`
-}
-
-// serverFitModel is one of a server fit's models, as the page reads it.
-type serverFitModel struct {
-	Vehicle json.RawMessage `json:"vehicle"`
-	Name    string          `json:"name"`
-}
-
-// serverStockList is one of a server fit's stock lists, its rows'
-// catalog vehicles read by the catalog's kind.
-type serverStockList struct {
-	Rows []struct {
-		contract.StockRow
-		Vehicle json.RawMessage `json:"vehicle"`
-	} `json:"rows"`
-	Total   int                    `json:"total"`
-	Sources []contract.StockSource `json:"sources"`
-}
-
-// list is s as the page reads a stock list, nil for none.
-func (s *serverStockList) list(vpic bool) (*contract.StockList, error) {
-	if s == nil {
-		return nil, nil
-	}
-	out := &contract.StockList{Rows: make([]contract.StockRow, len(s.Rows)), Total: s.Total, Sources: s.Sources}
-	for i, r := range s.Rows {
-		out.Rows[i] = r.StockRow
-		if r.Vehicle != nil {
-			v, err := catalogVehicleJSON(r.Vehicle, vpic)
-			if err != nil {
-				return nil, err
-			}
-			out.Rows[i].Vehicle = &v
-		}
-	}
-	return out, nil
-}
-
-// fit is w as the page reads a fit.
-func (w serverFitJSON) fit() (contract.Fit, error) {
-	out := contract.Fit{Status: w.Status, Catalog: w.Catalog, Vehicle: w.Vehicle, PartTypes: w.PartTypes, Fitment: w.Fitment, Reached: w.Reached, Retired: w.Retired,
-		Total: w.Total, Next: w.Next, Now: w.Now, DataMonth: w.DataMonth, DecoderVersion: w.DecoderVersion}
-	vpic := w.Catalog != nil && w.Catalog.Vehicles == vocab.Reserved
-	for _, m := range w.Models {
-		v, err := catalogVehicleJSON(m.Vehicle, vpic)
-		if err != nil {
-			return contract.Fit{}, err
-		}
-		out.Models = append(out.Models, contract.FitModel{Vehicle: v, Name: m.Name})
-	}
-	for _, fv := range w.Vehicles {
-		v, err := catalogVehicleJSON(fv.Vehicle, vpic)
-		if err != nil {
-			return contract.Fit{}, err
-		}
-		out.Vehicles = append(out.Vehicles, contract.FitVehicle{Vehicle: v, First: fv.First, Last: fv.Last, Options: fv.Options})
-		names := &out.Vehicles[len(out.Vehicles)-1].FitNames
-		for _, s := range fv.Spine {
-			names.Spine = append(names.Spine, contract.SpineEntry{SpineRef: s.SpineRef, Name: s.Name})
-		}
-		for _, t := range fv.To {
-			tr := contract.Translated{Vocabulary: t.Vocabulary}
-			for _, e := range t.Entries {
-				tr.Entries = append(tr.Entries, contract.TranslatedEntry{Entry: e.Entry})
-			}
-			names.To = append(names.To, tr)
-		}
-	}
-	var err error
-	if out.Shelf, err = w.Shelf.list(vpic); err != nil {
-		return contract.Fit{}, err
-	}
-	if out.Yard, err = w.Yard.list(vpic); err != nil {
-		return contract.Fit{}, err
-	}
-	if out.ShelfByVehicle, err = w.ShelfByVehicle.list(vpic); err != nil {
-		return contract.Fit{}, err
-	}
-	for _, c := range w.Candidates {
-		fc := contract.FitCandidate{Fitment: c.Fitment, Reached: c.Reached}
-		for _, a := range c.Applications {
-			v, err := catalogVehicleJSON(a.Vehicle, vpic)
-			if err != nil {
-				return contract.Fit{}, err
-			}
-			un, err := conditionsJSON(a.Unconfirmed)
-			if err != nil {
-				return contract.Fit{}, err
-			}
-			con, err := conditionsJSON(a.Confirmed)
-			if err != nil {
-				return contract.Fit{}, err
-			}
-			fc.Applications = append(fc.Applications, contract.FitApplication{Vehicle: v, First: a.First, Last: a.Last, Options: a.Options, Unconfirmed: un, Confirmed: con})
-		}
-		if fc.Shelf, err = c.Shelf.list(vpic); err != nil {
-			return contract.Fit{}, err
-		}
-		if fc.Yard, err = c.Yard.list(vpic); err != nil {
-			return contract.Fit{}, err
-		}
-		out.Candidates = append(out.Candidates, fc)
-	}
-	return out, nil
-}
-
-// catalogVehicleJSON is a catalog's vehicle as its JSON writes it: a vPIC
-// make, model or extension when vpic, else a vocabulary entry's fields.
-func catalogVehicleJSON(raw json.RawMessage, vpic bool) (contract.CatalogVehicle, error) {
-	if vpic {
-		var r struct {
-			Make  int32  `json:"make"`
-			Model int32  `json:"model"`
-			Ext   string `json:"ext"`
-		}
-		err := json.Unmarshal(raw, &r)
-		return contract.CatalogVehicle{Make: r.Make, Model: r.Model, Ext: r.Ext}, err
-	}
-	var entry map[string]string
-	err := json.Unmarshal(raw, &entry)
-	return contract.CatalogVehicle{Entry: entry}, err
-}
-
-// conditionsJSON is a list of conditions as its JSON writes it: element
-// ids, then "model_year".
-func conditionsJSON(raw []json.RawMessage) (contract.Unconfirmed, error) {
-	var u contract.Unconfirmed
-	for _, r := range raw {
-		var id int32
-		if json.Unmarshal(r, &id) == nil {
-			u.Elements = append(u.Elements, id)
-			continue
-		}
-		var s string
-		if err := json.Unmarshal(r, &s); err != nil || s != "model_year" {
-			return u, fmt.Errorf("reading the server's fit: %s is no condition", r)
-		}
-		u.ModelYear = true
-	}
-	return u, nil
-}
-
 // List answers as /v1/vocabularies does, the catalog's fitments a page
 // at a time among them.
 func (l *Library) List(req contract.ListRequest) (contract.List, error) {
 	return l.fitter(l.state.Load()).List(req)
 }
 
-// FitTook is how long the last Fit took, and 0 after it is read: the
-// worker reports it in Server-Timing (fit), apart from drawing the page,
-// to hold the browser to ADR 0018's fit budgets.
-func (l *Library) FitTook() time.Duration { return time.Duration(l.fitTook.Swap(0)) }
-
 // fitter is the core over s's set, its catalog, if it has one, and its
 // stock.
 func (l *Library) fitter(s *shelf) contract.Fitter {
-	f := contract.Fitter{Translator: l.translator(s), Stock: s.stock}
+	f := contract.Fitter{Translator: l.translator(s)}
 	if c := s.set.Catalog(); c != nil {
 		f.Catalog = c
 	}
@@ -1110,24 +685,6 @@ func (l *Library) ask(path, vin string) ([]byte, error) {
 		return nil, &pageError{Status: http.StatusBadGateway, Message: fmt.Sprintf("The server answered HTTP %d to the decode of %s: %s", status, vin, p.Detail)}
 	}
 	return body, nil
-}
-
-// decodeVIN is the decode req asks for of vin as sent, laid out here as
-// the server lays it out (the server's items, asked for once), and the
-// same decode as a translation reads it.
-func (l *Library) decodeVIN(vin string, req contract.Request) (contract.Decode, *contract.VINDecode, error) {
-	vd, now, err := l.decode(vin, req.ModelYear, req.Now)
-	if err != nil {
-		return contract.Decode{}, nil, err
-	}
-	req.Now = now
-	p := vd.Projection
-	p.Items = slices.Clone(p.Items) // NewDecode sorts a full request's in place
-	dec, err := contract.NewDecode(p, req, &l.info)
-	if err != nil {
-		return contract.Decode{}, nil, fmt.Errorf("laying out the server's decode of %s: %w", vin, err)
-	}
-	return dec, &vd, nil
 }
 
 // serverItem is an item of the server's full decode (contract.Item's
@@ -1231,9 +788,10 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 			return nil, &pageError{Status: http.StatusUnprocessableEntity, Message: faultText(err)}
 		}
 		if f.Kind == vocab.KindStock {
-			if err := l.admitStock(f, p.FileName, cur); err != nil {
-				return nil, err
-			}
+			// Nothing in the browser reads stock (#456): a yard's stock is
+			// a server's, and a visitor's inventory is its CSV export.
+			return nil, &pageError{Status: http.StatusUnprocessableEntity, Message: fmt.Sprintf(
+				"%s is a stock file: stock is read on a server (nitrovin serve --vocab), so it does not load in this browser. Choose your inventory's CSV export instead.", p.FileName)}
 		}
 		if slices.ContainsFunc(cur.server, func(h *held) bool { return h.name == f.Name }) {
 			return nil, &pageError{Status: http.StatusConflict, Message: fmt.Sprintf(
@@ -1260,27 +818,10 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 	if broken := breaks(kept, dropped); broken != "" {
 		return nil, &pageError{Status: http.StatusConflict, Message: "This batch would leave stored files unable to link, so nothing was loaded: " + broken}
 	}
-	for _, n := range news {
-		if n.decodes, err = l.decodeYard(n.file, progress); err != nil {
-			return nil, err
-		}
-	}
-	// A shelf's orphans are each a read of the catalog: counted here,
-	// once, and kept with it, never on a start of the module.
-	cat := slices.IndexFunc(next.browser, func(h *held) bool { return h.catalog && h.linked() })
-	drifts := map[*held]*stockDrift{}
-	for _, n := range news {
-		if _, out := dropped[n]; cat < 0 || out || n.file.Kind != vocab.KindStock || n.file.Holds != vocab.StockShelf {
-			continue
-		}
-		progress("Counting the orphans of " + n.name + "…")
-		c := next.browser[cat]
-		drifts[n] = newStockDrift(c.rec.Blake3, measureStock(l.month, n.file, c.file))
-	}
 	progress("Storing…")
 	put := make([]Stored, len(news))
 	for i, n := range news {
-		idx, err := storedIndex(n.file, stockStored{Decodes: n.decodes, Drift: drifts[n]})
+		idx, err := storedIndex(n.file)
 		if err != nil {
 			return nil, err
 		}
@@ -1289,11 +830,6 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 	if err := l.disk.Change(put, nil); err != nil {
 		return nil, fmt.Errorf("storing the batch in this browser: %w", err)
 	}
-	l.driftMu.Lock()
-	for n, d := range drifts {
-		l.shelfDrift[n.rec.Blake3] = d
-	}
-	l.driftMu.Unlock()
 	next.relink(set, dropped)
 	l.state.Store(next)
 	return l.Files(), nil
@@ -1350,18 +886,9 @@ func (s *shelf) relink(set *vocab.Set, dropped map[*held]string) {
 	s.use(set)
 }
 
-// use makes set, which s's linked files make, its set, and its stock
-// files its stock sources: each stock.NewFile, as on the server, a yard's
-// VINs read from the decodes kept with it.
+// use makes set, which s's linked files make, its set.
 func (s *shelf) use(set *vocab.Set) {
-	s.set, s.stock = set, nil
-	byFile := map[*vocab.File]*held{}
-	for _, h := range s.all() {
-		byFile[h.file] = h
-	}
-	for _, f := range set.Stock() {
-		s.stock = append(s.stock, stock.NewFile(f, stockDecode(byFile[f].decodes)))
-	}
+	s.set = set
 }
 
 // removeRefusal is a remove that would leave other stored files unable to
@@ -1371,7 +898,14 @@ type removeRefusal struct {
 }
 
 func (e *removeRefusal) Error() string {
-	return fmt.Sprintf("%s cannot go alone: %s link to it.", strings.Join(e.Names, ", "), strings.Join(e.Dependants, ", "))
+	links, it := "links", "it"
+	if len(e.Dependants) > 1 {
+		links = "link"
+	}
+	if len(e.Names) > 1 {
+		it = "them"
+	}
+	return fmt.Sprintf("%s cannot go alone: %s %s to %s.", strings.Join(e.Names, ", "), strings.Join(e.Dependants, ", "), links, it)
 }
 
 // Remove drops the stored files named names. When stored files that link

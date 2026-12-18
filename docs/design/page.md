@@ -1,22 +1,22 @@
 # The landing as built
 
-`GET /` with no question of the plate's is the **landing** (ADR 0031): one
-part of an inventory read **lane by lane**, then each partner's **ready
-count**, then, on the Demo Yard, a card per vehicle with a dot per part.
+`GET /` is the **landing** (ADR 0031), nitrovin's one page: one part of an
+inventory read **lane by lane**, then each partner's **ready count**, then
+a card per vehicle with a dot per part, then **Your own files**.
 This file describes it as built. The code is the source:
 [landing.html](../../pkg/ui/landing.html),
 [landing.css](../../pkg/ui/static/landing.css),
 [landing.js](../../pkg/ui/static/landing.js),
-[landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go) and
-[vehicles.go](../../pkg/ui/vehicles.go). [DESIGN.md](../../DESIGN.md) is
+[files.js](../../pkg/ui/static/files.js),
+[landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go),
+[vehicles.go](../../pkg/ui/vehicles.go), [inventory.go](../../pkg/ui/inventory.go)
+and [files.go](../../pkg/ui/files.go). [DESIGN.md](../../DESIGN.md) is
 this file's map.
 
-The plate's pages (`/?from.vin=…`, part-number mode at
-`/?from.fitment.number=`), the vocabulary entry lists, the inventory page
-and the files panel keep `ui.css` and the look ADR 0027 chose. This file
-does not describe that look; its earlier description is
+The plate's pages, the inventory page and the Vocabularies dialog are gone
+(#456); their links move here or answer `410` (`pkg/ui/gone.go`). Their
+look, ADR 0027's, is described in
 [docs/design/page.md at f5a38dd](https://github.com/joshuasprow/nitrovin/blob/f5a38dd/docs/design/page.md).
-The ground rules below bind those pages too.
 
 ## Ground rules
 
@@ -31,50 +31,96 @@ The ground rules below bind those pages too.
   `popovertarget`; a fix list and a choice are `details`.
 - **WCAG 2.2 AA in both colour schemes.** Text meets 4.5:1, a field's edge
   and every state's mark 3:1 (Contrast pairs). Every control is at least
-  44 px high, but a make in the vehicles' filter, 36 px, and a figure's
-  button in a card's dot row, 32 px, both above WCAG 2.2's 24 px target
-  size. On a coarse pointer (a finger) an open choice's summary and the
-  grip are 44 px too. Every state is checked at 1280, 390 and 320 px.
+  44 px high, but a figure's button in a card's dot row, 32 px, above
+  WCAG 2.2's 24 px target size. On a coarse pointer (a finger) an open
+  choice's summary and the grip are 44 px too. Every state is checked at
+  1280, 390 and 320 px.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
-  worker draws it, as it draws that file's inventory page, and a bare `/`
-  too once the browser holds an inventory file: it opens on that file.
-  The plate's pages are the worker's whenever the browser holds a file
-  (ADR 0027). A visitor's file is never uploaded, and nothing on its
-  landing offers a command that would send it or its name.
+  worker draws it, and a bare `/` too once the browser holds a file. A
+  visitor's file is never uploaded, and nothing on its landing offers a
+  command that would send it or its name.
 - **A visit costs the lanes.** The Demo Yard's acceptance, the whole
   yard's and each vehicle's, is scored once while the server runs; a part
   asked for by `row=` is read from it, and a `row` that is no number from
   0 is refused before anything is scored. A visitor's file is scored in
   the browser at each load. A stock source, which may be a live
-  connector, is never scored by the landing: its landing is the lanes
-  alone, and "Score every part of …" opens its inventory page, where it is
-  scored on request. A lane's field, a pick or a filter longer than 256
-  bytes is refused (400).
+  connector, is never scored on a visit: its landing is the lanes, and
+  **Score it** (`score=1`) scores it whole, in one pass, saying how long
+  that took and when (10,000 parts in about 0.2 s, 50,000 in about 1 s,
+  on a laptop). The score is kept, with when it was taken: the page's
+  plain links (a part, a make, a page of vehicles) and Back read it,
+  never the source, and none carries `score` on. Its parts open in the
+  lanes by their fields (`f.`), never by a row. A lane's field, a pick or a filter longer than 256 bytes is
+  refused (400).
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
-  its `/v1` call, its MCP call and the figure's path in the answer (jq).
+  the figure's path in the answer (jq), and a vehicle's its request's
+  body and value. The commands, `/v1` and MCP, are said once: the
+  landing's in Developers (a partner card's popover opens it), a Demo
+  Yard vehicle's on its page (`#dev`, linked from its figures; following
+  a link to the page closes the popover). A stock source's vehicle has
+  no page, so its card's figure holds its own request's commands. A
+  lane's popover lists the requests that gave its values, each with its
+  commands.
 
 ## Composition
 
 One column, at most 80 rem wide, in this order:
 
-1. **The header**: the name, which links to `/`, and the tools: Decode a
-   VIN (`/?from.vin=`), Find a part by number, Inventories (`/ui/inventory`)
-   and API.
-2. **The intro**: the page's one sentence of what nitrovin does, then
-   which inventory is shown and, when there is more than one, the others
-   as links (the Demo Yard, each stock source, each file this browser
-   holds, Your own CSV).
+1. **The header**: the name, which links to `/`, then Your own files
+   (`/#files`), API, and Update now once a new release's worker waits.
+2. **The intro**: the page's one clause of what nitrovin does that the
+   heading does not say, then the inventories, a chip each (the Demo
+   Yard, each stock source, each file this browser holds, then "+ Your
+   own CSV", which goes to Your own files). The one shown has a check
+   (and `aria-current`); a chip's icon says where it is read, a server or
+   this browser (the words are its title and hidden text), and its badge
+   its parts. "Invented" is said once, a pill beside the one shown: the
+   inventory, its partners ("Invented partners"), or both; a lane and a
+   card say "invented" only when invented and real partners mix. With
+   one inventory and no files its chip is no link. On a visitor's file,
+   **How nitrovin reads it** (`#columns`) follows: its column map, each
+   column's guess a select, and Score with this map. A server with no
+   inventory and a browser with none show **No inventory to read yet** in
+   place of sections 3 to 5: one card, Start the server with…, its two
+   commands each labelled (the seed, or a stock source beside profiles);
+   the visitor's own files are the section below it.
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
-   another part (one ready everywhere, one that needs a fix, one that
-   needs its trim or engine).
-4. **Ready to send, partner by partner**: a card per partner; for a stock
-   source, a link to its counts on its inventory page instead.
-5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard only.
-6. **The foot**: Developers, which opens the whole inventory's request,
-   and the release and data month.
+   another part, each led by its state's mark (Another part, ready
+   everywhere; One that needs a fix; One that needs its trim or engine).
+4. **Ready to send, partner by partner** (`#ready`): a card per partner.
+   For a stock source not scored yet, each card holds its place (a dash
+   and a dashed empty bar, "Not scored yet" to a screen reader), and Score
+   it, with the vocabularies its rows are read through, is in the
+   section's head. Once scored, the head says when: a clock, how long ago
+   and how long it took ("just now · 31 ms"; landing.js counts up from
+   the age the server measured, whatever the visitor's clock says, its
+   time in the visitor's zone as the title; the server's UTC without a
+   script), amber with "may have changed", said with or without a
+   script, once it is 10 minutes old; beside it a
+   round ↻ Score it again, 44 px, `aria-busy` and turning while it reads
+   (under reduced motion it turns not, and says "Scoring…").
+5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
+   stock source.
+6. **Your own files** (`#files`): what the browser holds and the inputs
+   to load more, drawn by `files.js` from `/ui/landing/files` once the
+   worker runs; before that, Load your own files and what it costs (the
+   module, about 12 MB, once). Without JavaScript it says the files need
+   it.
+7. **The foot**: Developers, a popover titled so, which holds the whole
+   inventory's request and its commands, once, with a link to the API's
+   documentation (and, once scored, where each figure is in the answer),
+   and the release and data month. The error page's foot is the same
+   release line; its status is a small badge in the data face ("404 Not
+   Found"), its heading plain words ("There is nothing here").
+
+A link to the plate that named a VIN (`/?from.vin=`) lands on
+`/?f.vin=…#lane0-vin`: the VIN in the yard lane's field, brought into
+view below the lane's head, with a brief accent ring (2.4 s; a still
+ring under reduced motion). Part-number mode's number lands the same way
+in `#lane0-interchange`.
 
 From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
@@ -128,10 +174,14 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   keeps an open fix list's fragment (`#p0-fixes`) in place of `#part`.
 
 A lane's head is its name (a partner's in the data face), what it is
-(with "invented" for a synthetic partner, as its card says), its place as
+(with "invented" when invented and real partners mix), its place as
 a number, and, with a script, the grip; without one the grip is not drawn,
-since it would do nothing. Its foot holds the move buttons and its API
-call, which lists every request that gave its values, in order.
+since it would do nothing. Which lane it reads, "Reads demo-interchange",
+is the drawn arrow's and the place numbers' to see; the words are shown
+only where no arrow joins two lanes (two columns, a lane that starts a
+row) and are a screen reader's everywhere. Its foot holds the move
+buttons and its API call, which lists every request that gave its
+values, in order.
 
 A drag carries the lane within the list's box; the others make room by
 the dragged lane's own size (in two columns, each moves into its
@@ -142,13 +192,19 @@ worked out again as it scrolls, so a lane taller than a phone's screen
 still moves several places. The move buttons stay the way that needs no
 drag.
 
+A move, by a move button, a drag or Back, slides each lane from its old
+place to its new one (FLIP: the lane is put back with a transform, then
+let go over 0.32 s, ease-out); under reduced motion the lanes jump.
+
 ### Slots
 
 Each of a reading lane's names is a slot:
 
 - **A value**: the name in the data face, what it reads as on the spine,
-  and where it came from ("From interchange number DEMO-12186", "As it
-  was").
+  and where it came from ("From interchange number DEMO-12186"). A name
+  carried as it was is a pass-through mark, "=", in `--muted`, its words
+  ("As it was") hidden for a screen reader, with what more there is to
+  say ("the same list, demo-interchange-parts").
 - **A gap**: a dashed box, "Not reached", "Not listed" or "Not read", and
   why ("Waits on a pick in demo-aces-shaped").
 - **No lane is blank.** A partner whose part or vehicle file no lane
@@ -160,11 +216,12 @@ Each of a reading lane's names is a slot:
   ("… writes it on vPIC, which no lane reads from"). The yard's lane, read
   from a partner, with no part list of its own, says so the same way.
 - **A choice**: a name that read as several, drawn as a stack of chips with
-  its count, "One of 44 interchange numbers: pick one". It opens to one
+  its count as a badge, and under it "44 interchange numbers" (a screen
+  reader hears "One of 44 interchange numbers: pick one"). It opens to one
   radio a candidate. An open choice stops that name for the lanes after
   it until a pick is made.
 - **A filter**, on a choice of more than eight: a labelled search field
-  ("Narrow the 44 interchange numbers"), a live count ("Showing 6 of 44",
+  ("Narrow the interchange numbers"), a live count ("Showing 6 of 44",
   `role="status"`), and, without a script, a Narrow button. It hides the
   options whose value and name do not hold what is typed, case aside;
   the pick made always stays in view.
@@ -176,32 +233,41 @@ mark:
 
 | State | Mark | Means |
 | --- | --- | --- |
-| Ready to send | filled dot, green | the profile accepts what reached it |
+| Ready | filled dot, green | the profile accepts what reached it |
 | Ready once you pick | filled dot, blue | accepted, with a choice still open |
-| Ready after a fix | ring, amber | a rule drops it; Needs lists the fields |
+| Ready after a fix | ring, amber | a rule drops it; its rules name the fields |
 | Can't tell yet | dashed ring, grey | a rule is undecided |
 | Needs trim or engine | dotted ring, violet | undecided `no-decode`: the vehicle came without a VIN, and the partner lists it only by what a decode says |
+| Waiting for a part | dashed ring, grey | the source holds nothing yet (a stock source's first view): no acceptance runs, so no rule is drawn |
 
-**Needs** lists each field to fix as a dashed chip; `no-decode` adds a
-dotted violet "Trim / engine" chip with a gear. Under it, each rule that
-holds the part back is in the partner's own words, as its card says it
-(the card and the lane share one template, `rule`, and one set of words,
-`ruleWords`; a vehicle's page takes an undecided rule's why from the same
-words): the rule's fix sentence, then its reason
-code and the field, or, for an undecided rule, why it could not be
-decided. **Sent without** names the fields the partner does not carry,
-which the lanes after it lose.
+What the lane needs is said once: under the state, each rule that holds
+the part back leads with the field it needs, a dashed chip in the state's
+colour (none for `no-decode`, which the violet state says), then is in
+the partner's own words, as its card says it (the card and the lane share
+one set of words, `ruleWords`; a vehicle's page takes an undecided rule's
+why from the same words): the rule's fix sentence, then its reason code,
+and, for an undecided rule, why it could not be decided. The card says the
+field after the reason code, since it has no chip. **Sent without** names
+the fields the partner does not carry, which the lanes after it lose.
 
 ## The partner card
 
+The page has one vocabulary of states, drawn with the vehicles' marks
+everywhere: **Ready** (a filled dot), **after a fix** (a ring), **Can't
+tell yet** (a dashed ring); the lanes' pills, the cards' legend, the
+vehicles' key and a vehicle's page all use them. The section's lede says
+the inventory's size and its list price in all, once.
+
 A card per profile, in the profiles' order: the partner's name and kind,
-the parts ready to send (display size) of the total, a bar of ready, after
-a fix and not judged, its legend in words, and the list-price dollars
-ready. "What would make N more ready" opens the fixes: each its parts, the
-profile's fix, the reason code and field, its dollars, and up to three
-example parts that open in the lanes, in the lanes' current order.
-"Not judged yet" and "Ready, with one field left out" follow. The card's
-API call gives the acceptance request over the whole inventory.
+the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
+a screen reader hears "1,309 of 2,000 parts ready to send"), a bar of
+ready, after a fix and can't tell yet, a legend of the other two states,
+and the list-price dollars ready. "What holds the rest back" opens the
+fixes: each its parts, the profile's fix, the reason code and field, its
+dollars, and up to three example parts that open in the lanes, in the
+lanes' current order. "Can't tell yet" (its counts grey) and "Ready, with
+one field left out" follow. The card's API call gives the acceptance
+request over the whole inventory.
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -210,25 +276,38 @@ one of its example parts opens it again, before the browser restores the
 scroll, and a link to the fragment opens it. Without a script, Back
 reopens it only from the back/forward cache.
 
-The bar repeats the legend's figures, so its fills are not held to 3:1;
-the legend's text carries them.
+The bar is decoration (`aria-hidden`): the figure and the legend say its
+numbers, so its fills are not held to 3:1.
 
 ## Vehicles
 
-On the Demo Yard, a card per VIN, most parts first: the decoded year, make
-and model, body and part count, the VIN, then a row per partner with a dot
-per part in the vehicle's row order (filled ready, a ring not ready yet, a
-dashed ring can't tell yet) and its count, a button that opens its
-request. A make filter, a search and pages of 12 narrow them; the parts
-with no VIN are one link under them.
+On the Demo Yard, and on a stock source once Score it was pressed, a
+card per VIN, most parts first: the decoded year, make
+and model, body and part count, the VIN, then a row per partner, in the
+lanes' order and labelled with its lane's number (the key under the form
+names each number once; a screen reader hears the partner's name in the
+row's button), with a dot per part in the vehicle's row order (filled
+ready, a ring after a fix, a dashed ring can't tell yet) and its count, a
+button that opens its request. A move in the lanes reorders and
+renumbers the rows. One GET form narrows them: a make select, each make
+with its vehicles counted ("All makes (380)", "HONDA (68)"), and a
+search, with one button; pages of 12 follow, and the parts with no VIN
+are one link under them.
 
 A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
-partner's language: a table, a row a part and a column a partner, each
-cell the part's names there or what would make it ready; under 48 rem each
-part is a card. Each part's name links to its row in the lanes
-(`/?demo=demo-yard&row=<n>#part`), at least 44 px high. Then the fixes
-that would make more of it ready, what a partner can't tell yet, and the
-page's request in full.
+partner's language: a table, a row a part and a column a partner. A part
+ready for every partner is one cell, a filled dot a partner and "Ready
+for all 3" (the partners named in hidden text), a `details` that opens
+to each partner's name for the part, each a button to its request. Any other cell is its
+state's mark, alone, a button that opens its request (its state in
+hidden text), with the part's names there when ready, or "Fix 2", a link
+to that fix in the numbered list below (the fix's sentence in hidden
+text); the fixes and what a partner can't tell are numbered as one list.
+Under 48 rem each part is a card. Each part's name links to its row in
+the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
+its fields (`f.`), at least 44 px high. Then the fixes that would make
+more of it ready, what a partner can't tell yet, and the page's request
+in full.
 
 A card's dots stay decorative (`aria-hidden`). A dot is 10 px, and a
 vehicle may have dozens in a row: a link a dot would be far under 24 px
@@ -253,7 +332,7 @@ Colour says readiness and nothing else.
 | `--accent`, `--accent-bg` | `#2b45c9`, `#e8ecfd` | `#9fb0ff`, `#1f2647` | links, focus, a choice to make |
 | `--ready`, `--ready-bg` | `#14794a`, `#e3f3ea` | `#5ad09a`, `#143326` | ready |
 | `--held`, `--held-bg` | `#a84b06`, `#fbeedf` | `#f4ad62`, `#3a2614` | after a fix |
-| `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | not judged |
+| `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | can't tell yet |
 | `--decode`, `--decode-bg` | `#7a3fa8`, `#f2eafa` | `#d2a8f5`, `#2e2140` | trim or engine |
 
 ## Contrast pairs
@@ -299,6 +378,38 @@ other font size is used.
 1.33, at 1280 px 1.55. Names and codes are in the data face
 (`ui-monospace` and its fallbacks), prose in `system-ui`.
 
+## Your own files
+
+The section (`#files`) is the landing's own; nothing opens over the page.
+Before the worker runs it holds one button, Load your own files, and what
+pressing it costs. Once the worker runs, `files.js` puts its panel in the
+section: the files the browser holds, each with its size, when it was
+stored, its drift and one Remove (a 44 px button); the CSV and JSON Lines
+inputs, each a 44 px target with its limits or accepted types said; and
+EPA's vocabulary as a one-click load when the server offers it. A file
+dropped anywhere on the section loads like one picked. What happened is
+said in a polite live region (`#own-told`), and the worker's state,
+paused, outdated or an update waiting, in another (`#own-state`; ready
+says nothing). A remove that would leave a file unlinked is refused on a
+page of its own, each file that links to it a line, "listing → parts"
+("links to" for a screen reader), with Remove parts and listing.
+
+That a file stays in the browser is said once, in the section's opening
+sentence; every file the browser keeps then wears the kept mark, a laptop
+with a lock in `--muted` (`role="img"`, "Kept in this browser, never
+uploaded"): each row of the lists, the column map's heading, and its chip
+in the intro (there `aria-hidden`, its words hidden text).
+
+A visitor's inventory file opens the landing on it, its column map first
+(`#columns`): its size and the rows read, then the columns in a
+`details`, open until the map is kept, how they were guessed said once in
+its summary ("guessed from their headers"): each column's header, its
+first values and a select of what it holds, with how that was guessed
+only where it differs; the fields no column holds; the part and vehicle
+vocabularies its codes are read through; and Score with these columns, a
+POST form. The map is kept for that header; the file's one Remove is its
+row in Your inventories.
+
 ## Focus order
 
 The page reads, draws and takes the Tab key in one order at every width:
@@ -309,12 +420,14 @@ The page reads, draws and takes the Tab key in one order at every width:
    fields, then in each reading lane its choices (the summary, then the
    filter, the options and Go on with this pick), then its two move
    buttons and API call.
-4. Show another part, and the other part links.
-5. Each partner card: What would make N more ready, its example parts,
-   its API call.
-6. The vehicles: Find a vehicle, the makes, each card's heading and its
-   figures, the pages.
-7. Developers and the release.
+4. Another part, and the other part links.
+5. Each partner card: What holds the rest back, its example parts, its
+   API call.
+6. The vehicles: the make select, Find a vehicle and its button, each
+   card's heading and its figures, the pages.
+7. Your own files: Load your own files, then once the worker runs the
+   inputs, EPA's vocabulary, each file's Refresh and Remove.
+8. Developers and the release.
 
 The grip is for the pointer and hidden from assistive technology; the move
 buttons are the keyboard's way, and the dragging movement's alternative
@@ -336,11 +449,16 @@ region.
   and the server draws the choice open with the options it leaves out
   hidden.
 - Details and popovers open natively; every link is a full page.
-- The vehicles' make filter, search and pages are links and a GET form.
-- Only a visitor's own file needs a script: the browser holds it.
+- The vehicles' make and search are one GET form; their pages are links.
+- Score it is a GET form; a score's time is the server's, in UTC.
+- Only a visitor's own file needs a script: the browser holds it. Your
+  own files says so in a `noscript` note and offers no input.
 
 ## Motion
 
-A lane moving, a chip lifting and a fix list's chevron turning each take
-at most 0.35 s, ease-out. Under `prefers-reduced-motion` none of them
-animate. Under `forced-colors` the marks and dots take `CanvasText`.
+A lane moving (a drag, or sliding to its new place after a move or Back),
+a chip lifting and a fix list's chevron turning each take at most 0.35 s,
+ease-out; Score it again's ↻ turns, once a second, only while it reads;
+the ring on a field an old link came for fades in and out over 2.4 s.
+Under `prefers-reduced-motion` none of them animate. Under
+`forced-colors` the marks and dots take `CanvasText`.

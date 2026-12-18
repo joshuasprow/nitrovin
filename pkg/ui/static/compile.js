@@ -1,5 +1,5 @@
 // nitrovin's catalog compiler (ADR 0023): a dedicated worker the page
-// (vocab.js) starts when the visitor picks a catalog's JSON Lines, running
+// (files.js) starts when the visitor picks a catalog's JSON Lines, running
 // the same module as the Service Worker (cmd/nitrovin-sw, sw.wasm) and the
 // same streaming compiler as `nitrovin vocab compile`. It runs here, not
 // in the Service Worker, because a browser may stop a Service Worker that

@@ -6,7 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"html/template"
+
 	"io"
 	"net/http"
 	"net/url"
@@ -22,34 +22,32 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
-// The inventory (#429, ADR 0030): what the page scores through
-// acceptance. Its inputs are a visitor's own CSV, the seed's Demo Yard and
-// a deployer's stock sources, each offered in the Vocabularies dialog.
+// The inventory (#429, ADR 0030, ADR 0031): what the landing scores
+// through acceptance. Its inputs are a visitor's own CSV, the seed's Demo
+// Yard and a deployer's stock sources, each offered on the landing.
 //
 // A visitor's file stays in the browser, as a vocabulary does (ADR 0013):
-// vocab.js hands it to the worker by postMessage, the worker reads it
+// files.js hands it to the worker by postMessage, the worker reads it
 // (readInventory) and keeps it in IndexedDB with the column map its
-// headers last had, and /ui/inventory?file=<name> is the worker's alone:
-// the column map, then the file scored by the browser's Library, the same
-// code as the server's, whose only request is its VINs to /v1/decode. The
-// column map is kept by the file's header, so a later export with the
-// same header reuses it.
+// headers last had, and the landing on it (/?file=<name>) is the
+// worker's alone: the column map, then the file scored by the browser's
+// Library, the same code as the server's, whose only request is its VINs
+// to /v1/decode. The column map is kept by the file's header, so a later
+// export with the same header reuses it.
 //
 // The Demo Yard (?demo=demo-yard) and a stock source (?source=<name>) are
 // the server's, so their links mean the same with JavaScript on or off:
 // worker.js sends them to the server. The Demo Yard is offered where the
 // server loaded the seed: its profiles, and the vocabularies its part
 // codes, interchange numbers and vehicles are entries of.
-//
-// The scored answer shows here in its plainest form, a table a profile;
-// the scoreboard (#430) replaces it.
 
 const (
-	inventoryPath       = "/ui/inventory"
-	inventoryMapPath    = "/ui/inventory/map"
-	inventoryRemovePath = "/ui/inventory/remove"
+	// inventoryMapPath and inventoryRemovePath are the worker's forms
+	// that keep a visitor's file's column map and remove the file.
+	inventoryMapPath    = "/ui/landing/inventory/map"
+	inventoryRemovePath = "/ui/landing/inventory/remove"
 	// maxInventoryBytes and maxInventoryRows are the most a visitor's
-	// file may hold: the page states them, vocab.js refuses a larger file
+	// file may hold: the page states them, files.js refuses a larger file
 	// before reading it, and readInventory before parsing it, and stops
 	// reading past the rows. A larger inventory is a stock source.
 	maxInventoryBytes = 10_000_000
@@ -647,10 +645,10 @@ func vehicleFields(name string, offered []vehicleVocabulary) []string {
 
 // The views.
 
-// inventoryInputs are the inventory's inputs, as the Vocabularies dialog
-// and /ui/inventory offer them: the Demo Yard, when the server can score
-// it, the server's stock sources, and whether a visitor's own file can
-// load here (the worker), with its limits.
+// inventoryInputs are the inventory's inputs, as the landing offers
+// them: the Demo Yard, when the server can score it, the server's stock
+// sources, and whether a visitor's own file can load here (the worker),
+// with its limits.
 type inventoryInputs struct {
 	DemoYard bool
 	Sources  []contract.VocabularyFile
@@ -662,38 +660,18 @@ type inventoryInputs struct {
 }
 
 // MaxBytes and MaxRows are a visitor's file's limits, as the page says
-// them; MaxBytesValue is the first, as vocab.js checks it.
+// them; MaxBytesValue is the first, as files.js checks it.
 func (inventoryInputs) MaxBytes() string   { return sizeText(maxInventoryBytes) }
 func (inventoryInputs) MaxRows() string    { return count(maxInventoryRows) }
 func (inventoryInputs) MaxBytesValue() int { return maxInventoryBytes }
 
-// inventoryView is /ui/inventory: the inputs alone, or one input and its
-// scored answer; for a visitor's file, its column map first.
-type inventoryView struct {
-	Title string
-	// Inputs is the page with no input chosen.
-	Inputs *inventoryInputs
-	// What says what is scored, in words.
-	What string
-	// Invented says every value of the input is invented.
-	Invented bool
-	// Read is what reading a file found, nil for a stock source.
-	Read *inventoryRead
-	// Map is a visitor's file's column map, Vocab a stock source's
-	// choice of part vocabularies.
-	Map   *mapView
-	Vocab *vocabChoice
-	// File is a visitor's file's name, which its Remove names.
-	File string
-	// Error is why nothing is scored, in words.
-	Error string
-	Score *scoreView
-}
-
-// mapView is a visitor's file's column map as the page draws it: a row a
-// column, the fields no column holds, and the part vocabularies.
+// mapView is a visitor's file's column map as the landing draws it: a
+// row a column, the fields no column holds, the part vocabularies, and
+// what reading the file found.
 type mapView struct {
 	File    string
+	Size    string
+	Read    inventoryRead
 	Columns []mapColumn
 	// Unfilled are the fields no column holds.
 	Unfilled []string
@@ -713,6 +691,40 @@ type mapColumn struct {
 	Values        []string
 	Field, How    string
 	FieldsOffered []inventoryField
+}
+
+// HowCommon is how most of the placed columns were decided: the map says
+// it once, and a column says its own only when it differs.
+func (m *mapView) HowCommon() string {
+	n := map[string]int{}
+	common := ""
+	for _, c := range m.Columns {
+		if c.Field == "" {
+			continue
+		}
+		n[c.How]++
+		if n[c.How] > n[common] {
+			common = c.How
+		}
+	}
+	return common
+}
+
+// HowAll is HowCommon in words, for a guess: "from their headers".
+func (m *mapView) HowAll() string {
+	switch m.HowCommon() {
+	case byHeader:
+		return "from their headers"
+	case byValues:
+		return "from their values"
+	}
+	return ""
+}
+
+// ShowHow reports whether column c says how it was decided: placed, and
+// otherwise than most (HowCommon).
+func (m *mapView) ShowHow(c mapColumn) bool {
+	return c.Field != "" && c.How != m.HowCommon()
 }
 
 // HowText is how the column's field was decided, in words.
@@ -740,92 +752,6 @@ type vocabChoice struct {
 	// Source is the stock source the choice is for, "" for a file.
 	Source string
 }
-
-// scoreView is an acceptance's answer as the page shows it, plainly: a
-// table a profile.
-type scoreView struct {
-	Profiles []profileView
-	// Sources are what was scored: the rows, or a stock source with its
-	// version and as-of date.
-	Sources []contract.AcceptanceSource
-	// Request and Answer are the request, its rows left out, and the
-	// answer's JSON, for an integrator.
-	Request, Answer template.HTML
-}
-
-// profileView is one profile's scoreboard.
-type profileView struct {
-	contract.AcceptanceProfile
-	Dollars *dollarsView
-}
-
-// dollarsView is a profile's dollars, in words.
-type dollarsView struct {
-	Total, Accepted, Dropped, Unknown string
-}
-
-// DollarsOf is d in words, "" when it is absent (an unpriced source).
-func (profileView) DollarsOf(d *contract.Dollars) string {
-	if d == nil {
-		return ""
-	}
-	return money(*d)
-}
-
-// newScoreView is a's answer as the page shows it, req its request.
-func newScoreView(req contract.AcceptanceRequest, a contract.Acceptance) (*scoreView, error) {
-	v := &scoreView{Sources: a.Sources}
-	for _, p := range a.Profiles {
-		pv := profileView{AcceptanceProfile: p}
-		if d := p.Dollars; d != nil {
-			pv.Dollars = &dollarsView{Total: money(d.Total), Accepted: money(d.Accepted), Dropped: money(d.Dropped), Unknown: money(d.Unknown)}
-		}
-		v.Profiles = append(v.Profiles, pv)
-	}
-	shown := struct {
-		Rows         string            `json:"rows,omitempty"`
-		Stock        []string          `json:"stock,omitempty"`
-		Vocabularies map[string]string `json:"vocabularies,omitempty"`
-		Unpriced     bool              `json:"unpriced,omitempty"`
-		Limit        int               `json:"limit"`
-	}{Stock: req.Stock, Vocabularies: req.Vocabularies, Unpriced: req.Unpriced}
-	if req.Rows != nil {
-		shown.Rows = fmt.Sprintf("the %s rows above, each an object of the fields mapped", count(len(req.Rows)))
-	}
-	var err error
-	if v.Request, err = jsonText(shown); err != nil {
-		return nil, err
-	}
-	if v.Answer, err = jsonText(a); err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
-// SourceText is a source of the answer in words.
-func (scoreView) SourceText(s contract.AcceptanceSource) string {
-	if s.Kind == contract.AcceptanceRows {
-		return count(s.Rows) + " rows"
-	}
-	t := "stock source " + s.Name
-	if s.Version != "" {
-		t += " " + s.Version
-	}
-	if s.AsOf != "" {
-		t += ", as of " + s.AsOf
-	}
-	if s.Status != contract.StockAvailable {
-		t += ", " + s.Status
-		if s.Reason != "" {
-			t += ": " + s.Reason
-		}
-		return t
-	}
-	return t + ", " + count(s.Rows) + " rows"
-}
-
-// CountText is n with thousands separated.
-func (scoreView) CountText(n int) string { return count(n) }
 
 // inventoryInputsOf are the inputs the handler offers: in the browser,
 // with the files it keeps.
@@ -862,95 +788,6 @@ func (h *Handler) demoYardOffered() bool {
 	return true
 }
 
-// inventory is GET /ui/inventory: the inputs, or one scored.
-func (h *Handler) inventory(r *http.Request) (view, error) {
-	q := r.URL.Query()
-	cat, err := h.catalog()
-	if err != nil {
-		return view{}, err
-	}
-	switch {
-	case q.Has("file"):
-		return h.inventoryFile(r, q.Get("file"), cat, nil)
-	case q.Has("demo"):
-		return h.inventoryDemo(r, q.Get("demo"), cat)
-	case q.Has("source"):
-		return h.inventorySource(r, q, cat)
-	}
-	in, err := h.inventoryInputsOf()
-	if err != nil {
-		return view{}, err
-	}
-	return view{title: "Inventory", template: "inventory", data: &inventoryView{Title: "Inventory", Inputs: &in}, vocabDialog: true}, nil
-}
-
-// score answers req through the pages, as /v1/acceptance does: a
-// refusal is the page's words, which the view says instead of a score.
-func (h *Handler) score(r *http.Request, v *inventoryView, req contract.AcceptanceRequest) error {
-	a, err := h.p.Acceptance(r.Context(), req)
-	if err != nil {
-		_, words, fault := refusal(err)
-		if fault != nil {
-			return fault
-		}
-		v.Error = words
-		return nil
-	}
-	if len(a.Profiles) == 0 {
-		v.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in Vocabularies."
-		return nil
-	}
-	v.Score, err = newScoreView(req, a)
-	return err
-}
-
-// inventoryDemo is the Demo Yard scored: its columns mapped as their
-// headers say, its part codes, interchange numbers and vehicles read
-// through the seed's vocabularies, against every profile loaded.
-func (h *Handler) inventoryDemo(r *http.Request, name string, cat []contract.CatalogEntry) (view, error) {
-	if name != demoYard || !h.demoYardOffered() || demoYardCSV == nil {
-		msg := "This nitrovin offers no inventory named " + strconv.Quote(name) + "."
-		if name == demoYard {
-			msg = "The Demo Yard scores on a server that loaded the seed's profiles and vocabularies: nitrovin serve --seed. This one did not."
-		}
-		return view{}, &pageError{Status: http.StatusNotFound, Message: msg}
-	}
-	f, err := readInventory(demoYard+".csv", demoYardCSV)
-	if err != nil { // the seed is the build's own
-		return view{}, err
-	}
-	vehicle := vehicleFields(demoYardVocabularies["vehicle"], vehicleChoices(cat))
-	columns, _ := guessColumns(f, vehicle)
-	rows, read := f.rows(columns, vehicle)
-	v := &inventoryView{Title: "The Demo Yard", What: fmt.Sprintf("The Demo Yard, %s.csv: an invented yard's export of %s parts.", demoYard, count(len(rows))), Invented: true, Read: &read}
-	if err := h.score(r, v, contract.AcceptanceRequest{Rows: rows, Vocabularies: demoYardVocabularies, Limit: contract.Value(int32(0))}); err != nil {
-		return view{}, err
-	}
-	return view{title: v.Title, template: "inventory", data: v, vocabDialog: true}, nil
-}
-
-// inventorySource is a stock source of the server's scored, its part
-// codes, interchange numbers and vehicles read through the vocabularies
-// the query names.
-func (h *Handler) inventorySource(r *http.Request, q url.Values, cat []contract.CatalogEntry) (view, error) {
-	name := q.Get("source")
-	in, err := h.inventoryInputsOf()
-	if err != nil {
-		return view{}, err
-	}
-	i := slices.IndexFunc(in.Sources, func(f contract.VocabularyFile) bool { return f.Name == name })
-	if i < 0 {
-		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin has no stock source named " + strconv.Quote(name) + "."}
-	}
-	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Vehicle: q.Get("vehicle"), Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: name}
-	v := &inventoryView{Title: "Stock source " + name, What: "Stock source " + name + ", scored where it is loaded, on this nitrovin's server.", Vocab: &choice}
-	req := contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))}
-	if err := h.score(r, v, req); err != nil {
-		return view{}, err
-	}
-	return view{title: v.Title, template: "inventory", data: v, vocabDialog: true}, nil
-}
-
 // vocabularies is the choice as a request's: each field chosen, nil for
 // none.
 func (c vocabChoice) vocabularies() map[string]string {
@@ -967,23 +804,37 @@ func (c vocabChoice) vocabularies() map[string]string {
 	return out
 }
 
-// inventoryFile is a visitor's file, the browser's: its column map,
-// kept or guessed, then its rows scored. sent is a column map the visitor
-// sent and was refused, which the page shows with its problem.
-func (h *Handler) inventoryFile(r *http.Request, name string, cat []contract.CatalogEntry, sent *mapView) (view, error) {
+// columns are the fields of the map's columns, in order.
+func (m *mapView) columns() []string {
+	out := make([]string, len(m.Columns))
+	for i, c := range m.Columns {
+		out[i] = c.Field
+	}
+	return out
+}
+
+// fileMap is a visitor's file, the browser's, read: its column map,
+// kept or guessed, and its rows and their vocabularies as that map reads
+// them. sent is a column map the visitor sent and was refused, which the
+// landing shows with its problem in place of the kept one.
+func (h *Handler) fileMap(name string, sent *mapView) (*mapView, contract.AcceptanceRequest, error) {
 	if h.lib == nil {
-		return view{}, &pageError{Status: http.StatusNotFound, Message: "An inventory file you load is kept in your browser and read there, never uploaded: this server holds none. Open this link in the browser that holds " + name + ", with JavaScript."}
+		return nil, contract.AcceptanceRequest{}, &pageError{Status: http.StatusNotFound, Message: "An inventory file you load is kept in your browser and read there, never uploaded: this server holds none. Open this link in the browser that holds " + name + ", with JavaScript."}
 	}
 	f, rec, err := h.lib.inventory(name)
 	if err != nil {
-		return view{}, err
+		return nil, contract.AcceptanceRequest{}, err
+	}
+	cat, err := h.catalog()
+	if err != nil {
+		return nil, contract.AcceptanceRequest{}, err
 	}
 	offered, vehicles := fieldVocabularies(cat), vehicleChoices(cat)
 	m, err := h.lib.columnMapOf(rec.Key)
 	if err != nil {
-		return view{}, err
+		return nil, contract.AcceptanceRequest{}, err
 	}
-	mv := &mapView{File: name, Vocab: vocabChoice{Offered: offered, Vehicles: vehicles}}
+	mv := &mapView{File: name, Size: sizeText(rec.Size), Vocab: vocabChoice{Offered: offered, Vehicles: vehicles}}
 	var columns, how []string
 	if m != nil && len(m.Columns) == len(f.Header) {
 		columns, how, mv.Saved, mv.Unpriced = m.Columns, make([]string, len(f.Header)), m.Saved, m.Unpriced
@@ -1028,32 +879,15 @@ func (h *Handler) inventoryFile(r *http.Request, name string, cat []contract.Cat
 		}
 	}
 	rows, read := f.rows(columns, vehicle)
-	v := &inventoryView{Title: name, What: fmt.Sprintf("%s, %s, kept in this browser.", name, sizeText(rec.Size)), Read: &read, Map: mv, File: name}
-	vw := view{title: v.Title, template: "inventory", data: v, vocabDialog: true}
-	if sent != nil {
-		vw.status = http.StatusUnprocessableEntity
-		return vw, nil
-	}
-	req := contract.AcceptanceRequest{Rows: rows, Vocabularies: mv.Vocab.vocabularies(), Unpriced: mv.Unpriced, Limit: contract.Value(int32(0))}
-	if err := h.score(r, v, req); err != nil {
-		return view{}, err
-	}
-	return vw, nil
+	mv.Read = read
+	return mv, contract.AcceptanceRequest{Rows: rows, Vocabularies: mv.Vocab.vocabularies(), Unpriced: mv.Unpriced, Limit: contract.Value(int32(0))}, nil
 }
 
-// columns are the fields of the map's columns, in order.
-func (m *mapView) columns() []string {
-	out := make([]string, len(m.Columns))
-	for i, c := range m.Columns {
-		out[i] = c.Field
-	}
-	return out
-}
-
-// inventoryMap is POST /ui/inventory/map: a visitor's column map for a
-// file, kept for its header, then the file scored with it. A map that
-// names a field twice, or an unknown one, is the column map again with
-// the problem said, and nothing kept.
+// inventoryMap is POST /ui/landing/inventory/map: a visitor's column map
+// for a file, kept for its header, then the landing on the file scored
+// with it. A map that names a field twice, or an unknown one, is the
+// landing with the column map again and the problem said, and nothing
+// kept.
 func (h *Handler) inventoryMap(r *http.Request) (view, error) {
 	if h.lib == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: needsBrowser}
@@ -1110,7 +944,7 @@ func (h *Handler) inventoryMap(r *http.Request) (view, error) {
 	}
 	if len(problems) > 0 {
 		sent.Problem = strings.Join(problems, " ")
-		return h.inventoryFile(r, name, cat, sent)
+		return h.landingSent(r, name, sent)
 	}
 	m := columnMap{Columns: cols, Vocabularies: sent.Vocab.vocabularies(), Unpriced: sent.Unpriced, Saved: h.lib.now().UTC().Truncate(time.Second)}
 	if err := h.lib.putColumnMap(rec.Key, m); err != nil {
@@ -1119,15 +953,15 @@ func (h *Handler) inventoryMap(r *http.Request) (view, error) {
 	return view{location: inventoryFileHref(name), status: http.StatusSeeOther}, nil
 }
 
-// inventoryFileHref is a visitor's file's page.
+// inventoryFileHref is the landing on a visitor's file.
 func inventoryFileHref(name string) string {
-	return inventoryPath + "?" + url.Values{"file": {name}}.Encode()
+	return homePath + "?" + url.Values{"file": {name}}.Encode()
 }
 
-// inventoryRemove is POST /ui/inventory/remove: the visitor's file the
-// form names, and its column map with it unless another file kept has
-// its header, dropped from the browser. The panel, for htmx; else the
-// inventory page, where another file loads.
+// inventoryRemove is POST /ui/landing/inventory/remove: the visitor's
+// file the form names, and its column map with it unless another file
+// kept has its header, dropped from the browser; then the landing's own
+// files, where another file loads.
 func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 	if h.lib == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: needsBrowser}
@@ -1138,8 +972,15 @@ func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 	if err := h.lib.RemoveInventory(r.PostForm.Get("file")); err != nil {
 		return view{}, err
 	}
-	if !fragment(r) {
-		return view{location: inventoryPath, status: http.StatusSeeOther}, nil
+	return view{location: homePath + "#" + filesID, status: http.StatusSeeOther}, nil
+}
+
+// serverFiles are the server's files as the handler knows them: its own
+// on the server; in the browser, the ones the server gave the worker, its
+// catalog among them.
+func (h *Handler) serverFiles() []contract.VocabularyFile {
+	if h.lib != nil {
+		return h.lib.info.Vocabularies
 	}
-	return h.files(r)
+	return h.info().Vocabularies
 }

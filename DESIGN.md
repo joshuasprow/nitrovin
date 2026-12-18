@@ -1,7 +1,8 @@
 # The page's design
 
-`/` (`pkg/ui`) is the landing: one part read lane by lane, each partner's
-ready count, the Demo Yard's vehicles (ADR 0031).
+`/` (`pkg/ui`) is the landing, the one page: one part read lane by lane,
+each partner's ready count, the inventory's vehicles, Your own files
+(ADR 0031).
 [docs/design/page.md](docs/design/page.md) describes it as built; this file
 is its map and stays within 1,600 bytes.
 
@@ -9,7 +10,7 @@ is its map and stays within 1,600 bytes.
 
 - [Ground rules](docs/design/page.md#ground-rules): CSP, no JavaScript
   needed, AA in both schemes.
-- [Composition](docs/design/page.md#composition): the three sections.
+- [Composition](docs/design/page.md#composition): the sections, in order.
 - [Focus order](docs/design/page.md#focus-order),
   [without JavaScript](docs/design/page.md#without-javascript).
 
@@ -17,8 +18,9 @@ is its map and stays within 1,600 bytes.
 
 [Colour](docs/design/page.md#colour): custom properties on `:root` in
 [landing.css](pkg/ui/static/landing.css), light and dark. Colour says only
-readiness: green ready, amber after a fix, grey not judged, violet a trim or
-engine to learn, blue a choice. [Contrast pairs](docs/design/page.md#contrast-pairs).
+readiness: green ready, amber after a fix, grey can't tell yet, violet a
+trim or engine to learn, blue a choice; each state has one name and one
+mark everywhere. [Contrast pairs](docs/design/page.md#contrast-pairs).
 
 ## Typography
 
@@ -30,7 +32,5 @@ times the one below; the data face (monospace) for names and codes,
 
 Each is a section of page.md: the lane, the slot (a value, a gap, a choice
 and its filter), readiness and needs, the partner card, the vehicle card
-and its dots, the vehicle page, the request popover.
-
-The plate's pages (`/?from.vin=`) keep `ui.css` and ADR 0027's look, which
-page.md does not describe.
+and its dots, the vehicle page, the request popover,
+[Your own files](docs/design/page.md#your-own-files) and the column map.

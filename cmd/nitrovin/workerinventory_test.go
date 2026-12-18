@@ -5,7 +5,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -16,8 +15,6 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-
-	"github.com/joshuasprow/nitrovin/pkg/contract"
 )
 
 // The Demo Yard's columns and the row field each holds, as
@@ -29,25 +26,28 @@ const (
 	yardVehicles    = "demo-yard-vehicles"
 )
 
-// pageAnswer is the acceptance a page's HTML shows, its last JSON
-// (inventory.html's score).
-func pageAnswer(t *testing.T, name, body string) contract.Acceptance {
+// landingScoreboard is each partner card's figures on a landing's HTML,
+// a line a card, by the partner's name: ready, total, after a fix, and
+// the dollars ready, as the card says them.
+func landingScoreboard(t *testing.T, name, body string) []string {
 	t.Helper()
-	pres := regexp.MustCompile(`(?s)<pre class="wrap">(.*?)</pre>`).FindAllStringSubmatch(body, -1)
-	if len(pres) < 2 {
-		t.Fatalf("%s: no answer's JSON on the page", name)
+	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span> <span class="of">/ ([0-9,]+)</span>.*?</span>([0-9,]+) after a fix</li>(.*?)</article>`)
+	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
+	// The list price in all is said once, for every card.
+	all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body)
+	var out []string
+	for _, m := range card.FindAllStringSubmatch(body, -1) {
+		dollars := ""
+		if d := money.FindStringSubmatch(m[5]); d != nil && all != nil {
+			dollars = d[1] + " of " + all[1]
+		}
+		out = append(out, strings.Join(append(m[1:5], dollars), " "))
 	}
-	var a contract.Acceptance
-	if err := json.Unmarshal([]byte(html.UnescapeString(pres[len(pres)-1][1])), &a); err != nil {
-		t.Fatalf("%s: the answer's JSON: %v", name, err)
+	if len(out) == 0 {
+		t.Fatalf("%s: no partner card on the page", name)
 	}
-	return a
-}
-
-// scoreboards is a's scoreboards as JSON.
-func scoreboards(a contract.Acceptance) string {
-	b, _ := json.Marshal(a.Profiles)
-	return string(b)
+	slices.Sort(out)
+	return out
 }
 
 // writeYard writes the Demo Yard's header and lines to dir/name, each
@@ -98,20 +98,21 @@ func columns(tb *tab) []string {
 	return eval[[]string](tb, `[...document.querySelectorAll("select[name=column]")].map(s => s.value)`)
 }
 
-// TestWorkerInventory runs a visitor's inventory (#429) in the worker, in
-// a fresh profile, against a server that loaded the demo set and the
-// seed. The Demo Yard's export, picked under another name, is kept in
-// the browser and opens its column map, each column placed as
-// docs/vocabularies.md maps it, its part vocabularies guessed from its
-// values; the browser's score is the server's for the Demo Yard, byte for
-// byte (#428's parity, in Chrome). A changed column map changes the score
-// and is kept for the header: a reload, and a later export with the same
-// header, dropped on the page, find it. Malformed and oversized files are refused, saying
-// why. Nothing of a row ever reaches the server: its requests are the
-// VINs posted to /v1/decode, and no page naming the file. Without
-// JavaScript the Demo Yard scores on the server and the dialog says a
-// visitor's file needs JavaScript. axe audits each, and the column map
-// stays within a phone's width.
+// TestWorkerInventory runs a visitor's inventory (#429, #456) in the
+// worker, in a fresh profile, against a server that loaded the demo set
+// and the seed. The Demo Yard's export, picked in the landing's own files
+// under another name, is kept in the browser and opens the landing on it,
+// its columns first, each placed as docs/vocabularies.md maps it, its
+// part vocabularies guessed from its values; the browser's cards are the
+// server's for the Demo Yard (#428's parity, in Chrome). A changed column
+// map changes the score and is kept for the header: a reload, and a
+// later export with the same header, dropped on the section, find it.
+// Malformed and oversized files are refused, saying why. Nothing of a row
+// ever reaches the server: its requests are the VINs posted to
+// /v1/decode, and no page naming the file. Without JavaScript the Demo
+// Yard scores on the server and the section says a visitor's file needs
+// JavaScript. axe audits each, and the column map stays within a phone's
+// width.
 func TestWorkerInventory(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -130,25 +131,25 @@ func TestWorkerInventory(t *testing.T) {
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/ui/inventory?demo=demo-yard", nil))
-	byServer := pageAnswer(t, "the server's Demo Yard", rec.Body.String())
-	if len(byServer.Profiles) != 3 {
-		t.Fatalf("the server scored the Demo Yard against %d profiles; want the seed's 3", len(byServer.Profiles))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?demo=demo-yard", nil))
+	byServer := landingScoreboard(t, "the server's Demo Yard", rec.Body.String())
+	if len(byServer) != 3 {
+		t.Fatalf("the server scored the Demo Yard against %d profiles; want the seed's 3", len(byServer))
 	}
 
 	dir := t.TempDir()
 	mine := writeYard(t, dir, "my-yard.csv", 1, nil)
-	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	tb := newTab(t, path, srv.URL, true)
 	// The landing (#430) opens on the Demo Yard; its Your own CSV leads to
-	// the inventory page, whose Vocabularies dialog loads a file.
+	// its own files, where a file loads.
 	tb.do(chromedp.Navigate(srv.URL + "/"))
 	tb.wait("section.lanes")
-	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/ui/inventory"]`)))
-	tb.vocabularies()
-	tb.wait("#inventory-file")
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{mine}))
-	tb.wait("#score-h")
-	if at := tb.at(); at != "/ui/inventory?file=my-yard.csv" {
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="#files"]`)))
+	tb.ownFiles()
+	tb.left()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{mine}))
+	tb.wait(`html:not([data-left]) #columns`)
+	if at := tb.at(); at != "/?file=my-yard.csv#columns" {
 		t.Fatalf("after the pick: at %s", at)
 	}
 	// Home, with a file held: the worker opens / on the file (#430),
@@ -157,7 +158,7 @@ func TestWorkerInventory(t *testing.T) {
 	since := len(wire.all())
 	tb.do(chromedp.Navigate(srv.URL + "/"))
 	tb.wait("section.lanes")
-	if s := tb.html(".scoring"); !strings.Contains(s, "<strong>my-yard.csv</strong>") || !strings.Contains(s, `href="/?demo=demo-yard"`) || !strings.Contains(s, `href="/?file=my-yard.csv"`) {
+	if s := tb.html(".choices"); !strings.Contains(s, `href="/?file=my-yard.csv" aria-current="page"`) || !strings.Contains(s, `href="/?demo=demo-yard"`) {
 		t.Errorf("/ with a file held:\n%s", s)
 	}
 	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" || strings.HasPrefix(r.target, "/ui/landing/") }) {
@@ -165,9 +166,17 @@ func TestWorkerInventory(t *testing.T) {
 	}
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
 	tb.wait(`.choices a[href="/?demo=demo-yard"][aria-current]`)
-	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory?file=my-yard.csv"))
-	tb.wait("#score-h")
-	header := eval[[]string](tb, `[...document.querySelectorAll(".column-map tbody th label")].map(l => l.textContent)`)
+	// A link naming the file with a key the landing does not read, a
+	// tracker's, stays in the browser: the worker drops the key, and the
+	// server never sees the request (checked with the rest below).
+	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv&utm_source=y"))
+	tb.wait("#columns")
+	if at := tb.at(); !strings.HasPrefix(at, "/?file=my-yard.csv") || strings.Contains(at, "utm_source") {
+		t.Errorf("/?file=my-yard.csv&utm_source=y: at %s; want /?file=my-yard.csv", at)
+	}
+	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv"))
+	tb.wait("#columns")
+	header := eval[[]string](tb, `[...document.querySelectorAll(".cols .col-h")].map(l => l.textContent)`)
 	got := columns(tb)
 	for i, hdr := range header {
 		if got[i] != demoYardColumns[hdr] {
@@ -177,17 +186,21 @@ func TestWorkerInventory(t *testing.T) {
 	if pc, ic, vv := eval[string](tb, `document.getElementById("vocab-part-code").value`), eval[string](tb, `document.getElementById("vocab-interchange").value`), eval[string](tb, `document.getElementById("vocab-vehicle").value`); pc != yardCodes || ic != yardInterchange || vv != yardVehicles {
 		t.Errorf("part codes of %q, interchange numbers of %q, vehicles of %q; want %s, %s and %s", pc, ic, vv, yardCodes, yardInterchange, yardVehicles)
 	}
-	answer := func(step string) contract.Acceptance {
+	answer := func(step string) []string {
 		t.Helper()
-		return pageAnswer(t, step, eval[string](tb, `document.getElementById("ui-main").outerHTML`))
+		return landingScoreboard(t, step, eval[string](tb, `document.getElementById("main").outerHTML`))
 	}
-	inBrowser := answer("the browser's file")
-	if scoreboards(inBrowser) != scoreboards(byServer) {
-		t.Errorf("the browser's scoreboards\n%.600s\nwant the server's\n%.600s", scoreboards(inBrowser), scoreboards(byServer))
+	if inBrowser := answer("the browser's file"); !slices.Equal(inBrowser, byServer) {
+		t.Errorf("the browser's scoreboards\n%q\nwant the server's\n%q", inBrowser, byServer)
 	}
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)
 	t.Logf("the Demo Yard scored in the browser: %s", timing)
 	tb.audit("the column map and the score")
+	for _, w := range []int64{390, 320} {
+		tb.window(w, 844)
+		tb.audit("the column map at " + itoa(w))
+	}
+	tb.window(1280, 900)
 
 	// Price ignored: no dollars accepted, and the map is kept for the header.
 	price := slices.Index(header, "Price")
@@ -198,13 +211,13 @@ func TestWorkerInventory(t *testing.T) {
 	if got := columns(tb); got[price] != "" {
 		t.Errorf("after the map: price %q; want ignored", got[price])
 	}
-	for _, p := range answer("price ignored").Profiles {
-		if p.Dollars.Accepted != 0 {
-			t.Errorf("%s, price ignored: %v accepted; want $0", p.Name, p.Dollars.Accepted)
+	for _, line := range answer("price ignored") {
+		if !strings.HasSuffix(line, " $0 ready of $0") {
+			t.Errorf("price ignored: %s; want $0", line)
 		}
 	}
 	tb.do(chromedp.Reload())
-	tb.wait("#score-h")
+	tb.wait("#columns")
 	if got := columns(tb); got[price] != "" {
 		t.Errorf("after a reload: price %q; want the map kept", got[price])
 	}
@@ -218,11 +231,13 @@ func TestWorkerInventory(t *testing.T) {
 		}
 		return l
 	})
+	tb.ownFiles()
+	tb.do(chromedp.ScrollIntoView(chromedp.CSS("#files")))
 	tb.left()
 	tb.dropFiles(next)
 	tb.wait(`html:not([data-left]) #inventory-read`)
 	tb.waitText("#inventory-read", "100 rows read")
-	if got := columns(tb); tb.at() != "/ui/inventory?file=next-week.csv" || got[price] != "" {
+	if got := columns(tb); tb.at() != "/?file=next-week.csv#columns" || got[price] != "" {
 		t.Errorf("the same header at %s: price %q; want the map kept", tb.at(), got[price])
 	}
 
@@ -235,28 +250,28 @@ func TestWorkerInventory(t *testing.T) {
 	if err := os.WriteFile(big, bytes.Repeat([]byte("a,b\n"), 2_600_000), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tb.vocabularies()
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{empty}))
-	tb.waitPrefix("#load-status", "Nothing was loaded: empty.csv has only a header, no rows")
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{big}))
-	tb.waitPrefix("#load-status", "Nothing was loaded: big.csv is 10.4 MB; an inventory file here may be 10.0 MB at most")
-	tb.closeVocabularies()
+	tb.ownFiles()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{empty}))
+	tb.waitPrefix("#own-told", "Nothing was loaded: empty.csv has only a header, no rows")
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{big}))
+	tb.waitPrefix("#own-told", "Nothing was loaded: big.csv is 10.4 MB; an inventory file here may be 10.0 MB at most")
 
-	// A phone's width: the column map scrolls inside its panel.
+	// A phone's width: nothing is wider than the window.
 	tb.window(390, 844)
 	if over := eval[bool](tb, `document.documentElement.scrollWidth > innerWidth`); over {
 		t.Error("at 390 px the page is wider than the window")
 	}
 	tb.window(1280, 900)
 
-	// Remove: the file's page is gone from this browser, and the page is
-	// the inventory's, where another file loads.
-	tb.do(chromedp.Click(chromedp.CSS(`form[action="/ui/inventory/remove"] button`)))
-	tb.wait("#ui-main section.inventory-inputs")
-	if at := tb.at(); at != "/ui/inventory" {
-		t.Errorf("after Remove: at %s; want /ui/inventory", at)
+	// Remove: the file's landing is gone from this browser, and the page
+	// is the landing's own files, where another file loads.
+	tb.left()
+	tb.do(chromedp.Click(chromedp.CSS(`#own-inventories li:has(a[href*="next-week.csv"]) form button`)))
+	tb.wait(`html:not([data-left]) #files`)
+	if at := tb.at(); at != "/#files" {
+		t.Errorf("after Remove: at %s; want /#files", at)
 	}
-	if status := eval[int](tb, `fetch("/ui/inventory?file=next-week.csv").then(r => r.status)`); status != 404 {
+	if status := eval[int](tb, `fetch("/?file=next-week.csv").then(r => r.status)`); status != 404 {
 		t.Errorf("the removed file's page: %d; want 404", status)
 	}
 
@@ -270,12 +285,12 @@ func TestWorkerInventory(t *testing.T) {
 	if err := os.WriteFile(vins, []byte("VIN\n1D7RV1GT5AS123456\n1HGCM82633A004352\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tb.vocabularies()
+	tb.ownFiles()
 	tb.left()
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{vins}))
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{vins}))
 	tb.wait(`html:not([data-left]) #inventory-read`)
 	tb.waitText("#inventory-read", "2 rows read")
-	if got := columns(tb); tb.at() != "/ui/inventory?file=my-yard.csv" || !slices.Equal(got, []string{"vin"}) {
+	if got := columns(tb); tb.at() != "/?file=my-yard.csv#columns" || !slices.Equal(got, []string{"vin"}) {
 		t.Errorf("a list of VINs at %s: placed %q; want one column of VINs", tb.at(), got)
 	}
 	maps := eval[int](tb, `new Promise((resolve, reject) => {
@@ -290,24 +305,18 @@ func TestWorkerInventory(t *testing.T) {
 		t.Errorf("after replacing the last file of a header: %d column maps kept; want none", maps)
 	}
 
-	// The page's link and the dialog's offer, which go to the server, say
-	// nothing of the file in a Referer.
+	// The file's landing's links to the server's pages say nothing of the
+	// file in a Referer.
 	tb.left()
-	tb.do(chromedp.Click(chromedp.CSS(`#ui-main a[href="/?from.vin="]`)))
-	tb.wait(`html:not([data-left]) #vin-form`)
-	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory?file=my-yard.csv"))
-	tb.wait("#inventory-read")
-	tb.vocabularies()
-	tb.left()
-	tb.do(chromedp.Click(chromedp.CSS("#score-demo-yard")))
-	tb.wait(`html:not([data-left]) #score-h`)
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
+	tb.wait(`html:not([data-left]) .choices a[href="/?demo=demo-yard"][aria-current]`)
 
 	// Nothing of a row reached the server: only VINs, to be decoded, and
 	// never a page or a form naming a file, nor a file's name anywhere
 	// in a request: its URL, its Referer, any header or its body.
 	vin := regexp.MustCompile(`^[A-Z0-9]{1,17}$`)
 	for _, r := range wire.all() {
-		if strings.Contains(r.target, "file=") || strings.HasPrefix(r.target, "/ui/inventory/") {
+		if strings.Contains(r.target, "file=") || strings.HasPrefix(r.target, "/ui/landing/inventory/") || strings.HasPrefix(r.target, "/ui/landing/files") {
 			t.Errorf("the server got %s %s", r.method, r.target)
 		}
 		for _, name := range []string{"my-yard", "next-week"} {
@@ -338,30 +347,31 @@ func TestWorkerInventory(t *testing.T) {
 		}
 	}
 
-	// Without JavaScript: the Demo Yard is the server's, and the dialog
-	// says a visitor's file needs JavaScript.
-	off := newTab(t, path, srv.URL, &requestLog{}, false)
-	off.do(chromedp.Navigate(srv.URL + "/ui/inventory?demo=demo-yard"))
-	off.wait("#score-h")
-	if got := pageAnswer(t, "without JavaScript", off.html("#ui-main")); scoreboards(got) != scoreboards(byServer) {
+	// Without JavaScript: the Demo Yard is the server's, and the own
+	// files say a visitor's file needs JavaScript.
+	off := newTab(t, path, srv.URL, false)
+	off.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	off.wait(".cards")
+	if got := landingScoreboard(t, "without JavaScript", off.html("main")); !slices.Equal(got, byServer) {
 		t.Error("the Demo Yard without JavaScript is not the server's")
 	}
-	off.audit("the Demo Yard without JavaScript")
-	off.do(chromedp.Click(chromedp.CSS("button.open-vocabularies")))
-	off.wait("#vocabularies:popover-open #inventory-needs-js")
-	off.audit("the dialog's inventory without JavaScript")
+	if s := off.html("#files"); !strings.Contains(s, "need JavaScript") {
+		t.Errorf("the own files without JavaScript:\n%s", s)
+	}
+	off.audit("the Demo Yard and its own files without JavaScript")
 	if len(tb.thrown) > 0 {
 		t.Errorf("thrown: %q", tb.thrown)
 	}
 }
 
-// TestWorkerInventoryOutdated: an inventory file's page, its worker of
-// one release (v0.3.2), while the server at the same address moves on to
-// the next (v0.3.3). The page's htmx requests then reach the server: the
-// first passed on by the worker as it hears of the deploy, the next by
-// the outdated worker. None names the file, in HX-Current-URL or any
-// other header, its Referer, URL or body; and the file's own page, asked
-// again, is refused by the worker in words that say what to do there.
+// TestWorkerInventoryOutdated: the landing on an inventory file, its
+// worker of one release (v0.3.2), while the server at the same address
+// moves on to the next (v0.3.3). The panel's requests then reach the
+// server: the first passed on by the worker as it hears of the deploy,
+// the next by the outdated worker. A form naming the file never does: the
+// worker refuses it itself. None names the file, in any header, its
+// Referer, URL or body; and the file's landing, asked again, is refused
+// by the worker in words that say what to do there.
 func TestWorkerInventoryOutdated(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -389,43 +399,42 @@ func TestWorkerInventoryOutdated(t *testing.T) {
 	if err := os.WriteFile(mine, []byte("Stock #,VIN\nA1,1D7RV1GT5AS123456\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	tb := newTab(t, path, srv.URL, true)
 	tb.do(chromedp.Navigate(srv.URL + "/"))
-	tb.vocabularies()
-	tb.wait("#inventory-file")
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{mine}))
+	tb.ownFiles()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{mine}))
 	tb.wait("#inventory-read")
-	page := "/ui/inventory?file=" + name + ".csv"
-	if at := tb.at(); at != page {
-		t.Fatalf("after the pick: at %s; want %s", at, page)
+	page := "/?file=" + name + ".csv"
+	if at := tb.at(); at != page+"#columns" {
+		t.Fatalf("after the pick: at %s; want %s#columns", at, page)
 	}
-	// The file's page has drawn its files: htmx drops a request while
-	// another is in flight, so the panel's own GET /ui/files, still
-	// waiting on the worker, would swallow the three below.
 	tb.waitState("ready")
 
-	// The deploy, then the dialog's requests from the file's page.
+	// The deploy, then the panel's requests and a form naming the file.
 	dep.current.Store(next)
 	since := len(wire.all())
-	for _, r := range [][2]string{{"GET", "/ui/files"}, {"POST", "/ui/files/remove"}, {"GET", "/ui/files"}} {
-		eval[bool](tb, `htmx.ajax(`+jsString(r[0])+`, `+jsString(r[1])+`, {target: "#ui-main", swap: "none", values: {name: "x"}}).then(() => true, () => true)`)
+	for _, r := range [][2]string{{"GET", "/ui/landing/files"}, {"POST", "/ui/landing/inventory/remove"}, {"GET", "/ui/landing/files"}} {
+		eval[int](tb, `fetch(`+jsString(r[1])+`, {method: `+jsString(r[0])+`, body: `+jsString(r[0])+` === "POST" ? new URLSearchParams({file: `+jsString(name+".csv")+`}) : undefined}).then(r => r.status, () => 0)`)
 	}
 	reached := 0
 	for _, r := range wire.all()[since:] {
-		if strings.HasPrefix(r.target, "/ui/files") {
+		if strings.HasPrefix(r.target, "/ui/landing/") {
 			reached++
 		}
+		if r.method == "POST" {
+			t.Errorf("the server got %s %s, a form naming the file", r.method, r.target)
+		}
 	}
-	if reached != 3 {
+	if reached != 2 {
 		var got []string
 		for _, r := range wire.all()[since:] {
 			got = append(got, r.method+" "+r.target)
 		}
-		state := eval[string](tb, `JSON.stringify({main: !!document.getElementById("ui-main"), controlled: !!navigator.serviceWorker.controller, at: location.pathname + location.search})`)
-		t.Fatalf("the server got %d of the page's 3 requests after the deploy; want them passed on\nthe server got after the deploy: %q\nthe page: %s", reached, got, state)
+		state := eval[string](tb, `JSON.stringify({main: !!document.getElementById("main"), controlled: !!navigator.serviceWorker.controller, at: location.pathname + location.search})`)
+		t.Fatalf("the server got %d of the panel's 2 requests after the deploy; want them passed on\nthe server got after the deploy: %q\nthe page: %s", reached, got, state)
 	}
 	refused := eval[string](tb, `fetch(`+jsString(page)+`).then(r => r.text().then(t => r.status + " " + t))`)
-	if want := "503 This inventory file is read in this browser alone: the translator in this browser is nitrovin v0.3.2, and this server now runs nitrovin v0.3.3. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again."; refused != want {
+	if want := "503 This request names a file read in this browser alone: the translator in this browser is nitrovin v0.3.2, and this server now runs nitrovin v0.3.3. Update it from a nitrovin page (Update now, in its header) or close every nitrovin tab, then open this page again."; refused != want {
 		t.Errorf("the file's page, outdated: %q; want %q", refused, want)
 	}
 	for _, r := range wire.all() {
@@ -468,13 +477,13 @@ func TestWorkerInventoryScale(t *testing.T) {
 		}
 		return l
 	})
-	tb := newTab(t, path, srv.URL, &requestLog{}, true)
-	tb.do(chromedp.Navigate(srv.URL + "/ui/inventory"))
-	tb.vocabularies()
-	tb.wait("#inventory-file")
+	tb := newTab(t, path, srv.URL, true)
+	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.ownFiles()
 	start := time.Now()
-	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#inventory-file"), []string{big}))
-	tb.wait("#score-h")
+	tb.left()
+	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{big}))
+	tb.wait(`html:not([data-left]) .cards`)
 	took := time.Since(start)
 	tb.waitText("#inventory-read", "10,000 rows read")
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)

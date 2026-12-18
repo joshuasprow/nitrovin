@@ -17,6 +17,8 @@
 //   Back from an example part opens it again where it was;
 // - a lane drags by its grip, with the pointer or a finger; the move
 //   buttons stay the keyboard's way, and every move is announced;
+// - a move, by its buttons, a drag or Back, slides each lane from its
+//   old place to its new one (at most 0.35 s, none under reduced motion);
 // - a long choice's filter narrows its options as it is typed, as the
 //   server narrows them for a form sent without a script, and its count
 //   says how many show; Down moves to the first shown, Escape clears it.
@@ -44,6 +46,59 @@
       if (!d.open && at === d.id) history.replaceState(history.state, "", location.pathname + location.search);
     });
   }
+})();
+
+// A link within a popover to a place on this page closes the popover,
+// so what it leads to is not left under it.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('[popover] a[href^="#"]');
+  if (a) a.closest("[popover]").hidePopover();
+});
+
+// A stock source's score: how long ago it was taken, as the server says
+// it (pkg/ui's agoText), counted up from the age the server measured
+// (data-age-ms), never from this browser's clock, each half minute, and
+// marked once the source may have changed (pkg/ui's staleScore); its time
+// in the visitor's own zone is the title. Score it and Score it again say
+// they are reading (aria-busy), the round one turning, until the page
+// answers.
+(() => {
+  const STALE = 10 * 60e3;
+  const time = document.querySelector("time[data-ago]");
+  if (time) {
+    const age = Number(time.dataset.ageMs) || 0;
+    const loaded = Date.now();
+    const ago = time.querySelector(".ago");
+    const line = time.closest(".took");
+    const changed = line.querySelector(".stale-t");
+    time.title = new Date(Date.parse(time.dateTime)).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
+    const tick = () => {
+      const ms = age + Math.max(0, Date.now() - loaded);
+      const min = Math.floor(ms / 60e3);
+      const words = min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 48 * 60 ? Math.floor(min / 60) + " h ago" : Math.floor(min / 1440) + " days ago";
+      const stale = ms >= STALE;
+      ago.textContent = words;
+      changed.hidden = !stale;
+      line.classList.toggle("stale", stale);
+    };
+    tick();
+    setInterval(tick, 30e3);
+    addEventListener("pageshow", tick);
+  }
+  for (const form of document.querySelectorAll("form.score-ask")) {
+    form.addEventListener("submit", (e) => {
+      const b = e.submitter || form.querySelector('button[type="submit"]');
+      b.setAttribute("aria-busy", "true");
+      b.classList.add("busy");
+    });
+  }
+  // Back to a page kept whole (the back/forward cache): reading is over.
+  addEventListener("pageshow", () => {
+    for (const b of document.querySelectorAll("form.score-ask button.busy")) {
+      b.removeAttribute("aria-busy");
+      b.classList.remove("busy");
+    }
+  });
 })();
 
 (() => {
@@ -100,8 +155,8 @@
   // update asks for the lanes p names and draws them; restore says where
   // focus goes after a move, and how what the address bar does: "push" a
   // step, "replace" the one it is in, or "none" (a step of history drawn
-  // again).
-  async function update(p, restore, how) {
+  // again); slide, a move's, slides each lane to its new place.
+  async function update(p, restore, how, slide) {
     const n = ++seq;
     if (ctrl) ctrl.abort();
     ctrl = new AbortController();
@@ -118,17 +173,51 @@
       return;
     }
     if (n !== seq) return;
-    draw(html, restore, how || "replace");
+    draw(html, restore, how || "replace", slide);
     section.removeAttribute("aria-busy");
   }
 
+  // places are where each lane of f stands on the page, by its id.
+  function places(f) {
+    return new Map([...f.querySelectorAll(".lane[data-lane]")].map((l) => {
+      const r = l.getBoundingClientRect();
+      return [l.dataset.lane, { left: r.left + scrollX, top: r.top + scrollY }];
+    }));
+  }
+
+  // glide slides each lane of f from where it stood on the page (was)
+  // to where it stands now: it is put back with a transform, then let go (FLIP).
+  function glide(f, was) {
+    const moving = [];
+    for (const l of f.querySelectorAll(".lane[data-lane]")) {
+      const a = was.get(l.dataset.lane);
+      if (!a) continue;
+      const b = l.getBoundingClientRect();
+      const dx = a.left - (b.left + scrollX);
+      const dy = a.top - (b.top + scrollY);
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      l.style.transition = "none";
+      l.style.transform = "translate(" + dx + "px, " + dy + "px)";
+      moving.push(l);
+    }
+    if (!moving.length) return;
+    f.getBoundingClientRect();
+    for (const l of moving) {
+      l.style.transition = "transform .32s var(--ease-out)";
+      l.style.transform = "";
+      l.addEventListener("transitionend", () => { l.style.transition = ""; }, { once: true });
+    }
+  }
+
   // draw swaps the form in, keeping what is being typed and where focus
-  // was, and announces a move or a change of readiness.
-  function draw(html, restore, how) {
+  // was, and announces a move or a change of readiness; a move's lanes
+  // slide to their new places.
+  function draw(html, restore, how, slide) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const next = doc.querySelector("form[data-lanes]");
     if (!next) return;
     const old = form();
+    const was = slide && !matchMedia("(prefers-reduced-motion: reduce)").matches ? places(old) : null;
     const active = document.activeElement;
     const typing = active && old.contains(active) && active.matches('input[name^="f."]') ? active : null;
     const caret = typing ? [typing.value, typing.selectionStart, typing.selectionEnd] : null;
@@ -171,12 +260,35 @@
       const sorted = [...cards.children].sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
       if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
     }
+    // Each vehicle card's rows, and their key, stand in the lanes' order,
+    // numbered as the lanes are.
+    if (order) {
+      const at = order.value.split(",");
+      for (const list of document.querySelectorAll(".dotrows, .dot-key")) {
+        const rows = [...list.children].filter((c) => c.dataset.partner);
+        rows.sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
+        list.append(...rows);
+        for (const r of rows) r.querySelector(".pos").textContent = at.indexOf(r.dataset.partner) + 1;
+      }
+    }
     for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a")) {
       const u = new URL(a.href);
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;
     }
+    // Score it keeps the lanes as they stand: their order and the part
+    // typed into the first.
+    for (const sf of document.querySelectorAll("form.score-ask")) {
+      for (const i of [...sf.querySelectorAll('input[type="hidden"]')]) {
+        if (i.name === "lanes" || i.name.startsWith("f.")) i.remove();
+      }
+      const keep = [...new URLSearchParams(location.search)].filter(([k, v]) => v !== "" && (k === "lanes" || k.startsWith("f.")));
+      sf.prepend(...keep.map(([k, v]) => Object.assign(document.createElement("input"), { type: "hidden", name: k, value: v })));
+    }
     if (restore) restore(f);
+    // The slide starts once focus and its scroll are settled, so they
+    // measure where the lanes stand, not where they slide from.
+    if (was) glide(f, was);
     const status = doc.querySelector("[data-live]");
     const now = summary(f);
     if (status && status.textContent.trim()) {
@@ -314,7 +426,7 @@
     const b = e.submitter;
     if (b && b.name === "move") {
       const [id, dir] = b.value.split(/:(?=[^:]*$)/);
-      update(params(b), moveTo(id, dir), "push");
+      update(params(b), moveTo(id, dir), "push", true);
       return;
     }
     // A pick sent from its choice, by its button or Enter on an option,
@@ -328,7 +440,7 @@
   addEventListener("popstate", () => {
     if (location.search === drawn) return;
     clearTimeout(timer);
-    update(new URLSearchParams(location.search), undefined, "none");
+    update(new URLSearchParams(location.search), undefined, "none", true);
   });
 
   // Dragging: a lane's grip moves it among the lanes, along the row, down
@@ -437,7 +549,7 @@
       lanes.forEach((l) => place(l, 0, 0));
       if (to === from) return;
       const id = lane.dataset.lane;
-      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"), "push");
+      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"), "push", true);
     };
     grip.addEventListener("pointermove", onMove);
     grip.addEventListener("pointerup", onUp);

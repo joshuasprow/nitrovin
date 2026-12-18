@@ -1,18 +1,13 @@
 package main
 
 import (
-	"bytes"
 	"encoding/csv"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/joshuasprow/nitrovin/pkg/ui"
 )
 
 // demoDir is the demo set (pkg/ui/demo, #278), which `nitrovin serve
@@ -193,46 +188,5 @@ func TestDemoYardVINs(t *testing.T) {
 	}
 	if mistyped == 0 || mistyped == len(vins) {
 		t.Errorf("%d of %d VINs mistyped; the Demo Yard builds some in", mistyped, len(vins))
-	}
-}
-
-// TestDemoHints: a server with the worker's module tells a visitor to load
-// the demo set only where it can load: on a server with no catalog and no
-// file of a demo name but the demo's own (#448), a link naming a demo file
-// says how; beside a server's catalog, or a file named like a demo file
-// with other bytes, which make the panel refuse the demo, it does not.
-func TestDemoHints(t *testing.T) {
-	fixtureData(t)
-	module := ui.Worker{Module: []byte("\x00asm"), Exec: []byte("// wasm_exec.js")}
-	const (
-		load   = "open Vocabularies and Load demo"
-		byName = "/ui/vocabularies/demo-vehicles"
-	)
-	spine, err := os.ReadFile(filepath.Join(demoDir, "demo-part-types.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := filepath.Join(t.TempDir(), "demo-part-types.jsonl")
-	if err := os.WriteFile(other, bytes.Replace(spine, []byte(`"version":"`), []byte(`"version":"other-`), 1), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		name  string
-		paths []string
-		hints bool
-	}{
-		{"nothing loaded", nil, true},
-		{"a catalog on the server", []string{fitmentFixture}, false},
-		{"the demo's own file on the server", []string{filepath.Join(demoDir, "demo-part-types.jsonl")}, true},
-		{"a file of a demo name on the server", []string{other}, false},
-	} {
-		w := httptest.NewRecorder()
-		vocabServer(t, &module, c.paths...).ServeHTTP(w, httptest.NewRequest("GET", byName, nil))
-		if w.Code != http.StatusNotFound {
-			t.Fatalf("%s, %s: HTTP %d; want %d\n%s", c.name, byName, w.Code, http.StatusNotFound, w.Body)
-		}
-		if said := strings.Contains(text(w.Body.String()), load); said != c.hints {
-			t.Errorf("%s: a link naming a file says how to load the demo: %v; want %v", c.name, said, c.hints)
-		}
 	}
 }

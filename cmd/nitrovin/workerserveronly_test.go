@@ -32,10 +32,9 @@ func TestWorkerServerOnly(t *testing.T) {
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
 
-	tb := newTab(t, path, srv.URL, &requestLog{}, true)
+	tb := newTab(t, path, srv.URL, true)
 	tb.do(chromedp.Navigate(srv.URL + "/"))
-	tb.wait("#browser")
-	tb.vocabularies()
+	tb.ownFiles()
 	if state := eval[string](tb, `navigator.serviceWorker.getRegistration("/").then(r => r && r.active ? r.active.state : "none")`); state != "activated" {
 		t.Errorf("the worker beside server-only files: %q; want activated", state)
 	}
@@ -47,7 +46,7 @@ func TestWorkerServerOnly(t *testing.T) {
 			t.Errorf("the browser asked for %s", r.target)
 		}
 	}
-	got := eval[[]string](tb, `[...document.querySelectorAll("table.catalog tr[data-where=server] th")].map(th => th.textContent)`)
+	got := eval[[]string](tb, `[...document.querySelectorAll("#own-panel .own-more .code")].map(e => e.textContent)`)
 	if !slices.Contains(got, "fleet") || slices.Contains(got, "listing") || slices.Contains(got, "parts") {
 		t.Errorf("the files panel's server files %q; want fleet, and neither listing nor parts", got)
 	}

@@ -20,8 +20,8 @@
 # that its first GET may be a HIT whenever the second must be: its URL is
 # the release's, not new. TOOLS is the release's docs/api/mcp-tools.json
 # (default this tree's), whose tools /mcp must list. The pages are never
-# cached: the landing (on the seed's Demo Yard), the plate's fragment, and /sw.js,
-# which keeps its own no-cache. Over https it also checks HSTS,
+# cached: the landing (on the seed's Demo Yard) and /sw.js, which keeps
+# its own no-cache. Over https it also checks HSTS,
 # always-HTTPS, the www redirect and the TLS floor. A host still answering
 # as another release has 5 minutes to switch before the checks start: after
 # a rollout the old containers answer a while longer (#287).
@@ -195,35 +195,43 @@ pass "POST /mcp tools/list: mcp-tools.json's tools"
 [[ $(header info access-control-allow-origin) == '*' ]] || fail "GET /v1/info: no Access-Control-Allow-Origin: *"
 status=$(req preflight -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: POST' "$base/mcp")
 [[ $status == 204 && $(header preflight access-control-allow-methods) == POST ]] || fail "OPTIONS /mcp: $status"
-status=$(req form "$base/?from.vin=$vin")
-[[ $status == 200 && $(header form content-type) == "text/html; charset=utf-8" ]] || fail "GET /?from.vin=$vin: $status"
-grep -qi '^access-control-' "$tmp/form.h" && fail "GET /?from.vin=$vin: CORS headers on the page"
+status=$(req form "$base/?f.vin=$vin")
+[[ $status == 200 && $(header form content-type) == "text/html; charset=utf-8" ]] || fail "GET /?f.vin=$vin: $status"
+grep -qi '^access-control-' "$tmp/form.h" && fail "GET /?f.vin=$vin: CORS headers on the page"
 pass "CORS: * on /v1 and /mcp, preflight 204; the page has none"
 
-# Old links, to the decode form and to the pages before the one page,
-# move to it.
-status=$(req old "$base/?vin=$vin")
-[[ $status == 301 && $(header old location) == "/?from.vin=$vin" ]] || fail "GET /?vin=$vin: $status $(header old location)"
-status=$(req old "$base/ui/decode?vin=$vin")
-[[ $status == 301 && $(header old location) == "/?from.vin=$vin" ]] || fail "GET /ui/decode?vin=$vin: $status $(header old location)"
+# Old links move to the landing: a VIN to the part lanes read by it, the
+# vocabulary and inventory pages to its own files; a page that acted on
+# one file is gone (410).
+for old in "/?vin=$vin" "/?from.vin=$vin" "/ui/decode?vin=$vin"; do
+	status=$(req old "$base$old")
+	[[ $status == 301 && $(header old location) == "/?f.vin=$vin#lane0-vin" ]] || fail "GET $old: $status $(header old location)"
+done
 status=$(req old "$base/vocab")
 [[ $status == 301 && $(header old location) == "/" ]] || fail "GET /vocab: $status $(header old location)"
-pass "GET /?vin=$vin and /ui/decode?vin=$vin: 301 to /?from.vin=$vin; /vocab: 301 to /"
+for old in /ui/vocabularies /ui/inventory; do
+	status=$(req old "$base$old")
+	[[ $status == 301 && $(header old location) == "/#files" ]] || fail "GET $old: $status $(header old location)"
+done
+status=$(req old "$base/ui/vocabularies/demo-interchange")
+[[ $status == 410 ]] || fail "GET /ui/vocabularies/demo-interchange: $status; want 410"
+pass "old links: a VIN's 301 to /?f.vin=$vin#lane0-vin, /vocab's to /, the files pages' to /#files; a file's page 410"
 
 # The landing (GET /), never cached: a whole page, drawn on the seed's
 # Demo Yard (NITROVIN_SEED=true on the site, #448). The markers are
-# structure, not copy: the part-lanes and readiness sections' ids and the
-# three seed partners' lanes (data-lane, their profile names). Without the
-# seed / answers the VIN decoder and these fail.
+# structure, not copy: the part-lanes, readiness and own files sections'
+# ids, the worker it offers, and the three seed partners' lanes
+# (data-lane, their profile names). Without the seed, / opens on how to
+# add an inventory, and these fail.
 status=$(req page "$base/")
 [[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /: $status $(header page content-type)"
 [[ $(header page cache-control) == no-store ]] || fail "GET /: cache-control $(header page cache-control); want no-store"
 grep -q '^<!doctype html>' "$tmp/page.b" || fail "GET /: not a whole page"
-for marker in 'id="part-h"' 'id="ready-h"' 'data-lane="yard"' \
+for marker in 'id="part-h"' 'id="ready-h"' 'id="files-h"' 'data-worker="/sw.js"' 'data-lane="yard"' \
 	'data-lane="demo-interchange"' 'data-lane="demo-aces-shaped"' 'data-lane="demo-ymm-marketplace"'; do
 	grep -qF "$marker" "$tmp/page.b" || fail "GET /: no $marker; is the seed loaded (NITROVIN_SEED=true)?"
 done
-pass "GET /: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, three seed partners"
+pass "GET /: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, own files, three seed partners"
 
 # One acceptance (POST /v1/acceptance, #428): one row of the seed's Demo
 # Yard against one seed profile. One request, far under the site's limit
@@ -235,17 +243,6 @@ status=$(req accept -X POST -H 'Content-Type: application/json' --data \
 [[ $(jq -c '[.profiles[].name, .profiles[0].parts.total]' "$tmp/accept.b" 2>/dev/null) == '["demo-interchange",1]' ]] ||
 	fail "POST /v1/acceptance: no profiles answer for demo-interchange scoring one part"
 pass "POST /v1/acceptance: 200, demo-interchange scores the one row"
-
-# A VIN as the plate asks it while it is typed (plate.js, HX-Request): the
-# answer and its decode, a fragment, no page around it.
-status=$(req frag -H 'HX-Request: true' "$base/?from.vin=$vin")
-[[ $status == 200 && $(header frag content-type) == "text/html; charset=utf-8" ]] || fail "GET /?from.vin=$vin (fragment): $status"
-[[ $(header frag vary) == HX-Request && $(header frag cache-control) == no-store ]] ||
-	fail "GET /?from.vin=$vin (fragment): vary $(header frag vary), cache-control $(header frag cache-control)"
-grep -qi '<!doctype\|<html' "$tmp/frag.b" && fail "GET /?from.vin=$vin (fragment): a whole page, not a fragment"
-grep -qF "data-vin=\"$vin\"" "$tmp/frag.b" && grep -qF 'id="decode-json"' "$tmp/frag.b" ||
-	fail "GET /?from.vin=$vin (fragment): no answer for $vin"
-pass "GET /?from.vin=$vin (fragment): 200, the answer as a fragment, no-store"
 
 # The Service Worker: no-cache, never from the cache, the release's own,
 # alone allowed WebAssembly.

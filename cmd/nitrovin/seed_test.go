@@ -79,9 +79,9 @@ func TestServeSeed(t *testing.T) {
 			resp.Body.Close()
 			return resp.StatusCode, string(body)
 		}
-		_, page := get("/ui/inventory")
-		status, _ = get("/ui/inventory?demo=demo-yard")
-		return strings.Contains(page, `id="score-demo-yard"`), status
+		_, page := get("/")
+		status, _ = get("/?demo=demo-yard")
+		return strings.Contains(page, `<input type="hidden" name="demo" value="demo-yard">`), status
 	}
 	names := func(info contract.Info) []string {
 		var out []string
@@ -116,7 +116,7 @@ func TestServeSeed(t *testing.T) {
 		t.Errorf("serve --seed: the Demo Yard's acceptance differs from --vocab's\nseed:  %.300s\nvocab: %.300s", bySeed, byVocab)
 	}
 	if offered, status := demoYard(s); !offered || status != http.StatusOK {
-		t.Errorf("serve --seed: the Inventory section offers the Demo Yard: %v, and scores it: HTTP %d; want true and 200", offered, status)
+		t.Errorf("serve --seed: the landing offers the Demo Yard: %v, and scores it: HTTP %d; want true and 200", offered, status)
 	}
 	for _, f := range info.Vocabularies {
 		rel, ok := strings.CutPrefix(f.Path, "embedded:pkg/ui/")
@@ -180,7 +180,7 @@ func TestServeSeed(t *testing.T) {
 		offered, status := demoYard(s)
 		s.stop(t)
 		if offered || status != http.StatusNotFound {
-			t.Errorf("serve %q with %q: the Inventory section offers the Demo Yard: %v, and scores it: HTTP %d; want false and 404", c.args, c.env, offered, status)
+			t.Errorf("serve %q with %q: the landing offers the Demo Yard: %v, and scores it: HTTP %d; want false and 404", c.args, c.env, offered, status)
 		}
 		if len(info.Vocabularies) != 0 {
 			t.Errorf("serve %q with %q: loaded %q; want nothing", c.args, c.env, names(info))

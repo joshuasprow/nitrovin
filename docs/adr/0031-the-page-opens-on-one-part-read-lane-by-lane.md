@@ -167,3 +167,91 @@ vehicle into one part's lanes. [docs/design/page.md](../design/page.md) describe
 
 What a visit costs is unchanged: a stock source still opens on no row. Opening a stock source's
 rows moved to [#456](https://github.com/joshuasprow/nitrovin/issues/456).
+
+## Amendment (2026-12-18): the landing is the one page
+
+[#456](https://github.com/joshuasprow/nitrovin/issues/456) removes the pages beside the landing
+and folds what they did that the landing needs into it. ADR 0027 is superseded in full, and the
+sections above that keep the plate's pages ("It supersedes ADR 0027 for `/`": the query rule and
+the worker rule for a server with no inventory) no longer hold.
+
+- **Gone:** the VIN plate and part-number mode (`/?from.vin=`, `/?from.fitment.number=`), the
+  inventory page (`/ui/inventory`), the Vocabularies dialog with its files panel, and the
+  vocabulary entry pages (`/ui/vocabularies/<name>`). htmx goes with them: the landing is plain
+  forms and two scripts, `landing.js` and `files.js`.
+- **Folded in:** **Your own files**, a section of the landing, loads a visitor's files into the
+  browser (the worker, EPA's vocabulary, a catalog compiled there, drift, refused removes); an
+  inventory file opens the landing on it, its column map first. A stock source opens on its
+  lanes, and **Score it** scores it whole in one pass, saying how long that took and when. The
+  score is kept, one a source and vocabulary choice, so the page's plain links read it, never the
+  source; a crawler is asked to keep none of it. Its parts open
+  in the lanes by their fields (`f.`), never by a row, since a live source has no stable row
+  number. Its vehicles are cards, as the Demo Yard's are.
+- **Old URLs keep working.** Public links to the old pages exist. A link whose content the
+  landing holds moves there for good (`301`): a VIN (`/?from.vin=`, `/?vin=`, `/ui/decode`,
+  `/ui/translate`) to `/?f.vin=<VIN>#lane0-vin`, its VIN in the yard's lane; any other query the
+  landing does not read and `/vocab` to `/`; an inventory page to the landing on the same
+  inventory; the Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to `/#files`. A page with
+  no counterpart, a vocabulary's entry list or an old form, answers `410 Gone` linking `/`: a
+  `404` would read as a typo, and a `410` says the page existed. `GET
+  /v1/vocabularies/<name>/entries` lists a server's file.
+- **A server with no inventory** opens `/` on how to add one: the seed, a stock source and
+  profiles, or Your own files.
+- **Removed, not replaced:** Load demo and Refresh demo (the seed is built in, and a deployer's
+  own files load in Your own files); the compiled catalog's download; a file read in the browser
+  offered as an inventory under another name; the page's error texts for a VIN; stock files
+  loaded in the browser, which nothing there reads now.
+- `/v1`, the CLI and MCP do not change.
+- **Considered:** keeping the vocabulary entry pages beside the landing (the API lists a server's
+  file, and a browser's file is the visitor's own, which they hold already); a `404` for every
+  old URL (it breaks public links with no word of where the content went).
+
+## Amendment (2026-12-18): each thing is said once, and a mark says what it can
+
+A section-by-section review of [#456](https://github.com/joshuasprow/nitrovin/issues/456)'s
+landing found the same fact said two to nine times, and prose where a mark would do.
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **Lanes.** What a lane needs is said once: each rule leads with the field it needs as a chip,
+  and the Needs row is gone. "Reads <lane>" is shown only where no arrow joins two lanes, and
+  stays for screen readers. A choice's summary is its count and what it is ("2 base vehicle
+  ids"), its full sentence hidden text. A name carried as it was is a pass-through mark ("=")
+  with hidden words. A move or Back slides the lanes to their new places (at most 0.35 s, none
+  under reduced motion). The links to another part are led by their state's mark.
+- **Ready.** One vocabulary of states everywhere, "Ready", "after a fix", "Can't tell yet",
+  drawn with the vehicles' marks (filled, ring, dashed ring), the cards' legend included. A card's
+  figure is "1,309 / 2,000" with its sentence as hidden text, its legend the other two states, its
+  bar decoration; the list price in all is said once, in the section's lede. The fix list opens
+  on "What holds the rest back", which also holds what a partner can't tell.
+- **A stock source.** With no part typed, its lanes say "Waiting for a part" and run no
+  acceptance, so no rule is drawn for a part that is not there. Before Score it each partner's
+  card holds its place ("—", a dashed empty bar, "Not scored yet"), Score it in the section's
+  head. A score's time is a clock and "just now · 31 ms", in the visitor's own time (landing.js),
+  amber with "may have changed" after 10 minutes, the server's UTC without a script; Score it
+  again is a round ↻ button that turns while it reads, still under reduced motion.
+- **Vehicles.** The make chips are one make select, each make counted, in one GET form with the
+  search, so the two combine. A card's rows stand in the lanes' order, each labelled with its
+  lane's number, the partner's name kept for screen readers. On a vehicle's page a part ready
+  for every partner is one row; a cell shows its mark alone; the fixes are numbered, and each
+  cell a fix holds back links to its number.
+- **The intro.** The lede is one clause the heading does not say. The "Showing …" sentence is
+  gone: the current inventory's chip has a check, each chip an icon for where it is read (a
+  server, a browser) and its parts as a badge, in place of hint prose. "Invented" is said once,
+  a pill beside the current chip, unless invented and real partners mix. A server with no
+  inventory shows one card, Start the server with…, holding both commands; the visitor's own
+  files are the section below it.
+- **Your own files.** That a file stays in the browser is said once, in the section's opening
+  sentence; each file the browser keeps wears one "kept in this browser" mark. A file has one
+  Remove, its row's; a column says how it was read only where it differs from the rest; the
+  release line is gone (the foot has it). A refused remove shows each link as "a → b" and names
+  the files on its button.
+- **Developers and errors.** The API's commands are said once, in Developers (titled so, with a
+  link to the API's documentation); a partner card's popover keeps its figures' jq paths and a
+  vehicle's its figure, each linking the commands. On an unscored stock source Developers says
+  nothing of figures. An error page shows its status as a small badge and its heading in plain
+  words. A VIN from an old link lands on its field (`#lane0-vin`), which a brief accent ring marks.
+- **After review.** A move's slide starts once focus and its scroll are settled, so a phone keeps
+  the moved lane's button on screen. A stale score says "may have changed" without a script too,
+  and its age counts up from the server's measure, not the visitor's clock. A stock source's
+  vehicle card holds its own request's commands (it has no page). A part ready for every partner
+  opens to each partner's name for it. A link inside a popover to a place on the page closes it.

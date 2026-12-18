@@ -98,9 +98,8 @@ CI runs what a change can affect. Every test workflow cancels its run on a
 branch when a newer push supersedes it (`release.yml` and the refresh never
 cancel), and none runs for Markdown, `GLOSSARY.md`, `NOTICE` or `docs/`
 alone, except the API documents the contract tests read, the deviation
-witnesses the oracle reads, `docs/vocabularies.md`, whose image recipe
-`release.yml` builds, and `README.md`, whose install, MCP and verify
-text `TestFormREADME` holds to the page's.
+witnesses the oracle reads, and `docs/vocabularies.md`, whose image
+recipe `release.yml` builds.
 
 Every pull request runs `gate.yml`, and its `gate` job is the one check
 `main` requires. `gate.yml` reads the files the branch changes and, for each
@@ -118,7 +117,7 @@ same way, with its paths in `FILTERS` and a `gate` need, never with a
   `pkg/contract`, `pkg/nitrovin`, `pkg/decoder`, `pkg/vocab`, `pkg/fitment`,
   `pkg/ui`, `cmd/nitrovin`, `cmd/nitrovin-epa`, `cmd/nitrovin-sw`,
   `scripts/sw.sh`, `testdata/vocab/`, `docs/api`'s two schemas,
-  `openapi.yaml` and `mcp-tools.json`, `README.md`, `go.mod`, `go.sum`,
+  `openapi.yaml` and `mcp-tools.json`, `go.mod`, `go.sum`,
   `mise.toml`, `mise.lock`, `.github/actions/mise/` and the workflow
   itself. The tests that run the vocabulary fixture, the demo set or the
   EPA sample against the embedded month must pass, not skip, and so must
@@ -552,17 +551,14 @@ vehicles and part types, named as vPIC's own makes, models and extensions
 holds, so it has its own directory and loads in place of `demo-catalog`,
 beside the spine and extension set it names (the `serve` line in
 [The demo set](docs/vocabularies.md#the-demo-set)). It is a server's and
-the tests', never the browser's: `pkg/ui` embeds only `demo/*.jsonl`, so
-it is neither published nor in Load demo (`TestDemoVPICNotOffered`).
-`TestPageDemoVPIC` (`pkg/ui`) holds what the fit card, the catalog's
-lines and part-number mode show of its vehicles.
+the tests', never the browser's: `pkg/ui` embeds only `demo/*.jsonl`.
 
 [`pkg/ui/demo/seed/`](pkg/ui/demo/seed) is the seed
 ([#431](https://github.com/joshuasprow/nitrovin/issues/431)): the Demo
 Yard, an invented yard's 2,000-row export, and three invented partners'
 profiles and vocabularies, and the yard's own part codes, on the demo
-set's spine. Its own directory keeps it out of Load demo and the demo's
-pages (`TestDemoSeedNotOffered`); `pkg/ui/seed.go` embeds it in the
+set's spine. Its own directory keeps it apart from the demo set, whose
+files it shares no name with (`TestDemoSeedNotOffered`); `pkg/ui/seed.go` embeds it in the
 server's build alone, for `serve --seed` (`TestSeed`). Every file but the
 profiles is generated: change the tables in `pkg/ui/demoyard_test.go` and run `go
 test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard`, never edit them
@@ -573,10 +569,7 @@ generic names, to which a deployer's CI adds its own through
 
 To change it, edit the files and the requests
 [The demo set](docs/vocabularies.md#the-demo-set) walks through together.
-`TestLibraryDemoFit` (`pkg/ui`) loads the set as Load demo does and asks
-the browser's `Library` and a server's translator on the same files a
-sweep over its vehicles, VINs, part types, part codes, fitments, sides
-and stock, byte for byte. Its VINs are
+Its VINs are
 synthetic, with valid check digits, built on real patterns so they decode
 to the intended model (`nitrovin decode --shape nitrovin <vin>` shows
 which).
@@ -585,11 +578,7 @@ which).
 on the embedded month, which must find nothing (the set has no deliberate
 drift), and the same check on the vPIC catalog beside the files it names;
 compiles both catalogs; and decodes each VIN to the model, year and
-drive type the walkthrough rests on. `TestDemoHints` holds the page's word
-on loading the demo (a link naming a demo file) to where it can load: not
-beside a server's catalog or a file of a demo name, which make the panel
-refuse it, by the
-same rule (`demoServerRefusal`). `contract.yml` requires them, so a month that
+drive type the walkthrough rests on. `contract.yml` requires it, so a month that
 retires one of the set's vPIC ids or qualifier values fails the refresh's
 bump PR: fix the set, never skip.
 
@@ -608,9 +597,8 @@ else `NITROVIN_VOCAB` (`env.load`), and `serve --seed` the seed built into
 `go test ./cmd/nitrovin` runs the built binary: usage, refusal and
 unloadable-data cases, and `info`, `--version` and a decode on the embedded
 data; `TestStdioOps` a stdio session mixing decode, translate, list, fit, stocked
-and acceptance lines with `testdata/vocab`; `TestForm` drives the page's VIN form (`/`)
-on the embedded data, over HTTP and then in a browser (below),
-and `TestServeCORS` `serve --cors` on it. With
+and acceptance lines with `testdata/vocab`; `TestLanding` runs the landing
+on the embedded data in a browser (below), and `TestServeCORS` `serve --cors` on it. With
 `NITROVIN_ARTIFACT` it adds `decode -` over the answer key's VINs
 against the contract layer's bytes, the data precedence, the `-o text`
 transcript (`-update` rewrites it), every HTTP operation and status in
@@ -621,376 +609,220 @@ and `cmd/nitrovin/mcp-tools.json` are generated copies of the files in
 `docs/api/`; tests fail when they drift (`-update-openapi`,
 `go generate ./cmd/nitrovin`).
 
-`pkg/ui` is the pages for browsers, `/` and everything
-under `/ui`
+`pkg/ui` is the page for browsers, `/` and everything under `/ui`
 ([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)),
-which `serve` hands those paths to (and `/sw.js`) and the
-browser's Service Worker runs too, so it reaches its data through
-interfaces (`ui.Pages`, the server's `ui.Backend`) and builds for
-`js/wasm`. Each route answers a fragment of its templates (`ui.html`,
-`page.html`, `decode.html`, `vocab.html`) for a request with
-`HX-Request`, its page's title first, and
-the same fragment in the one layout for any other, with
-`Vary: HX-Request` and the CSP (`ui.CSP`, `script-src 'self'`). Every error
-has its real status: the one error page, or the error fragment that the
-layout's htmx configuration swaps into its error slot; a page that refuses
-with its own content, as the page does below the plate, sends htmx
-to its target instead (`HX-Retarget`). A fragment fills the layout's
-main (`hx-history-elt`), and htmx keeps no snapshot of it
-(`hx-history="false"`): back and forward ask the server for each page
-again, so a page put back never carries what a script or an extension
-left on it, which CSP would refuse. The foot shows the running
-release's version, linked to its GitHub release when it
-is a tagged one, and the data month. The page holds no navigation: it
-is the VIN decoder, and everything else is behind three
-buttons, each opening a popover: VINs, beside the plate's mode switch, the menu of what to try
-(`page.html`'s `chips`), Vocabularies and Developers. Vocabularies is the
-layout's (`ui.html`), one template on the server and in the worker: its
-dialog sits beside the main, and every page draws the buttons and the
-dialog but an error page, whose dialog would read the drift an unknown
-path must never cost (`TestPagesReadLoadInfo`). Developers is the page's
-own (`decode.html`'s `developers`), in its fragment, so every answer
-redraws it with its own request. Every response names its
-release in the `Nitrovin-Release` header (`ui.ReleaseHeader`). The layout
-loads its stylesheet,
-htmx, `copy.js` (copy buttons), `plate.js` (the plate) and, on a page with
-the Vocabularies dialog, `vocab.js` from `/ui/r/<release>/` (`ui.Release`:
-decoder version, data month and artifact hash, the Worker's cache key),
-immutable for a year. htmx is vendored, one file
-(`pkg/ui/static/htmx.min.js`, npm's `htmx.org` at `htmxVersion`), held to
-its sha256 by `TestHTMXPin`; the weekly tools issue reports a newer release
-([Tools](#tools)). Beside them `/ui/r/<release>/` publishes what the
-Service Worker needs of the server: the spine bundle (`ui.SpinePath`,
-asked of the `Backend` once) and each loaded file, byte for byte
-(`ui.FilePath`: `vocab/<blake3>/<name>.jsonl`, since the release does not
-name the files a server loads). `serve` reads a file again from disk when
-asked and refuses bytes whose blake3 is not the one loaded.
-`go test ./pkg/ui` walks a stub route as page and fragment, the errors, the
-assets, the published files and the page's routes; `TestUI` and
-`TestServePublished` in
-`cmd/nitrovin` the same through `serve`.
+which `serve` hands those paths to (and `/sw.js`) and the browser's
+Service Worker runs too, so it reaches its data through interfaces
+(`ui.Pages`, the server's `ui.Backend`) and builds for `js/wasm`. Every
+page is a whole page in one layout (`landing.html`'s `landing-page`),
+with the CSP (`ui.CSP`, `script-src 'self'`); a section a script redraws
+(`/ui/landing/lanes`, `/ui/landing/files`) is its template alone. Every
+error has its real status and is the one error page, whose foot names
+the release answering, as the landing's does: its version, linked to its
+GitHub release when it is a tagged one, and the data month. Every
+response names its release in the `Nitrovin-Release` header
+(`ui.ReleaseHeader`). The layout loads `landing.css`, `landing.js` and
+`files.js` from `/ui/r/<release>/` (`ui.Release`: decoder version, data
+month and artifact hash, the Worker's cache key), immutable for a year.
+Beside them `/ui/r/<release>/` publishes what the Service Worker needs of
+the server: the spine bundle (`ui.SpinePath`, asked of the `Backend`
+once) and each loaded file, byte for byte (`ui.FilePath`:
+`vocab/<blake3>/<name>.jsonl`, since the release does not name the files
+a server loads). `serve` reads a file again from disk when asked and
+refuses bytes whose blake3 is not the one loaded. `go test ./pkg/ui`
+walks the routes, the errors, the assets and the published files;
+`TestUI` and `TestServePublished` in `cmd/nitrovin` the same through
+`serve`.
 
-The landing (`landing.go`, `lanes.go`, `vehicles.go`, `landing.html`,
-`landing.css`, `landing.js`; ADR 0031) is `/` with no question of the
-plate's, on a server with an inventory and a profile: one part read lane
-by lane, each partner's ready count, and the Demo Yard's vehicles. It
-draws its own layout, not the page's, and docs/design/page.md describes
-it. Its lanes are one GET form (`f.`, `pick.`, `filter.`, `lanes`,
-`move`), so it works without JavaScript; `landing.js` redraws the lanes
-from `/ui/landing/lanes`, drags them and narrows a long choice as it is
-typed. `/ui/landing/request.json` and `/ui/yard/request` serve the bodies
-its request popovers POST. The worker's config says whether the server
-opens `/` on it (`landing`), and the worker then sends it to the server
-but for a visitor's file, and a bare `/` once the browser holds an
-inventory file. The Demo Yard is scored once while the server runs; a
-stock source's landing is the lanes alone. `TestLanding`,
-`TestLandingLanes`, `TestLandingSource`, `TestLandingVehicles` and
-`TestLibraryLanding` (`pkg/ui`) hold its figures to acceptance's, its
-moves, filter, ids, bounds and `no-decode` part; `TestLanding`
-(`cmd/nitrovin`) runs it in Chrome with JavaScript and without, axe
-auditing each state at 1280 and 390 px.
+The landing (`landing.go`, `lanes.go`, `vehicles.go`, `inventory.go`,
+`files.go`, `landing.html`, `landing.css`, `landing.js`, `files.js`; ADR
+0031) is `/`: one part read lane by lane, each partner's ready count, and
+the inventory's vehicles, over the server's Demo Yard or stock source, or
+a visitor's file. A server with no inventory and no profile opens on how
+to add one. docs/design/page.md describes it. Its lanes are one GET form
+(`f.`, `pick.`, `filter.`, `lanes`, `move`), so it works without
+JavaScript; `landing.js` redraws the lanes from `/ui/landing/lanes`,
+drags them and narrows a long choice as it is typed.
+`/ui/landing/request.json` and `/ui/yard/request` serve the bodies its
+request popovers POST. The Demo Yard is scored once while the server
+runs. A stock source may be a live connector, so a visit scores none of
+it: its landing is the lanes, and Score it (`score=1`) scores it whole in
+one pass (`contract.AcceptanceRequest`'s `Each` hands each row back as it
+is scored, so the page keeps the rows it shows and no more), saying how
+long that took and when (`stockscore.go`). The score is kept, one a
+source and vocabulary choice, at most `maxKeptScores`, the oldest going
+first: each VIN's rows' fields in a field table of interned values, and
+the first page of rows. A plain visit, a make, a page of vehicles and the
+lanes section read the score kept, never the source; a HEAD never
+scores; a scored page carries `X-Robots-Tag: noindex, nofollow`, and no
+link it draws carries `score` on. A vehicle card's request is served at
+`/ui/stock/request`, never inline. A stock part opens in the lanes by its
+fields (`f.`), never by a row. `TestLanding`, `TestLandingLanes`, `TestLandingSource`,
+`TestLandingVehicles` and `TestLibraryLanding` (`pkg/ui`) hold its
+figures to acceptance's, its moves, filter, ids, bounds and `no-decode`
+part; `TestLanding` (`cmd/nitrovin`) runs it in Chrome with JavaScript and
+without, axe auditing each state at 1280, 390 and 320 px.
 
-The page (`page.go`, `page.html`, `diagram.go`) is the VIN decoder at
-`/?from.vin=` (and `/` on a server with no inventory), drawn
-as the VIN's diagram; `docs/research/vin-page.md` has the design's
-references, and its section 9 what the page took of them. Its form is the
-plate: 17 cells under six brackets, the standard groups of a VIN (maker,
-vehicle, check digit, model year, plant, serial), and one field. The form
-asks the page itself with a VIN's from (`from.vin`) and nothing else, so
-every answer is a shareable URL. The page reads the VIN and nothing else:
-a decode's options (`model_year`, `shape`, `full`, `now`) are the API's
-and the command line's, and in the page's URL they are ignored, as any
-parameter it does not know is. What the page asks of a VIN is always the
-plain decode. Below the plate is the answer
-(`#answer`) for whatever is typed so far, cleaned (letters and digits,
-upper case, 17 at most), a partial VIN included: a card for each group on
-its leader line, filled once its characters are typed (three characters
-name the maker, and fewer ask the decoder nothing), the check digit's
-verdict by the page's own arithmetic once the VIN is whole, and then the
-decoder's error texts and the VIN it suggests instead, a link. Under the
-cards "Also known as" holds the vehicle's names in every vocabulary
-loaded on vPIC's spine, the VIN's translation to all of them: a tag to
-a vocabulary, one with a name before one without, in one row that
-scrolls sideways, a dashed underline a doubt (matched by rule, or a
-qualifier or the model year not checked). No visitor chooses targets:
-what is loaded is what is shown. A tag shows every name its vocabulary
-has. A
-refusal is the page still, with its status, said below the plate. The
-Developers dialog holds the answer's own request when there is
-one, the plain one for the VIN whatever else the page's URL holds (the
-VIN's page's URL, `curl` to `/v1/decode/{vin}` and `nitrovin decode`,
-with no option) with its JSON, the decode's
-and the translation's, behind a button, then install, MCP, verify
-and links, the API docs among them (`docs/api/README.md` at the
-release's tag, else on `main`). The VINs menu holds five examples, each a
-link to the page with it on the plate, the recent VINs of this browser in
-their place once it has any, and Surprise me (`/?surprise`, a `303` to
-one of the curated VINs); `TestCuratedVINs` holds every VIN the page
-offers to a whole VIN whose check digit checks out. The dialogs, the
-menu, the check digit's arithmetic and a name's note are popovers, so
-they open without a script; the Vocabularies dialog is on each entry
-list too. Old links (`/?vin=…`, `/ui/decode`, `/ui/translate`, `/vocab`,
-`/ui/vocabularies`) move to the page with a `301`, carrying the VIN they
-named (as `vin` or `from.vin`) and nothing else.
+The pages before the landing (#456) still answer, since public links to
+them exist (`gone.go`). The plate (`/?from.vin=…`, `/?vin=…`,
+`/ui/decode`, `/ui/translate`) moves to the landing for good (`301`) with
+its VIN in the yard lane (`/?f.vin=…#part`), part-number mode and any
+other query the landing does not read to `/`, `/vocab` to `/`, an
+inventory page (`/ui/inventory?…`) to the landing on the same inventory,
+and the Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the
+landing's own files (`/#files`). A vocabulary's entry list
+(`/ui/vocabularies/<name>`) and the old forms and download
+(`/ui/inventory/map`, `/ui/inventory/remove`, `/ui/files/remove`,
+`/ui/files/catalog`) are `410 Gone`, linking `/`: the page existed and
+went, which a `404` would not say. `GET /v1/vocabularies/<name>` lists a
+server's file's entries.
 
-The server draws all of it, on a fixed grid of 17 columns (`ui.css`; CSP
-allows no inline style, so every position is a class), so the page with
-JavaScript and without shows the same thing. Without JavaScript the field
-is an input below the cells and Decode sends it. `plate.js` puts a
-textarea in its place, laid over the cells with its characters spaced a
-cell apart, so the field's own caret and selection fall on the cells,
-which draw them; under a mouse a faint caret marks the gap a click would
-pick, and a click, a tap and a mouse's drag are placed from the pointer,
-the browsers not agreeing with the cells on their own. For a finger
-(`pointer: coarse`) the field's text is collapsed to a point, so a phone
-draws no highlight or handles of its own, and the selection's handles are
-drawn on the cells and dragged by `plate.js`. On a narrow window
-(a phone) the plate is two rows, nine cells and eight, split after the
-check digit, and the field's text wraps with them. As the visitor types,
-`plate.js` asks the page for the answer as a fragment (`HX-Request`,
-150 ms after the last key, dropping an answer still on its way) and
-swaps in `#answer` and the Developers dialog; the URL follows what is
-typed in place, and a whole VIN alone is a history entry, so Back steps
-through VINs and not keystrokes. Whole VINs that decoded are kept in the
-browser's `localStorage`, the last eight, for the VINs menu. `TestPage`
-and `TestPlate` (`page_test.go`) walk the page on a stub backend: the
-empty plate, the header's buttons and the dialogs on the whole page and
-never in a fragment, a refusal, and what the page draws for two
-characters, three, eleven and seventeen.
-
-The page and a file's entries (`vocab.go`, `vocab.html`:
-`/ui/vocabularies/{name}`) answer the same on
-the server and in the browser's Service Worker
-([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)),
-which answers the page, with a VIN on the plate or without, once the
-browser holds a file, and the entry lists of the files it holds, and
-leaves everything else to the server: in a browser that holds no file
-`/?from.vin=…` is the server's. The page's URL names no file, so the
-same link shows the names of the server's vocabularies everywhere and
-those of the browser's files beside them only where they are.
-In the browser they answer from a `ui.Library`: the release's spine
-bundle, the server's files linked from their published URLs, and the
-browser's own files in IndexedDB, each with its parsed index
-(`vocab.WriteIndex`, read back by `vocab.ReadIndex` instead of parsing the
-file on every cold start), keyed by blake3 and release. Its rules (batch
-loads that link or change nothing, replace by name, refused removes with
-dependants, stored files that fault left out and listed, the decode's data
-month checked) are plain Go, tested with an in-memory `ui.Disk`
-(`library_test.go`). The worker has no decoder: for a VIN it answers, the
-Library asks the server's `GET /v1/decode/{vin}` once, with the decode's
-own query alone (no file's name goes with it), lays it out as the server
-does and translates the same decode; no route under `/ui` answers JSON.
-The browser may also hold one catalog
+The landing answers the same on the server and in the browser's Service
+Worker ([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)).
+The worker's config says whether the server opens `/` on an inventory of
+its own (`landing`); the worker answers the landing on a visitor's file,
+and a bare `/` once the browser holds a file, and leaves everything else
+to the server. In the browser the landing answers from a `ui.Library`:
+the release's spine bundle, the server's files linked from their
+published URLs, and the browser's own files in IndexedDB, each with its
+parsed index (`vocab.WriteIndex`, read back by `vocab.ReadIndex` instead
+of parsing the file on every cold start), keyed by blake3 and release.
+Its rules (batch loads that link or change nothing, replace by name,
+refused removes with dependants, stored files that fault left out and
+listed, the decode's data month checked) are plain Go, tested with an
+in-memory `ui.Disk` (`library_test.go`). The worker has no decoder: for a
+VIN it answers, the Library asks the server's `GET /v1/decode/{vin}`
+once, with the decode's own query alone (no file's name goes with it);
+no route under `/ui` answers JSON. The browser may also hold one catalog
 ([ADR 0023](docs/adr/0023-fitment-in-the-browser.md)), compiled from its
 JSON Lines by `Library.Compile` with the same streaming compiler as
 `nitrovin vocab compile`, in a dedicated worker the page starts
-(`pkg/ui/static/compile.js`, the same `sw.wasm`): it reads the picked `File`
-in place, sorts in IndexedDB and streams the compiled file there in parts of
-a MiB (`pkg/ui/static/disk.js`, database `nitrovin-catalog`), committed in one
-transaction once it opens and links. The Service Worker reads it back by
-range (`vocab.OpenCompiled` over a `ReaderAt` that awaits
-`slice().arrayBuffer()`)
-and serves it as a download at `/ui/files/catalog`. One catalog per
-nitrovin: a server's (named in `/sw.js`'s config, never published) or one the
-browser holds refuses another; a stored catalog that no longer opens, or
-whose spine or vehicle vocabulary changed, is listed with the reason and
-"pick the source again to recompile". `catalog_test.go` holds a browser
-catalog's `fit` to the server's on the same files (the embedded decoder,
-the fixture catalog as JSON Lines), every kind of request, before and after
-a reload, and its refusals, quota and staleness. The worker's
-`Server-Timing` adds `fit` (the last `Fit`'s own time), `heap` and `memory`
-(the module's Go heap and WebAssembly memory), which the browser half of
-ADR 0023's budget is measured by.
-Stock files load in the browser too
-([#265](https://github.com/joshuasprow/nitrovin/issues/265)): `Library.Load`
-takes them like any file, with the server's faults and drift, but refuses a
-connector's file ("connectors run on a server") and a shelf whose catalog
-the browser does not hold. Each is stored with its index
-(`vocab.WriteIndex` writes a stock file's rows), read from memory through
-`stock.NewFile` as on the server, and its sources are the Library's `Fitter`'s
-`Stock`, in the set's order: the browser's files by name. A yard's VINs
-are the one thing a load sends the server: `POST /v1/decode` in batches of
-50 (`ui.Remote`'s `Post`, `worker.js`'s `nitrovinPost`), read as the server's
-`StockDecode` reads a decode, a batch at a time, and kept after the file's
-index in its stored index (`storedIndex`), so a release that keeps no index
-decodes them again when it opens the file. A shelf's orphans are a read of
-the catalog each: they are counted as it loads and kept in the same stored
-index with the catalog's blake3 (`stockDriftOf`), so opening the files, a
-fit and the panel never count them again until the catalog changes; nothing
-on the way to a fit may call `Files` or `Info` with drift. `stock_test.go`
-holds the browser's fit, every request of `TestLibraryCatalogFit` asked
-with every kind of stock and at locations, to the server's on the same
-files, and `TestLibraryShelfDriftKept` counts the catalog's reads on a
-reopen, a fit and the panel; `TestWorkerStock` does the same for the
-panel in Chrome, with what the module retains.
-`cmd/nitrovin-sw` is the module: `ui.NewInBrowser`
-over a `Library`, given IndexedDB and `fetch` by `pkg/ui/static/worker.js`,
-the worker script that `/sw.js` (its release and the server's files, never
-cached without asking, the only response allowed `'wasm-unsafe-eval'`)
-imports. `scripts/sw.sh [<dir>]` builds the module reproducibly
-(`-trimpath -buildvcs=false`) into `cmd/nitrovin/sw`, which git ignores
-and `serve` embeds; goreleaser's before hook runs it, so release builds
-serve the worker and others serve the page without it. Beside it,
+(`pkg/ui/static/compile.js`, the same `sw.wasm`): it reads the picked
+`File` in place, sorts in IndexedDB and streams the compiled file there
+in parts of a MiB (`pkg/ui/static/disk.js`, database `nitrovin-catalog`),
+committed in one transaction once it opens and links. The Service Worker
+reads it back by range (`vocab.OpenCompiled` over a `ReaderAt` that
+awaits `slice().arrayBuffer()`). One catalog per nitrovin: a server's
+(named in `/sw.js`'s config, never published) or one the browser holds
+refuses another; a stored catalog that no longer opens, or whose spine or
+vehicle vocabulary changed, is listed with the reason and "pick the
+source again to recompile". `catalog_test.go` holds a browser catalog's
+`fit` to the server's on the same files, every kind of request, before
+and after a reload, and its refusals, quota and staleness. The worker's
+`Server-Timing` adds `fit`, `heap` and `memory` (the module's Go heap and
+WebAssembly memory), which the browser half of ADR 0023's budget is
+measured by. Stock files do not load in the browser (#456): stock is
+read on a server, and `Library.Load` refuses one in words; a stock file
+an older release stored opens left out, to be removed
+(`TestLibraryStockRefused`). A visitor's inventory CSV (#429) is the
+browser's alone: its column map and its score are drawn on the landing,
+only its VINs go to the server (`POST /v1/decode`, `ui.Remote`'s `Post`),
+and no request names it; the worker keeps every request naming it
+(`file=`), whatever else its query holds. `TestWorkerLandingKeys` holds
+worker.js's landing keys to the landing's.
+
+`cmd/nitrovin-sw` is the module: `ui.NewInBrowser` over a `Library`,
+given IndexedDB and `fetch` by `pkg/ui/static/worker.js`, the worker
+script that `/sw.js` (its release and the server's files, never cached
+without asking, the only response allowed `'wasm-unsafe-eval'`) imports.
+`scripts/sw.sh [<dir>]` builds the module reproducibly (`-trimpath
+-buildvcs=false`) into `cmd/nitrovin/sw`, which git ignores and `serve`
+embeds; goreleaser's before hook runs it, so release builds serve the
+worker and others serve the page without it. Beside it,
 `scripts/epa.sh [<dir>]` fetches `epa-vehicles.jsonl` from the
 nitrovin-data release `go.mod` pins, checked against that release's
 `checksums.txt`; goreleaser's before hook runs it too, and `serve` offers
-the file in the dialog as a one-click load when it is of the server's data
-month (`ui.Offer`). The worker answers only while the server runs its
-release: it reads `Nitrovin-Release` on the server's answers, asks
-`HEAD /sw.js` for it before answering anything itself, and once the
-server runs another release it is outdated and answers nothing, every
-request going to the server unchanged, until a newer worker replaces it
-(ADR 0013's amendment). `vocab.js` is the dialog's script: it registers the
-worker when the dialog first opens or a file is dropped on the page, and
-at page load in a browser that has it registered already (so a visitor who
-never opens the dialog never downloads the module), says its state (ready,
-paused after a hard reload, outdated when the worker in control is of
-another release than the page's `data-release` or the server's, an update
-waiting for the old release's tabs to close, with Update now, which hands
-the page to the new worker and reloads), swaps the worker's panel
-(`/ui/files`: the merged catalog, each file marked by where it lives, with
-its drift) over the
-server's catalog, and hands picked or dropped files, EPA's on a click and
-the demo set on another (its vocabularies as one batch, its catalog
-compiled as a picked one is, then its shelf and yard, the files of an
-older demo removed first) to it by `postMessage`, never in a request,
-giving up on a load after a minute without progress, and saying in words
-why a load cannot be taken. After a load or a
-removal it asks for the page's main again: its answer is
-over the files loaded.
+the file in the landing's own files as a one-click load when it is of the
+server's data month (`ui.Offer`). The worker answers only while the
+server runs its release: it reads `Nitrovin-Release` on the server's
+answers, asks `HEAD /sw.js` for it before answering anything itself, and
+once the server runs another release it is outdated and answers nothing,
+every request going to the server unchanged, until a newer worker
+replaces it (ADR 0013's amendment); a request naming a file only the
+browser holds it refuses in words, so the file's name never reaches the
+server. `files.js` is the landing's own files section's script: it
+registers the worker on Load your own files or a file dropped on the
+section, and at page load in a browser that has it registered already
+(so a visitor who never asks never downloads the module), says its state
+(ready, paused after a hard reload, outdated when the worker in control
+is of another release than the page's `data-release` or the server's, an
+update waiting for the old release's tabs to close, with Update now,
+which hands the page to the new worker and reloads), puts the worker's
+panel (`/ui/landing/files`: the files the browser holds, EPA's offer, the
+CSV and JSON Lines inputs) in the section, and hands picked or dropped
+files to it by `postMessage`, never in a request, giving up on a load
+after a minute without progress, and saying in words why a load cannot be
+taken. After a load or a removal the landing is drawn again over the
+files held.
 
-`TestForm` (`form_test.go`) drives the page through `serve` against the
-embedded data: the empty plate, a VIN's decode on its cards, with the
-decode's options ignored in its URL, the check digit's verdict, the
-decoder's error texts and the VIN it suggests, a refusal below the plate,
-the caller's text escaped, the headers on every page, and old links moved
-to the
-page; `TestFormCopies` and `TestFormREADME` hold what the Developers
-dialog offers to copy to `/v1`, the command line and the README. It then
-runs the page in headless Chrome or Chromium
-(`browser_test.go`, over the DevTools protocol with chromedp), three
-times, each
-in a browser with a fresh profile: an installed Service Worker survives
+The browser tests run the landing in headless Chrome or Chromium
+(`browser_test.go`, over the DevTools protocol with chromedp), each run in
+a browser with a fresh profile: an installed Service Worker survives
 JavaScript being turned off, so a profile that had JavaScript would answer
-the JavaScript-off run from the worker. Without JavaScript (`js-off`)
-every step is a page load, an example in the VINs menu is a link, and
-back and forward are the browser's own. With it (`js-on`) Enter sends
-the form: the plate asks for the answer with `HX-Request`, swaps it in
-and pushes its URL, the page never reloads, copy buttons come with each
-answer, back and forward ask the server for each state again, never a
-snapshot, and the VINs menu offers the VIN that decoded. Then the plate
-is typed on, a key at a time (`plate`): each character is answered once
-without a submit, a character no VIN holds and an 18th are not typed,
-the URL follows in place, the whole VIN alone is a history entry, and
-Enter on the VIN the page is at adds none. Then it is pasted into
-(`paste`): a VIN with spaces, dashes and lower case is its 17 characters,
-answered once and one history entry, a whole VIN replaces the one there,
-a partly typed plate takes what fits, and text with no letter or digit
-changes nothing. Nothing may be refused by
-CSP, and an answer's dialogs open with JavaScript and without. axe-core
-audits every state of each run and fails on any violation; it is vendored
+the JavaScript-off run from the worker. Nothing may be refused by CSP.
+axe-core audits every state and fails on any violation; it is vendored
 as `cmd/nitrovin/testdata/axe.min.js` (npm's `axe-core` at `axeVersion`,
 held to its sha256 by `TestAxePin`, reported by the weekly tools issue
-too). The browser is `$NITROVIN_CHROME`, else Chrome or Chromium on `PATH`
-or in `/Applications`; without one the browser runs skip, except in CI
-(`CI` set), where they fail.
+too). The browser is `$NITROVIN_CHROME`, else Chrome or Chromium on
+`PATH` or in `/Applications`; without one the browser runs skip, except
+in CI (`CI` set), where they fail.
+
+`TestOwnFiles` (`ownfiles_test.go`) runs the landing's own files against
+a server that loaded the drift fixture's `classics` and offers the EPA
+sample: without JavaScript the section says what it is for and that it
+needs JavaScript; with it a batch picked loads with its drift said, files
+dropped on the section load, EPA's vocabulary loads in one click, and a
+remove that would leave a file unlinked is refused on a page of its own,
+which removes them all on a press. axe audits each at 1280 and 390 px.
 
 `TestWorker` (`worker_test.go`) builds the module twice with
 `scripts/sw.sh` (the builds must be the same bytes) and runs it in a fresh
 profile against a server that loaded `classics` alone: it loads `listing`,
 `fleet` and `parts` as one batch, in an order that links only as a whole,
-and holds the page, bare and with a VIN on the plate, and each list page,
-as page and fragment, to a server that
-loaded the same files; stops the worker and checks it answers again; checks
-a hard reload says the files are paused; stops the worker during a load,
-which the page gives up on (after `#browser`'s `data-stall`, here 3 s, in
-place of the minute) with nothing stored; loads a 150,000-entry synthetic
-vocabulary and times cold starts (the worker stopped, then a VIN the file
-has names for), logging the worker's `Server-Timing` (module start, spine
-bundle, indexes, link); serves a changed `/sw.js` and checks the new
-worker waits beside the old one, which keeps answering, and the page says
-so; and checks from the server's side that it got no
-request with a body and none naming a browser file. Set
+and holds the landing the worker draws to a server that loaded the same
+files; stops the worker and checks it answers again; checks a hard reload
+says the files are paused; stops the worker during a load, which the
+section gives up on (after `#files`' `data-stall`, here 3 s, in place of
+the minute) with nothing stored; loads a 150,000-entry synthetic
+vocabulary and times cold starts of the panel, which opens every file,
+logging the worker's `Server-Timing`; serves a changed `/sw.js` and checks
+the new worker waits beside the old one, which keeps answering, and the
+section says so; and checks from the server's side that it got no request
+with a body and none naming a browser file. Set
 `NITROVIN_COLD_START_BUDGET=1s` to hold the cold start to a budget, on the
 reference machine.
 
 `TestWorkerUpdate` (`workerupdate_test.go`) installs the worker from one
 release (the same build reporting v0.3.2) and then serves the next
 (v0.3.3) at the same address, as a deploy does: the old worker passes the
-page through, so the next release's page renders where it would have drawn
-its own; the server gets no request for the old release's assets; the page
-says the translator is outdated, refuses a load in words, and offers
-Update now once the next worker waits, which axe audits; the click hands
-the page to the next worker and reloads; the stored file survives and the
-next worker answers for it; and the worker's pages and the server's show
-the same versioned header.
+landing through, so the next release's renders where it would have drawn
+its own; the server gets no request for the old release's assets; the
+section says the translator is outdated, refuses a load in words, and the
+worker refuses a request naming a browser file; Update now shows once the
+next worker waits, which axe audits; the click hands the page to the next
+worker and reloads; the stored file survives and the next worker answers
+for it; and the worker's foot and the server's name the same release.
 
-`TestVocabPage` (`vocabpage_test.go`) runs the page's Vocabularies dialog in a fresh profile
-without JavaScript and then in another with it, against a server that
-loaded the drift fixture's `classics` and offers the EPA sample
-(`cmd/nitrovin-epa/testdata/vehicles.jsonl`) as EPA's vocabulary, and
-audits every state with axe. Each finding of the browser prototype's
-[first review](https://github.com/joshuasprow/nitrovin/issues/147#issuecomment-6779155104)
-is a step: a hard reload is paused (1); a record IndexedDB holds that the
-release cannot read is listed with its fault and removed (2); a refused
-remove shows, names its dependants and changes nothing, and "remove all"
-removes them (3); a batch links whatever its order (4); the server's
-catalog rows and a VIN's page, while the browser holds no file, are the
-same with JavaScript on
-and off (6); cold starts fetch the module and spine bundle no more than
-once (7); and errors carry real status codes and file names, Remove
-clicked the moment the panel shows goes by htmx, and an unreachable server
-is said in words (8). `TestWorker` covers the stalled load (5). It also
-loads EPA's vocabulary in one click and drops a file on the page.
-
-`TestVocabTranslate` (`vocabtranslate_test.go`) runs "Also known as" on
-the fixture's 2010 Ram, which `fleet` has three names for and the EPA
-sample none. Without JavaScript, against a server that loaded the fixture
-and the EPA sample, the page has a tag for each vocabulary on vPIC's
-spine, `fleet`'s first, with its three names, every one displayed. With
-JavaScript, against a server with no vocabulary on vPIC's
-spine, the worker draws the page over the files the browser holds: a file
-loaded is on the page at once, a second beside it, a file removed is off
-it, the page never reloads, and the server gets no body and no request
-naming a browser file. axe audits every state of both runs.
-
-`TestWorkerCatalog` (`workercatalog_test.go`) picks the fixture's
-catalog in the dialog: a server that has a catalog refuses it; one with its
-spine compiles it, after the browser loads its vehicle vocabulary, says
-which drift kinds it could not check, keeps it over a reload, and
-downloads it as a compiled catalog that opens.
-
-`TestWorkerStock` (`workerstock_test.go`) loads the synthetic shelves and
-yard beside that catalog: a shelf before it, and a connector's file, are
-refused in words; the yard's one VIN to decode is the only body the server
-gets; it logs the module's retained memory, and checks the dialog's first
-opening drops a compile's leftovers. With a 2,000-row shelf and a
-3,000-VIN yard loaded, the module stays within 64 MiB, and the panel
-after a start of the module reads the catalog no more than a fit does.
-
-`TestWorkerDemo` (`workerdemo_test.go`) clicks Load demo against a
-server that loaded nothing, as nitrovin.app: the catalog
-compiles in the browser, the panel lists every file of it, one of its
-VINs has its name in the demo's vehicle vocabulary, EPA's loaded beside
-it, as on a server that loaded the same files, and its catalog,
-downloaded, fits on a server as the demo's own file does. A demo file of
-another version makes the offer a refresh, which reloads it; it survives a
-reload, Remove demo removes every file of it, and the only bodies the
-server ever gets are the yard's VINs, in decode batches. It logs the
-module's retained memory with the demo loaded.
+`TestWorkerCatalog` (`workercatalog_test.go`) picks the fixture's catalog
+in the landing's own files: a server that has a catalog refuses it; one
+with its spine compiles it, after the browser loads its vehicle
+vocabulary, says which drift kinds it could not check, and keeps it over a
+reload.
 
 `TestWorkerInventory` (`workerinventory_test.go`) picks the Demo Yard's
-export under another name against a server that loaded the demo set and
-the seed (#429): the browser keeps it, its column map places each column
-as docs/vocabularies.md does and guesses its part vocabularies from its
-values, and its scoreboards are the server's for the Demo Yard, byte for
-byte. A changed column map changes the score and survives a reload, a
-later export with the same header reuses it, malformed and oversized
+export under another name in the landing's own files against a server
+that loaded the demo set and the seed (#429): the browser keeps it, its
+column map places each column as docs/vocabularies.md does and guesses its
+part vocabularies from its values, and its cards are the server's for the
+Demo Yard. A changed column map changes the score and survives a reload,
+a later export with the same header reuses it, malformed and oversized
 files are refused in words, and the server gets VINs to decode and no
 request naming the file. Without JavaScript the Demo Yard scores on the
-server. axe audits each. `TestWorkerInventoryScale` holds a 10,000-row
-file, from the pick to its score drawn, to `NITROVIN_INVENTORY_BUDGET`
-(`5s` on a mid-range laptop); it skips unless that is set.
+server. axe audits each. `TestWorkerInventoryOutdated` holds that an
+outdated worker refuses a request naming the file, and
+`TestWorkerInventoryScale` holds a 10,000-row file, from the pick to its
+score drawn, to `NITROVIN_INVENTORY_BUDGET` (`5s` on a mid-range laptop);
+it skips unless that is set.
 
 `cmd/libnitrovin` is the C library (`-buildmode=c-shared`, no data).
 `scripts/libnitrovin.sh <dir> [<goos>/<goarch>…]` builds it for all six

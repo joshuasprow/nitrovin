@@ -6,46 +6,31 @@
 # CLI's usage, refusal, unloadable-data and vocabulary cases, and a decode
 # on its embedded data;
 # the EPA vocabulary builder on a sample of vehicles.csv, against the same;
-# the pages (pkg/ui), the decode form among them in the runner's headless
-# Chrome, with JavaScript and without, audited by axe (TestForm, which CI
-# set makes fail without a browser); the browser's Service Worker (ADR
-# 0013) built for js/wasm and run in the same Chrome against the server's
-# answers (TestWorker), and the page's dialog with JavaScript and without,
-# audited by axe, each finding of the browser prototype's review a step
-# (TestVocabPage); the demo set (pkg/ui/demo) checked against the
-# embedded month (TestDemoCheck), loaded in one click in the same Chrome
-# (TestWorkerDemo) and answering as a server does on the same files
-# (TestLibraryDemoFit), its parts that fit drawn on the page in the same
-# Chrome (TestFitCard), by the server and the browser alike
-# (TestPageFit, TestLibraryPageFit), their candidates' stock strips and
-# rows likewise (TestStockStrip; TestPageStock, TestLibraryStockPage), and
-# its part type picker and the picker's list, filtered and with recent
-# ones under it, on the strip fixture (TestPartTypePicker, in pkg/ui and in
-# the same Chrome); the plate's part-number mode, its part, vehicles and stock, by
-# the server and the browser alike (TestPagePartMode, TestLibraryPartMode)
-# and in the same Chrome (TestPartMode), and there with the worker in
-# control on a server that holds the catalog (TestWorkerPartMode), its
-# picker's headings the server's (TestLibraryPickerHeadings); the demo set's vPIC catalog
-# (pkg/ui/demo/vpic) checked beside it (TestDemoCheck), on each surface of
-# the page (TestPageDemoVPIC) and never in Load demo
-# (TestDemoVPICNotOffered); a bad VIN's page, which says what is wrong on
-# the vehicle's block, the plate and the candidates' head
-# (TestPageBadVIN); a row naming its vehicle by make, model and year
-# reaching what its VIN does (TestAcceptanceVehicle); a yard source's rows judged by vehicle rules alone (TestAcceptanceYard); the inventory's
-# inputs and the Demo Yard scored on the
-# server (TestInventoryInputs, TestInventoryDemoYard), a visitor's file
-# mapped and scored by the browser as the server scores it, read in the
-# shapes yard systems export (TestLibraryInventory,
-# TestLibraryInventoryFiles), and the same in the same Chrome, its rows
-# never sent and its name in no request (TestWorkerInventory), nor once
-# its worker is outdated (TestWorkerInventoryOutdated); the seed built in
-# (TestSeed), served by `serve --seed` with no files, scoring the Demo
-# Yard as the same files on --vocab do and offering it on the page
-# (TestServeSeed), and Load demo beside it, by the panel and in the same
-# Chrome (TestDemoPanelSeed, TestWorkerDemoSeed); and the packages
-# it runs built for js/wasm. The
-# same decodes on the engine's output, and the CLI's decodes of the answer
-# key, need an artifact: import.yml's artifact job runs them.
+# the page (pkg/ui, ADR 0031), the landing in the runner's headless Chrome,
+# with JavaScript and without, audited by axe (TestLanding, which CI set
+# makes fail without a browser): its lanes, cards and vehicles, a stock
+# source scored only when asked, in one pass (TestLandingSource,
+# TestAcceptanceEach), and the links to the pages before it moved or gone
+# (TestLanding); the browser's Service Worker (ADR 0013) built for js/wasm
+# and run in the same Chrome against the server's answers (TestWorker),
+# the landing's own files with JavaScript and without, audited by axe
+# (TestOwnFiles, TestBrowserPages), a catalog compiled in the browser
+# (TestWorkerCatalog), and a release update (TestWorkerUpdate); the demo
+# set (pkg/ui/demo) checked against the embedded month (TestDemoCheck); a
+# row naming its vehicle by make, model and year reaching what its VIN does
+# (TestAcceptanceVehicle); a yard source's rows judged by vehicle rules
+# alone (TestAcceptanceYard); the Demo Yard scored on the server
+# (TestInventoryInputs, TestInventoryDemoYard), a visitor's file mapped
+# and scored by the browser as the server scores it, read in the shapes
+# yard systems export (TestLibraryInventory, TestLibraryInventoryFiles),
+# and the same in the same Chrome, its rows never sent and its name in no
+# request (TestWorkerInventory), nor once its worker is outdated
+# (TestWorkerInventoryOutdated); the seed built in (TestSeed), served by
+# `serve --seed` with no files, scoring the Demo Yard as the same files on
+# --vocab do and offering it on the landing (TestServeSeed); and the
+# packages it runs built for js/wasm. The same decodes on the engine's
+# output, and the CLI's decodes of the answer key, need an artifact:
+# import.yml's artifact job runs them.
 name: Contract
 
 on:
@@ -102,16 +87,12 @@ jobs:
             "pkg/nitrovin "{TestTranslateBatch,TestTranslateDrift,TestTranslateWithoutFiles,TestList,TestListPaging,TestSpineBundleTranslates}
             "pkg/nitrovin "{TestCatalogLoads,TestCatalogDrift,TestModelYearsCounts}
             "cmd/nitrovin "{TestVocabCheck,TestVocabLoad,TestServeVocabularies,TestVocabCheckCatalog,TestTranslate,TestTranslateRefused,TestList,TestListRefused}
-            "cmd/nitrovin "{TestStdioOps,TestMCPVocabSession,TestWorker,TestWorkerCatalog,TestWorkerCatalogParts,TestWorkerStock,TestVocabPage,TestVocabTranslate}
-            "cmd/nitrovin "{TestDemoCheck,TestDemoHints,TestWorkerDemo,TestFitCard,TestStockStrip,TestPartTypePicker,TestPartMode,TestReveal}
-            "cmd/nitrovin TestWorkerPartMode" "pkg/ui TestLibraryPickerHeadings"
-            "pkg/nitrovin TestFitConfirmed" "cmd/nitrovin TestFitConfirmed"
+            "cmd/nitrovin "{TestStdioOps,TestMCPVocabSession,TestWorker,TestWorkerCatalog,TestOwnFiles,TestWorkerUpdate,TestPagesReadLoadInfo}
+            "cmd/nitrovin "{TestDemoCheck,TestFitConfirmed} "pkg/nitrovin TestFitConfirmed"
             "pkg/nitrovin "{TestListCatalogVehicle,TestListCatalogVPIC}
-            "pkg/ui "{TestLibraryDemoFit,TestDemoPanel,TestPageFit,TestCatalogEntries,TestLibraryPageFit,TestPageStock,TestLibraryStockPage,TestPartTypePicker,TestPagePartMode,TestLibraryPartMode}
-            "pkg/ui "{TestPageDemoVPIC,TestDemoVPICNotOffered,TestPageBadVIN}
-            "pkg/nitrovin "{TestAcceptance,TestAcceptanceVehicle,TestAcceptanceYard} "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
-            "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
-            "cmd/nitrovin "{TestServeSeed,TestWorkerDemoSeed} "pkg/ui "{TestSeed,TestDemoPanelSeed} "pkg/vocab TestOpenWith"
+            "pkg/nitrovin "{TestAcceptance,TestAcceptanceVehicle,TestAcceptanceEach,TestAcceptanceYard} "cmd/nitrovin "{TestAcceptanceCommand,TestDemoYardAcceptance} "pkg/ui TestLibraryAcceptance"
+            "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles,TestBrowserPages} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
+            "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding} "cmd/nitrovin TestLanding"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
