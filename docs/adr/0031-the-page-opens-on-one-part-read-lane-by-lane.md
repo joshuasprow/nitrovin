@@ -271,7 +271,7 @@ Six partners squeezed a row of lanes at 1280 px until names broke mid-word
   those on the yard's part spine, then the rest, so a default chain never breaks at a spine no
   list bridges. A lane never sends a translation across spines (ADR 0010): its slot says in
   words which spines the part and the list are on.
-- **Width.** From 64 rem a lane is at least 17 rem wide, and more than the row holds scroll
+- **Width.** From 64 rem a lane is at least as wide as its foot on one row (about 15 rem; its API call a 44 px `{ }` mark), and more than the row holds scroll
   sideways in a focusable region, snapping, the side with more faded; a lane dragged near the
   row's edge scrolls it. A name breaks only at its own hyphens; a long description is clamped
   to two lines with a "more".

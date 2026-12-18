@@ -256,7 +256,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <button type="submit" class="mv" name="move" value="{{.ID}}:right" title="{{.Later}}" aria-label="{{.Later}}"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 {{if .Profile}}<button type="submit" class="mv rm" name="drop" value="{{.ID}}" title="Remove {{.Name}}&#8217;s lane" aria-label="Remove {{.Name}}&#8217;s lane"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 {{end}}</div>
-<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
+<button type="button" class="api-btn icon" popovertarget="{{.API.ID}}" title="API call for {{.Name}}"><span class="vh">API call for {{.Name}}</span></button>
 </div>
 {{template "lane-pop" .API}}
 </li>

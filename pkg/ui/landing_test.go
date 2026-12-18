@@ -1065,6 +1065,9 @@ func TestLandingLanesShown(t *testing.T) {
 	if l := laneOf(body, "demo-salvage-exchange"); !strings.Contains(l, `<p class="kind is-long" id="lane2-kind">`) || !strings.Contains(l, `aria-expanded="false" aria-controls="lane2-kind" data-kind-more>more`) {
 		t.Error("a long description is not clamped with its more")
 	}
+	if !strings.Contains(laneOf(body, "demo-interchange"), `<button type="button" class="api-btn icon" popovertarget="api-lane1" title="API call for demo-interchange"><span class="vh">API call for demo-interchange</span></button>`) {
+		t.Error("a lane's API call is not its mark alone, named in hidden words and its title")
+	}
 	if strings.Contains(body, `name="drop" value="yard"`) {
 		t.Error("the yard's lane can be removed")
 	}

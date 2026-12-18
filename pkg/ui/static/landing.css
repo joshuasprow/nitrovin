@@ -284,10 +284,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 }
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across.
-     A lane is never narrower than 17rem: more than the row holds scroll
-     sideways, snapping to a lane's edge, the side with more faded. The
-     padding keeps the lanes' shadows and focus rings inside the
-     scroller. */
+     A lane is never narrower than its foot on one row: four 44 px
+     controls (Move before, Move after, Remove, API call), the moves'
+     gaps, Remove's margin and the foot's gap, inside the lane's padding
+     and border. More than the row holds scroll sideways, snapping to a
+     lane's edge, the side with more faded. The padding keeps the lanes'
+     shadows and focus rings inside the scroller. */
+  .lane-row { --lane-min: calc(4 * 44px + 2 * .35rem + .5rem + .5rem + 2 * 1.05rem + 2px); }
   .lane-scroll { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: .5rem; padding: .5rem .5rem 1.25rem; margin: -.5rem -.5rem -1.25rem; }
   .lane-scroll:has(.sorting) { scroll-snap-type: none; }
   .lane-scroll.more-r { mask-image: linear-gradient(to right, #000 calc(100% - 4rem), transparent); }
@@ -295,7 +298,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
   .lane-scroll.more-l.more-r { mask-image: linear-gradient(to right, transparent, #000 4rem, #000 calc(100% - 4rem), transparent); }
   .lane-scroll:focus-visible { mask-image: none; outline-offset: -3px; }
   .lane, .lane-add { scroll-snap-align: start; }
-  .lane-row { grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); gap: 1.6rem; align-items: stretch; }
+  .lane-row { grid-auto-flow: column; grid-auto-columns: minmax(var(--lane-min), 1fr); gap: 1.6rem; align-items: stretch; }
   .lane + .lane::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
   .lane + .lane::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
 }
@@ -650,6 +653,10 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .lp button.api-btn, .lp button.close { background: transparent; color: var(--accent); border-color: var(--line-strong); }
 .lp button.api-btn::before { content: "{ }"; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
 .lp button.api-btn:hover, .lp button.close:hover { border-color: var(--accent); }
+/* A lane's API call is its mark alone, a 44 px square: its words are
+   hidden text and its title. */
+.lp button.api-btn.icon { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
+.lp button.api-btn.icon::before { content: "{ }" / ""; margin: 0; }
 .card .api-btn { align-self: flex-start; margin-top: .25rem; }
 .pop { width: min(48rem, calc(100vw - 1.5rem)); max-height: min(88vh, 60rem); overflow: auto; overscroll-behavior: contain; padding: 1.25rem 1.4rem 1.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35); text-align: left; white-space: normal; font-size: var(--t-body); font-weight: 400; }
 .pop::backdrop { background: rgb(10 12 20 / .45); }

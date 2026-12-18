@@ -116,6 +116,13 @@ func TestLandingLanesShown(t *testing.T) {
 		if eval[bool](tb, `[...document.querySelectorAll(".lane .name")].some(n => n.scrollWidth > n.clientWidth + 1)`) {
 			t.Error("a partner's name overflows its lane")
 		}
+		// At its narrowest a lane's foot is one row of 44 px controls.
+		if got := eval[string](tb, `[...document.querySelectorAll(".lane[data-lane]")].map(l => {
+			const bs = [...l.querySelectorAll(".lane-foot button")].map(b => b.getBoundingClientRect());
+			return new Set(bs.map(r => Math.round(r.top))).size === 1 && bs.every(r => r.width >= 44 && r.height >= 44) ? "" : l.dataset.lane;
+		}).filter(Boolean).join()`); got != "" {
+			t.Errorf("the foot wraps, or a control is under 44 px, in %s", got)
+		}
 		eval[bool](tb, `(`+sc+`.focus(), true)`)
 		tb.call(func(ctx context.Context) error {
 			p := input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeRawKeyDown, Key: "ArrowRight", Code: "ArrowRight", WindowsVirtualKeyCode: 39}

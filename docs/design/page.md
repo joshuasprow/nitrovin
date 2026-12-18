@@ -122,7 +122,9 @@ view below the lane's head, with a brief accent ring (2.4 s; a still
 ring under reduced motion). Part-number mode's number lands the same way
 in `#lane0-interchange`.
 
-From 64 rem the lanes sit in a row, each at least 17 rem wide; more than
+From 64 rem the lanes sit in a row, each at least as wide as its foot on
+one row (four 44 px controls, their gaps, the lane's padding: about 15
+rem); more than
 the row holds scroll sideways in a focusable region ("The lanes"), snapping
 to a lane's edge, the side with more faded (a mask, so nothing shifts). A
 control focused in it is scrolled clear of the 64 px faded band at either
@@ -206,8 +208,10 @@ since it would do nothing. Which lane it reads, "Reads demo-interchange",
 is the drawn arrow's and the place numbers' to see; the words are shown
 only where no arrow joins two lanes (two columns, a lane that starts a
 row) and are a screen reader's everywhere. Its foot holds the move
-buttons and its API call, which lists every request that gave its
-values, in order.
+buttons, a partner's remove button and its API call, which lists every
+request that gave its values, in order: a 44 px `{ }` mark alone, its
+words ("API call for <lane>") hidden text and its title. Below 64 rem the
+foot may wrap.
 
 A drag carries the lane within the list's box; the others make room by
 the dragged lane's own size (in two columns, each moves into its
