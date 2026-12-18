@@ -102,6 +102,18 @@ witnesses the oracle reads, `docs/vocabularies.md`, whose image recipe
 `release.yml` builds, and `README.md`, whose install, MCP and verify
 text `TestFormREADME` holds to the page's.
 
+Every pull request runs `gate.yml`, and its `gate` job is the one check
+`main` requires. `gate.yml` reads the files the branch changes and, for each
+workflow below, whether one is a path that workflow watches. The lists live
+in `gate.yml`'s `FILTERS`, read as an `on.<event>.paths` filter is: in order,
+`!` excludes and a later pattern includes again. Each workflow runs from
+there as a reusable workflow (`workflow_call`) only when it has such a path,
+and `gate` fails when any of them failed or was cancelled; a skipped one
+counts as passed. The workflows keep their own push, tag, schedule and
+dispatch triggers. A new pull request workflow is called from `gate.yml` the
+same way, with its paths in `FILTERS` and a `gate` need, never with a
+`pull_request` trigger of its own.
+
 - `contract.yml` (schemas, the no-data tests and the `js/wasm` build):
   `pkg/contract`, `pkg/nitrovin`, `pkg/decoder`, `pkg/vocab`, `pkg/fitment`,
   `pkg/ui`, `cmd/nitrovin`, `cmd/nitrovin-epa`, `cmd/nitrovin-sw`,

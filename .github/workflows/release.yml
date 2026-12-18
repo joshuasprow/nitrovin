@@ -53,24 +53,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  pull_request:
-    paths:
-      - .goreleaser.yaml
-      - Dockerfile
-      - scripts/libnitrovin.sh
-      - scripts/mcp-server-json.sh
-      - scripts/release.sh
-      - scripts/release_test.go
-      - scripts/epa.sh
-      - docs/api/mcp-tools.json
-      - mise.toml
-      - mise.lock
-      - .github/actions/mise/**
-      - .github/workflows/release.yml
-      - bench/vocab/**
-      - cmd/nitrovin/workerinventory_test.go
-      - docs/vocabularies.md
-      - testdata/vocab/fitment/**
+  # A pull request's snapshot, from gate.yml, when it changes a path listed
+  # there under release.
+  workflow_call:
   workflow_dispatch:
     inputs:
       tag:

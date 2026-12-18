@@ -33,13 +33,9 @@ on:
         required: false
   schedule:
     - cron: "17 6 * * 1"
-  pull_request:
-    paths:
-      - deploy/cloudflare/**
-      - .github/workflows/deploy.yml
-      - mise.toml
-      - mise.lock
-      - .github/actions/mise/**
+  # A pull request's check, from gate.yml, when it changes a path listed
+  # there under deploy.
+  workflow_call:
 
 permissions:
   contents: read

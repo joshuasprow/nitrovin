@@ -49,39 +49,16 @@
 name: Contract
 
 on:
-  pull_request:
-    paths:
-      - pkg/contract/**
-      - pkg/nitrovin/**
-      - pkg/decoder/**
-      - pkg/vocab/**
-      - pkg/fitment/**
-      - pkg/ui/**
-      - cmd/nitrovin/**
-      - cmd/nitrovin-epa/**
-      - cmd/nitrovin-sw/**
-      - scripts/sw.sh
-      - testdata/vocab/**
-      - docs/api/decode.schema.json
-      - docs/api/mcp-tools.json
-      - docs/api/openapi.yaml
-      - docs/api/vocabulary.schema.json
-      - go.mod
-      - go.sum
-      - mise.toml
-      - mise.lock
-      - .github/actions/mise/**
-      - .github/workflows/contract.yml
-      - "!**/*.md"
-      # Re-included after the exclusion (order matters): TestFormREADME
-      # holds the README's install, MCP and verify text to the form's.
-      - README.md
+  # A pull request's, from gate.yml, when it changes a path listed there
+  # under contract.
+  workflow_call:
 
 permissions:
   contents: read
 
+# By name: called from gate.yml, github.workflow is the caller's.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: Contract-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
