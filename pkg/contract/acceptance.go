@@ -81,6 +81,13 @@ const AcceptanceCannotList = "this source cannot list its rows yet"
 // VINs are at most one POST /v1/decode for a browser's DecodeBatch.
 const acceptanceChunk = MaxBatch
 
+// acceptanceVINs is how many VINs an acceptance keeps decoded across its
+// pages (#472): each distinct VIN is decoded once, and its vehicle
+// reached once per vehicle vocabulary, however many rows carry it. Past
+// it the VINs kept are only the page's at hand, so what a request holds
+// grows with its distinct VINs up to this bound, never with its rows.
+const acceptanceVINs = 16384
+
 // AcceptanceRequest is one acceptance request, the same on every surface
 // (#428): rows, given inline or read from loaded stock sources, scored
 // against partner profiles.
@@ -633,8 +640,9 @@ func decodeAcceptanceCursor(after string) (int, *Problem) {
 // verdict per profile: dropped when a rule drops it, else unknown when a
 // rule could not be decided, else accepted. Every number of the answer is
 // computed here, by the same code wherever it runs: the server's sources
-// and a browser's file alike. The VINs of each page of rows are decoded
-// once each, through DecodeBatch when it is set, else Decode. ctx bounds
+// and a browser's file alike. The request's VINs are decoded once each,
+// a page's at a time, through DecodeBatch when it is set, else Decode
+// (acceptanceVINs bounds how many it keeps). ctx bounds
 // a live source's reads, as a fit's. The error is a *Problem: an
 // InvalidRequest for a request Validate refuses, or that names a profile,
 // stock source or vocabulary nothing loaded has; a decode's error.
@@ -704,9 +712,12 @@ type acceptor struct {
 	// of, nil for none.
 	vehicleVocab *vocab.File
 	profiles     []*scoredProfile
-	// decoded are the chunk at hand's VINs' decodes; nil for a VIN that
-	// is malformed.
-	decoded map[string]*vocab.Decoded
+	// vins are the VINs decoded so far, at most acceptanceVINs of them
+	// past the page at hand's (decode).
+	vins map[string]*decodedVIN
+	// filed are the catalog vehicles reached so far, by vehicle and year
+	// (filedVehicle).
+	filed map[string]map[string]*reach
 	// start and limit are the page's; pos counts the rows scored. each is
 	// the request's Each, nil for a page.
 	start, limit, pos int
@@ -1041,6 +1052,10 @@ type scoringRow struct {
 	decoded *vocab.Decoded
 	stockDecoded,
 	noModel bool
+	// vin is the row's VIN decoded, nil for a row without one or with
+	// its source's decode: what it reaches is shared by every row that
+	// carries the VIN.
+	vin     *decodedVIN
 	vehicle *vocab.Vehicle
 	year    *int
 	// entry is the row's vehicle field as an entry of the request's
@@ -1280,27 +1295,47 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 	return nil
 }
 
-// decode decodes the chunk's VINs, each once, and gives each row its
-// decode: a stock row's own decode first, as a yard reads one.
+// decodedVIN is one VIN of an acceptance, decoded: its decode, nil for a
+// VIN that is malformed or decodes to no vehicle, and the vehicle it
+// reaches in each vehicle vocabulary (or vPIC) by name, as vehicle
+// reaches it (#472).
+type decodedVIN struct {
+	decoded  *vocab.Decoded
+	vehicles map[string]*reach
+}
+
+// decode decodes the chunk's VINs that no page before it decoded, each
+// once, and gives each row its decode: a stock row's own decode first, as
+// a yard reads one. A request's VINs are decoded once each, however its
+// rows are ordered, while it holds at most acceptanceVINs of them; past
+// that, it keeps the chunk's alone.
 func (a *acceptor) decode(chunk []*scoringRow) error {
-	a.decoded = map[string]*vocab.Decoded{}
+	page := map[string]*decodedVIN{}
 	var ask []string
 	for _, r := range chunk {
 		vin := r.echo["vin"]
 		if vin == "" || r.stockDecoded {
 			continue
 		}
-		if _, seen := a.decoded[vin]; seen {
+		if _, seen := page[vin]; seen {
 			continue
 		}
-		a.decoded[vin] = nil
+		if d, ok := a.vins[vin]; ok {
+			page[vin] = d
+			continue
+		}
+		page[vin] = &decodedVIN{vehicles: map[string]*reach{}}
 		if checkVIN(vin, "", "vin") == nil {
 			ask = append(ask, vin)
 		}
 	}
 	month := a.f.Set.Month()
 	put := func(vin string, d VINDecode) {
-		a.decoded[vin] = vocab.NewDecoded(month, vocabItems(d.Items))
+		dv := page[vin]
+		dv.decoded = vocab.NewDecoded(month, vocabItems(d.Items))
+		if dv.decoded.Model == 0 && dv.decoded.Make == 0 {
+			dv.decoded = nil
+		}
 	}
 	if a.f.DecodeBatch != nil && len(ask) > 0 {
 		ds, err := a.f.DecodeBatch(ask, a.now)
@@ -1319,13 +1354,16 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 			put(vin, d)
 		}
 	}
+	if a.vins == nil || len(a.vins)+len(page) > acceptanceVINs {
+		a.vins = page
+	} else {
+		maps.Copy(a.vins, page)
+	}
 	for _, r := range chunk {
 		if vin := r.echo["vin"]; vin != "" && !r.stockDecoded {
-			r.decoded = a.decoded[vin]
-			r.noModel = r.decoded == nil || r.decoded.Model == 0 && r.decoded.Make == 0
-			if r.noModel {
-				r.decoded = nil
-			}
+			r.vin = page[vin]
+			r.decoded = r.vin.decoded
+			r.noModel = r.decoded == nil
 		}
 	}
 	return nil
@@ -1570,7 +1608,10 @@ func (a *acceptor) translate(r *scoringRow, from vocab.From, to []string) (*voca
 // field, an entry of the request's vehicle vocabulary (byEntry). A row
 // with none of them is undecided, and so is a vehicle field with no
 // vehicle vocabulary named; a VIN that decodes to no vehicle, or a
-// vehicle field the vocabulary does not hold, reaches nothing.
+// vehicle field the vocabulary does not hold, reaches nothing. A VIN
+// whose decode gives its year, and a catalog vehicle in a year, reach
+// the same in every row that has them, so each is reached once per
+// request (#472).
 func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 	target := vocab.Reserved
 	if sp.vehicles != nil {
@@ -1582,15 +1623,20 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 	}
 	got := &reach{}
 	var from vocab.From
+	var shared map[string]*reach // by target, of every row with r's vehicle
 	switch {
 	case r.decoded != nil:
 		from.VIN = true
+		if r.vin != nil && r.decoded.ModelYear != nil {
+			shared = r.vin.vehicles
+		}
 	case r.vehicle != nil && a.catalog != nil:
 		if a.catalog.Vehicles == vocab.Reserved {
 			from.Ref = vocab.Ref{Target: r.vehicle.Target}
 		} else {
 			from.Vocabulary, from.Entry = a.catalog.Vehicles, r.vehicle.Entry
 		}
+		shared = a.filedVehicle(r.vehicle, r.year)
 	case r.noModel:
 	case r.fields["vehicle"] == "":
 		got.why = UndecidedNoField
@@ -1602,6 +1648,10 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 		}
 	}
 	if from.VIN || from.Vocabulary != "" || from.Ref != (vocab.Ref{}) {
+		if was, ok := shared[target]; ok {
+			r.remember(key, was)
+			return was, nil
+		}
 		var to []string
 		if sp.vehicles != nil {
 			to = []string{target}
@@ -1611,9 +1661,39 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 			return nil, err
 		}
 		got.names, got.mapped = names(tr, sp.vehicles, "")
+		if shared != nil {
+			shared[target] = got
+		}
 	}
 	r.remember(key, got)
 	return got, nil
+}
+
+// filedVehicle is what catalog vehicle v reaches in model year year (nil
+// for none), by target, shared by every row filed under it this request:
+// as many as the catalog has vehicles in years.
+func (a *acceptor) filedVehicle(v *vocab.Vehicle, year *int) map[string]*reach {
+	var b strings.Builder
+	if year != nil {
+		b.WriteString(strconv.Itoa(*year))
+	}
+	if v.Entry == nil {
+		fmt.Fprintf(&b, "\x00%d\x00%d\x00%s", v.Make, v.Model, v.Ext)
+	} else {
+		for _, k := range slices.Sorted(maps.Keys(v.Entry)) {
+			b.WriteString("\x00" + k + "\x00" + v.Entry[k])
+		}
+	}
+	k := b.String()
+	if a.filed == nil {
+		a.filed = map[string]map[string]*reach{}
+	}
+	m, ok := a.filed[k]
+	if !ok {
+		m = map[string]*reach{}
+		a.filed[k] = m
+	}
+	return m
 }
 
 // span is a range of model years, each end nil for unbounded.

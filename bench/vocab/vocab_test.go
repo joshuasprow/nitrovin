@@ -2,7 +2,8 @@
 // (https://github.com/joshuasprow/nitrovin/issues/142): load, translate and
 // list on the fixture, the EPA vocabulary and a generated 1M-entry one,
 // a generated catalog at ADR 0017's scale, as JSON Lines and compiled
-// (ADR 0021): its load, its compiling and its lookups; and decode alone.
+// (ADR 0021): its load, its compiling and its lookups; an acceptance of a
+// generated shelf (acceptance_test.go); and decode alone.
 // release.yml runs them and puts the table bench/vocab/notes makes in the
 // release notes; nothing here is a gate.
 //

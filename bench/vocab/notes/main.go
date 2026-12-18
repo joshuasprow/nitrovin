@@ -160,6 +160,12 @@ func (r *results) table() string {
 	if m, ok := r.bench[key{"ModelValuesFirst", 1}]; ok {
 		fmt.Fprintf(&b, "**Model values, first ask** (Series and Drive Type on a Decoder just loaded, ADR 0015): %s. No budget; ADR 0015 measured 0.14-0.16 s.\n\n", duration(m["ns/op"]))
 	}
+	if c, ok := r.bench[key{"Acceptance/catalog", 1}]; ok {
+		if v, ok := r.bench[key{"Acceptance/vin", 1}]; ok {
+			fmt.Fprintf(&b, "**Acceptance** (a shelf of %s parts over %s donor VINs against two profiles, [#472](https://github.com/joshuasprow/nitrovin/issues/472)): %s by catalog vehicle, %s by VIN. No budget.\n\n",
+				count(c["rows"]), count(c["vins"]), quantiles(c), quantiles(v))
+		}
+	}
 
 	b.WriteString("| |")
 	for _, i := range present {
