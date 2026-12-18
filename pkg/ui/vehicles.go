@@ -479,9 +479,10 @@ type partnerCol struct {
 type nameKV struct{ Key, Value string }
 
 // partRow is one part of the vehicle: the yard's words, then each
-// partner's.
+// partner's. Href opens it in the landing's lanes (?row=).
 type partRow struct {
 	Word, Stock, Code, Interchange, Grade, Price, Side string
+	Href                                               string
 	Cells                                              []partCell
 }
 
@@ -602,13 +603,16 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		p.Partners = append(p.Partners, col)
 	}
 
+	// Each part opens in the lanes, on the Demo Yard: the only inventory
+	// a vehicle's page reads.
+	yardInput := &landingInput{query: url.Values{"demo": {demoYard}}}
 	type fixKey struct{ fix, partner string }
 	fixes := map[fixKey]*fixPartner{}
 	undecided := map[fixKey]*fixPartner{}
 	var fixOrder, undOrder []fixKey
 	for ri, row := range a.Rows {
 		i := g.Rows[ri]
-		pr := partRow{Word: cmp.Or(y.parts[i], "A part with no name"), Stock: row.Fields["stock_number"], Code: row.Fields["part_code"], Interchange: row.Fields["interchange"], Grade: row.Fields["grade"], Side: row.Fields["side"]}
+		pr := partRow{Word: cmp.Or(y.parts[i], "A part with no name"), Stock: row.Fields["stock_number"], Code: row.Fields["part_code"], Interchange: row.Fields["interchange"], Grade: row.Fields["grade"], Side: row.Fields["side"], Href: yardInput.href(i) + "#part"}
 		if v, ok := row.Fields["price"]; ok {
 			if d, err := contract.AcceptancePrice(v); err == nil {
 				pr.Price = money(d)
@@ -648,7 +652,9 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 				}
 			case contract.VerdictUnknown:
 				ready = false
-				cell.Fix, cell.Why = v.Undecided[0].Fix, whyText(v.Undecided[0].Why, v.Undecided[0].Field)
+				first := v.Undecided[0]
+				w := undecidedWords(first.Reason, first.Fix, first.Why, first.Field)
+				cell.Fix, cell.Why = w.Fix, w.Why
 				for _, hit := range v.Undecided {
 					k := fixKey{hit.Fix, v.Profile}
 					fp := undecided[k]

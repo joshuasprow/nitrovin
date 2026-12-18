@@ -65,7 +65,7 @@ describes it. */}}
 <p>All {{$.Total}} parts of {{$.Input.Label}}, checked against each partner&#8217;s rules. Open a partner to see what would make more of them ready.</p>
 </div>
 <div class="cards">
-{{range .}}<article class="card" aria-labelledby="{{.ID}}-h">
+{{range .}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
@@ -83,13 +83,12 @@ describes it. */}}
 {{if .UnknownN}}<li><span class="sw b-unknown" aria-hidden="true"></span>{{.Unknown}} not judged yet</li>{{end}}
 </ul>
 {{with .Dollars}}<p class="money">{{.}}</p>{{end}}
-{{if or .Fixes .Undecided .NotCarried}}<details class="why-not">
+{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
 <summary>What would make {{.Held}} more ready</summary>
 {{with .Fixes}}<ol class="fixes">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
-<p class="fix-do">{{.Fix}}</p>
-<p class="fix-meta"><span class="code">{{.Reason}}</span> · {{.Field}}{{with .Dollars}} · {{.}}{{end}}</p>
+{{template "rule" .}}
 {{with .Also}}<p class="fix-also">{{.}}</p>{{end}}
 {{with .Examples}}<p class="eg">See one: {{range $i, $e := .}}{{if $i}}, {{end}}<a href="{{$e.Href}}">{{$e.Label}}</a>{{end}}</p>{{end}}
 </li>
@@ -98,8 +97,7 @@ describes it. */}}
 <ul class="fixes">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
-<p class="fix-do">{{.Fix}}</p>
-<p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Why}} · {{.}}{{end}}</p>
+{{template "rule" .}}
 {{with .Examples}}<p class="eg">See one: {{range $i, $e := .}}{{if $i}}, {{end}}<a href="{{$e.Href}}">{{$e.Label}}</a>{{end}}</p>{{end}}
 </li>
 {{end}}</ul>{{end}}
@@ -126,6 +124,13 @@ describes it. */}}
 <small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>
 </footer>
 {{template "api-pop" .Dev}}
+{{- end}}
+
+{{/* rule is one rule of a profile in words (ruleWords): the same on a
+partner's card, in its lane and on a vehicle's page. */}}
+{{define "rule" -}}
+<p class="fix-do">{{.Fix}}</p>
+<p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Field}} · {{.}}{{end}}{{with .Why}} · {{.}}{{end}}{{with .Dollars}} · {{.}}{{end}}</p>
 {{- end}}
 
 {{/* lanes is the lanes section: one GET form. landing.js swaps the form
@@ -156,7 +161,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20" focusable="false"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span>
 <div class="who">
 <h3 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h3>
-<p class="kind">{{.Kind}}</p>
+<p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 </div>
 <span class="pos" aria-hidden="true">{{.Index}}</span>
 </div>
@@ -164,7 +169,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <div class="inputs">
 {{range .Inputs}}<div class="field{{if .Wide}} wide{{end}}">
 <label for="{{.ID}}">{{.Label}}</label>
-<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" autocapitalize="characters" spellcheck="false"{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
+<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" autocomplete="off" spellcheck="false"{{if .Code}} autocapitalize="characters" autocorrect="off"{{else}} autocapitalize="words"{{end}}{{with .Mode}} inputmode="{{.}}"{{end}}{{if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}>
 {{if .Hint}}<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
 </div>
 {{end}}</div>
@@ -177,11 +182,12 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{with .Problem}}<p class="refusal">{{.}}</p>{{end}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
 {{with .Needs}}<div class="needs"><p class="needs-k">Needs</p><ul>{{range .}}<li{{if .Decode}} class="need-decode"{{end}}>{{if .Decode}}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2M3.4 3.4l1.6 1.6M11 11l1.6 1.6M3.4 12.6 5 11M11 5l1.6-1.6" stroke="currentColor" stroke-width="1.6"/></svg>{{end}}{{.Label}}</li>{{end}}</ul></div>{{end}}
+{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{template "rule" .}}</li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
 {{end}}<div class="lane-foot">
 <div class="moves">
-<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="Move left" aria-label="Move {{.Name}} left"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-<button type="submit" class="mv" name="move" value="{{.ID}}:right" title="Move right" aria-label="Move {{.Name}} right"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<button type="submit" class="mv" name="move" value="{{.ID}}:right" title="{{.Later}}" aria-label="{{.Later}}"{{if .Last}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 </div>
 <button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
 </div>
@@ -215,7 +221,7 @@ live count of those shown. landing.js narrows as it is typed. */}}
 <legend class="vh">{{.Label}}: pick one of {{$c.N}}</legend>
 {{with $c.Filter}}<div class="filter">
 <label for="{{.ID}}">Narrow the {{$c.N}} {{$c.What}}</label>
-<div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
+<div class="filter-row"><input type="search" id="{{.ID}}" name="{{.Field}}" value="{{.Value}}" autocomplete="off" spellcheck="false" aria-controls="{{$c.ListID}}" aria-describedby="{{.ID}}-n" enterkeyhint="search" data-filter><button type="submit" class="go filter-go">Narrow</button></div>
 <p class="filter-n" id="{{.ID}}-n" role="status">{{.Count}}</p>
 </div>
 {{end}}<div class="opts" id="{{$c.ListID}}">
@@ -276,8 +282,8 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <div class="pop-head"><h3 id="{{.ID}}-h">{{.What}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
 <dl class="rq-dl">
 <div><dt>Request</dt><dd><code>POST /v1/acceptance</code> with <a href="{{.Body}}">this body</a></dd></div>
-<div><dt>Picked by</dt><dd><code>{{.JQ}}</code></dd></div>
-<div><dt>Answer</dt><dd><code>{{.Value}}</code></dd></div>
+<div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
+<div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
 <h4>HTTP</h4>
 <pre tabindex="0"><code>{{.Curl}}</code></pre>
@@ -376,7 +382,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <tbody>
 {{range .Parts}}<tr>
 <th scope="row" class="c-part">
-<span class="word">{{.Word}}</span>
+<a class="word" href="{{.Href}}">{{.Word}}<span class="vh">: read lane by lane</span></a>
 <span class="facts">{{with .Stock}}<span class="code">{{.}}</span>{{end}}{{with .Code}} <span class="code">{{.}}</span>{{end}}{{with .Interchange}} <span class="code">{{.}}</span>{{end}}{{with .Grade}} <span>grade {{.}}</span>{{end}}{{with .Side}} <span>{{.}}</span>{{end}}{{with .Price}} <span>{{.}}</span>{{end}}</span>
 </th>
 {{range .Cells}}<td class="cell {{.Verdict}}">

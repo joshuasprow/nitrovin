@@ -22,16 +22,19 @@ const landingLanes = `[...document.querySelectorAll("form[data-lanes] .lane")].m
 // interchange numbers.
 const reordered = "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
 
-// TestLanding (#430, ADR 0031) runs the landing in Chrome against a server
-// that loaded the seed (serve --seed), without JavaScript and with it,
-// axe auditing each state at 1280 and 390 px in both colour schemes: the
-// Demo Yard's lanes, a reordered chain with its long choice filtered, the
-// part that needs its trim or engine, and a vehicle's page. Without a
+// TestLanding (#430, #432, ADR 0031) runs the landing in Chrome against a
+// server that loaded the seed (serve --seed), without JavaScript and with
+// it, axe auditing each state at 1280, 390 and 320 px in both colour
+// schemes: the Demo Yard's lanes, a reordered chain with its long choice
+// filtered, the part that needs its trim or engine, a part opened from a
+// fix, and a vehicle's page, whose parts open in the lanes. Without a
 // script a move is a page and the filter narrows on the server; with one
 // a move redraws in place, keeps the focus on the moved lane and says
 // so, a lane drags by its grip, typing into the first lane redraws the
 // lanes after it, the filter narrows as it is typed, and a pick made
-// with the keys waits for Enter. CI (CI set) needs the browser.
+// with the keys waits for Enter. Back from a fix's example part reopens
+// the fix list where it was, Forward opens the part again, and Back
+// undoes a move made in the lanes. CI (CI set) needs the browser.
 func TestLanding(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -44,19 +47,19 @@ func TestLanding(t *testing.T) {
 	srv := httptest.NewServer(seededServer(t, nil))
 	t.Cleanup(srv.Close)
 
-	// audit audits the page at both widths, loading it again at each, as
+	// audit audits the page at every width, loading it again at each, as
 	// a phone opens it.
 	audit := func(tb *tab, state, ready string) {
 		t.Helper()
 		tb.audit(state + ", 1280 px")
 		// Without its fragment, so that the browser loads it anew.
 		at, _, _ := strings.Cut(tb.at(), "#")
-		for _, w := range [][2]int64{{390, 844}, {1280, 900}} {
+		for _, w := range [][2]int64{{390, 844}, {320, 640}, {1280, 900}} {
 			tb.window(w[0], w[1])
 			tb.do(chromedp.Navigate(srv.URL + at))
 			tb.wait(ready)
-			if w[0] == 390 {
-				tb.audit(state + ", 390 px")
+			if w[0] != 1280 {
+				tb.audit(state + ", " + strconv.FormatInt(w[0], 10) + " px")
 			}
 		}
 	}
@@ -126,11 +129,25 @@ func TestLanding(t *testing.T) {
 		}
 		audit(tb, "the yard read from a partner, both its choices open", yard+" details.choice")
 
+		// A fix's example part, its lanes saying why in each partner's
+		// words.
+		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.wait("#p2-fixes .eg a")
+		tb.do(chromedp.Navigate(srv.URL + eval[string](tb, `new URL(document.querySelector("#p2-fixes .eg a").href).pathname + new URL(document.querySelector("#p2-fixes .eg a").href).search`)))
+		tb.wait(".lane .rules")
+		audit(tb, "a part opened from a fix, its reasons shown", ".lane .rules")
+
 		tb.do(chromedp.Navigate(srv.URL + "/"))
 		tb.wait("section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(".vcard h3 a")))
 		tb.wait("table.matrix")
 		audit(tb, "a vehicle's page", "table.matrix")
+		// Its parts open in the lanes.
+		tb.do(chromedp.Click(chromedp.CSS("table.matrix a.word")))
+		tb.wait(`.lane[data-lane="yard"] input[name="f.stock_number"]`)
+		if at := tb.at(); !strings.Contains(at, "demo=demo-yard") || !strings.Contains(at, "row=") {
+			t.Errorf("a vehicle's part opens %s; want its row in the lanes", at)
+		}
 	})
 
 	t.Run("JavaScript on", func(t *testing.T) {
@@ -154,7 +171,9 @@ func TestLanding(t *testing.T) {
 
 		// A lane drags by its grip: the marketplace, carried until its
 		// middle passes the first reading lane's. The focus left the
-		// page scrolled to the lanes' foot: the grips are scrolled back.
+		// page scrolled to the lanes' foot, smoothly: once it is still, the
+		// grips are scrolled back.
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		from := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)
 		dx := eval[float64](tb, `(c => c('demo-aces-shaped') - c('demo-ymm-marketplace') - 10)(id => (r => r.left + r.width / 2)(document.querySelector('.lane[data-lane="' + id + '"]').getBoundingClientRect()))`)
@@ -222,8 +241,16 @@ func TestLanding(t *testing.T) {
 				return err
 			})
 		}
+		// Enter (a phone's Search key) takes the focus to the first
+		// option shown; Down does the same.
+		first := `document.activeElement === document.querySelector('` + lane + ` .opt:not([hidden]) input[type=radio]')`
+		key("Enter", "Enter", 13, "\r")
+		if !eval[bool](tb, first) {
+			t.Fatal("Enter in the filter: the focus is not on the first option shown")
+		}
+		tb.do(chromedp.Focus(chromedp.CSS(lane + " input[data-filter]")))
 		key("ArrowDown", "ArrowDown", 40, "")
-		if !eval[bool](tb, `document.activeElement.matches('`+lane+` .opt:not([hidden]) input[type=radio]')`) {
+		if !eval[bool](tb, first) {
 			t.Fatal("Down in the filter: the focus is not on the first option shown")
 		}
 		key("ArrowDown", "ArrowDown", 40, "")
@@ -250,6 +277,104 @@ func TestLanding(t *testing.T) {
 		if got := eval[[]string](tb, landingLanes); !slices.Equal(got, []string{"yard", "demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"}) {
 			t.Errorf("the part's lanes: %q", got)
 		}
+		// Back and Forward (#432): Back from a fix's example part reopens
+		// the fix list, scrolled where it was; Forward opens the part
+		// again; a move in its lanes is a step Back undoes in place.
+		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.wait("html.js #p2-fixes > summary")
+		tb.do(chromedp.Click(chromedp.CSS("#p2-fixes > summary")))
+		tb.until("the fix list's fragment", `location.hash === "#p2-fixes" && document.getElementById("p2-fixes").open`)
+		// A move redraws the lanes and keeps the open list's fragment.
+		eval[bool](tb, `(document.querySelector('button[name="move"][value="demo-interchange:right"]').click(), true)`)
+		tb.until("the move with the list open", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace" && location.hash === "#p2-fixes"`)
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		y := eval[float64](tb, `(document.querySelector("#p2-fixes .eg a").scrollIntoView({block: "center", behavior: "instant"}), scrollY)`)
+		if y == 0 {
+			t.Fatal("the fix list's example is in view unscrolled: Back's scroll is not tested")
+		}
+		label := eval[string](tb, `document.querySelector("#p2-fixes .eg a").textContent`)
+		tb.do(chromedp.Click(chromedp.CSS("#p2-fixes .eg a")))
+		tb.wait(`html.js .lane[data-lane="yard"] input[name="f.stock_number"]`)
+		row := eval[string](tb, `location.search`)
+		if !strings.Contains(row, "row=") {
+			t.Fatalf("the example opened %s; want a row", row)
+		}
+		if got := eval[string](tb, `document.querySelector('.lane[data-lane="yard"] input[name="f.stock_number"]').value`); got != label {
+			t.Errorf("the example %s opened the part %s", label, got)
+		}
+		tb.history(-1)
+		tb.wait("html.js #p2-fixes[open]")
+		tb.until("Back's scroll", `Math.abs(scrollY - `+strconv.FormatFloat(y, 'f', 0, 64)+`) < 4`)
+		if at := tb.at(); !strings.HasSuffix(at, "#p2-fixes") {
+			t.Errorf("after Back: at %s", at)
+		}
+		tb.history(1)
+		tb.wait(`html.js .lane[data-lane="yard"] input[name="f.stock_number"]`)
+		if got := eval[string](tb, `location.search`); got != row {
+			t.Errorf("Forward opened %s; want the row %s", got, row)
+		}
+		eval[bool](tb, `(window.marked = true)`)
+		before := eval[[]string](tb, landingLanes)
+		tb.do(chromedp.Click(chromedp.CSS(`button[name="move"][value="demo-interchange:right"]`)))
+		tb.until("the move", landingLanes+`.join() !== `+strconv.Quote(strings.Join(before, ",")))
+		// Each fix's example parts follow the move.
+		tb.until("the examples' order", `[...document.querySelectorAll(".why-not .eg a")].every(a => new URL(a.href).searchParams.get("lanes") === `+landingLanes+`.join())`)
+		tb.history(-1)
+		tb.until("Back from the move", landingLanes+`.join() === `+strconv.Quote(strings.Join(before, ","))+` && location.search === `+strconv.Quote(row))
+		if !eval[bool](tb, `window.marked === true`) {
+			t.Error("Back from a move reloaded the page; want the lanes drawn in place")
+		}
+		tb.history(1)
+		tb.until("Forward to the move", landingLanes+`.join() !== `+strconv.Quote(strings.Join(before, ",")))
+		// On a phone the lanes stack, each taller than the screen: a lane
+		// held at the screen's top edge scrolls the page, and moves two
+		// places up (#432).
+		tb.window(375, 667)
+		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+		tb.wait("html.js section.lanes")
+		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
+		grip := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)
+		mouse := func(typ input.DispatchMouseEventType, x, y float64) {
+			tb.call(func(ctx context.Context) error {
+				p := input.DispatchMouseEventParams{Type: typ, X: x, Y: y, Button: input.MouseButtonLeft, Buttons: 1, ClickCount: 1}
+				if typ == input.DispatchMouseEventTypeMouseReleased {
+					p.Buttons = 0
+				}
+				_, err := chromedp.Call(ctx, input.DispatchMouseEvent, p)
+				return err
+			})
+		}
+		mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1])
+		mouse(input.DispatchMouseEventTypeMousePressed, grip[0], grip[1])
+		for i := 1; i <= 5; i++ {
+			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1]-(grip[1]-8)*float64(i)/5)
+		}
+		// Held at the edge, the page scrolls until the lane is past the
+		// interchange receiver's middle and not the yard's.
+		shifted := `(id => (document.querySelector('.lane[data-lane="' + id + '"]').style.transform || "") !== "")`
+		tb.until("the edge scroll", shifted+`("demo-interchange") && !`+shifted+`("yard")`)
+		mouse(input.DispatchMouseEventTypeMouseReleased, grip[0], 8)
+		tb.until("the two-place drag", landingLanes+`.join() === "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"`)
+
+		// Held at the bottom edge, the page scrolls only until the list's
+		// end is on screen.
+		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-interchange"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
+		grip = eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-interchange"] .grip').getBoundingClientRect())`)
+		end := eval[float64](tb, `document.querySelector("form[data-lanes] .lane-row").getBoundingClientRect().bottom + scrollY`)
+		mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1])
+		mouse(input.DispatchMouseEventTypeMousePressed, grip[0], grip[1])
+		for i := 1; i <= 5; i++ {
+			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1]+(659-grip[1])*float64(i)/5)
+		}
+		eval[bool](tb, `new Promise(r => setTimeout(() => r(true), 2000))`)
+		if bottom := eval[float64](tb, `scrollY + innerHeight`); bottom > end+80 {
+			t.Errorf("held at the bottom edge for 2 s, the page scrolled to %.0f, past the lanes' end at %.0f", bottom, end)
+		}
+		mouse(input.DispatchMouseEventTypeMouseReleased, grip[0], 659)
+		tb.until("the drag to the end", landingLanes+`.join() === "yard,demo-ymm-marketplace,demo-aces-shaped,demo-interchange"`)
+		tb.window(1280, 900)
+
 		tb.mu.Lock()
 		defer tb.mu.Unlock()
 		if len(tb.thrown) > 0 {

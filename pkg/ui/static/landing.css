@@ -34,6 +34,11 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* iOS's Larger Text: the root follows the system's body size there (17 px
+   at the default), so every rem with it; elsewhere it stays 16 px. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; }
+}
 body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-body)/1.55 var(--sans); }
 .lp ::selection { background: var(--accent); color: var(--accent-ink); }
 .lp a { color: var(--accent); text-underline-offset: .18em; }
@@ -41,6 +46,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .code, .lp code, .lp pre { font-family: var(--mono); }
 .lp h1, .lp h2, .lp h3, .lp h4, .lp h5 { margin: 0; line-height: 1.15; text-wrap: balance; }
+/* A heading's long word breaks, hyphenated, rather than run off a narrow
+   or zoomed screen. */
+.lp h1, .lp h2 { overflow-wrap: break-word; hyphens: auto; }
 .lp p, .lp li { text-wrap: pretty; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -95,6 +103,10 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .grip { display: inline-grid; place-items: center; width: 24px; height: 44px; margin: -.35rem 0 0 -.4rem; color: var(--muted); cursor: grab; touch-action: none; border-radius: 6px; }
 .grip svg { fill: currentColor; }
 .grip:hover { color: var(--ink); background: var(--sunk); }
+/* The grip drags only with the script: without it the move buttons are
+   the way, and the head drops the grip's column. */
+html:not(.js) .grip { display: none; }
+html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .lane.is-source .grip:hover { background: var(--bg); }
 .who { min-width: 0; }
 .who .name { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -188,6 +200,13 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .needs ul { display: contents; list-style: none; }
 .needs li { font-size: var(--t-small); font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
 .st-maybe .needs li { border-color: var(--unknown); color: var(--unknown); }
+/* Why, in the partner's words: each rule's fix as its card says it. */
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border-left: 3px solid var(--held); }
+.st-maybe .rule, .st-decode .rule { border-left-style: dashed; border-left-color: var(--unknown); }
+.rule p { margin: 0; overflow-wrap: anywhere; }
+.rule .fix-do { font-size: var(--t-small); font-weight: 600; }
+.rule .fix-meta { margin-top: .15rem; }
 .without { margin: 0; font-size: var(--t-small); color: var(--muted); }
 
 .lane-foot { margin-top: auto; padding-top: .7rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -195,11 +214,22 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp button.mv { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .lp button.mv:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .lp button.mv:disabled { opacity: .45; cursor: not-allowed; }
-@media (max-width: 63.99rem) { .mv svg { transform: rotate(90deg); } }
+@media (max-width: 43.99rem) { .mv svg { transform: rotate(90deg); } }
 .lanes .more { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .lanes .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .lanes[aria-busy="true"] .lane:not(.is-source) { opacity: .72; transition: opacity .2s .15s; }
 
+@media (min-width: 44rem) and (max-width: 63.99rem) {
+  /* Two columns, read left to right, then on down: a tablet's portrait,
+     a phone on its side. A lane beside the one before it takes the row's
+     arrow from it; one that starts a row reads the last of the row above,
+     which no straight arrow joins, so it takes none: its "Reads" line
+     says what it reads. */
+  .lane-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.6rem; }
+  .lane:nth-child(even)::before { left: -1.2rem; top: 1.6rem; width: .85rem; height: 2px; transform: none; }
+  .lane:nth-child(even)::after { left: -.62rem; top: 1.6rem; transform: translate(-50%, -42%) rotate(-45deg); }
+  .lane:nth-child(odd)::before, .lane:nth-child(odd)::after { content: none; }
+}
 @media (min-width: 64rem) {
   /* The lanes in a row, read left to right; the slots aligned across. */
   .lane-row { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 1.6rem; align-items: stretch; }
@@ -210,6 +240,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 /* ---- Ready, partner by partner -------------------------------------- */
 .ready { margin-top: clamp(3rem, 7vw, 5rem); }
 .cards { display: grid; gap: 1rem; align-items: start; }
+@media (min-width: 44rem) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 60rem) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.25rem 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: var(--shadow); min-width: 0; }
 .card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: anywhere; }
@@ -241,8 +272,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .fix .fix-n strong { display: block; font-size: var(--t-h4); color: var(--held); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .fix-do { font-weight: 550; }
 .fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
+.fix-meta { overflow-wrap: anywhere; }
 .fix-meta .code { font-size: var(--t-small); }
-.eg a { display: inline-block; padding-block: .15rem; }
+.eg a { padding-block: .15rem; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
 @media (min-width: 60rem) {
   /* A partner opened: every card takes a row, its figures on the left
@@ -304,7 +336,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .rq-dl { margin: .9rem 0 0; display: grid; gap: .35rem; }
 .rq-dl div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .75rem; }
 .rq-dl dt { color: var(--muted); font-size: var(--t-small); }
-.rq-dl dd { margin: 0; overflow-wrap: anywhere; }
+.rq-dl dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.rq-dl pre { margin: 0; overflow-x: auto; white-space: pre; font-size: var(--t-small); }
+@media (max-width: 30rem) { .rq-dl div { grid-template-columns: minmax(0, 1fr); gap: .1rem; } }
 
 /* ---- One vehicle ---------------------------------------------------- */
 .back { margin: .5rem 0 0; }
@@ -337,7 +371,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .kv { display: inline-block; margin-right: .35rem; overflow-wrap: anywhere; }
 .kk { color: var(--muted); font-size: var(--t-small); }
 .matrix tbody th { font-weight: 400; }
-.word { display: block; font-weight: 650; }
+.matrix a.word { display: flex; align-items: center; min-height: 44px; margin-block: -.6rem -.2rem; font-weight: 650; overflow-wrap: anywhere; }
 .matrix .facts { display: flex; flex-wrap: wrap; gap: .1rem .6rem; margin-top: .2rem; }
 .plabel { display: none; }
 .pcols { display: none; }
@@ -361,6 +395,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .vfix-p li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; }
 .vfix-p .for, .vfix-p .which { color: var(--ink); }
 .vfix-p .which { font-size: var(--t-small); }
+.vfix-p .fig { white-space: normal; text-align: left; }
 .dev .rq-l { margin: 1.1rem 0 .35rem; font-size: var(--t-h4); font-weight: 700; }
 .dev pre { margin: 0; padding: .75rem .9rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow: auto; font-size: var(--t-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dev pre.body { max-height: 24rem; white-space: pre; overflow-wrap: normal; }
@@ -389,7 +424,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp button.api-btn::before { content: "{ }"; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
 .lp button.api-btn:hover, .lp button.close:hover { border-color: var(--accent); }
 .card .api-btn { align-self: flex-start; margin-top: .25rem; }
-.pop { width: min(48rem, calc(100vw - 1.5rem)); max-height: min(88vh, 60rem); overflow: auto; padding: 1.25rem 1.4rem 1.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35); text-align: left; white-space: normal; font-size: var(--t-body); font-weight: 400; }
+.pop { width: min(48rem, calc(100vw - 1.5rem)); max-height: min(88vh, 60rem); overflow: auto; overscroll-behavior: contain; padding: 1.25rem 1.4rem 1.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35); text-align: left; white-space: normal; font-size: var(--t-body); font-weight: 400; }
 .pop::backdrop { background: rgb(10 12 20 / .45); }
 .pop-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; position: sticky; top: -1.25rem; margin: -1.25rem -1.4rem 0; padding: 1rem 1.4rem .75rem; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 1; }
 .pop-head h3 { font-size: var(--t-h4); font-weight: 720; }
@@ -406,6 +441,18 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .figs th { font-size: var(--t-small); color: var(--muted); font-weight: 600; }
 .figs code { font-size: var(--t-small); overflow-wrap: anywhere; }
 .pop ul { margin: 0; padding-left: 1.1rem; font-size: var(--t-body); }
+
+/* A finger's targets: an open choice's summary and the grip, 44 px. */
+@media (pointer: coarse) {
+  .choice summary { min-height: 44px; justify-content: center; }
+  .grip { width: 44px; margin-left: -.6rem; }
+}
+/* A narrow fix: its count above its words, so the words keep the width. */
+@media (max-width: 30rem) {
+  .fix { grid-template-columns: minmax(0, 1fr); }
+  .fix > *, .fix .fix-n { grid-column: 1; grid-row: auto; }
+  .fix .fix-n strong { display: inline; margin-right: .3rem; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .why-not summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }

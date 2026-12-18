@@ -63,10 +63,94 @@ var laneParts = []string{"part_code", "interchange"}
 type laneSpec struct {
 	ID, Name, Kind string
 	Profile        bool
-	Parts          []laneVocab
+	// Invented marks a partner the profile's note says is invented, as
+	// its card does.
+	Invented bool
+	Parts    []laneVocab
 	// Vehicles is the vocabulary a partner names a vehicle in; nil for the
 	// yard, which names it by VIN, and for a partner on vPIC itself.
 	Vehicles *laneVocab
+	// UnreadParts and UnreadVehicles are the files a lane names its parts
+	// and vehicles in when no lane can translate into them: a spine, vPIC,
+	// or a file not loaded here; nil when Parts or Vehicles holds it. The
+	// lane still draws the slot (unreadSlot), so no lane is blank: a
+	// partner's is filled from its acceptance's names, else a gap that
+	// says why.
+	UnreadParts, UnreadVehicles *unreadFile
+}
+
+// unreadFile is a file a lane speaks that no lane translates into: its
+// name ("" for none at all) and what it is: "spine", "vpic", or "" for a
+// file not loaded here.
+type unreadFile struct {
+	Name, Kind string
+}
+
+// words is the file's name as the page says it: vPIC for vpic.
+func (u *unreadFile) words() string {
+	if u.Kind == "vpic" {
+		return "vPIC"
+	}
+	return u.Name
+}
+
+// unreadSlot is lane s's slot of subject ("part", "vehicle") in a file
+// no lane translates into: a gap saying why, until the lane's acceptance
+// names it (named).
+func unreadSlot(s *laneSpec, u *unreadFile, subject string) slotView {
+	slot := slotView{Kind: subject, Label: strings.ToUpper(subject[:1]) + subject[1:], Gap: "Not listed"}
+	switch {
+	case u.Name == "":
+		slot.Why = s.Name + " names its " + subject + "s in no list loaded here"
+	case u.Kind == "vpic":
+		slot.Label = "Vehicle on vPIC"
+		slot.Why = "vPIC names no vehicle for what reached " + s.Name
+	case u.Kind == "spine" && subject == "part":
+		slot.Label = "Part type"
+		slot.Why = u.Name + " names no part type for what reached " + s.Name
+	case u.Kind == "spine":
+		slot.Why = u.Name + " names no vehicle for what reached " + s.Name
+	default:
+		slot.Why = u.Name + " is not loaded here, so no lane can write the " + subject + " in it"
+	}
+	return slot
+}
+
+// named fills an unread slot from what the lane's acceptance names it:
+// its entries, or its spine's names.
+func (slot *slotView) named(n contract.AcceptanceNames, file string) {
+	text := namesText(n)
+	if text == "" {
+		return
+	}
+	slot.Gap, slot.Why = "", ""
+	slot.Value, slot.From = text, "On "+file+", as this partner's acceptance reads it"
+}
+
+// namesText is what an acceptance names a row in one file, in words: a
+// vehicle's make and model, else each entry's values and each spine
+// entry's name, once each.
+func namesText(n contract.AcceptanceNames) string {
+	if slices.ContainsFunc(n.Spine, func(s contract.SpineEntry) bool { return s.Model != 0 || s.Make != 0 }) {
+		return vehicleName(n.Spine, contract.Null[int32]{}, nil)
+	}
+	var out []string
+	add := func(s string) {
+		if s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, e := range n.Entries {
+		vs := make([]string, 0, len(e))
+		for _, k := range slices.Sorted(maps.Keys(e)) {
+			vs = append(vs, e[k])
+		}
+		add(strings.Join(vs, " "))
+	}
+	for _, s := range n.Spine {
+		add(cmp.Or(s.Name, s.ID))
+	}
+	return strings.Join(out, ", ")
 }
 
 // laneVocab is a vocabulary a lane speaks: its name and entry fields, and
@@ -217,8 +301,12 @@ type laneView struct {
 	ID, Name, Kind string
 	DOMID          string
 	Profile        bool
+	Invented       bool
 	Index, Of      int
 	First, Last    bool
+	// Earlier and Later name the move buttons by the order, which reads
+	// along a row or down a column: "Move demo-x before demo-y".
+	Earlier, Later string
 	Source         bool
 	// Reads is the name of the lane it reads, "" for the source.
 	Reads  string
@@ -231,9 +319,12 @@ type laneView struct {
 	// a lane no profile judges; StateText its words.
 	State, StateText string
 	Needs            []needView
-	Without          string
-	Problem          string
-	API              laneAPI
+	// Rules are what its partner's profile says of each rule that holds
+	// the part back, in the cards' words (ruleWords).
+	Rules   []ruleWords
+	Without string
+	Problem string
+	API     laneAPI
 }
 
 // needView is one thing a lane needs: a field, or a decode's trim or
@@ -243,10 +334,23 @@ type needView struct {
 	Decode bool
 }
 
-// laneInput is one of the source lane's fields.
+// laneInput is one of the source lane's fields. Mode is its inputmode,
+// "" for text; Code marks a VIN or a code, typed in capitals, with no
+// correction or spelling.
 type laneInput struct {
 	ID, Name, Label, Value, Hint string
-	Wide                         bool
+	Mode                         string
+	Wide, Code                   bool
+}
+
+// isCode reports whether a field holds a code: a VIN, a part code, an
+// interchange or OE number, or a vocabulary's id or number.
+func isCode(field string) bool {
+	switch field {
+	case "vin", "part_code", "interchange", "oe_number", "code":
+		return true
+	}
+	return strings.HasSuffix(field, "_id") || field == "id" || strings.HasSuffix(field, "_code") || strings.HasSuffix(field, "number")
 }
 
 // hiddenField is a form field the page carries unseen.
@@ -350,10 +454,21 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 		return nil, err
 	}
 	fields := map[string][]string{}
+	kinds := map[string]string{}
 	for _, c := range cat {
+		kinds[c.Name] = c.Kind
 		if c.Kind == string(vocab.KindVocabulary) {
 			fields[c.Name] = c.Fields
 		}
+	}
+	unread := func(name string) *unreadFile {
+		switch {
+		case name == vocab.Reserved:
+			return &unreadFile{Name: name, Kind: "vpic"}
+		case kinds[name] == string(vocab.KindSpine):
+			return &unreadFile{Name: name, Kind: "spine"}
+		}
+		return &unreadFile{Name: name}
 	}
 	yard := &laneSpec{ID: yardLane, Name: "Your yard", Kind: "The stock you already have"}
 	for _, row := range laneParts {
@@ -361,18 +476,25 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 			yard.Parts = append(yard.Parts, laneVocab{Name: name, Fields: fields[name], Row: row})
 		}
 	}
+	if len(yard.Parts) == 0 {
+		yard.UnreadParts = &unreadFile{}
+	}
 	if name := input.req.Vocabularies["vehicle"]; fields[name] != nil {
 		yard.Vehicles = &laneVocab{Name: name, Fields: fields[name]}
 	}
 	specs := []*laneSpec{yard}
 	for _, p := range profiles {
-		kind, _ := partnerKind(p.Note)
-		s := &laneSpec{ID: p.Name, Name: p.Name, Kind: kind, Profile: true}
+		kind, invented := partnerKind(p.Note)
+		s := &laneSpec{ID: p.Name, Name: p.Name, Kind: kind, Profile: true, Invented: invented}
 		if f := fields[p.Vocabularies.Parts.Name]; f != nil {
 			s.Parts = []laneVocab{{Name: p.Vocabularies.Parts.Name, Fields: f}}
+		} else {
+			s.UnreadParts = unread(p.Vocabularies.Parts.Name)
 		}
 		if f := fields[p.Vocabularies.Vehicles.Name]; f != nil {
 			s.Vehicles = &laneVocab{Name: p.Vocabularies.Vehicles.Name, Fields: f}
+		} else {
+			s.UnreadVehicles = unread(p.Vocabularies.Vehicles.Name)
 		}
 		specs = append(specs, s)
 	}
@@ -696,9 +818,16 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 			return nil, err
 		}
 		v := &run.view
-		v.ID, v.Name, v.Kind, v.Profile = s.ID, s.Name, s.Kind, s.Profile
+		v.ID, v.Name, v.Kind, v.Profile, v.Invented = s.ID, s.Name, s.Kind, s.Profile, s.Invented
 		v.DOMID = "lane" + strconv.Itoa(i)
 		v.Index, v.Of, v.First, v.Last = i+1, len(c.order), i == 0, i == len(c.order)-1
+		v.Earlier, v.Later = "Move "+s.Name+" earlier", "Move "+s.Name+" later"
+		if i > 0 {
+			v.Earlier = "Move " + s.Name + " before " + c.specs[c.order[i-1]].Name
+		}
+		if i < len(c.order)-1 {
+			v.Later = "Move " + s.Name + " after " + c.specs[c.order[i+1]].Name
+		}
 		v.API.ID = "api-" + v.DOMID
 		runs = append(runs, run)
 	}
@@ -713,7 +842,11 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 	v.Source, v.DOMID = true, "lane0"
 	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "The leftmost lane holds the part as you typed or pasted it. What each value reads as is one translation to the spine, a GET each."}
 	input := func(field, label, value string) *laneInput {
-		v.Inputs = append(v.Inputs, laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value})
+		in := laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value, Code: isCode(field)}
+		if field == "year" {
+			in.Mode = "numeric"
+		}
+		v.Inputs = append(v.Inputs, in)
 		return &v.Inputs[len(v.Inputs)-1]
 	}
 	spineName := func(in *laneInput, q url.Values, what string) {
@@ -751,6 +884,9 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 				vin.Hint = words
 			case tr.Vehicle != nil:
 				vin.Hint = "Decodes to " + vinName(tr)
+				if vinName(tr) == "" {
+					vin.Hint = "Names no vehicle: its decode gives no make or model"
+				}
 				if y := tr.Vehicle.ModelYear; run.out.year == "" && y.Valid {
 					run.out.year = strconv.Itoa(int(y.V))
 				}
@@ -824,7 +960,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	run := laneRun{spec: s, out: laneHeld{facts: map[string]string{}}, waits: map[string]bool{}, gaps: map[string]bool{}}
 	v := &run.view
 	v.Reads = left.spec.Name
-	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane to its left, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane before it, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
 	open := false
 
 	// Its part, in each part vocabulary it speaks.
@@ -847,7 +983,12 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		}
 	}
 
-	run.gaps["part"] = len(run.out.parts) == 0 && !run.waits["part"]
+	partAt := -1
+	if s.UnreadParts != nil {
+		v.Slots = append(v.Slots, unreadSlot(s, s.UnreadParts, "part"))
+		partAt = len(v.Slots) - 1
+	}
+	run.gaps["part"] = s.UnreadParts == nil && len(run.out.parts) == 0 && !run.waits["part"]
 
 	// Its vehicle: from the VIN, which wins, else the left lane's
 	// vehicle, in its year when one is known.
@@ -883,6 +1024,11 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		if isOpen {
 			open, run.waits["vehicle"] = true, true
 		}
+	}
+	vehicleAt := -1
+	if s.UnreadVehicles != nil {
+		v.Slots = append(v.Slots, unreadSlot(s, s.UnreadVehicles, "vehicle"))
+		vehicleAt = len(v.Slots) - 1
 	}
 	if s.ID == yardLane {
 		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, From: "As it was: a VIN rides along every lane"}
@@ -949,7 +1095,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	if err != nil {
 		return run, err
 	}
-	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The lane to its left's fields, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
+	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The fields of the lane before it, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
 	step.Curl, step.MCP = postCommands(c.origin, "/v1/acceptance", "acceptance", body, ".rows[0].verdicts[0] | {verdict, reasons: [.reasons[].field], undecided: [.undecided[].field], not_carried}")
 	if step.Body, err = indentText(body); err != nil {
 		return run, err
@@ -963,12 +1109,28 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			return run, fault
 		}
 		v.Problem = words
+		// A slot on a spine or vPIC waits on that acceptance: the
+		// refusal is why it holds nothing.
+		if partAt >= 0 && s.UnreadParts.Kind != "" {
+			v.Slots[partAt].Gap, v.Slots[partAt].Why = "Not read", words
+		}
+		if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
+			v.Slots[vehicleAt].Gap, v.Slots[vehicleAt].Why = "Not read", words
+		}
 		return run, nil
 	}
 	if len(a.Rows) != 1 || len(a.Rows[0].Verdicts) != 1 {
 		return run, fmt.Errorf("acceptance of one row against %s answered %d rows", s.ID, len(a.Rows))
 	}
 	verdict := a.Rows[0].Verdicts[0]
+	// A file not loaded here names nothing: only a spine or vPIC fills.
+	if partAt >= 0 && s.UnreadParts.Kind != "" {
+		v.Slots[partAt].named(verdict.Part, s.UnreadParts.Name)
+	}
+	if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
+		v.Slots[vehicleAt].named(verdict.Vehicle, s.UnreadVehicles.words())
+	}
+	v.Rules = verdictWords(verdict)
 	noDecode := slices.ContainsFunc(verdict.Undecided, func(hit contract.AcceptanceRuleHit) bool { return hit.Why == contract.UndecidedNoDecode })
 	switch {
 	case verdict.Verdict == contract.VerdictUnknown && noDecode:
@@ -1031,7 +1193,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, t laneVocab, kind string, carr
 	if carried != nil {
 		e := *carried
 		slot.Value, slot.Name, slot.From = entryText(t.Fields, e.Entry), e.Name, "As it was: the same list, "+t.Name
-		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane to its left holds it in the same list, " + t.Name + ", so no request changes it."})
+		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
 	}
 	if len(froms) == 0 {
@@ -1125,6 +1287,13 @@ func whyGap(left *laneRun, subject string) string {
 		return "Waits on a pick in " + left.spec.Name
 	case left.gaps[subject]:
 		return "No " + subject + " reached " + left.spec.Name
+	}
+	u := left.spec.UnreadParts
+	if subject == "vehicle" {
+		u = left.spec.UnreadVehicles
+	}
+	if u != nil && u.Name != "" {
+		return left.spec.Name + " writes it on " + u.words() + ", which no lane reads from"
 	}
 	return left.spec.Name + " names no " + subject
 }
@@ -1361,6 +1530,10 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 	if err := checkLaneValues(q); err != nil {
 		return view{}, err
 	}
+	want, err := landingRow(q)
+	if err != nil {
+		return view{}, err
+	}
 	var row *contract.AcceptanceRowResult
 	var profiles []contract.AcceptanceProfile
 	if hasFields(q) {
@@ -1371,12 +1544,13 @@ func (h *Handler) lanesSection(r *http.Request) (view, error) {
 		}
 		profiles = a.Profiles
 	} else {
-		s, err := h.landingScore(r.Context(), input, -1)
+		// Back to a part opened by its row draws that row again.
+		s, err := h.landingScore(r.Context(), input, want)
 		if err != nil {
 			return view{}, err
 		}
-		profiles = s.profiles
-		if at := pickHero(s.rows, -1); at >= 0 {
+		profiles, row = s.profiles, s.row
+		if at := pickHero(s.rows, -1); row == nil && at >= 0 {
 			row = &s.rows[at]
 		}
 	}
