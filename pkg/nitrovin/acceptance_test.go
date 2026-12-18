@@ -466,8 +466,8 @@ func TestAcceptance(t *testing.T) {
 		t.Errorf("sources %q; want %q", srcs, want)
 	}
 	yard := s.Profiles[0].Sources[2]
-	if yard.Dollars != nil || !slices.Equal(yard.NotScored, []string{"no-price", "placeholder-price"}) || s.Profiles[0].Sources[1].Dollars == nil {
-		t.Errorf("the unpriced yard: %+v; want no dollars, its price rules not scored, and the shelf's dollars", yard)
+	if yard.Dollars != nil || !slices.Equal(yard.NotScored, []string{"no-price", "placeholder-price", "no-side", "no-vin-or-interchange", "unmapped-category", "oe-number-dropped"}) || s.Profiles[0].Sources[1].Dollars == nil {
+		t.Errorf("the unpriced yard: %+v; want no dollars, its part rules not scored, and the shelf's dollars", yard)
 	}
 	for _, r := range s.Rows[1:] {
 		v := r.Verdicts[0]
@@ -791,5 +791,102 @@ func TestAcceptanceEach(t *testing.T) {
 	req.Each = func(contract.AcceptanceRowResult) error { return stop }
 	if _, err := tr.Acceptance(ctx, req); !errors.Is(err, stop) {
 		t.Errorf("Each's error: %v; want it back", err)
+	}
+}
+
+// unpricedPaged is a paged source that declares its rows carry no price.
+type unpricedPaged struct{ paged }
+
+func (s unpricedPaged) Info() stock.Info {
+	i := s.paged.Info()
+	i.Unpriced = true
+	return i
+}
+
+// TestAcceptanceYard: a yard source's rows are vehicles, judged by a
+// profile's vehicle rules alone (#460), the rest listed as not scored,
+// and a yard source is unpriced. Under a profile with grade, price, side
+// and part-type rules, a yard row whose vehicle maps is accepted, one
+// whose vehicle does not is dropped by unmapped-vehicle alone, and one
+// without a stock number by the rule requiring it; the same rows from a
+// shelf are judged by every rule, as before.
+func TestAcceptanceYard(t *testing.T) {
+	dir := t.TempDir()
+	for name, lines := range map[string][]string{
+		"probe-tv": {
+			`{"format":1,"kind":"vocabulary","name":"probe-tv","version":"1","subject":"vehicle","fields":["make","model"]}`,
+			`{"entry":{"make":"Chevrolet","model":"Silverado early"},"mappings":[{"model":1850,"first":2005,"last":2009}]}`,
+			`{"entry":{"make":"Dodge","model":"Ram"},"mappings":[{"model":1938}]}`,
+		},
+		"probe-parts": {
+			`{"format":1,"kind":"profile","name":"probe-parts","version":"1","vehicles":{"name":"probe-tv"},"parts":{"name":"listing"}}`,
+			`{"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part."}`,
+			`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}`,
+			`{"rule":"placeholder","field":"price","values":["99999"],"reason":"placeholder-price","fix":"Replace the placeholder price."}`,
+			`{"rule":"required","field":"side","part_types":["fender-lf","fender-rf"],"reason":"no-side","fix":"Say which side the fender is from."}`,
+			`{"rule":"required","field":"stock_number","reason":"no-stock-number","fix":"Give the stock number."}`,
+			`{"rule":"one-of","fields":["vin","vehicle"],"field":"vin","reason":"no-vehicle","fix":"Give the vehicle's VIN or its vehicle."}`,
+			`{"rule":"unmapped-vehicle","field":"vin","reason":"unmapped-vehicle","fix":"Map the vehicle in probe-tv."}`,
+			`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-category","fix":"Map the part code."}`,
+		},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tr.Close)
+	const ram, silverado = "1D7RV1GT5AS123456", "1GCVKREC6EZ123456"
+	rows := []stock.Row{
+		{ID: "V-1", VIN: ram, Fields: json.RawMessage(`{"stock_number":"A1","price":129.5}`)},
+		{ID: "V-2", VIN: silverado, Fields: json.RawMessage(`{"stock_number":"A2"}`)},
+		{ID: "V-3", VIN: ram},
+	}
+	addStock(tr,
+		paged{failing: failing{name: "yard", holds: stock.Yard}, pages: [][]stock.Row{rows}},
+		unpricedPaged{paged{failing: failing{name: "unpriced-yard", holds: stock.Yard}, pages: [][]stock.Row{rows}}},
+		paged{failing: failing{name: "shelf", holds: stock.Shelf}, pages: [][]stock.Row{rows}})
+	a, err := tr.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{"yard", "unpriced-yard", "shelf"}, Profiles: []string{"probe-parts"}, Vocabularies: map[string]string{"part_code": "listing"}, Now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	var got []string
+	for _, r := range a.Rows {
+		v := r.Verdicts[0]
+		got = append(got, strings.Join(strings.Fields(r.Source+" "+r.ID+" "+v.Verdict+" "+hits(v.Reasons)+" "+hits(v.Undecided)), " "))
+		if r.Source != "shelf" && v.Dollars != nil {
+			t.Errorf("yard row %s counts dollars %v; want none", r.ID, *v.Dollars)
+		}
+	}
+	var want []string
+	for _, src := range []string{"yard", "unpriced-yard"} {
+		want = append(want, src+" V-1 accepted", src+" V-2 dropped unmapped-vehicle", src+" V-3 dropped no-stock-number")
+	}
+	want = append(want,
+		"shelf V-1 dropped no-grade no-side:no-part-type unmapped-category:no-field",
+		"shelf V-2 dropped no-grade no-price unmapped-vehicle no-side:no-part-type unmapped-category:no-field",
+		"shelf V-3 dropped no-grade no-price no-stock-number no-side:no-part-type unmapped-category:no-field",
+	)
+	if !slices.Equal(got, want) {
+		t.Errorf("verdicts\n%q\nwant\n%q", got, want)
+	}
+	skipped := []string{"no-grade", "no-price", "placeholder-price", "no-side", "unmapped-category"}
+	p := a.Profiles[0]
+	for i, name := range []string{"yard", "unpriced-yard"} {
+		if src, ps := a.Sources[i], p.Sources[i]; src.Priced || ps.Dollars != nil || !slices.Equal(ps.NotScored, skipped) {
+			t.Errorf("%s: priced %t, dollars %v, not scored %q; want unpriced, no dollars, not scored %q", name, src.Priced, ps.Dollars, ps.NotScored, skipped)
+		}
+	}
+	// The shelf's V-1 is its one priced row: a yard's price adds nothing.
+	if ps := p.Sources[2]; ps.NotScored != nil || ps.Dollars == nil || p.Dollars == nil || p.Dollars.Total != 12950 || ps.Dollars.Total != 12950 {
+		t.Errorf("shelf: %+v, dollars %+v; want every rule scored and 129.50, the shelf's alone", ps, p.Dollars)
 	}
 }

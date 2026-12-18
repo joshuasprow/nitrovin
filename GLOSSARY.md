@@ -636,7 +636,8 @@ _Avoid_: skipped, not applicable, error
 **Unpriced source**:
 A source of an **inventory**'s rows that declares they carry no price,
 such as whole vehicles: a request's own rows with `unpriced`, or a stock
-file whose header declares `fields` without `price`. Its dollars are
+file whose header declares `fields` without `price`, or a stock source
+that holds a yard. Its dollars are
 absent, not $0, and no rule on price is scored for its rows.
 _Avoid_: free, zero-priced (a row with no price is $0 and dropped by a
 required price)
