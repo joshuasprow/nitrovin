@@ -76,7 +76,8 @@ One column, at most 80 rem wide, in this order:
 4. **Ready to send, partner by partner** (`#ready`): a card per partner;
    for a stock source not scored yet, Score it instead, and once scored the
    cards and how long it took.
-5. **Vehicles in the yard** (`#vehicles`), on any scored inventory.
+5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
+   stock source.
 6. **Your own files** (`#files`): what the browser holds and the inputs
    to load more, drawn by `files.js` from `/ui/landing/files` once the
    worker runs; before that, Load your own files and what it costs (the
@@ -225,8 +226,8 @@ the legend's text carries them.
 
 ## Vehicles
 
-On a scored inventory (the Demo Yard, a visitor's file, a stock source
-once Score it was pressed), a card per VIN, most parts first: the decoded year, make
+On the Demo Yard, and on a stock source once Score it was pressed, a
+card per VIN, most parts first: the decoded year, make
 and model, body and part count, the VIN, then a row per partner with a dot
 per part in the vehicle's row order (filled ready, a ring not ready yet, a
 dashed ring can't tell yet) and its count, a button that opens its

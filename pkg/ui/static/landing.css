@@ -427,7 +427,8 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .ways .way-t { margin: 0; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.015em; }
 .ways .way-t::before { content: counter(way); display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .5rem; border-radius: 999px; border: 1px solid var(--line-strong); font: 700 var(--t-small)/1 var(--sans); color: var(--muted); vertical-align: .15em; }
 .ways pre, .msg pre { margin: .6rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font-size: var(--t-small); }
-.ways a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.ways a { font-weight: 600; }
+.ways .way-go { display: inline-flex; align-items: center; min-height: 44px; }
 .score-ask { margin: 1rem 0 0; }
 .took { margin: .6rem 0 0; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
 .lp .score-ask button { font-size: var(--t-body); padding-inline: 1.25rem; }

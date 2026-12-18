@@ -219,7 +219,7 @@ func TestLibraryStockRefusals(t *testing.T) {
 	if len(s.posts) != posted {
 		t.Errorf("a yard of precomputed decodes asked the server %d times", len(s.posts)-posted)
 	}
-	if err := l.Remove([]string{"parts-catalog"}, false); err == nil || !strings.Contains(err.Error(), "shelf-stock link to it") {
+	if err := l.Remove([]string{"parts-catalog"}, false); err == nil || !strings.Contains(err.Error(), "shelf-stock links to it") {
 		t.Errorf("removing the catalog under a shelf: %v", err)
 	}
 

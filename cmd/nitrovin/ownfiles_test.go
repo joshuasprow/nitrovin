@@ -109,7 +109,7 @@ func TestOwnFiles(t *testing.T) {
 	tb.wait(`#own-stored [data-name="listing"]`)
 	tb.do(chromedp.Click(chromedp.CSS(`#own-stored [data-name="parts"] button[type="submit"]`)))
 	tb.wait("form input[name=all]")
-	if h := text(tb.html("main")); !strings.Contains(h, "parts cannot go alone: listing link to it.") {
+	if h := text(tb.html("main")); !strings.Contains(h, "parts cannot go alone: listing links to it.") {
 		t.Errorf("the refusal: %q", h)
 	}
 	tb.audit("a remove refused")

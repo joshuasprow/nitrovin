@@ -963,7 +963,14 @@ type removeRefusal struct {
 }
 
 func (e *removeRefusal) Error() string {
-	return fmt.Sprintf("%s cannot go alone: %s link to it.", strings.Join(e.Names, ", "), strings.Join(e.Dependants, ", "))
+	links, it := "links", "it"
+	if len(e.Dependants) > 1 {
+		links = "link"
+	}
+	if len(e.Names) > 1 {
+		it = "them"
+	}
+	return fmt.Sprintf("%s cannot go alone: %s %s to %s.", strings.Join(e.Names, ", "), strings.Join(e.Dependants, ", "), links, it)
 }
 
 // Remove drops the stored files named names. When stored files that link

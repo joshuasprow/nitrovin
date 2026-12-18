@@ -818,7 +818,7 @@ func TestBrowserPages(t *testing.T) {
 		return w.Code, w.Result().Header, w.Body.String()
 	}
 	status, _, body = form("name=classics")
-	if status != http.StatusConflict || !strings.Contains(body, "classics cannot go alone: fleet link to it.") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
+	if status != http.StatusConflict || !strings.Contains(body, "classics cannot go alone: fleet links to it.") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
 		t.Errorf("refused remove: %d\n%s", status, body)
 	}
 	status, hdr, _ := form("name=classics&all=true")
