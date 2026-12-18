@@ -4,7 +4,7 @@ Research date: 2026-11-17. Scope: textures a page can draw with CSS gradients,
 `mask-image`, blend modes, `filter`, and small same-origin SVG files, to sit
 beside the existing brushed-metal data plate.
 
-Companion to [vin-page.md](vin-page.md), for draft PR
+Companion to [vin-page.md](https://github.com/joshuasprow/nitrovin/blob/954a8cc1e52dfd9485fcd8b69145c231368de80d/docs/research/vin-page.md), for draft PR
 [#303](https://github.com/joshuasprow/nitrovin/pull/303). The materials
 found and tried for the look are cards in [swatches/](swatches/README.md).
 

@@ -18,7 +18,7 @@ vPIC's spine. It reads a VIN (`from.vin`) and nothing else. This was decided
 and built on draft PR [#303](https://github.com/joshuasprow/nitrovin/pull/303),
 whose description holds the spec (2026-11-17). The references behind it, and
 what the page took of them, are in
-[docs/research/vin-page.md](../research/vin-page.md) (section 9) and
+[docs/research/vin-page.md](https://github.com/joshuasprow/nitrovin/blob/954a8cc1e52dfd9485fcd8b69145c231368de80d/docs/research/vin-page.md) (section 9) and
 [docs/research/textures.md](../research/textures.md). `/v1`, the CLI and MCP do
 not change.
 
