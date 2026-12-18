@@ -353,33 +353,29 @@ request over /v1 and MCP. Its button is the caller's. */}}
 
 {{define "vehicles" -}}
 <section class="vehicles" id="vehicles" aria-labelledby="veh-h">
-<div class="sec-head veh-head">
-<div>
+<div class="sec-head">
 <h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
 <p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
 </div>
 <form class="find" method="get" action="/#vehicles" role="search">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
-{{end}}{{with .Make}}<input type="hidden" name="make" value="{{.}}">{{end}}
-<label for="find-q">Find a vehicle</label>
-<div class="row"><input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"><button type="submit">Find</button></div>
+{{end}}<div class="field"><label for="find-make">Make</label>
+<select id="find-make" name="make"><option value=""{{if not .Make}} selected{{end}}>All makes ({{.Vehicles}})</option>
+{{range .Makes}}<option value="{{.Name}}"{{if .Current}} selected{{end}}>{{.Name}} ({{.Count}})</option>
+{{end}}</select></div>
+<div class="field find-q"><label for="find-q">Find a vehicle</label>
+<input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"></div>
+<button type="submit">Find</button>
 </form>
-</div>
-<nav class="makes" aria-label="Makes">
-<ul>
-<li><a href="{{.All}}"{{if not .Make}} aria-current="true"{{end}}>All makes</a></li>
-{{range .Makes}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}} <span class="count">{{.Count}}</span></a></li>
-{{end}}</ul>
-</nav>
-<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span></p>
+<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span>{{range .Lanes}}<span class="key" data-partner="{{.Name}}"><span class="pos" aria-hidden="true">{{.Pos}}</span><span class="pname">{{.Name}}</span></span>{{end}}</p>
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
 <h3><a href="{{.Href}}">{{.Label}}{{if .InLanes}}<span class="vh">: its VIN, read lane by lane</span>{{end}}</a></h3>
 <p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
 {{with .VIN}}<p class="vin">{{.}}</p>{{end}}
 <ul class="dotrows" aria-label="Ready, by partner">
-{{range .Partners}}<li>
-<span class="pname">{{.Name}}</span>
+{{range .Partners}}<li data-partner="{{.Name}}">
+<span class="pos" aria-hidden="true">{{.Pos}}</span>
 {{template "dots" .Dots}}
 <button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span><span class="vh"> ready for {{.Name}}: its request</span></button>
 {{template "yard-fig" .Fig}}
@@ -441,16 +437,14 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <a class="word" href="{{.Href}}">{{.Word}}<span class="vh">: read lane by lane</span></a>
 <span class="facts">{{with .Stock}}<span class="code">{{.}}</span>{{end}}{{with .Code}} <span class="code">{{.}}</span>{{end}}{{with .Interchange}} <span class="code">{{.}}</span>{{end}}{{with .Grade}} <span>grade {{.}}</span>{{end}}{{with .Side}} <span>{{.}}</span>{{end}}{{with .Price}} <span>{{.}}</span>{{end}}</span>
 </th>
-{{range .Cells}}<td class="cell {{.Verdict}}">
+{{if .AllReady}}<td class="cell accepted all" colspan="{{len .Cells}}"><span class="dots" aria-hidden="true">{{range .Cells}}<span class="dot accepted"></span>{{end}}</span> Ready for all {{len .Cells}}<span class="vh">: {{.Partners}}</span></td>
+{{else}}{{range .Cells}}<td class="cell {{.Verdict}}">
 <span class="plabel" aria-hidden="true">{{.Partner}}</span>
-<button type="button" class="verdict" popovertarget="{{.Fig.ID}}">
-{{if eq .Verdict "accepted"}}<span class="st">Ready</span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}
-{{else if eq .Verdict "dropped"}}<span class="st">After a fix</span> <span class="fix">{{.Fix}}</span>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
-{{else}}<span class="st">Can&#8217;t tell yet</span> <span class="fix">{{.Why}}</span>{{end}}
-<span class="vh">: its request</span></button>
-{{template "yard-fig" .Fig}}
+{{if eq .Verdict "accepted"}}<button type="button" class="verdict" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">Ready:</span></span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">its request</span></button>
+{{else}}<button type="button" class="verdict mark" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">{{if eq .Verdict "dropped"}}After a fix{{else}}Can&#8217;t tell yet{{end}}: its request</span></span></button><a class="fixref" href="#fix-{{.FixN}}">Fix {{.FixN}}<span class="vh">: {{.Fix}}{{with .Why}}, {{.}}{{end}}</span></a>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
+{{end}}{{template "yard-fig" .Fig}}
 </td>
-{{end}}</tr>
+{{end}}{{end}}</tr>
 {{end}}</tbody>
 </table>
 </div>
@@ -459,8 +453,8 @@ request over /v1 and MCP. Its button is the caller's. */}}
 {{if .Fixes}}<section aria-labelledby="fix-h">
 <h2 id="fix-h">What would make more of it ready</h2>
 <ol class="vfixes">
-{{range .Fixes}}<li class="vfix">
-<p class="vfix-t">{{.Fix}}</p>
+{{range .Fixes}}<li class="vfix" id="fix-{{.N}}">
+<p class="vfix-t"><span class="fixno" aria-hidden="true">{{.N}}</span><span class="vh">Fix {{.N}}:</span> {{.Fix}}</p>
 <ul class="vfix-p">
 {{range .Partners}}<li>
 {{with .Fig}}<button type="button" class="fig" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">more ready</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
@@ -474,9 +468,9 @@ request over /v1 and MCP. Its button is the caller's. */}}
 </section>
 {{end}}{{if .Undecided}}<section aria-labelledby="und-h">
 <h2 id="und-h">What a partner can&#8217;t tell yet</h2>
-<ol class="vfixes und">
-{{range .Undecided}}<li class="vfix">
-<p class="vfix-t">{{.Fix}}</p>
+<ol class="vfixes und" start="{{.UndecidedFrom}}">
+{{range .Undecided}}<li class="vfix" id="fix-{{.N}}">
+<p class="vfix-t"><span class="fixno" aria-hidden="true">{{.N}}</span><span class="vh">Fix {{.N}}:</span> {{.Fix}}</p>
 <ul class="vfix-p">
 {{range .Partners}}<li>
 {{with .Fig}}<button type="button" class="fig quiet" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">can&#8217;t tell yet</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}

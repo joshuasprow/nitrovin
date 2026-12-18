@@ -252,10 +252,14 @@ func profileJQ(p string) string {
 }
 
 // vehiclesView is the landing's vehicles section. Hidden are the
-// inventory's own fields, which its search keeps.
+// inventory's own fields, which its search keeps; Makes the makes its
+// one form's select offers, and Vehicles how many it offers in all;
+// Lanes the partners by their lanes' numbers, the key to each card's rows.
 type vehiclesView struct {
 	Hidden               []hiddenField
 	Makes                []makeChip
+	Vehicles             int
+	Lanes                []laneKey
 	Make, Find, All      string
 	Cards                []vehicleCard
 	First, Last, Matched int
@@ -276,19 +280,27 @@ type vehicleCard struct {
 }
 
 // cardPartner is one partner's row of a card: a dot a part, in the
-// vehicle's row order.
+// vehicle's row order. Pos is its lane's number, the rows' order.
 type cardPartner struct {
 	Name         string
+	Pos          int
 	Ready, Total int
 	Dots         []string
 	Fig          *yardFig
 }
 
-// makeChip is one make of the filter.
+// makeChip is one make of the filter, the vehicles of it, and whether
+// it is the one shown.
 type makeChip struct {
-	Name, Href string
-	Count      int
-	Current    bool
+	Name    string
+	Count   int
+	Current bool
+}
+
+// laneKey is a partner's lane number, as a card's row shows it.
+type laneKey struct {
+	Name string
+	Pos  int
 }
 
 // decodedName is a VIN's decode as the landing names it.
@@ -351,13 +363,15 @@ func (h *Handler) vehiclesOffered() bool {
 // vehicleSet is the vehicles a section draws: their groups, most rows
 // first, and their VINs' decodes by group key; the query every link of
 // the section keeps, the inventory's; what draws a group's card; and
-// the vehicle page of the parts with no VIN, "" for none.
+// the vehicle page of the parts with no VIN, "" for none; and the lanes'
+// order, which orders each card's rows.
 type vehicleSet struct {
 	groups []yardGroup
 	names  map[string]decodedName
 	base   url.Values
 	card   func(g *yardGroup) (vehicleCard, error)
 	noVIN  string
+	order  []string
 }
 
 // yardVehicles are the Demo Yard's vehicles, each card scored once.
@@ -450,6 +464,9 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	// The makes, as the VINs decode, by most vehicles.
 	makes := map[string]int{}
 	for _, g := range set.groups {
+		if g.VIN != "" {
+			vv.Vehicles++
+		}
 		if n := names[g.Key]; g.VIN != "" && n.Make != "" {
 			makes[n.Make]++
 		}
@@ -460,7 +477,15 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		}
 		return strings.Compare(a, b)
 	}) {
-		vv.Makes = append(vv.Makes, makeChip{Name: m, Count: makes[m], Href: href(url.Values{vehicleMakeParam: {m}}), Current: m == vv.Make})
+		vv.Makes = append(vv.Makes, makeChip{Name: m, Count: makes[m], Current: m == vv.Make})
+	}
+	// Each card's rows stand in the lanes' order, numbered as the lanes
+	// are; the key names each number once.
+	pos := func(name string) int { return slices.Index(set.order, name) + 1 }
+	for _, id := range set.order {
+		if id != yardLane {
+			vv.Lanes = append(vv.Lanes, laneKey{id, pos(id)})
+		}
 	}
 
 	var matched []yardGroup
@@ -507,6 +532,10 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		if err != nil {
 			return nil, err
 		}
+		for j := range c.Partners {
+			c.Partners[j].Pos = pos(c.Partners[j].Name)
+		}
+		slices.SortStableFunc(c.Partners, func(a, b cardPartner) int { return cmp.Compare(a.Pos, b.Pos) })
 		vv.Cards = append(vv.Cards, c)
 	}
 	return vv, nil
@@ -548,7 +577,10 @@ type vehicleView struct {
 	Parts       []partRow
 	Fixes       []fixItem
 	Undecided   []fixItem
-	ReadyAll    int
+	// UndecidedFrom is the first undecided item's number: the fixes and
+	// the undecided items are numbered as one list.
+	UndecidedFrom int
+	ReadyAll      int
 	ReadyAllFig *yardFig
 	Request     vehicleRequest
 	footView
@@ -575,26 +607,33 @@ type partnerCol struct {
 type nameKV struct{ Key, Value string }
 
 // partRow is one part of the vehicle: the yard's words, then each
-// partner's. Href opens it in the landing's lanes (?row=).
+// partner's. Href opens it in the landing's lanes (?row=). A part ready
+// for every partner (AllReady) is one cell, its partners named in
+// Partners.
 type partRow struct {
 	Word, Stock, Code, Interchange, Grade, Price, Side string
 	Href                                               string
 	Cells                                              []partCell
+	AllReady                                           bool
+	Partners                                           string
 }
 
 // partCell is one part for one partner: ready with its name there, not
-// yet with what would make it ready, or undecided with why.
+// yet with what would make it ready, or undecided with why. FixN is the
+// number of its first fix in the page's list.
 type partCell struct {
 	Partner, Verdict string
 	Names            []nameKV
 	Fix, Why         string
-	More             int
+	More, FixN       int
 	Fig              *yardFig
 }
 
-// fixItem is one fix and, by partner, the parts it would make ready.
+// fixItem is one fix and, by partner, the parts it would make ready; N
+// is its number, which the cells it holds back link to.
 type fixItem struct {
 	Fix          string
+	N            int
 	Total, Maybe int
 	Partners     []fixPartner
 }
@@ -769,6 +808,13 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		}
 		if ready {
 			p.ReadyAll++
+			// Ready for every partner: one cell says so.
+			pr.AllReady = true
+			names := make([]string, len(pr.Cells))
+			for i, c := range pr.Cells {
+				names[i] = c.Partner
+			}
+			pr.Partners = strings.Join(names, ", ")
 		}
 		p.Parts = append(p.Parts, pr)
 	}
@@ -819,6 +865,29 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	}
 	p.Fixes = group(fixes, fixOrder, false)
 	p.Undecided = group(undecided, undOrder, true)
+	// The fixes and what a partner can't tell are numbered as one list,
+	// and each cell a fix holds back links to its number.
+	fixN, undN := map[string]int{}, map[string]int{}
+	for i := range p.Fixes {
+		p.Fixes[i].N = i + 1
+		fixN[p.Fixes[i].Fix] = i + 1
+	}
+	p.UndecidedFrom = len(p.Fixes) + 1
+	for i := range p.Undecided {
+		p.Undecided[i].N = p.UndecidedFrom + i
+		undN[p.Undecided[i].Fix] = p.UndecidedFrom + i
+	}
+	for i := range p.Parts {
+		for j := range p.Parts[i].Cells {
+			c := &p.Parts[i].Cells[j]
+			switch c.Verdict {
+			case contract.VerdictDropped:
+				c.FixN = fixN[c.Fix]
+			case contract.VerdictUnknown:
+				c.FixN = undN[c.Fix]
+			}
+		}
+	}
 
 	body, err := acceptanceJSON(req)
 	if err != nil {

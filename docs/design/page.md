@@ -31,10 +31,10 @@ look, ADR 0027's, is described in
   `popovertarget`; a fix list and a choice are `details`.
 - **WCAG 2.2 AA in both colour schemes.** Text meets 4.5:1, a field's edge
   and every state's mark 3:1 (Contrast pairs). Every control is at least
-  44 px high, but a make in the vehicles' filter, 36 px, and a figure's
-  button in a card's dot row, 32 px, both above WCAG 2.2's 24 px target
-  size. On a coarse pointer (a finger) an open choice's summary and the
-  grip are 44 px too. Every state is checked at 1280, 390 and 320 px.
+  44 px high, but a figure's button in a card's dot row, 32 px, above
+  WCAG 2.2's 24 px target size. On a coarse pointer (a finger) an open
+  choice's summary and the grip are 44 px too. Every state is checked at
+  1280, 390 and 320 px.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
@@ -257,20 +257,30 @@ numbers, so its fills are not held to 3:1.
 
 On the Demo Yard, and on a stock source once Score it was pressed, a
 card per VIN, most parts first: the decoded year, make
-and model, body and part count, the VIN, then a row per partner with a dot
-per part in the vehicle's row order (filled ready, a ring after a fix, a
-dashed ring can't tell yet) and its count, a button that opens its
-request. A make filter, a search and pages of 12 narrow them; the parts
-with no VIN are one link under them.
+and model, body and part count, the VIN, then a row per partner, in the
+lanes' order and labelled with its lane's number (the key under the form
+names each number once; a screen reader hears the partner's name in the
+row's button), with a dot per part in the vehicle's row order (filled
+ready, a ring after a fix, a dashed ring can't tell yet) and its count, a
+button that opens its request. A move in the lanes reorders and
+renumbers the rows. One GET form narrows them: a make select, each make
+with its vehicles counted ("All makes (380)", "HONDA (68)"), and a
+search, with one button; pages of 12 follow, and the parts with no VIN
+are one link under them.
 
 A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
-partner's language: a table, a row a part and a column a partner, each
-cell the part's names there or what would make it ready; under 48 rem each
-part is a card. Each part's name links to its row in the lanes
-(`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to its fields
-(`f.`), at least 44 px high. Then the fixes
-that would make more of it ready, what a partner can't tell yet, and the
-page's request in full.
+partner's language: a table, a row a part and a column a partner. A part
+ready for every partner is one cell, a filled dot a partner and "Ready
+for all 3" (the partners named in hidden text). Any other cell is its
+state's mark, alone, a button that opens its request (its state in
+hidden text), with the part's names there when ready, or "Fix 2", a link
+to that fix in the numbered list below (the fix's sentence in hidden
+text); the fixes and what a partner can't tell are numbered as one list.
+Under 48 rem each part is a card. Each part's name links to its row in
+the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
+its fields (`f.`), at least 44 px high. Then the fixes that would make
+more of it ready, what a partner can't tell yet, and the page's request
+in full.
 
 A card's dots stay decorative (`aria-hidden`). A dot is 10 px, and a
 vehicle may have dozens in a row: a link a dot would be far under 24 px
@@ -377,8 +387,8 @@ The page reads, draws and takes the Tab key in one order at every width:
 4. Another part, and the other part links.
 5. Each partner card: What holds the rest back, its example parts, its
    API call.
-6. The vehicles: Find a vehicle, the makes, each card's heading and its
-   figures, the pages.
+6. The vehicles: the make select, Find a vehicle and its button, each
+   card's heading and its figures, the pages.
 7. Your own files: Load your own files, then once the worker runs the
    inputs, EPA's vocabulary, each file's Remove.
 8. Developers and the release.
@@ -403,7 +413,7 @@ region.
   and the server draws the choice open with the options it leaves out
   hidden.
 - Details and popovers open natively; every link is a full page.
-- The vehicles' make filter, search and pages are links and a GET form.
+- The vehicles' make and search are one GET form; their pages are links.
 - Score it is a GET form; a score's time is the server's, in UTC.
 - Only a visitor's own file needs a script: the browser holds it. Your
   own files says so in a `noscript` note and offers no input.

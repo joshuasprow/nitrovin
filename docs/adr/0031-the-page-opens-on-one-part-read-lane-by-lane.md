@@ -229,3 +229,8 @@ landing found the same fact said two to nine times, and prose where a mark would
   head. A score's time is a clock and "just now · 31 ms", in the visitor's own time (landing.js),
   amber with "may have changed" after 10 minutes, the server's UTC without a script; Score it
   again is a round ↻ button that turns while it reads, still under reduced motion.
+- **Vehicles.** The make chips are one make select, each make counted, in one GET form with the
+  search, so the two combine. A card's rows stand in the lanes' order, each labelled with its
+  lane's number, the partner's name kept for screen readers. On a vehicle's page a part ready
+  for every partner is one row; a cell shows its mark alone; the fixes are numbered, and each
+  cell a fix holds back links to its number.

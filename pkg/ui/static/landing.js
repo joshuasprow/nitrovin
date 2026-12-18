@@ -246,6 +246,17 @@
       const sorted = [...cards.children].sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
       if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
     }
+    // Each vehicle card's rows, and their key, stand in the lanes' order,
+    // numbered as the lanes are.
+    if (order) {
+      const at = order.value.split(",");
+      for (const list of document.querySelectorAll(".dotrows, .dot-key")) {
+        const rows = [...list.children].filter((c) => c.dataset.partner);
+        rows.sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
+        list.append(...rows);
+        for (const r of rows) r.querySelector(".pos").textContent = at.indexOf(r.dataset.partner) + 1;
+      }
+    }
     for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a")) {
       const u = new URL(a.href);
       if (order) u.searchParams.set("lanes", order.value);

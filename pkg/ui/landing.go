@@ -665,6 +665,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if err != nil {
 			return view{}, err
 		}
+		set.order = laneOrder(q.Get(lanesParam), specs)
 		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 			return view{}, err
 		}
@@ -673,6 +674,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if err != nil {
 			return view{}, err
 		}
+		set.order = laneOrder(q.Get(lanesParam), specs)
 		if len(set.groups) > 0 {
 			if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 				return view{}, err

@@ -538,10 +538,13 @@ func TestLandingSource(t *testing.T) {
 		break
 	}
 	// So does a make of the vehicles.
-	if m := regexp.MustCompile(`<li><a href="([^"]*make=[^"]*)">`).FindStringSubmatch(body); m == nil {
+	if m := regexp.MustCompile(`<option value="([^"]+)">[^<]+ \(\d+\)</option>`).FindStringSubmatch(body); m == nil {
 		t.Error("the scored source draws no make")
-	} else if page := get(t, h, html.UnescapeString(m[1])); !strings.Contains(page, took) || !strings.Contains(page, `<li class="vcard">`) {
-		t.Errorf("%s: not the vehicles of the score kept", m[1])
+	} else {
+		target := "/?" + (url.Values{"source": {"demo-yard-stock"}, "make": {m[1]}}).Encode() + "#vehicles"
+		if page := get(t, h, target); !strings.Contains(page, took) || !strings.Contains(page, `<li class="vcard">`) {
+			t.Errorf("%s: not the vehicles of the score kept", target)
+		}
 	}
 	if form := body[strings.Index(body, `<form class="chain"`):]; strings.Contains(form[:strings.Index(form, "</form>")], `name="score"`) {
 		t.Error("the lanes' form carries the score on")
@@ -623,12 +626,36 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("a vehicle the yard does not hold: %d; want 404", status)
 	}
 
-	// A make's vehicles are that make's.
-	mk := regexp.MustCompile(`<li><a href="(/\?make=[^"]+)">([^<]+) <span class="count">(\d+)</span></a></li>`).FindStringSubmatch(body)
+	// Each card's rows stand in the lanes' order, each numbered as its
+	// lane is.
+	rows := regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">(\d)</span>`).FindAllStringSubmatch(body, 3)
+	if len(rows) != 3 || rows[0][1] != "demo-interchange" || rows[0][2] != "2" || rows[1][1] != "demo-aces-shaped" || rows[1][2] != "3" || rows[2][2] != "4" {
+		t.Errorf("a card's rows: %q; want the lanes' order, numbered 2 to 4", rows)
+	}
+	moved := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped")
+	if m := regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">2</span>`).FindStringSubmatch(moved); m == nil || m[1] != "demo-ymm-marketplace" {
+		t.Errorf("after a move, a card's first row: %q; want the marketplace's, lane 2", m)
+	}
+
+	// A part ready for every partner is one cell; every other cell links
+	// to its fix's number in the list below.
+	if n := strings.Count(page, `<td class="cell accepted all" colspan="3">`); n != strings.Count(page, `<span class="vh">: `+strings.Join([]string{a.Profiles[0].Name, a.Profiles[1].Name, a.Profiles[2].Name}, ", ")+`</span></td>`) {
+		t.Errorf("%s: %d parts ready for all, not each naming its partners", href, n)
+	}
+	for _, m := range regexp.MustCompile(`<a class="fixref" href="#(fix-\d+)">`).FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(page, `<li class="vfix" id="`+m[1]+`">`) {
+			t.Errorf("%s: a cell links to %s, which is no fix on the page", href, m[1])
+		}
+	}
+
+	// A make's vehicles are that make's: the form's make select counts
+	// them.
+	mk := regexp.MustCompile(`<option value="([^"]+)">([^<]+) \((\d+)\)</option>`).FindStringSubmatch(body)
 	if mk == nil {
 		t.Fatal("no make to filter by")
 	}
-	only := get(t, h, html.UnescapeString(mk[1]))
+	mk[1] = "/?make=" + url.QueryEscape(mk[1]) + "#vehicles"
+	only := get(t, h, mk[1])
 	if !strings.Contains(only, mk[2]+` vehicles <span class="count">`+mk[3]+`</span>`) {
 		t.Errorf("%s: not %s's %s vehicles", mk[1], mk[2], mk[3])
 	}
