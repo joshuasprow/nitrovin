@@ -108,6 +108,17 @@ type AcceptanceRequest struct {
 	// Now is the clock the rows' VINs are decoded at; zero reads the wall
 	// clock once.
 	Now time.Time
+	// Each, when set, is handed every row's result as it is scored, in
+	// the answer's order, instead of a page of them in Rows: one pass over
+	// the rows gives the scoreboard and every row's verdicts, holding
+	// none of them (a Go caller's alone; no surface sets it). An error it
+	// returns stops the scoring with that error. A stock source that
+	// fails part way is taken back out of the answer, its Sources entry
+	// saying so, but the rows of it Each saw are not taken back: a caller
+	// that keeps them drops a source's rows when its status is not
+	// available. With Each set, Rows of the answer is empty and Next
+	// absent.
+	Each func(AcceptanceRowResult) error `json:"-"`
 }
 
 // AcceptanceRow is one row as a request gives it: its fields, of
@@ -649,6 +660,9 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 	if req.Limit.Valid {
 		a.limit = int(req.Limit.V)
 	}
+	if a.each = req.Each; a.each != nil {
+		a.start, a.limit = 0, 0
+	}
 	a.out = Acceptance{Profiles: []AcceptanceProfile{}, Sources: []AcceptanceSource{}, Rows: []AcceptanceRowResult{}, Now: a.now, DataMonth: f.DataMonth, DecoderVersion: f.DecoderVersion}
 
 	var sources []stock.Source
@@ -691,8 +705,10 @@ type acceptor struct {
 	// decoded are the chunk at hand's VINs' decodes; nil for a VIN that
 	// is malformed.
 	decoded map[string]*vocab.Decoded
-	// start and limit are the page's; pos counts the rows scored.
+	// start and limit are the page's; pos counts the rows scored. each is
+	// the request's Each, nil for a page.
 	start, limit, pos int
+	each              func(AcceptanceRowResult) error
 	out               Acceptance
 }
 
@@ -1212,7 +1228,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 	priced := a.out.Sources[srcIndex].Priced
 	for _, r := range chunk {
 		a.read(r)
-		page := a.pos >= a.start && a.pos < a.start+a.limit
+		page := a.each != nil || a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
 		if page {
 			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles))}
@@ -1227,7 +1243,12 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 				res.Verdicts = append(res.Verdicts, v.AcceptanceVerdict)
 			}
 		}
-		if page {
+		switch {
+		case a.each != nil:
+			if err := a.each(*res); err != nil {
+				return err
+			}
+		case page:
 			a.out.Rows = append(a.out.Rows, *res)
 		}
 		a.out.Sources[srcIndex].Rows++

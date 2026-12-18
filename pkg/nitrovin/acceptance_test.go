@@ -1,8 +1,10 @@
 package nitrovin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -746,5 +748,48 @@ func TestAcceptanceVehicle(t *testing.T) {
 		if _, err := tr.Acceptance(context.Background(), req); err == nil || contract.AsProblem(err).Pointer != c.pointer {
 			t.Errorf("vehicle vocabulary %q: %v; want a refusal at %s", c.name, err, c.pointer)
 		}
+	}
+}
+
+// TestAcceptanceEach: Each hands every row's result, in the answer's
+// order, in one pass that keeps none: the same results a page holds, and
+// the same scoreboard, with no rows in the answer and no next page. An
+// error Each returns stops the scoring with it.
+func TestAcceptanceEach(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	ctx := context.Background()
+	req := contract.AcceptanceRequest{
+		Rows:         acceptanceRows(),
+		Vocabularies: map[string]string{"part_code": "listing", "interchange": "interchange"},
+		Now:          time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	}
+	paged, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var each []contract.AcceptanceRowResult
+	req.Limit = contract.Value(int32(1))
+	req.Each = func(r contract.AcceptanceRowResult) error {
+		each = append(each, r)
+		return nil
+	}
+	a, err := tr.Acceptance(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(each)
+	want, _ := json.Marshal(paged.Rows)
+	if !bytes.Equal(got, want) {
+		t.Errorf("Each's rows\n%s\nwant the page's\n%s", got, want)
+	}
+	gp, _ := json.Marshal(a.Profiles)
+	wp, _ := json.Marshal(paged.Profiles)
+	if !bytes.Equal(gp, wp) || len(a.Rows) != 0 || a.Next != "" || a.Total != paged.Total {
+		t.Errorf("with Each: %d rows, next %q, total %d; want none, none and %d, the same scoreboard", len(a.Rows), a.Next, a.Total, paged.Total)
+	}
+	stop := errors.New("stop")
+	req.Each = func(contract.AcceptanceRowResult) error { return stop }
+	if _, err := tr.Acceptance(ctx, req); !errors.Is(err, stop) {
+		t.Errorf("Each's error: %v; want it back", err)
 	}
 }

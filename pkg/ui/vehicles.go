@@ -367,29 +367,20 @@ func (h *Handler) yardVehicles(r *http.Request) (*vehicleSet, error) {
 	}}, nil
 }
 
-// stockVehicles are a scored stock source's vehicles: rows, the source's
-// whole answer, grouped by VIN, the rows without one left out. Each card
-// a page shows is its rows' own acceptance, their fields sent as rows
-// through the source's vocabularies, and opens its VIN in the lanes.
-func (h *Handler) stockVehicles(r *http.Request, input *landingInput, rows []contract.AcceptanceRowResult, specs []*laneSpec) (*vehicleSet, error) {
+// stockVehicles are a scored stock source's vehicles, its rows with a
+// VIN grouped by it, most rows first. Each card a page shows is its rows'
+// own acceptance, their fields sent as rows through the source's
+// vocabularies, and opens its VIN in the lanes.
+func (h *Handler) stockVehicles(r *http.Request, input *landingInput, vehicles []stockVehicle, specs []*laneSpec) (*vehicleSet, error) {
 	set := &vehicleSet{base: url.Values{}}
 	for k, v := range input.query {
 		set.base[k] = v
 	}
 	set.base.Set(scoreParam, "1")
-	at := map[string]int{}
-	for i, row := range rows {
-		vin := row.Fields["vin"]
-		if vin == "" {
-			continue
-		}
-		g, ok := at[vin]
-		if !ok {
-			g = len(set.groups)
-			at[vin] = g
-			set.groups = append(set.groups, yardGroup{Key: vin, VIN: vin})
-		}
-		set.groups[g].Rows = append(set.groups[g].Rows, i)
+	fields := make(map[string][]map[string]string, len(vehicles))
+	for _, v := range vehicles {
+		set.groups = append(set.groups, yardGroup{Key: v.vin, VIN: v.vin, Rows: make([]int, len(v.fields))})
+		fields[v.vin] = v.fields
 	}
 	slices.SortStableFunc(set.groups, func(a, b yardGroup) int {
 		if c := cmp.Compare(len(b.Rows), len(a.Rows)); c != 0 {
@@ -404,8 +395,8 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, rows []con
 	origin := requestOrigin(r)
 	set.card = func(g *yardGroup) (vehicleCard, error) {
 		req := contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(g.Rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(g.Rows)))}
-		for i, ri := range g.Rows {
-			req.Rows[i] = contract.AcceptanceRow{Fields: rows[ri].Fields}
+		for i, f := range fields[g.Key] {
+			req.Rows[i] = contract.AcceptanceRow{Fields: f}
 		}
 		a, err := h.p.Acceptance(r.Context(), req)
 		if err != nil {

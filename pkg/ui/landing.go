@@ -132,8 +132,17 @@ type landingScored struct {
 	total    int
 	rows     []contract.AcceptanceRowResult
 	row      *contract.AcceptanceRowResult
-	// took is how long a stock source's score took, 0 for any other.
-	took time.Duration
+	// took is how long a stock source's score took, 0 for any other, and
+	// vehicles its rows with a VIN, by VIN, in the source's order.
+	took     time.Duration
+	vehicles []stockVehicle
+}
+
+// stockVehicle is one VIN of a scored stock source: the fields of each of
+// its rows, which its card's own request sends as rows.
+type stockVehicle struct {
+	vin    string
+	fields []map[string]string
 }
 
 // landingScore scores input for the landing, reading row want (-1: none)
@@ -141,10 +150,14 @@ type landingScored struct {
 // (yardScore); a visitor's file in the browser, at each load, a page of
 // it, and its row want alone when that is past the page. A stock source
 // may be a live connector, which a home page must not read whole on
-// every visit: its landing is the lanes alone, and it is scored whole,
-// every row a page at a time, only when Score it asks (input.score), the
-// time it took measured. Its parts open in the lanes by their fields,
-// never by a row, which would read the source whole again.
+// every visit: its landing is the lanes alone, and it is scored whole
+// only when Score it asks (input.score), in one pass that hands back each
+// row's verdicts as it is scored (contract.AcceptanceRequest's Each), the
+// time it took measured. The pass keeps the first page of rows, which the
+// fixes' examples and the other parts come from, and each row's fields by
+// VIN, which the vehicles' cards send again; never the whole answer. Its
+// parts open in the lanes by their fields, never by a row, which would
+// read the source whole again.
 func (h *Handler) landingScore(ctx context.Context, input *landingInput, want int) (landingScored, error) {
 	notFound := func(total int) error {
 		return &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("%s has no row %d: it holds %s.", input.Label, want, count(total))}
@@ -172,21 +185,38 @@ func (h *Handler) landingScore(ctx context.Context, input *landingInput, want in
 			return landingScored{profiles: a.Profiles}, err
 		}
 		start := h.now()
+		var (
+			rows     []contract.AcceptanceRowResult
+			vehicles []stockVehicle
+			at       = map[string]int{}
+		)
 		req := input.req
-		req.Limit = contract.Value(landingPage)
+		req.Limit = contract.Value(int32(0))
+		req.Each = func(r contract.AcceptanceRowResult) error {
+			if len(rows) < int(landingPage) {
+				rows = append(rows, r)
+			}
+			if vin := r.Fields["vin"]; vin != "" {
+				i, ok := at[vin]
+				if !ok {
+					i = len(vehicles)
+					at[vin] = i
+					vehicles = append(vehicles, stockVehicle{vin: vin})
+				}
+				vehicles[i].fields = append(vehicles[i].fields, r.Fields)
+			}
+			return nil
+		}
 		a, err := h.p.Acceptance(ctx, req)
 		if err != nil {
 			return landingScored{}, err
 		}
-		for next := a.Next; next != ""; {
-			req.After = next
-			b, err := h.p.Acceptance(ctx, req)
-			if err != nil {
-				return landingScored{}, err
-			}
-			a.Rows, next = append(a.Rows, b.Rows...), b.Next
+		if slices.ContainsFunc(a.Sources, func(s contract.AcceptanceSource) bool { return s.Status != contract.StockAvailable }) {
+			// A source that failed part way is out of the answer: so are
+			// the rows of it the pass saw.
+			rows, vehicles = nil, nil
 		}
-		return landingScored{profiles: a.Profiles, scored: true, total: a.Total, rows: a.Rows, took: h.now().Sub(start)}, nil
+		return landingScored{profiles: a.Profiles, scored: true, total: a.Total, rows: rows, vehicles: vehicles, took: h.now().Sub(start)}, nil
 	}
 	page := input.req
 	page.Limit = contract.Value(landingPage)
@@ -595,7 +625,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			return view{}, err
 		}
 	case input.stock() && s.scored && h.b != nil:
-		set, err := h.stockVehicles(r, input, s.rows, specs)
+		set, err := h.stockVehicles(r, input, s.vehicles, specs)
 		if err != nil {
 			return view{}, err
 		}
