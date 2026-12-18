@@ -439,10 +439,34 @@ li.fix > * { grid-column: 2; margin: 0; }
 .ways .way-go { display: inline-flex; align-items: center; min-height: 44px; }
 .score-ask { margin: 1rem 0 0; }
 .score-ask .vocabs { margin: 0 0 1rem; }
-.took { margin: .6rem 0 0; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
 .lp .score-ask button { font-size: var(--t-body); padding-inline: 1.25rem; }
-.sec-head .score-ask button { background: transparent; color: var(--accent); border-color: var(--line-strong); }
-.sec-head .score-ask button:hover { border-color: var(--accent); }
+/* A score's time: a clock, how long ago in the visitor's own time (the
+   server's UTC without a script), and how long it took; amber once the
+   source may have changed, which its words say too. Beside it, Score it
+   again, a round button that turns while it reads. */
+.took-row { display: flex; align-items: center; gap: .6rem; }
+.sec-head .took { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.took .clock { flex: none; color: var(--muted); }
+.sec-head .took.stale, .took.stale .clock { color: var(--held); }
+@media (scripting: enabled) {
+  .took .abs { display: none; }
+  .took .ago { display: inline; }
+}
+@media (scripting: none) { .took .ago { display: none; } }
+.score-ask.again .vocabs { margin: .75rem 0 0; }
+.lp .score-ask button.again { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; flex: none; min-width: 44px; min-height: 44px; padding: 0 .6rem; background: transparent; color: var(--accent); border-color: var(--line-strong); border-radius: 999px; }
+.lp .score-ask button.again:hover { border-color: var(--accent); }
+.again .busy-t { display: none; }
+.again.busy svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .again.busy svg { animation: none; }
+  .again.busy .busy-t { display: inline; }
+}
+/* A partner not scored yet holds its card's place: a dash, and a dashed
+   empty bar. */
+.card.unscored .big .n { color: var(--muted); }
+.card.unscored .bar { background: transparent; border: 1.5px dashed var(--unknown); }
 
 /* ---- A visitor's file: how nitrovin reads its columns --------------- */
 .colmap { margin-top: clamp(1.5rem, 4vw, 2.5rem); scroll-margin-top: 1rem; }

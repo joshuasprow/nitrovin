@@ -303,25 +303,48 @@ type emptyView struct {
 
 // scoreAsk is a stock source's Score it: a GET form of the source, its
 // vocabulary choice (Choice, the selects), the lanes' state, and
-// scoreParam.
+// scoreParam. Source is the source's name.
 type scoreAsk struct {
 	Hidden []hiddenField
 	Choice *vocabChoice
-	Label  string
+	Source string
 }
 
-// scoredStock is what a stock source's score found: its parts, the time
-// it took, and when.
+// scoredStock is when a stock source's score was taken and how long it
+// took: When as a datetime, At in words (UTC), and Ago how long before
+// this answer, which landing.js keeps in the visitor's own time; Stale
+// once it is old enough that the source may have changed (staleScore).
 type scoredStock struct {
-	Parts, Took, At string
+	Took, When, At, Ago string
+	Stale               bool
 	// Again is Score it again, the same form.
 	Again *scoreAsk
 }
 
-// partnerCard is one partner's readiness over the whole inventory.
+// staleScore is how old a stock source's score is before the page says
+// the source may have changed since; landing.js says the same.
+const staleScore = 10 * time.Minute
+
+// agoText is how long ago d was, in words: "just now", "4 min ago",
+// "2 h ago", "3 days ago".
+func agoText(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + " min ago"
+	case d < 48*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + " h ago"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + " days ago"
+}
+
+// partnerCard is one partner's readiness over the whole inventory; a
+// Placeholder holds only its partner, for a stock source not scored.
 type partnerCard struct {
 	ID, Name, Kind   string
 	Invented         bool
+	Placeholder      bool
 	Ready, Total     string
 	Held, Unknown    string
 	UnknownN         int
@@ -598,7 +621,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
 			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
-		ask := &scoreAsk{Label: "Score it", Choice: &choice, Hidden: []hiddenField{{"source", choice.Source}}}
+		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Hidden: []hiddenField{{"source", choice.Source}}}
 		// The lanes as they stand go with it: their order and the part
 		// typed into the first.
 		for k, vs := range q {
@@ -609,14 +632,18 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		slices.SortFunc(ask.Hidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
 		ask.Hidden = append(ask.Hidden, hiddenField{scoreParam, "1"})
 		if s.scored {
-			again := *ask
-			again.Label = "Score it again"
-			lv.Scored = &scoredStock{Parts: count(s.total), Took: tookText(s.stock.took), At: s.stock.at.UTC().Format("15:04 UTC, 2 January 2006"), Again: &again}
+			at, age := s.stock.at.UTC(), h.now().Sub(s.stock.at)
+			lv.Scored = &scoredStock{Took: tookText(s.stock.took), When: at.Format(time.RFC3339), At: at.Format("15:04 UTC, 2 January 2006"), Ago: agoText(age), Stale: age >= staleScore, Again: ask}
 			// A score is no page for a search engine to keep, or to
 			// follow from.
 			v.robots = true
 		} else {
 			lv.Score = ask
+			// Each partner's card holds its place until it is scored.
+			for i, p := range s.profiles {
+				kind, invented := partnerKind(p.Note)
+				lv.Cards = append(lv.Cards, partnerCard{ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Placeholder: true})
+			}
 		}
 	}
 	if s.scored {

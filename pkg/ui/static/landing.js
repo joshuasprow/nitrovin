@@ -48,6 +48,47 @@
   }
 })();
 
+// A stock source's score: how long ago it was taken, as the server says
+// it (pkg/ui's agoText), kept up each half minute and marked once the source
+// may have changed (pkg/ui's staleScore); its time in the visitor's own
+// zone is the title. Score it and Score it again say they are reading (aria-busy),
+// the round one turning, until the page answers.
+(() => {
+  const STALE = 10 * 60e3;
+  const time = document.querySelector("time[data-ago]");
+  if (time) {
+    const at = Date.parse(time.dateTime);
+    const ago = time.querySelector(".ago");
+    const line = time.closest(".took");
+    time.title = new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
+    const tick = () => {
+      const ms = Math.max(0, Date.now() - at);
+      const min = Math.floor(ms / 60e3);
+      const words = min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 48 * 60 ? Math.floor(min / 60) + " h ago" : Math.floor(min / 1440) + " days ago";
+      const stale = ms >= STALE;
+      ago.textContent = stale ? words + ", may have changed" : words;
+      line.classList.toggle("stale", stale);
+    };
+    tick();
+    setInterval(tick, 30e3);
+    addEventListener("pageshow", tick);
+  }
+  for (const form of document.querySelectorAll("form.score-ask")) {
+    form.addEventListener("submit", (e) => {
+      const b = e.submitter || form.querySelector('button[type="submit"]');
+      b.setAttribute("aria-busy", "true");
+      b.classList.add("busy");
+    });
+  }
+  // Back to a page kept whole (the back/forward cache): reading is over.
+  addEventListener("pageshow", () => {
+    for (const b of document.querySelectorAll("form.score-ask button.busy")) {
+      b.removeAttribute("aria-busy");
+      b.classList.remove("busy");
+    }
+  });
+})();
+
 (() => {
   const PATH = "/ui/landing/lanes";
   const DEBOUNCE = 300;

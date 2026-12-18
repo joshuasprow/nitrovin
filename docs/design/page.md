@@ -75,9 +75,16 @@ One column, at most 80 rem wide, in this order:
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
    another part, each led by its state's mark (Another part, ready
    everywhere; One that needs a fix; One that needs its trim or engine).
-4. **Ready to send, partner by partner** (`#ready`): a card per partner;
-   for a stock source not scored yet, Score it instead, and once scored the
-   cards and how long it took.
+4. **Ready to send, partner by partner** (`#ready`): a card per partner.
+   For a stock source not scored yet, each card holds its place (a dash
+   and a dashed empty bar, "Not scored yet" to a screen reader), and Score
+   it, with the vocabularies its rows are read through, is in the
+   section's head. Once scored, the head says when: a clock, how long ago
+   in the visitor's own time and how long it took ("just now · 31 ms",
+   its time in words as the title; the server's UTC without a script),
+   amber with "may have changed" once it is 10 minutes old; beside it a
+   round ↻ Score it again, 44 px, `aria-busy` and turning while it reads
+   (under reduced motion it turns not, and says "Scoring…").
 5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
    stock source.
 6. **Your own files** (`#files`): what the browser holds and the inputs
@@ -205,6 +212,7 @@ mark:
 | Ready after a fix | ring, amber | a rule drops it; its rules name the fields |
 | Can't tell yet | dashed ring, grey | a rule is undecided |
 | Needs trim or engine | dotted ring, violet | undecided `no-decode`: the vehicle came without a VIN, and the partner lists it only by what a decode says |
+| Waiting for a part | dashed ring, grey | the source holds nothing yet (a stock source's first view): no acceptance runs, so no rule is drawn |
 
 What the lane needs is said once: under the state, each rule that holds
 the part back leads with the field it needs, a dashed chip in the state's
@@ -396,7 +404,7 @@ region.
   hidden.
 - Details and popovers open natively; every link is a full page.
 - The vehicles' make filter, search and pages are links and a GET form.
-- Score it is a GET form.
+- Score it is a GET form; a score's time is the server's, in UTC.
 - Only a visitor's own file needs a script: the browser holds it. Your
   own files says so in a `noscript` note and offers no input.
 
@@ -404,5 +412,6 @@ region.
 
 A lane moving (a drag, or sliding to its new place after a move or Back),
 a chip lifting and a fix list's chevron turning each take at most 0.35 s,
-ease-out. Under `prefers-reduced-motion` none of them animate. Under
+ease-out; Score it again's ↻ turns, once a second, only while it reads.
+Under `prefers-reduced-motion` none of them animate. Under
 `forced-colors` the marks and dots take `CanvasText`.

@@ -65,23 +65,23 @@ it makes (#429). docs/design/page.md describes it. */}}
 
 {{with .Lanes}}{{template "lanes" .}}{{end}}
 
-{{with .Score}}<section class="ready" id="ready" aria-labelledby="ready-h">
-<div class="sec-head">
-<h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>A stock source is read where it is loaded, which may be a live database, so it is scored when you ask, never on a plain visit. Scoring reads every part of {{$.Input.Label}} once.</p>
-</div>
-{{template "score-ask" .}}
-</section>{{end}}
-
 {{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
-{{with $.Scored}}<p class="took" role="status">Scored {{.Parts}} parts in {{.Took}}, at {{.At}}. The source may have changed since.</p>
-{{template "score-ask" .Again}}{{end}}
-</div>
+{{with $.Score}}{{template "score-ask" .}}
+{{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
+{{with $.Scored}}{{template "score-again" .}}{{end}}
+{{end}}</div>
 <div class="cards">
-{{range .}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
+{{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
+<header class="card-head">
+<h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
+<p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
+</header>
+<p class="big" aria-hidden="true"><span class="n">&#8212;</span></p>
+<svg class="bar" role="img" aria-label="Not scored yet" viewBox="0 0 1 1" preserveAspectRatio="none" focusable="false"></svg>
+</article>
+{{else}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
@@ -121,7 +121,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call for {{.Name}}</button>
 {{template "api-pop" .API}}
 </article>
-{{end}}</div>
+{{end}}{{end}}</div>
 </section>{{end}}
 
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
@@ -142,8 +142,27 @@ own query and score, which reads the source whole once. */}}
 {{end}}{{with .Choice}}<div class="vocabs">
 {{template "vocab-choice" .}}
 </div>
-{{end}}<button type="submit" class="go">{{.Label}}</button>
+{{end}}<button type="submit" class="go" aria-describedby="score-why">Score it</button>
+<p class="vh" id="score-why">Reads every part of {{.Source}} once, where it is loaded.</p>
 </form>
+{{- end}}
+
+{{/* score-again is a scored stock source's time and Score it again: when
+the score was taken and how long it took, which landing.js says in the
+visitor's own time and marks once the source may have changed, and the
+same form, a round button that turns while it reads. Without a script
+the time is the server's, in UTC. */}}
+{{define "score-again" -}}
+<form class="score-ask again" method="get" action="/#ready">
+{{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<div class="took-row">
+<button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
+<p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <time datetime="{{.When}}" title="{{.At}}" data-ago><span class="ago">{{.Ago}}{{if .Stale}}, may have changed{{end}}</span><span class="abs">{{.At}}</span></time> · {{.Took}}</p>
+</div>
+{{with .Again.Choice}}<div class="vocabs">
+{{template "vocab-choice" .}}
+</div>
+{{end}}</form>
 {{- end}}
 
 {{/* empty is the landing of a server with no inventory, in a browser that

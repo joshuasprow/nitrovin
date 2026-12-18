@@ -223,3 +223,9 @@ landing found the same fact said two to nine times, and prose where a mark would
   figure is "1,309 / 2,000" with its sentence as hidden text, its legend the other two states, its
   bar decoration; the list price in all is said once, in the section's lede. The fix list opens
   on "What holds the rest back", which also holds what a partner can't tell.
+- **A stock source.** With no part typed, its lanes say "Waiting for a part" and run no
+  acceptance, so no rule is drawn for a part that is not there. Before Score it each partner's
+  card holds its place ("—", a dashed empty bar, "Not scored yet"), Score it in the section's
+  head. A score's time is a clock and "just now · 31 ms", in the visitor's own time (landing.js),
+  amber with "may have changed" after 10 minutes, the server's UTC without a script; Score it
+  again is a round ↻ button that turns while it reads, still under reduced motion.

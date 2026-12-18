@@ -284,6 +284,9 @@ type laneChain struct {
 	interchange string
 	unpriced    bool
 	origin      string
+	// waiting marks a chain whose source holds nothing yet: its lanes
+	// judge nothing.
+	waiting bool
 }
 
 // laneRun is one lane run: what it holds and how the page draws it.
@@ -810,6 +813,7 @@ func (c *laneChain) query(input *landingInput, src laneHeld) url.Values {
 
 // runLanes runs c's chain from src, the leftmost lane's.
 func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]laneRun, error) {
+	c.waiting = len(src.parts) == 0 && src.vin == "" && src.vehicle == nil && src.year == "" && len(src.facts) == 0
 	runs := make([]laneRun, 0, len(c.order))
 	for i, id := range c.order {
 		s := c.specs[id]
@@ -1052,6 +1056,13 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	}
 
 	if !s.Profile {
+		maps.Copy(run.out.facts, in.facts)
+		return run, nil
+	}
+	if c.waiting {
+		// Nothing typed yet: there is no part to judge, so no rule holds
+		// one back.
+		v.State, v.StateText = "maybe", "Waiting for a part"
 		maps.Copy(run.out.facts, in.facts)
 		return run, nil
 	}

@@ -448,8 +448,19 @@ func TestLandingSource(t *testing.T) {
 	if strings.Contains(body, `class="card"`) || strings.Contains(body, `class="vcard"`) {
 		t.Error("a stock source's landing draws counts on a plain visit")
 	}
+	// Each partner's card holds its place, not scored yet.
+	if n := strings.Count(body, `<article class="card unscored"`); n != 3 || !strings.Contains(body, `<svg class="bar" role="img" aria-label="Not scored yet"`) {
+		t.Errorf("a stock source's landing draws %d placeholder cards; want 3, each not scored yet", n)
+	}
+	// With no part typed, the lanes wait for one: no rule holds back a
+	// part that is not there.
+	for _, lane := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
+		if l := laneOf(body, lane); !strings.Contains(l, `<p class="state maybe"><span class="dot" aria-hidden="true"></span>Waiting for a part</p>`) || strings.Contains(l, `<ul class="rules"`) {
+			t.Errorf("%s, no part typed: not waiting for a part\n%s", lane, l)
+		}
+	}
 	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`) ||
-		!strings.Contains(body, `<select id="vocab-vehicle" name="vehicle_vocabulary">`) || !strings.Contains(body, `<button type="submit" class="go">Score it</button>`) {
+		!strings.Contains(body, `<select id="vocab-vehicle" name="vehicle_vocabulary">`) || !strings.Contains(body, `<button type="submit" class="go" aria-describedby="score-why">Score it</button>`) {
 		t.Errorf("a stock source's landing offers no Score it with its vocabulary choice:\n%s", body)
 	}
 	// Score it keeps the lanes as they stand: their order and the part
@@ -476,7 +487,7 @@ func TestLandingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	took := `<p class="took" role="status">Scored ` + count(want.Total) + ` parts in 1.2 s, at 14:02 UTC, 17 December 2026.`
+	took := `<time datetime="2026-12-17T14:02:01Z" title="14:02 UTC, 17 December 2026" data-ago><span class="ago">just now</span><span class="abs">14:02 UTC, 17 December 2026</span></time> · 1.2 s</p>`
 	if !strings.Contains(body, took) {
 		t.Errorf("the scored source does not say how long it took:\n%s", body)
 	}
@@ -534,6 +545,11 @@ func TestLandingSource(t *testing.T) {
 	}
 	if form := body[strings.Index(body, `<form class="chain"`):]; strings.Contains(form[:strings.Index(form, "</form>")], `name="score"`) {
 		t.Error("the lanes' form carries the score on")
+	}
+	// Ten minutes on, the score kept says the source may have changed.
+	h.clock = func() time.Time { return time.Date(2026, 12, 17, 14, 13, 30, 0, time.UTC) }
+	if page := get(t, h, "/?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago, may have changed</span>`) {
+		t.Error("a score 11 minutes old does not say the source may have changed")
 	}
 }
 
