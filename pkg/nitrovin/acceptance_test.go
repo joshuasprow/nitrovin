@@ -867,6 +867,68 @@ func TestAcceptanceDecodesEachVINOnce(t *testing.T) {
 	}
 }
 
+// TestQualifierElementsTranslateAlike: a decode cut to its make, model,
+// model year and the values of the set's qualifier elements
+// (vocab.Set.QualifierElements) translates as the whole decode does, from
+// the VIN and as the context of every vocabulary entry: what an
+// acceptance keeps of a VIN for the rest of its request (#474).
+func TestQualifierElementsTranslateAlike(t *testing.T) {
+	tr := acceptanceTranslator(t)
+	set := tr.core.Set
+	elements := set.QualifierElements()
+	if len(elements) == 0 {
+		t.Fatal("testdata/vocab's qualifiers name no element")
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, vin := range []string{"1D7RV1GT5AS123456", "1GCVKREC6EZ123456", "1FTEW1EG7FFA12345"} {
+		d, err := tr.core.Decode(vin, contract.Null[int32]{}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := make([]vocab.Item, len(d.Items))
+		for i, it := range d.Items {
+			items[i] = vocab.Item{ElementID: it.ElementID, Value: it.Value.V, AttributeID: it.AttributeID.V}
+		}
+		whole := vocab.NewDecoded(set.Month(), items)
+		cut := &vocab.Decoded{Make: whole.Make, Model: whole.Model, ModelYear: whole.ModelYear, Values: map[int32][]vocab.Value{}}
+		for _, el := range elements {
+			if vs, ok := whole.Values[el]; ok {
+				cut.Values[el] = vs
+			}
+		}
+		if len(cut.Values) == len(whole.Values) {
+			t.Fatalf("%s: the cut decode keeps all %d elements; want fewer", vin, len(whole.Values))
+		}
+		same := func(q vocab.Query, what string) {
+			t.Helper()
+			q.Decoded = whole
+			want, err := set.Translate(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q.Decoded = cut
+			got, err := set.Translate(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s %s by the cut decode:\n%+v\nwant the whole decode's:\n%+v", vin, what, got, want)
+			}
+		}
+		for _, f := range set.Files() {
+			if f.Kind != vocab.KindVocabulary {
+				continue
+			}
+			if f.Subject == vocab.SubjectVehicle {
+				same(vocab.Query{From: vocab.From{VIN: true}, To: []string{f.Name}}, "to "+f.Name)
+			}
+			for i := range f.Entries {
+				same(vocab.Query{From: vocab.From{Vocabulary: f.Name, Entry: f.FieldsOf(&f.Entries[i])}}, fmt.Sprintf("from %s line %d", f.Name, f.Entries[i].Line))
+			}
+		}
+	}
+}
+
 // unpricedPaged is a paged source that declares its rows carry no price.
 type unpricedPaged struct{ paged }
 

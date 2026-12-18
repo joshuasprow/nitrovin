@@ -81,12 +81,14 @@ const AcceptanceCannotList = "this source cannot list its rows yet"
 // VINs are at most one POST /v1/decode for a browser's DecodeBatch.
 const acceptanceChunk = MaxBatch
 
-// acceptanceVINs is how many VINs an acceptance keeps decoded across its
-// pages (#472): each distinct VIN is decoded once, and its vehicle
-// reached once per vehicle vocabulary, however many rows carry it. Past
-// it the VINs kept are only the page's at hand, so what a request holds
-// grows with its distinct VINs up to this bound, never with its rows.
-const acceptanceVINs = 16384
+// acceptanceMemo is about how many bytes an acceptance keeps across its
+// pages (#472, #474): each VIN it has decoded, the vehicles they and the
+// catalog's vehicles are, and what those reach. A distinct VIN is decoded
+// once and a vehicle reached once per vehicle vocabulary, however many
+// rows carry them, until the memo passes this; then it keeps the page at
+// hand's alone and starts again. What a request holds grows with its
+// distinct VINs and vehicles up to this bound, never with its rows.
+const acceptanceMemo = 16 << 20
 
 // AcceptanceRequest is one acceptance request, the same on every surface
 // (#428): rows, given inline or read from loaded stock sources, scored
@@ -642,7 +644,7 @@ func decodeAcceptanceCursor(after string) (int, *Problem) {
 // computed here, by the same code wherever it runs: the server's sources
 // and a browser's file alike. The request's VINs are decoded once each,
 // a page's at a time, through DecodeBatch when it is set, else Decode
-// (acceptanceVINs bounds how many it keeps). ctx bounds
+// (acceptanceMemo bounds what it keeps). ctx bounds
 // a live source's reads, as a fit's. The error is a *Problem: an
 // InvalidRequest for a request Validate refuses, or that names a profile,
 // stock source or vocabulary nothing loaded has; a decode's error.
@@ -712,12 +714,17 @@ type acceptor struct {
 	// of, nil for none.
 	vehicleVocab *vocab.File
 	profiles     []*scoredProfile
-	// vins are the VINs decoded so far, at most acceptanceVINs of them
-	// past the page at hand's (decode).
-	vins map[string]*decodedVIN
-	// filed are the catalog vehicles reached so far, by vehicle and year
-	// (filedVehicle).
-	filed map[string]map[string]*reach
+	// vins are the VINs decoded so far, each to the vehicle it decodes
+	// to; shared are those vehicles and the catalog's in a year, by key
+	// (sharedVehicle); memo is about how many bytes the two hold, past
+	// acceptanceMemo only within a page (decode). elements are the set's
+	// qualifier elements, the values a decode keeps; noVehicle is what a
+	// malformed VIN, or one that decodes to no vehicle, is.
+	vins      map[string]*sharedVehicle
+	shared    map[string]*sharedVehicle
+	memo      int
+	elements  []int32
+	noVehicle *sharedVehicle
 	// start and limit are the page's; pos counts the rows scored. each is
 	// the request's Each, nil for a page.
 	start, limit, pos int
@@ -1052,10 +1059,10 @@ type scoringRow struct {
 	decoded *vocab.Decoded
 	stockDecoded,
 	noModel bool
-	// vin is the row's VIN decoded, nil for a row without one or with
-	// its source's decode: what it reaches is shared by every row that
-	// carries the VIN.
-	vin     *decodedVIN
+	// vin is the vehicle the row's VIN decodes to, nil for a row without
+	// one or with its source's decode: what it reaches is shared by every
+	// row whose VIN decodes alike.
+	vin     *sharedVehicle
 	vehicle *vocab.Vehicle
 	year    *int
 	// entry is the row's vehicle field as an entry of the request's
@@ -1295,22 +1302,151 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 	return nil
 }
 
-// decodedVIN is one VIN of an acceptance, decoded: its decode, nil for a
-// VIN that is malformed or decodes to no vehicle, and the vehicle it
-// reaches in each vehicle vocabulary (or vPIC) by name, as vehicle
-// reaches it (#472).
-type decodedVIN struct {
-	decoded  *vocab.Decoded
-	vehicles map[string]*reach
+// sharedVehicle is a vehicle many rows may have (#472, #474): what a
+// VIN decodes to, as translation reads it, or a catalog vehicle in a
+// year; and what it reaches in each vehicle vocabulary (or vPIC), by
+// name. VINs that decode alike share one, so a request keeps a few bytes
+// per VIN, not its decode.
+type sharedVehicle struct {
+	key string
+	// decoded is a VIN's make, model, model year and the values of the
+	// set's qualifier elements; nil for a catalog vehicle and for
+	// noVehicle.
+	decoded *vocab.Decoded
+	reached map[string]*reach
+	// bytes is about how many the vehicle holds, what it reached included.
+	bytes int
+}
+
+// The memo's sizes, about: a VIN kept, a shared vehicle, a value of a
+// decode, a reach and a name of one.
+const (
+	vinBytes     = 64
+	vehicleBytes = 160
+	valueBytes   = 48
+	reachBytes   = 96
+	nameBytes    = 64
+)
+
+// vinVehicle is the vehicle decode d is, shared with every VIN of the
+// request that decodes alike: its make, model, model year and the values
+// of the elements some qualifier of the set names, which is all a
+// translation reads of it (vocab.Set.QualifierElements).
+func (a *acceptor) vinVehicle(d *vocab.Decoded) *sharedVehicle {
+	if d.Model == 0 && d.Make == 0 {
+		return a.noVehicle
+	}
+	b := []byte{'v'}
+	b = strconv.AppendInt(b, int64(d.Make), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(d.Model), 10)
+	b = append(b, ',')
+	if d.ModelYear != nil {
+		b = strconv.AppendInt(b, int64(*d.ModelYear), 10)
+	}
+	var values map[int32][]vocab.Value
+	n := 0
+	for _, el := range a.elements {
+		vs := d.Values[el]
+		if len(vs) == 0 {
+			continue
+		}
+		if values == nil {
+			values = map[int32][]vocab.Value{}
+		}
+		values[el] = vs
+		b = append(b, ';')
+		b = strconv.AppendInt(b, int64(el), 10)
+		for _, v := range vs {
+			if v.IsText {
+				b = append(b, "\x00t"...)
+				b = append(b, v.Text...)
+				n += len(v.Text)
+			} else {
+				b = append(b, "\x00a"...)
+				b = strconv.AppendInt(b, int64(v.Attribute), 10)
+			}
+			n += valueBytes
+		}
+	}
+	if v, ok := a.shared[string(b)]; ok {
+		return v
+	}
+	c := &vocab.Decoded{Make: d.Make, Model: d.Model, Values: map[int32][]vocab.Value{}}
+	if d.ModelYear != nil {
+		c.ModelYear = new(*d.ModelYear)
+	}
+	for el, vs := range values {
+		vs = slices.Clone(vs)
+		for i := range vs {
+			vs[i].Text = strings.Clone(vs[i].Text)
+		}
+		c.Values[el] = vs
+	}
+	v := &sharedVehicle{key: string(b), decoded: c, bytes: vehicleBytes + 2*len(b) + n}
+	a.shared[v.key] = v
+	a.memo += v.bytes
+	return v
+}
+
+// filedVehicle is catalog vehicle v in model year year (nil for none),
+// shared by every row filed under it while the memo keeps it.
+func (a *acceptor) filedVehicle(v *vocab.Vehicle, year *int) *sharedVehicle {
+	b := []byte{'f'}
+	if year != nil {
+		b = strconv.AppendInt(b, int64(*year), 10)
+	}
+	if v.Entry == nil {
+		b = fmt.Appendf(b, "\x00%d\x00%d\x00%s", v.Make, v.Model, v.Ext)
+	} else {
+		for _, k := range slices.Sorted(maps.Keys(v.Entry)) {
+			b = append(b, 0)
+			b = append(b, k...)
+			b = append(b, 0)
+			b = append(b, v.Entry[k]...)
+		}
+	}
+	if s, ok := a.shared[string(b)]; ok {
+		return s
+	}
+	s := &sharedVehicle{key: string(b), bytes: vehicleBytes + 2*len(b)}
+	a.shared[s.key] = s
+	a.memo += s.bytes
+	return s
+}
+
+// keep has v remember got, what it reaches in target, and counts it
+// against the memo.
+func (a *acceptor) keep(v *sharedVehicle, target string, got *reach) {
+	n := reachBytes + len(target)
+	for _, e := range got.names.Entries {
+		n += nameBytes
+		for k, s := range e {
+			n += nameBytes + len(k) + len(s)
+		}
+	}
+	for _, e := range got.names.Spine {
+		n += nameBytes + len(e.Name) + len(e.Ext) + len(e.Spine) + len(e.ID)
+	}
+	if v.reached == nil {
+		v.reached = map[string]*reach{}
+	}
+	v.reached[target] = got
+	v.bytes += n
+	a.memo += n
 }
 
 // decode decodes the chunk's VINs that no page before it decoded, each
 // once, and gives each row its decode: a stock row's own decode first, as
 // a yard reads one. A request's VINs are decoded once each, however its
-// rows are ordered, while it holds at most acceptanceVINs of them; past
-// that, it keeps the chunk's alone.
+// rows are ordered, while the memo holds at most about acceptanceMemo
+// bytes; past that, it forgets all but the chunk's and starts again.
 func (a *acceptor) decode(chunk []*scoringRow) error {
-	page := map[string]*decodedVIN{}
+	if a.vins == nil {
+		a.vins, a.shared, a.noVehicle = map[string]*sharedVehicle{}, map[string]*sharedVehicle{}, &sharedVehicle{}
+		a.elements = a.f.Set.QualifierElements()
+	}
+	page := map[string]*sharedVehicle{}
 	var ask []string
 	for _, r := range chunk {
 		vin := r.echo["vin"]
@@ -1320,22 +1456,18 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 		if _, seen := page[vin]; seen {
 			continue
 		}
-		if d, ok := a.vins[vin]; ok {
-			page[vin] = d
+		if v, ok := a.vins[vin]; ok {
+			page[vin] = v
 			continue
 		}
-		page[vin] = &decodedVIN{vehicles: map[string]*reach{}}
+		page[vin] = a.noVehicle
 		if checkVIN(vin, "", "vin") == nil {
 			ask = append(ask, vin)
 		}
 	}
 	month := a.f.Set.Month()
 	put := func(vin string, d VINDecode) {
-		dv := page[vin]
-		dv.decoded = vocab.NewDecoded(month, vocabItems(d.Items))
-		if dv.decoded.Model == 0 && dv.decoded.Make == 0 {
-			dv.decoded = nil
-		}
+		page[vin] = a.vinVehicle(vocab.NewDecoded(month, vocabItems(d.Items)))
 	}
 	if a.f.DecodeBatch != nil && len(ask) > 0 {
 		ds, err := a.f.DecodeBatch(ask, a.now)
@@ -1354,10 +1486,14 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 			put(vin, d)
 		}
 	}
-	if a.vins == nil || len(a.vins)+len(page) > acceptanceVINs {
-		a.vins = page
-	} else {
-		maps.Copy(a.vins, page)
+	for vin, v := range page {
+		if _, ok := a.vins[vin]; !ok {
+			a.vins[vin] = v
+			a.memo += vinBytes + len(vin)
+		}
+	}
+	if a.memo > acceptanceMemo {
+		a.forget(page)
 	}
 	for _, r := range chunk {
 		if vin := r.echo["vin"]; vin != "" && !r.stockDecoded {
@@ -1367,6 +1503,19 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 		}
 	}
 	return nil
+}
+
+// forget empties the memo but for page, the VINs of the page at hand and
+// the vehicles they decode to.
+func (a *acceptor) forget(page map[string]*sharedVehicle) {
+	a.vins, a.shared, a.memo = page, map[string]*sharedVehicle{}, 0
+	for vin, v := range page {
+		a.memo += vinBytes + len(vin)
+		if _, ok := a.shared[v.key]; !ok && v != a.noVehicle {
+			a.shared[v.key] = v
+			a.memo += v.bytes
+		}
+	}
 }
 
 // scoredVerdict is a row's verdict for a profile, with the rule indexes
@@ -1623,12 +1772,12 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 	}
 	got := &reach{}
 	var from vocab.From
-	var shared map[string]*reach // by target, of every row with r's vehicle
+	var shared *sharedVehicle // r's vehicle, as every row with it has it
 	switch {
 	case r.decoded != nil:
 		from.VIN = true
 		if r.vin != nil && r.decoded.ModelYear != nil {
-			shared = r.vin.vehicles
+			shared = r.vin
 		}
 	case r.vehicle != nil && a.catalog != nil:
 		if a.catalog.Vehicles == vocab.Reserved {
@@ -1648,9 +1797,11 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 		}
 	}
 	if from.VIN || from.Vocabulary != "" || from.Ref != (vocab.Ref{}) {
-		if was, ok := shared[target]; ok {
-			r.remember(key, was)
-			return was, nil
+		if shared != nil {
+			if was, ok := shared.reached[target]; ok {
+				r.remember(key, was)
+				return was, nil
+			}
 		}
 		var to []string
 		if sp.vehicles != nil {
@@ -1662,38 +1813,11 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 		}
 		got.names, got.mapped = names(tr, sp.vehicles, "")
 		if shared != nil {
-			shared[target] = got
+			a.keep(shared, target, got)
 		}
 	}
 	r.remember(key, got)
 	return got, nil
-}
-
-// filedVehicle is what catalog vehicle v reaches in model year year (nil
-// for none), by target, shared by every row filed under it this request:
-// as many as the catalog has vehicles in years.
-func (a *acceptor) filedVehicle(v *vocab.Vehicle, year *int) map[string]*reach {
-	var b strings.Builder
-	if year != nil {
-		b.WriteString(strconv.Itoa(*year))
-	}
-	if v.Entry == nil {
-		fmt.Fprintf(&b, "\x00%d\x00%d\x00%s", v.Make, v.Model, v.Ext)
-	} else {
-		for _, k := range slices.Sorted(maps.Keys(v.Entry)) {
-			b.WriteString("\x00" + k + "\x00" + v.Entry[k])
-		}
-	}
-	k := b.String()
-	if a.filed == nil {
-		a.filed = map[string]map[string]*reach{}
-	}
-	m, ok := a.filed[k]
-	if !ok {
-		m = map[string]*reach{}
-		a.filed[k] = m
-	}
-	return m
 }
 
 // span is a range of model years, each end nil for unbounded.

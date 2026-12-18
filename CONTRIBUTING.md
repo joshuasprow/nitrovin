@@ -1039,8 +1039,9 @@ reads. `BenchmarkAcceptance` scores a generated shelf of 20,000 parts
 over 2,000 donor VINs, in no order, against two of the seed's profiles,
 its header saying `acceptance_vehicle` `catalog` and then `vin`: a request
 decodes each distinct VIN once, so on the reference machine, on one core,
-each measured about 200 ms, where decoding each page's VINs anew took
-670 ms ([#472](https://github.com/joshuasprow/nitrovin/issues/472)).
+each measured about 235 ms, where decoding each page's VINs anew took
+840 ms ([#472](https://github.com/joshuasprow/nitrovin/issues/472),
+[#474](https://github.com/joshuasprow/nitrovin/issues/474)).
 On a tag, `release.yml`'s bench job runs them all on its runner,
 and `bench/vocab/notes`, in its bench-table job, turns the output into the
 table the release notes end with, beside the budgets, which are stated for

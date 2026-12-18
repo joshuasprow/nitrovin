@@ -179,8 +179,10 @@ func writeShelf(dir string) error {
 	return nil
 }
 
-// donorVINs are acceptanceVINs VINs: each of the Demo Yard's VINs' first
-// eleven characters with serials of their own, the check digit set.
+// donorVINs are acceptanceVINs distinct VINs: each of the Demo Yard's
+// VINs' first eleven characters but the check digit, with serials of
+// their own, the check digit set (#474: stems that kept it collapsed
+// to fewer than half as many VINs).
 func donorVINs() ([]string, error) {
 	f, err := os.Open(filepath.Join(seedDir, "demo-yard.csv"))
 	if err != nil {
@@ -192,10 +194,10 @@ func donorVINs() ([]string, error) {
 		return nil, err
 	}
 	col := slices.Index(lines[0], "VIN")
-	var stems []string
+	var stems []string // positions 1-8 and 10-11
 	for _, l := range lines[1:] {
-		if v := l[col]; len(v) == 17 && !slices.Contains(stems, v[:11]) {
-			stems = append(stems, v[:11])
+		if v := l[col]; len(v) == 17 && !slices.Contains(stems, v[:8]+v[9:11]) {
+			stems = append(stems, v[:8]+v[9:11])
 		}
 	}
 	if len(stems) == 0 {
@@ -207,7 +209,7 @@ func donorVINs() ([]string, error) {
 			if len(vins) == acceptanceVINs {
 				break
 			}
-			vin := []byte(fmt.Sprintf("%s%06d", s, 200000+serial))
+			vin := []byte(fmt.Sprintf("%s0%s%06d", s[:8], s[8:], 200000+serial))
 			c, err := checkDigit(string(vin))
 			if err != nil {
 				return nil, err
@@ -215,6 +217,9 @@ func donorVINs() ([]string, error) {
 			vin[8] = c
 			vins = append(vins, string(vin))
 		}
+	}
+	if n := len(slices.Compact(slices.Sorted(slices.Values(vins)))); n != acceptanceVINs {
+		return nil, fmt.Errorf("%d distinct donor VINs; want %d", n, acceptanceVINs)
 	}
 	return vins, nil
 }
