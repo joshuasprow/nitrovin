@@ -298,10 +298,12 @@ type emptyView struct {
 	Docs            string
 }
 
-// scoreAsk is a stock source's Score it: a GET form of the source's
-// query and scoreParam.
+// scoreAsk is a stock source's Score it: a GET form of the source, its
+// vocabulary choice (Choice, the selects), the lanes' state, and
+// scoreParam.
 type scoreAsk struct {
 	Hidden []hiddenField
+	Choice *vocabChoice
 	Label  string
 }
 
@@ -448,6 +450,14 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 		return nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin has no stock source named " + strconv.Quote(name) + "."}
 	}
 	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Vehicle: q.Get("vehicle_vocabulary")}
+	if !q.Has("part_code") && !q.Has("interchange") && !q.Has("vehicle_vocabulary") {
+		// A link to the source alone opens on the choice its rows say.
+		guess, err := h.sourceChoice(name)
+		if err != nil {
+			return nil, err
+		}
+		choice.PartCode, choice.Interchange, choice.Vehicle = guess.PartCode, guess.Interchange, guess.Vehicle
+	}
 	query := url.Values{"source": {name}}
 	for k, v := range map[string]string{"part_code": choice.PartCode, "interchange": choice.Interchange, "vehicle_vocabulary": choice.Vehicle} {
 		if v != "" {
@@ -579,9 +589,19 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		return input.fieldsHref(r.Fields, specs)
 	}
 	if input.stock() {
-		ask := &scoreAsk{Label: "Score it"}
-		for k, vs := range input.query {
-			ask.Hidden = append(ask.Hidden, hiddenField{k, vs[0]})
+		cat, err := h.catalog()
+		if err != nil {
+			return view{}, err
+		}
+		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
+			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
+		ask := &scoreAsk{Label: "Score it", Choice: &choice, Hidden: []hiddenField{{"source", choice.Source}}}
+		// The lanes as they stand go with it: their order and the part
+		// typed into the first.
+		for k, vs := range q {
+			if (k == lanesParam || strings.HasPrefix(k, fieldPrefix)) && vs[0] != "" {
+				ask.Hidden = append(ask.Hidden, hiddenField{k, vs[0]})
+			}
 		}
 		slices.SortFunc(ask.Hidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
 		ask.Hidden = append(ask.Hidden, hiddenField{scoreParam, "1"})

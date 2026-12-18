@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -214,4 +216,115 @@ func stockRequestHref(input *landingInput, vin string) string {
 		q[k] = v
 	}
 	return stockRequestPath + "?" + q.Encode()
+}
+
+// errSampled stops a source's sample (sourceChoice) once it has enough
+// rows.
+var errSampled = errors.New("sampled")
+
+// sourceChoice is the vocabulary choice stock source name opens on when
+// its URL names none: each field's vocabulary the one most of its first
+// rows' values (guessSample) are entries of, as a visitor's file's is
+// guessed (guessVocabulary), "" when none has more than half. It is
+// guessed once a source and kept: those first rows are the one read of a
+// source a visit makes.
+func (h *Handler) sourceChoice(name string) (vocabChoice, error) {
+	if c, ok := h.choices.Load(name); ok {
+		return c.(vocabChoice), nil
+	}
+	var rows []map[string]string
+	_, err := h.p.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{name}, Limit: contract.Value(int32(0)), Each: func(r contract.AcceptanceRowResult) error {
+		rows = append(rows, r.Fields)
+		if len(rows) >= guessSample {
+			return errSampled
+		}
+		return nil
+	}})
+	if err != nil && !errors.Is(err, errSampled) {
+		return vocabChoice{}, err
+	}
+	cat, err := h.catalog()
+	if err != nil {
+		return vocabChoice{}, err
+	}
+	// entries is how many of rows name an entry of vocabulary of, read
+	// by where of a row ("" for none).
+	entries := func(of string, where func(row map[string]string) map[string]string) (int, error) {
+		n := 0
+		for _, row := range rows {
+			w := where(row)
+			if w == nil {
+				continue
+			}
+			l, err := h.listAll(contract.ListRequest{Of: of, Where: w, Limit: 1})
+			if err != nil {
+				return 0, err
+			}
+			if len(l.Entries) > 0 {
+				n++
+			}
+		}
+		return n, nil
+	}
+	best := func(names []string, where func(name string) func(map[string]string) map[string]string) (string, error) {
+		pick, most := "", 0
+		for _, n := range names {
+			got, err := entries(n, where(n))
+			if err != nil {
+				return "", err
+			}
+			if got > most {
+				pick, most = n, got
+			}
+		}
+		if most*2 <= len(rows) {
+			return "", nil
+		}
+		return pick, nil
+	}
+	parts := fieldVocabularies(cat)
+	part := func(field string) (string, error) {
+		var names []string
+		for _, p := range parts {
+			names = append(names, p.Name)
+		}
+		return best(names, func(name string) func(map[string]string) map[string]string {
+			i := slices.IndexFunc(parts, func(p fieldVocabulary) bool { return p.Name == name })
+			return func(row map[string]string) map[string]string {
+				if v := row[field]; v != "" {
+					return map[string]string{parts[i].Field: v}
+				}
+				return nil
+			}
+		})
+	}
+	var c vocabChoice
+	if c.PartCode, err = part("part_code"); err != nil {
+		return vocabChoice{}, err
+	}
+	if c.Interchange, err = part("interchange"); err != nil {
+		return vocabChoice{}, err
+	}
+	vehicles := vehicleChoices(cat)
+	var names []string
+	for _, v := range vehicles {
+		names = append(names, v.Name)
+	}
+	if c.Vehicle, err = best(names, func(name string) func(map[string]string) map[string]string {
+		fields := vehicleFields(name, vehicles)
+		return func(row map[string]string) map[string]string {
+			w := map[string]string{}
+			for _, f := range fields {
+				if row[f] == "" {
+					return nil
+				}
+				w[f] = row[f]
+			}
+			return w
+		}
+	}); err != nil {
+		return vocabChoice{}, err
+	}
+	h.choices.Store(name, c)
+	return c, nil
 }

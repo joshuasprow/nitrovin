@@ -403,7 +403,10 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 			return vehicleCard{}, err
 		}
 		n := set.names[g.Key]
-		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(map[string]string{"vin": g.VIN}, specs) + "#part", Parts: len(g.Rows), InLanes: true}
+		// The card opens the vehicle's first part in the lanes, by its
+		// fields: a VIN alone is no part.
+		v := st.vehicles[st.byVIN[g.Key]]
+		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(v.rows[0]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
 		for i, p := range a.Profiles {
 			cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
 			for _, row := range a.Rows {
@@ -548,6 +551,7 @@ type vehicleView struct {
 	ReadyAll    int
 	ReadyAllFig *yardFig
 	Request     vehicleRequest
+	footView
 }
 
 // landingNav is the landing's header links: the visitor's own files,
@@ -658,7 +662,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		return view{}, err
 	}
 	n := names[key]
-	p := &vehicleView{Nav: landingNav{Files: h.worker != nil || h.lib != nil, APIDocs: apiDocs(&info)}, Back: homePath + "#vehicles", Card: card, Decoded: n}
+	p := &vehicleView{Nav: landingNav{Files: h.worker != nil || h.lib != nil, APIDocs: apiDocs(&info)}, Back: homePath + "#vehicles", Card: card, Decoded: n, footView: footOf(&info)}
 	if g.VIN != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(g.VIN)
 	}

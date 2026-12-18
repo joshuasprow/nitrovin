@@ -78,12 +78,14 @@ func isGone(path string) bool {
 
 // gone is a page that is gone, whatever the method.
 func (h *Handler) gone(r *http.Request) *pageError {
-	msg := "This page is gone: nitrovin's page is the landing at / now, which loads, maps and removes your own files itself."
 	if name, ok := strings.CutPrefix(r.URL.Path, vocabulariesPath+"/"); ok && name != "" {
-		msg = "Vocabulary entry lists are no longer pages. GET /v1/vocabularies/" + url.PathEscape(name) +
-			" lists a file this server loaded; a file loaded in a browser stays there."
+		return &pageError{Status: http.StatusGone, Words: "This list is no longer a page",
+			Message: "Vocabulary entry lists are no longer pages. GET /v1/vocabularies/" + url.PathEscape(name) +
+				" lists a file this server loaded; a file loaded in a browser stays there."}
 	}
-	return &pageError{Status: http.StatusGone, Message: msg}
+	return &pageError{Status: http.StatusGone, Words: "This form has moved to Your own files",
+		Message: "nitrovin's page loads, maps and removes your own files itself now, in Your own files.",
+		Back:    homePath + "#" + filesID, BackLabel: "Go to Your own files"}
 }
 
 // inventoryMoved is GET /ui/inventory: the landing on the inventory it

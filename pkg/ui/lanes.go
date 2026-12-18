@@ -672,6 +672,8 @@ func rowFields(f map[string]string, s *laneSpec) url.Values {
 		case v == "":
 		case k == "vehicle" && s.Vehicles != nil && len(s.Vehicles.Fields) == 1:
 			q.Set(fieldPrefix+s.Vehicles.Fields[0], v)
+		case k == "vehicle" && s.Vehicles == nil:
+			// The lane reads no vehicle vocabulary: the VIN names it.
 		case k == "vehicle":
 			if e, err := url.ParseQuery(v); err == nil {
 				for _, field := range s.Vehicles.Fields {

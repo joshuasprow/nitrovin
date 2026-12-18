@@ -141,6 +141,9 @@ own query and score, which reads the source whole once. */}}
 {{define "score-ask" -}}
 <form class="score-ask" method="get" action="/#ready">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}{{with .Choice}}<div class="vocabs">
+{{template "vocab-choice" .}}
+</div>
 {{end}}<button type="submit" class="go">{{.Label}}</button>
 </form>
 {{- end}}
@@ -484,6 +487,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 </main>
 <footer class="foot">
 <p>Every vehicle, part and partner on this page is invented: the seed&#8217;s Demo Yard, scored by this nitrovin as you load it.</p>
+{{template "version" .}}
 </footer>
 {{- end}}
 
@@ -543,7 +547,7 @@ vehicles are. */}}
 {{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
 {{end}}</select></div>
 <div class="field"><label for="vocab-vehicle">Vehicles are entries of</label>
-<select id="vocab-vehicle" name="vehicle"><option value="">No vocabulary</option>
+<select id="vocab-vehicle" name="{{if .Source}}vehicle_vocabulary{{else}}vehicle{{end}}"><option value="">No vocabulary</option>
 {{range .Vehicles}}<option value="{{.Name}}"{{if eq .Name $c.Vehicle}} selected{{end}}>{{.Name}} ({{.FieldsText}})</option>
 {{end}}</select></div>
 {{- end}}
@@ -647,9 +651,10 @@ that are gone included. */}}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top"><a class="brand" href="/">nitrovin</a></header>
 <main id="main" class="msg">
-<h1>{{.Title}}</h1>
+<p class="status">{{.Status}} {{.Title}}</p>
+<h1>{{.Heading}}</h1>
 <p>{{.Message}}</p>
-<p><a class="go-link" href="/">Go to nitrovin&#8217;s page</a></p>
+<p><a class="go-link" href="{{.BackHref}}">{{.BackText}}</a></p>
 </main>
 {{with .Version}}<footer class="foot">
 {{template "version" $}}

@@ -235,6 +235,9 @@ type Handler struct {
 	// time.Now when nil; kept, its scores (stockscore.go).
 	clock func() time.Time
 	kept  keptScores
+	// choices are the stock sources' vocabulary choices guessed, by
+	// source (sourceChoice).
+	choices sync.Map
 }
 
 // route answers one page: the view, or the error the page shows instead.
@@ -480,7 +483,19 @@ func (h *Handler) published(info contract.Info, name string, missing *pageError)
 type pageError struct {
 	Status  int
 	Message string
+	// Words is the page's heading in plain words, "" for the status's
+	// text; Back where its link goes, "" for /, and BackLabel its words.
+	Words, Back, BackLabel string
 }
+
+// Heading is the error page's heading: Words, else the status's text.
+func (e *pageError) Heading() string { return cmp.Or(e.Words, e.Title()) }
+
+// BackHref is where the error page's link goes: Back, else /.
+func (e *pageError) BackHref() string { return cmp.Or(e.Back, homePath) }
+
+// BackText is the error page's link's words.
+func (e *pageError) BackText() string { return cmp.Or(e.BackLabel, "Go to nitrovin’s page") }
 
 func (e *pageError) Error() string { return e.Message }
 

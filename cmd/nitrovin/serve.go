@@ -363,6 +363,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	allow, handle := a.route(path)
 	switch {
+	case handle == nil && path != "/mcp" && !strings.HasPrefix(path, "/v1/") && strings.Contains(r.Header.Get("Accept"), "text/html"):
+		// A browser that follows a bad link gets the page's 404, not
+		// JSON: the API's paths answer a problem whatever is asked.
+		a.ui.ServeHTTP(w, r)
 	case handle == nil:
 		a.problem(w, contract.NewProblem(contract.NotFound, "", "no route "+path))
 	case cors && r.Method == http.MethodOptions:

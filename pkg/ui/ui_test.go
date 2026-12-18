@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -210,7 +211,7 @@ func TestErrors(t *testing.T) {
 		}
 		checkHTML(t, c.name, hdr)
 		checkPage(t, c.name, body, c.title)
-		if want := `<header class="top"><a class="brand" href="/">nitrovin</a></header>` + "\n" + `<main id="main" class="msg">` + "\n<h1>" + c.title + "</h1>\n<p>" + c.message + "</p>\n" + `<p><a class="go-link" href="/">`; !strings.Contains(body, want) {
+		if want := `<header class="top"><a class="brand" href="/">nitrovin</a></header>` + "\n" + `<main id="main" class="msg">` + "\n<p class=\"status\">" + strconv.Itoa(c.status) + " " + c.title + "</p>\n<h1>" + c.title + "</h1>\n<p>" + c.message + "</p>\n" + `<p><a class="go-link" href="/">`; !strings.Contains(body, want) {
 			t.Errorf("%s: page lacks %q:\n%s", c.name, want, body)
 		}
 	}

@@ -482,7 +482,15 @@
     } catch {
       // Storage refused: the landing on the file says nothing of the load.
     }
-    location.assign(d.href + '#columns');
+    // The landing on a file already open there is the same address: a
+    // reload draws the file anew (a refresh replaced it).
+    const to = new URL(d.href, location.href);
+    if (to.pathname + to.search === location.pathname + location.search) {
+      history.replaceState(history.state, '', d.href + '#columns');
+      location.reload();
+    } else {
+      location.assign(d.href + '#columns');
+    }
     return d;
   };
 

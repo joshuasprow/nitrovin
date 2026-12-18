@@ -8,10 +8,12 @@ import (
 	"html"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // hrefOf is the URL of the link whose text is text in body, unescaped; ""
@@ -160,7 +163,8 @@ func TestLanding(t *testing.T) {
 		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#part",
 		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#part",
 		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#part",
-		"/?from.fitment.number=X&surprise":         "/",
+		"/?from.fitment.number=X&surprise":         "/?f.interchange=X#part",
+		"/?from.fitment.number=&surprise":          "/",
 		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#part",
 		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#part",
 		"/vocab":                       "/",
@@ -192,13 +196,14 @@ func TestLanding(t *testing.T) {
 		t.Error("a VIN moved to the yard lane is not in its field")
 	}
 	// The forms and a download of the pages that are gone, and a
-	// vocabulary's entries, are gone, whatever the method; the page links
-	// the landing.
-	for _, m := range []string{"POST /ui/inventory/map", "POST /ui/inventory/remove", "POST /ui/files/remove", "GET /ui/files/catalog", "GET /ui/vocabularies/demo-yard-codes"} {
+	// vocabulary's entries, are gone, whatever the method; the page says
+	// so in plain words, its status shown, and links Your own files, or,
+	// for a list, the landing.
+	for m, link := range map[string]string{"POST /ui/inventory/map": "/#files", "POST /ui/inventory/remove": "/#files", "POST /ui/files/remove": "/#files", "GET /ui/files/catalog": "/#files", "GET /ui/vocabularies/demo-yard-codes": "/"} {
 		method, target, _ := strings.Cut(m, " ")
 		status, _, body := response(t, h, method, target, nil)
-		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="/">`) {
-			t.Errorf("%s: %d; want 410 with a link to /\n%.400s", m, status, body)
+		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="`+link+`">`) || !strings.Contains(body, `<p class="status">410 Gone</p>`) || strings.Contains(body, "<h1>Gone</h1>") {
+			t.Errorf("%s: %d; want 410, said in words, with a link to %s\n%.600s", m, status, link, body)
 		}
 	}
 
@@ -440,8 +445,14 @@ func TestLandingSource(t *testing.T) {
 	if strings.Contains(body, `class="card"`) || strings.Contains(body, `class="vcard"`) {
 		t.Error("a stock source's landing draws counts on a plain visit")
 	}
-	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`+"\n"+`<button type="submit" class="go">Score it</button>`) {
-		t.Errorf("a stock source's landing offers no Score it:\n%s", body)
+	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`) ||
+		!strings.Contains(body, `<select id="vocab-vehicle" name="vehicle_vocabulary">`) || !strings.Contains(body, `<button type="submit" class="go">Score it</button>`) {
+		t.Errorf("a stock source's landing offers no Score it with its vocabulary choice:\n%s", body)
+	}
+	// Score it keeps the lanes as they stand: their order and the part
+	// typed.
+	if b := get(t, h, "/?source=demo-yard-stock&lanes=demo-interchange,yard&f.stock_number=DEMO-Y-01"); !strings.Contains(b, `<input type="hidden" name="f.stock_number" value="DEMO-Y-01">`) || !strings.Contains(b, `<input type="hidden" name="lanes" value="demo-interchange,yard">`) {
+		t.Error("Score it drops the lanes' order or the part typed")
 	}
 	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
 		t.Errorf("a stock source's row: %d; want 400", status)
@@ -496,8 +507,8 @@ func TestLandingSource(t *testing.T) {
 	}
 	for _, m := range regexp.MustCompile(`<h3><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
 		u, err := url.Parse(html.UnescapeString(m[1]))
-		if err != nil || u.Query().Get("source") != "demo-yard-stock" || u.Query().Get("f.vin") == "" || u.Query().Has("score") || u.Query().Has("row") {
-			t.Errorf("a vehicle card opens %s; want its VIN in the lanes, unscored", m[1])
+		if err != nil || u.Query().Get("source") != "demo-yard-stock" || u.Query().Get("f.vin") == "" || u.Query().Get("f.stock_number") == "" || u.Query().Has("score") || u.Query().Has("row") {
+			t.Errorf("a vehicle card opens %s; want its first part in the lanes by its fields, unscored", m[1])
 		}
 	}
 	for _, m := range regexp.MustCompile(`<p class="eg">See one: <a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
@@ -822,6 +833,64 @@ func TestWorkerLandingKeys(t *testing.T) {
 		want = slices.Sorted(slices.Values(want))
 		if got := list(name); !slices.Equal(got, want) {
 			t.Errorf("worker.js's %s %q; want the landing's %q", name, got, want)
+		}
+	}
+}
+
+// TestLandingSourceChoice (#456): a link to a stock source alone opens on
+// the vocabulary choice its rows say, so Score it scores what the link
+// naming that choice scores; its selects show the choice.
+func TestLandingSourceChoice(t *testing.T) {
+	d := embedded(t)
+	h0, _ := seedServer(t, d, false)
+	y, err := h0.theYard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Demo Yard's rows with a VIN, as a stock source.
+	var b strings.Builder
+	b.WriteString(`{"format":1,"kind":"stock","name":"yard-own","version":"1","source":"yard","as_of":"2026-12-01"}` + "\n")
+	for i, r := range y.rows {
+		f := maps.Clone(r.Fields)
+		vin, loc := f["vin"], f["location"]
+		if vin == "" || loc == "" {
+			continue
+		}
+		delete(f, "vin")
+		delete(f, "location")
+		line, err := json.Marshal(map[string]any{"id": "R" + strconv.Itoa(i), "vin": vin, "location": loc, "fields": f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	path := filepath.Join(t.TempDir(), "yard-own.jsonl")
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	own, err := vocab.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, append(seedFiles(t, false), own...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	h := New(served{tr}, log.New(io.Discard, "", 0))
+	cards := func(target string) []string {
+		return regexp.MustCompile(`<p class="big"><span class="n">[^<]*</span>`).FindAllString(get(t, h, target), -1)
+	}
+	bound := "/?source=yard-own&part_code=" + demoYardVocabularies["part_code"] + "&interchange=" + demoYardVocabularies["interchange"] + "&vehicle_vocabulary=" + demoYardVocabularies["vehicle"] + "&score=1"
+	want := cards(bound)
+	if got := cards("/?source=yard-own&score=1"); len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("the source alone scores %q; want the bound link's %q", got, want)
+	}
+	body := get(t, h, "/?source=yard-own")
+	for _, sel := range []string{`<option value="` + demoYardVocabularies["part_code"] + `" selected>`, `<option value="` + demoYardVocabularies["interchange"] + `" selected>`} {
+		if !strings.Contains(body, sel) {
+			t.Errorf("the choice does not show %s", sel)
 		}
 	}
 }

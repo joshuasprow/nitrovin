@@ -266,8 +266,8 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .why-not summary:hover { color: var(--accent); }
 .why-not h4 { margin: 1.4rem 0 .5rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
 .fixes { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
-.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .75rem; padding: .7rem .75rem; border-radius: 10px; background: var(--sunk); }
-.fix > * { grid-column: 2; margin: 0; }
+li.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .75rem; padding: .7rem .75rem; border-radius: 10px; background: var(--sunk); }
+li.fix > * { grid-column: 2; margin: 0; }
 .fix .fix-n { grid-column: 1; grid-row: 1 / span 4; font-size: var(--t-small); color: var(--muted); line-height: 1.2; }
 .fix .fix-n strong { display: block; font-size: var(--t-h4); color: var(--held); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .fix-do { font-weight: 550; }
@@ -430,6 +430,7 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 .ways a { font-weight: 600; }
 .ways .way-go { display: inline-flex; align-items: center; min-height: 44px; }
 .score-ask { margin: 1rem 0 0; }
+.score-ask .vocabs { margin: 0 0 1rem; }
 .took { margin: .6rem 0 0; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
 .lp .score-ask button { font-size: var(--t-body); padding-inline: 1.25rem; }
 .sec-head .score-ask button { background: transparent; color: var(--accent); border-color: var(--line-strong); }
@@ -514,6 +515,7 @@ html:not(.js) .lane-head { grid-template-columns: minmax(0, 1fr) auto; }
 html[data-update] .top li.update { display: flex; align-items: center; }
 .msg { padding-block: clamp(1.25rem, 4vw, 3rem); max-width: 56rem; }
 .msg h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+.msg .status { margin: 0 0 .25rem; font: 600 var(--t-small) var(--mono); color: var(--muted); }
 .msg p { margin: 1rem 0 0; max-width: 62ch; }
 .msg form { margin: 1.25rem 0 0; }
 .msg .go-link, .vhead .go-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

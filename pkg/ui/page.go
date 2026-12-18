@@ -78,16 +78,25 @@ func isOldLink(q url.Values) bool {
 
 // oldLink is where a link to a page that is gone moves: the landing,
 // with the VIN it named, as the plate's from.vin or the old form's vin,
-// in the yard lane.
+// and part-number mode's number, in the yard lane.
 func oldLink(q url.Values) string {
 	vin := strings.TrimSpace(q.Get("from.vin"))
 	if vin == "" {
 		vin = strings.TrimSpace(q.Get("vin"))
 	}
-	if vin == "" || len(vin) > maxLaneValue {
+	// Part-number mode's number is an interchange number in the yard lane.
+	number := strings.TrimSpace(q.Get("from.fitment.number"))
+	to := url.Values{}
+	if vin != "" && len(vin) <= maxLaneValue {
+		to.Set(fieldPrefix+"vin", vin)
+	}
+	if number != "" && len(number) <= maxLaneValue {
+		to.Set(fieldPrefix+"interchange", number)
+	}
+	if len(to) == 0 {
 		return homePath
 	}
-	return homePath + "?" + url.Values{fieldPrefix + "vin": {vin}}.Encode() + "#part"
+	return homePath + "?" + to.Encode() + "#part"
 }
 
 // moved answers an old page whose links move to the landing for good

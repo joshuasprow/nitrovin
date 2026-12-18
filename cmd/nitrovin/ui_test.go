@@ -74,6 +74,22 @@ func TestUI(t *testing.T) {
 		}
 	}
 
+	// A browser's bad link outside /v1 and /mcp is the page's 404; an
+	// API client's is a problem.
+	for _, c := range []struct{ target, accept, content string }{
+		{"/nothing", "text/html,application/xhtml+xml", "text/html; charset=utf-8"},
+		{"/nothing", "", "application/problem+json"},
+		{"/v1/nothing", "text/html", "application/problem+json"},
+	} {
+		r := httptest.NewRequest("GET", c.target, nil)
+		r.Header.Set("Accept", c.accept)
+		w := httptest.NewRecorder()
+		good.ServeHTTP(w, r)
+		if w.Code != 404 || w.Result().Header.Get("Content-Type") != c.content {
+			t.Errorf("GET %s, Accept %q: %d %s; want 404 %s", c.target, c.accept, w.Code, w.Result().Header.Get("Content-Type"), c.content)
+		}
+	}
+
 	// HEAD of a page is its GET without the body.
 	w := httptest.NewRecorder()
 	good.ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/ui/nothing", nil))

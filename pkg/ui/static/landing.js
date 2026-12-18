@@ -176,6 +176,15 @@
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;
     }
+    // Score it keeps the lanes as they stand: their order and the part
+    // typed into the first.
+    for (const sf of document.querySelectorAll("form.score-ask")) {
+      for (const i of [...sf.querySelectorAll('input[type="hidden"]')]) {
+        if (i.name === "lanes" || i.name.startsWith("f.")) i.remove();
+      }
+      const keep = [...new URLSearchParams(location.search)].filter(([k, v]) => v !== "" && (k === "lanes" || k.startsWith("f.")));
+      sf.prepend(...keep.map(([k, v]) => Object.assign(document.createElement("input"), { type: "hidden", name: k, value: v })));
+    }
     if (restore) restore(f);
     const status = doc.querySelector("[data-live]");
     const now = summary(f);
