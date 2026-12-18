@@ -651,12 +651,27 @@ func demoYardGen(t testing.TB) map[string][]byte {
 		}
 		out[name+".jsonl"] = b.Bytes()
 	}
+	// A mapping's origin says how it was set, so the lanes' connections
+	// show every staff review: the yard's own lists and the ACES-shaped
+	// receiver's part ids set by a person (curated); the interchange
+	// numbers imported (seed); a vehicle list's names matched by a rule
+	// (derived), but a renamed model or one listed by engine, which a
+	// person placed; and the marketplace's categories, which say nothing.
 	type mapping struct {
 		Model      int                 `json:"model,omitempty"`
 		ID         string              `json:"id,omitempty"`
 		First      int                 `json:"first,omitempty"`
 		Last       int                 `json:"last,omitempty"`
 		Qualifiers map[string][]string `json:"qualifiers,omitempty"`
+		Origin     string              `json:"origin,omitempty"`
+	}
+	// byPerson is the origin of a vehicle mapping: a person's where one
+	// placed it (a renamed model, an engine), else a rule's.
+	byPerson := func(ok bool) string {
+		if ok {
+			return "curated"
+		}
+		return "derived"
 	}
 	type entry struct {
 		Entry    map[string]string `json:"entry"`
@@ -681,7 +696,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 	for _, p := range seedParts {
 		e := entry{Entry: map[string]string{"code": p.code}, Mappings: []mapping{}}
 		if p.id != "" {
-			e.Mappings = []mapping{{ID: p.id}}
+			e.Mappings = []mapping{{ID: p.id, Origin: "curated"}}
 		} else {
 			e.Note = "demo: listed, not yet placed on the spine"
 		}
@@ -694,7 +709,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 	// its vehicle by (#452).
 	lines = []any{header("demo-yard-vehicles", "vehicle", []string{"make", "model"})}
 	for _, m := range byName {
-		lines = append(lines, entry{Entry: map[string]string{"make": m.make, "model": m.model}, Mappings: []mapping{{Model: m.vpic}}})
+		lines = append(lines, entry{Entry: map[string]string{"make": m.make, "model": m.model}, Mappings: []mapping{{Model: m.vpic, Origin: "curated"}}})
 	}
 	jsonl("demo-yard-vehicles", lines...)
 
@@ -705,10 +720,11 @@ func demoYardGen(t testing.TB) map[string][]byte {
 			continue
 		}
 		name := m.model
-		if n, ok := interchangeNames[m.model]; ok {
+		n, ok := interchangeNames[m.model]
+		if ok {
 			name = n
 		}
-		lines = append(lines, entry{Entry: map[string]string{"make": strings.ToUpper(m.make), "model": strings.ToUpper(name)}, Mappings: []mapping{{Model: m.vpic}}})
+		lines = append(lines, entry{Entry: map[string]string{"make": strings.ToUpper(m.make), "model": strings.ToUpper(name)}, Mappings: []mapping{{Model: m.vpic, Origin: byPerson(ok)}}})
 	}
 	jsonl("demo-interchange-vehicles", lines...)
 	numbers := make([]string, 0, len(ixType))
@@ -720,7 +736,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 	slices.Sort(numbers)
 	lines = []any{header("demo-interchange-parts", "part", []string{"interchange"})}
 	for _, n := range numbers {
-		lines = append(lines, entry{Entry: map[string]string{"interchange": n}, Mappings: []mapping{{ID: ixType[n]}}})
+		lines = append(lines, entry{Entry: map[string]string{"interchange": n}, Mappings: []mapping{{ID: ixType[n], Origin: "seed"}}})
 	}
 	jsonl("demo-interchange-parts", lines...)
 
@@ -738,7 +754,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 				engines = []string{""}
 			}
 			for _, e := range engines {
-				mp := mapping{Model: m.vpic, First: y, Last: y}
+				mp := mapping{Model: m.vpic, First: y, Last: y, Origin: byPerson(byEngine)}
 				note := fmt.Sprintf("demo: invented id, %s %s %d", m.make, m.model, y)
 				if byEngine {
 					mp.Qualifiers = map[string][]string{"13": {e}}
@@ -756,7 +772,7 @@ func demoYardGen(t testing.TB) map[string][]byte {
 		if slices.Contains(acesPartLacks, id) {
 			continue
 		}
-		lines = append(lines, entry{Entry: map[string]string{"part_terminology_id": fmt.Sprintf("DEMO-PT-%04d", 101+i)}, Mappings: []mapping{{ID: id}}, Note: "demo: invented id"})
+		lines = append(lines, entry{Entry: map[string]string{"part_terminology_id": fmt.Sprintf("DEMO-PT-%04d", 101+i)}, Mappings: []mapping{{ID: id, Origin: "curated"}}, Note: "demo: invented id"})
 	}
 	jsonl("demo-aces-parts", lines...)
 
@@ -767,10 +783,11 @@ func demoYardGen(t testing.TB) map[string][]byte {
 			continue
 		}
 		name := m.model
-		if n, ok := ymmNames[m.model]; ok {
+		n, ok := ymmNames[m.model]
+		if ok {
 			name = n
 		}
-		lines = append(lines, entry{Entry: map[string]string{"make": m.make, "model": name}, Mappings: []mapping{{Model: m.vpic}}})
+		lines = append(lines, entry{Entry: map[string]string{"make": m.make, "model": name}, Mappings: []mapping{{Model: m.vpic, Origin: byPerson(ok)}}})
 	}
 	jsonl("demo-ymm-vehicles", lines...)
 	lines = []any{header("demo-ymm-categories", "part", []string{"category"})}

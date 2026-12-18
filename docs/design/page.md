@@ -292,17 +292,33 @@ engine; never a bar down one side.
 Every reading lane, the yard's too when it is not first, ends in **How
 we made this connection**, a link-styled button (44 px high, in
 `--accent`) whose words hidden text finish ("…, from demo-interchange to
-demo-aces-shaped"). It opens a popover, the same `.pop` as the API call,
-which draws the lane's connection to the lane it reads as a timeline that
-forks:
+demo-aces-shaped"). It opens a popover, the `.pop` of the API call at
+up to 64 rem wide, which draws the lane's connection as a flow read top
+to bottom, understood without its words: the lane before it, a square,
+forks into the strands, which merge into one way on to this lane, a
+square. Under the first square, on the line down to the fork, a
+`--muted` small line says why there are several ways: "demo-aces-shaped
+needs 2 things, one way for each: Part terminology id and Base vehicle
+id". One strand has no such line.
+
+A strand from the VIN starts at a square of its own, the first lane,
+level with the fork and beside it: the VIN is the source's, carried by
+every lane, not the lane before's. The fork reaches only the strands the
+lane before feeds, which come first; the merge takes them all. When the
+lane before is the first lane, or no other strand starts at it, the VIN's
+strand forks from the lane before like the rest.
 
 - **A strand a name** (the part in each of its lists, the vehicle), side
-  by side where two fit (14 rem each), stacked where not. A translated
-  name is three steps: **Took** (the left lane's name, in its list),
-  **Read as** (on its spine, or vPIC), **Written as** (in this lane's
-  list; "Your pick, one of 44" after a pick). A VIN's is **Took its VIN**,
-  **Decoded** (on vPIC, with the data month), **Written as**. A name
-  carried as it was is one step, **Carried as it was**; a gap one step, its
+  by side, each column at least 9 rem; narrower than they need, the
+  strands scroll sideways in a focusable region ("Each name's way"),
+  keeping the fork and the merge. A translated
+  name is three steps: **Took from <lane before>** (its name, in its
+  list), **Read as** (on its spine, or vPIC), **Written as** (in this
+  lane's list; "Your pick, one of 44" after a pick). A VIN's is **Took
+  its VIN from <first lane>**, the source whose VIN rides along every
+  lane, **Decoded** (on vPIC, with the data month), **Written as**. A name
+  carried as it was is one step, **Carried as it was from <lane
+  before>**; a gap one step, its
   words and why; an open choice ends the strand in **Waits on a pick**.
 - **Where they meet:** the strands end on one line, and the timeline goes
   on as one: **Checked against <lane>'s rules**, with the lane's state
@@ -314,12 +330,20 @@ forks:
   person", `derived` "Automatic: not reviewed", `seed` "Imported", none
   "Its list does not say"; and its note. It is reviewed when every mapping
   was set by a person; with no mapping crossed there is nothing to
-  review.
+  review. The seed's lists set origins so the Demo Yard shows each: the
+  yard's lists and the ACES-shaped part ids by a person, the interchange
+  numbers imported, a partner's vehicles by a rule (a renamed model or an
+  engine by a person), and the marketplace's categories none.
 
-A step's mark is a filled ink dot on a 2 px rail in `--line-strong`; a
-gap's a dashed `--muted` ring; the review's a ring, filled once reviewed.
-None takes a state's colour. Under `forced-colors` the marks take
-`CanvasText`.
+A step's mark is a filled ink dot; a gap's a dashed `--muted` ring; the
+review's a ring, filled once reviewed; a lane's an ink square. Each step
+points at the next with an arrow, a 2 px `--muted` line ending in a 12 px
+head. The fork is one line from the lane above across every strand, an
+arrow down into each; the merge one line back across them, its head on
+the first strand's line, which goes on down into the rules. A strand
+stopped by a gap goes on to the merge dashed: nothing flows down it.
+None takes a state's colour. Under `forced-colors` the marks and lines
+take `CanvasText`.
 
 The dialog is drawn with its lane, so a move, a drag or Back draws it
 again from the new lane before. With a script, a dialog open when the
