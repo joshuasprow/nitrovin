@@ -1,3 +1,5 @@
+//go:build !(js && wasm)
+
 package ui
 
 import (
@@ -11,7 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
@@ -28,6 +29,8 @@ import (
 // demo/vpic holds a second catalog of the same vehicles, as vPIC's own
 // makes, models and extensions (#350), for a server and the tests:
 // `nitrovin serve` loads it in place of demo-catalog. It is not embedded.
+// This file builds for the server alone: the browser's module embeds
+// none of the demo set.
 
 //go:embed demo/*.jsonl
 var demoFS embed.FS
@@ -44,10 +47,9 @@ type demoFile struct {
 }
 
 // demoSet is the demo set: its files in name order, as --vocab loads a
-// directory, its catalog among them.
+// directory.
 type demoSet struct {
-	files   []demoFile
-	catalog demoFile
+	files []demoFile
 }
 
 // theDemo is the demo set built in, read on first need. It is the
@@ -82,12 +84,6 @@ func readDemo(fsys fs.FS) (*demoSet, error) {
 		}
 		df := demoFile{Name: f.Name, FileName: de.Name(), Kind: string(f.Kind), Version: f.Version, Blake3: hex.EncodeToString(f.Hash[:]), data: b}
 		d.files = append(d.files, df)
-		if f.Kind == vocab.KindCatalog {
-			d.catalog = df
-		}
-	}
-	if d.catalog.Name == "" {
-		return nil, fmt.Errorf("the demo set has no catalog")
 	}
 	return d, nil
 }
@@ -99,14 +95,4 @@ func (d *demoSet) file(name string) *demoFile {
 		return nil
 	}
 	return &d.files[i]
-}
-
-// serverFiles are the server's files as the handler knows them: its own
-// on the server; in the browser, the ones the server gave the worker, its
-// catalog among them.
-func (h *Handler) serverFiles() []contract.VocabularyFile {
-	if h.lib != nil {
-		return h.lib.info.Vocabularies
-	}
-	return h.info().Vocabularies
 }

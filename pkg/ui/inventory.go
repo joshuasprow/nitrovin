@@ -940,3 +940,13 @@ func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 	}
 	return view{location: homePath + "#" + filesID, status: http.StatusSeeOther}, nil
 }
+
+// serverFiles are the server's files as the handler knows them: its own
+// on the server; in the browser, the ones the server gave the worker, its
+// catalog among them.
+func (h *Handler) serverFiles() []contract.VocabularyFile {
+	if h.lib != nil {
+		return h.lib.info.Vocabularies
+	}
+	return h.info().Vocabularies
+}

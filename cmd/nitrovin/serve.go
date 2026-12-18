@@ -26,8 +26,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/zeebo/blake3"
 
-	// Aliased: the package's tests name a helper artifact.
-
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/ui"
@@ -271,8 +269,7 @@ func (p pages) LoadInfo() contract.Info {
 }
 
 // decodeService is what the API answers with: loaded, or a fault injected
-// in a test. With the error-code table (pages) it is the pages'
-// ui.Backend.
+// in a test. It is the pages' ui.Backend too (pages).
 type decodeService interface {
 	Info() contract.Info
 	// Release is the release answering, as ui.Release names it; "" when

@@ -221,8 +221,8 @@ pass "old links: a VIN's 301 to /?f.vin=$vin#part, /vocab's to /, the files page
 # Demo Yard (NITROVIN_SEED=true on the site, #448). The markers are
 # structure, not copy: the part-lanes, readiness and own files sections'
 # ids, the worker it offers, and the three seed partners' lanes
-# (data-lane, their profile names). Without the seed / answers the VIN
-# decoder and these fail.
+# (data-lane, their profile names). Without the seed, / opens on how to
+# add an inventory, and these fail.
 status=$(req page "$base/")
 [[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /: $status $(header page content-type)"
 [[ $(header page cache-control) == no-store ]] || fail "GET /: cache-control $(header page cache-control); want no-store"

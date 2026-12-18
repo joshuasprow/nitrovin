@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
-	"github.com/joshuasprow/nitrovin/pkg/stock"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
@@ -48,9 +47,9 @@ import (
 // compiled against, is listed with the reason and "pick the source again
 // to recompile"; it is never compiled again behind the visitor's back.
 //
-// And it may hold stock files (stock.go), which acceptance reads as the server
-// does: a shelf beside its own catalog, a yard whose VINs the server
-// decodes once, as it loads.
+// It holds no stock file (#456): stock is read on a server, and a
+// visitor's inventory is its CSV export (inventory.go). A stock file
+// stored by an older release is listed with that fault, to be removed.
 type Library struct {
 	info   contract.Info
 	month  *vocab.Bundle
@@ -77,11 +76,6 @@ type Library struct {
 	// mu serializes changes; state is what the pages answer from.
 	mu    sync.Mutex
 	state atomic.Pointer[shelf]
-
-	// shelfDrift is each shelf's drift, by its blake3, as measured
-	// against a catalog (stockDriftOf), kept in its stored index too.
-	driftMu    sync.Mutex
-	shelfDrift map[string]*stockDrift
 }
 
 // Disk is the browser's IndexedDB, as the worker's script keeps it:
@@ -179,12 +173,10 @@ type StoredFile struct {
 	Holds, StockCatalog string
 }
 
-// shelf is the files at one moment, the set the linked ones make, and
-// the stock sources of its stock files, in the set's order.
+// shelf is the files at one moment, and the set the linked ones make.
 type shelf struct {
 	server, browser []*held
 	set             *vocab.Set
-	stock           []stock.Source
 	// drift is the linked files' drift, measured once, when a page first
 	// shows it: a translation never needs it.
 	driftOnce sync.Once
@@ -193,8 +185,7 @@ type shelf struct {
 
 // held is one file: the server's or the browser's, read (file) or not,
 // and why it is left out (fault). catalog marks the browser's compiled
-// catalog, which IndexedDB keeps apart from the other files. decodes are a
-// yard file's VINs as the server decoded them, kept with its index.
+// catalog, which IndexedDB keeps apart from the other files.
 type held struct {
 	name    string
 	server  bool
@@ -202,7 +193,6 @@ type held struct {
 	rec     Record
 	file    *vocab.File
 	fault   string
-	decodes map[string]*vinDecode
 }
 
 // OpenLibrary opens the browser's files beside the server whose release
@@ -236,7 +226,7 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 	if month.Name() != info.DataMonth {
 		return nil, fmt.Errorf("the spine bundle is of data month %s, the release's %s", month.Name(), info.DataMonth)
 	}
-	l := &Library{info: info, month: month, disk: disk, remote: remote, now: time.Now, shelfDrift: map[string]*stockDrift{}}
+	l := &Library{info: info, month: month, disk: disk, remote: remote, now: time.Now}
 	s := &shelf{}
 	for _, v := range info.Vocabularies {
 		switch v.Kind {
@@ -252,7 +242,7 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 			continue
 		}
 		h := &held{name: v.Name, server: true}
-		h.file, _, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
+		h.file, err = l.read(v.Blake3, serverPath(v.Name), func() ([]byte, error) {
 			status, body, err := remote.Get(FilePath(info, v))
 			if err == nil && status != http.StatusOK {
 				err = fmt.Errorf("HTTP %d from %s", status, FilePath(info, v))
@@ -271,16 +261,14 @@ func OpenLibrary(info contract.Info, remote Remote, disk Disk) (*Library, error)
 	}
 	for _, rec := range records {
 		h := &held{name: rec.Name, rec: rec}
-		var kept stockStored
-		h.file, kept, err = l.read(rec.Blake3, browserPath(rec.FileName, rec.Name), func() ([]byte, error) { return disk.Text(rec.Blake3) })
-		h.decodes = kept.Decodes
-		if kept.Drift != nil {
-			l.shelfDrift[rec.Blake3] = kept.Drift
-		}
-		if err != nil {
+		h.file, err = l.read(rec.Blake3, browserPath(rec.FileName, rec.Name), func() ([]byte, error) { return disk.Text(rec.Blake3) })
+		switch {
+		case err != nil:
 			h.fault = err.Error()
-		} else if h.file.Name != rec.Name {
+		case h.file.Name != rec.Name:
 			h.file, h.fault = nil, fmt.Sprintf("its header names it %q now", h.file.Name)
+		case h.file.Kind == vocab.KindStock:
+			h.file, h.fault = nil, "a stock file no longer loads in this browser: stock is read on a server, and your inventory is its CSV export. Remove it."
 		}
 		s.browser = append(s.browser, h)
 	}
@@ -337,46 +325,37 @@ func browserPath(fileName, name string) string {
 // none, so its text is read at every open). A yard whose
 // VINs cannot be decoded now (the server is out of reach) is an error,
 // its index not stored, so the next open tries again.
-func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab.File, stockStored, error) {
+func (l *Library) read(blake3, path string, text func() ([]byte, error)) (*vocab.File, error) {
 	t0 := time.Now()
 	idx, err := l.disk.Index(blake3)
 	t1 := time.Now()
 	l.indexRead += t1.Sub(t0)
 	if err == nil && idx != nil {
-		f, kept, err := readStoredIndex(idx)
+		f, err := vocab.ReadIndex(idx)
 		l.indexParse += time.Since(t1)
 		if err == nil && hex.EncodeToString(f.Hash[:]) == blake3 && f.Path == path {
-			return f, kept, nil
+			return f, nil
 		}
 	}
 	data, err := text()
 	if err != nil {
-		return nil, stockStored{}, err
+		return nil, err
 	}
 	f, err := vocab.Read(path, bytes.NewReader(data))
 	if err != nil {
-		return nil, stockStored{}, errors.New(faultText(err))
+		return nil, errors.New(faultText(err))
 	}
 	if got := hex.EncodeToString(f.Hash[:]); got != blake3 {
-		return nil, stockStored{}, fmt.Errorf("its bytes changed: blake3 %s, not %s", got, blake3)
+		return nil, fmt.Errorf("its bytes changed: blake3 %s, not %s", got, blake3)
 	}
-	data = nil // the File holds none of it: a collection may take it while the yard decodes
-	decodes, err := l.decodeYard(f, func(string) {})
-	if err != nil {
-		return nil, stockStored{}, err
-	}
-	kept := stockStored{Decodes: decodes}
-	written, err := storedIndex(f, kept)
-	if err != nil {
-		return nil, stockStored{}, err
-	}
-	if written == nil {
-		return f, kept, nil
+	written, err := storedIndex(f)
+	if err != nil || written == nil {
+		return f, err
 	}
 	if err := l.disk.PutIndex(blake3, written); err != nil {
-		return nil, stockStored{}, fmt.Errorf("storing its index: %w", err)
+		return nil, fmt.Errorf("storing its index: %w", err)
 	}
-	return f, kept, nil
+	return f, nil
 }
 
 // faultText is a load's error in words: its first faults, and how many
@@ -503,8 +482,6 @@ func (l *Library) infoWith(drift bool) contract.Info {
 			if v.Compiled != nil {
 				v.Compiled.DriftMonthDiffers = v.Compiled.DriftMonth != info.DataMonth
 			}
-		case h.file.Kind == vocab.KindStock:
-			v = stockFile(h)
 		default:
 			continue
 		}
@@ -640,24 +617,12 @@ func (l *Library) list(s *shelf, hs []*held) []StoredFile {
 func (l *Library) drift(s *shelf) []vocab.Finding {
 	s.driftOnce.Do(func() {
 		var files []*vocab.File
-		var stocks []*held
-		var cat *held
 		for _, h := range s.all() {
-			switch {
-			case !h.linked():
-			case h.file.Kind == vocab.KindStock:
-				stocks = append(stocks, h)
-			default:
+			if h.linked() {
 				files = append(files, h.file)
-				if h.catalog {
-					cat = h
-				}
 			}
 		}
 		s.drift = vocab.Drift(l.month, files)
-		for _, h := range stocks {
-			s.drift = append(s.drift, l.stockDriftOf(h, cat)...)
-		}
 	})
 	return s.drift
 }
@@ -695,7 +660,7 @@ func (l *Library) List(req contract.ListRequest) (contract.List, error) {
 // fitter is the core over s's set, its catalog, if it has one, and its
 // stock.
 func (l *Library) fitter(s *shelf) contract.Fitter {
-	f := contract.Fitter{Translator: l.translator(s), Stock: s.stock}
+	f := contract.Fitter{Translator: l.translator(s)}
 	if c := s.set.Catalog(); c != nil {
 		f.Catalog = c
 	}
@@ -823,9 +788,10 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 			return nil, &pageError{Status: http.StatusUnprocessableEntity, Message: faultText(err)}
 		}
 		if f.Kind == vocab.KindStock {
-			if err := l.admitStock(f, p.FileName, cur); err != nil {
-				return nil, err
-			}
+			// Nothing in the browser reads stock (#456): a yard's stock is
+			// a server's, and a visitor's inventory is its CSV export.
+			return nil, &pageError{Status: http.StatusUnprocessableEntity, Message: fmt.Sprintf(
+				"%s is a stock file: stock is read on a server (nitrovin serve --vocab), so it does not load in this browser. Choose your inventory's CSV export instead.", p.FileName)}
 		}
 		if slices.ContainsFunc(cur.server, func(h *held) bool { return h.name == f.Name }) {
 			return nil, &pageError{Status: http.StatusConflict, Message: fmt.Sprintf(
@@ -852,27 +818,10 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 	if broken := breaks(kept, dropped); broken != "" {
 		return nil, &pageError{Status: http.StatusConflict, Message: "This batch would leave stored files unable to link, so nothing was loaded: " + broken}
 	}
-	for _, n := range news {
-		if n.decodes, err = l.decodeYard(n.file, progress); err != nil {
-			return nil, err
-		}
-	}
-	// A shelf's orphans are each a read of the catalog: counted here,
-	// once, and kept with it, never on a start of the module.
-	cat := slices.IndexFunc(next.browser, func(h *held) bool { return h.catalog && h.linked() })
-	drifts := map[*held]*stockDrift{}
-	for _, n := range news {
-		if _, out := dropped[n]; cat < 0 || out || n.file.Kind != vocab.KindStock || n.file.Holds != vocab.StockShelf {
-			continue
-		}
-		progress("Counting the orphans of " + n.name + "…")
-		c := next.browser[cat]
-		drifts[n] = newStockDrift(c.rec.Blake3, measureStock(l.month, n.file, c.file))
-	}
 	progress("Storing…")
 	put := make([]Stored, len(news))
 	for i, n := range news {
-		idx, err := storedIndex(n.file, stockStored{Decodes: n.decodes, Drift: drifts[n]})
+		idx, err := storedIndex(n.file)
 		if err != nil {
 			return nil, err
 		}
@@ -881,11 +830,6 @@ func (l *Library) Load(picked []Picked, progress func(string)) ([]StoredFile, er
 	if err := l.disk.Change(put, nil); err != nil {
 		return nil, fmt.Errorf("storing the batch in this browser: %w", err)
 	}
-	l.driftMu.Lock()
-	for n, d := range drifts {
-		l.shelfDrift[n.rec.Blake3] = d
-	}
-	l.driftMu.Unlock()
 	next.relink(set, dropped)
 	l.state.Store(next)
 	return l.Files(), nil
@@ -942,18 +886,9 @@ func (s *shelf) relink(set *vocab.Set, dropped map[*held]string) {
 	s.use(set)
 }
 
-// use makes set, which s's linked files make, its set, and its stock
-// files its stock sources: each stock.NewFile, as on the server, a yard's
-// VINs read from the decodes kept with it.
+// use makes set, which s's linked files make, its set.
 func (s *shelf) use(set *vocab.Set) {
-	s.set, s.stock = set, nil
-	byFile := map[*vocab.File]*held{}
-	for _, h := range s.all() {
-		byFile[h.file] = h
-	}
-	for _, f := range set.Stock() {
-		s.stock = append(s.stock, stock.NewFile(f, stockDecode(byFile[f].decodes)))
-	}
+	s.set = set
 }
 
 // removeRefusal is a remove that would leave other stored files unable to

@@ -585,7 +585,7 @@ files with Remove, and what the server holds. files.js fills #own-usage. */}}
 <div class="loader">
 <input type="file" id="own-jsonl" class="file-in" multiple accept=".jsonl,application/jsonl" aria-describedby="own-jsonl-hint">
 <label for="own-jsonl" class="pick">Choose profiles, vocabularies or a catalog</label>
-<p id="own-jsonl-hint" class="hint">.jsonl files · kept in this browser · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}} · no personal data in stock</p>
+<p id="own-jsonl-hint" class="hint">.jsonl files · kept in this browser · same name replaces{{if .ServerCatalog}} · catalog on server: {{.ServerCatalog}}{{else}} · a catalog alone compiles here{{end}}</p>
 </div>
 {{with .Offer}}<div class="loader">
 {{if .Held}}<p class="hint">EPA&#8217;s vehicle names {{.Version}} loaded</p>
