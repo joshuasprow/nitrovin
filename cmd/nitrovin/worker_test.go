@@ -197,14 +197,15 @@ func mainOf(t *testing.T, h http.Handler, base, target string) string {
 
 // drawnMain is a function of a document, giving the outer HTML of its
 // main as the server drew it: without what files.js fills in the own
-// files' section, and without the mark of a page the worker drew.
+// files' section or marks on it, and without the mark of a page the
+// worker drew.
 const drawnMain = `(doc => {
 	const main = doc.getElementById("main").cloneNode(true);
 	const own = main.querySelector("#files");
 	if (own) {
-		own.removeAttribute("data-drawn");
-		own.removeAttribute("data-state");
-		own.removeAttribute("class");
+		for (const a of [...own.attributes]) {
+			if (a.name === "class" || a.name.startsWith("data-") && a.name !== "data-worker" && a.name !== "data-release") own.removeAttribute(a.name);
+		}
 		for (const id of ["own-panel", "own-state", "own-told"]) own.querySelector("#" + id).replaceChildren();
 		const start = own.querySelector("[data-own-start]");
 		if (start) start.hidden = true;
@@ -451,19 +452,35 @@ func (tb *tab) waitState(state string) {
 }
 
 // waitPrefix waits, up to a minute, for the text of sel to start with
-// prefix, and fails with what it says instead.
+// prefix, and fails with what it says instead. A load on a page the worker
+// drew reloads it, saying how the load went on the page it reloads to:
+// the wait goes on across the reload.
 func (tb *tab) waitPrefix(sel, prefix string) {
 	tb.t.Helper()
 	args, _ := json.Marshal([2]string{sel, prefix})
-	got := eval[string](tb, `new Promise(resolve => {
-		const [sel, want] = `+string(args)+`, start = Date.now();
+	expression := `new Promise(resolve => {
+		const [sel, want] = ` + string(args) + `, start = Date.now();
 		(function poll() {
 			const el = document.querySelector(sel), text = el ? el.textContent : "";
 			if (text.startsWith(want) || text.startsWith("Nothing was loaded") || Date.now() - start > 55000) resolve(text); else setTimeout(poll, 50);
 		})();
-	})`)
-	if !strings.HasPrefix(got, prefix) {
-		tb.t.Fatalf("%s: %q; want it to start %q", sel, got, prefix)
+	})`
+	deadline := time.Now().Add(time.Minute)
+	for {
+		ctx, cancel := context.WithTimeout(tb.ctx, time.Minute)
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](expression, chromedp.EvalAwaitPromise))
+		cancel()
+		switch {
+		case err != nil && time.Now().Before(deadline):
+			// The page reloaded under the wait: wait on the next one.
+			time.Sleep(200 * time.Millisecond)
+			continue
+		case err != nil:
+			tb.t.Fatal(err)
+		case !strings.HasPrefix(got, prefix):
+			tb.t.Fatalf("%s: %q; want it to start %q", sel, got, prefix)
+		}
+		return
 	}
 }
 

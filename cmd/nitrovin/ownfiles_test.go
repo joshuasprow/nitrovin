@@ -51,7 +51,7 @@ func TestOwnFiles(t *testing.T) {
 	off.do(chromedp.Navigate(srv.URL + "/#files"))
 	off.wait("#files")
 	section := off.html("#files")
-	for _, want := range []string{"Your own files", "never uploads it", "Only an inventory&#8217;s VINs go to the server, to be decoded.", "need JavaScript"} {
+	for _, want := range []string{"Your own files", "never uploads it", "Only an inventory’s VINs go to the server, to be decoded.", "need JavaScript"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("without JavaScript, the section lacks %q:\n%s", want, section)
 		}

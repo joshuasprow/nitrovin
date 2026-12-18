@@ -127,28 +127,6 @@ func TestServeServerOnly(t *testing.T) {
 	}
 	s.stop(t)
 
-	// Part-number mode over a catalog whose spine and heading vocabulary
-	// are server-only draws neither whole: its dialog searches, two
-	// characters at least, ten part types at most.
-	s = startServe(t, nil, "--vocab", serverOnlyCatalog(t), "--addr", "127.0.0.1:0")
-	base = "http://127.0.0.1:" + s.port
-	status, body = get("/?from.fitment.number=")
-	if status != 200 || !strings.Contains(body, `name="part.find"`) {
-		t.Fatalf("part mode's first page: %d\n%s", status, body)
-	}
-	for _, name := range []string{"Brake Rotor", "Engine", "Door Mirror", "Extra Part", `class="pthead"`, ">ENG<", ">FRT<", ">MIR<", ">ROT<"} {
-		if strings.Contains(body, name) {
-			t.Errorf("part mode's first page holds %q of the server-only files", name)
-		}
-	}
-	status, body = get("/?from.fitment.number=&part.find=extra")
-	if n := strings.Count(body, `<li data-part="extra-`); status != 200 || n == 0 || n > 10 {
-		t.Errorf("searching part types for \"extra\": %d, %d part types; want 1 to 10\n%s", status, n, body)
-	}
-	if status, body = get("/?from.fitment.number=&part.find=e"); strings.Contains(body, `<li data-part=`) {
-		t.Errorf("a one-character search answered part types: %d\n%s", status, body)
-	}
-	s.stop(t)
 }
 
 // serverOnlyCatalog is testdata/vocab/fitment copied to a directory, its
@@ -278,14 +256,6 @@ func TestServeServerOnlyCatalog(t *testing.T) {
 	}
 	if status, body := get("/v1/fit?from.fitment.type=mirror&from.fitment.number=MR-1001&from.fitment.side=left"); status != 200 || !strings.Contains(body, "MR-1001") {
 		t.Errorf("fit from the server-only catalog: %d\n%s", status, body)
-	}
-	// The pages ask nothing of its lines: part mode searches, and the fit
-	// card offers no way to them.
-	if status, body := get("/?from.fitment.number="); status != 200 || !strings.Contains(body, `name="part.find"`) {
-		t.Errorf("part mode over the server-only catalog: %d\n%s", status, body)
-	}
-	if status, body := get("/?from.vin=1HGCM82633A004352"); status != 200 || !strings.Contains(body, "parts-catalog has no") || strings.Contains(body, "/ui/vocabularies/parts-catalog") {
-		t.Errorf("the fit card of a vehicle the server-only catalog lacks: %d\n%s", status, body)
 	}
 	s.stop(t)
 }

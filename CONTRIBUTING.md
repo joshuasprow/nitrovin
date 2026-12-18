@@ -98,9 +98,8 @@ CI runs what a change can affect. Every test workflow cancels its run on a
 branch when a newer push supersedes it (`release.yml` and the refresh never
 cancel), and none runs for Markdown, `GLOSSARY.md`, `NOTICE` or `docs/`
 alone, except the API documents the contract tests read, the deviation
-witnesses the oracle reads, `docs/vocabularies.md`, whose image recipe
-`release.yml` builds, and `README.md`, whose install, MCP and verify
-text `TestFormREADME` holds to the page's.
+witnesses the oracle reads, and `docs/vocabularies.md`, whose image
+recipe `release.yml` builds.
 
 Every pull request runs `gate.yml`, and its `gate` job is the one check
 `main` requires. `gate.yml` reads the files the branch changes and, for each
@@ -118,7 +117,7 @@ same way, with its paths in `FILTERS` and a `gate` need, never with a
   `pkg/contract`, `pkg/nitrovin`, `pkg/decoder`, `pkg/vocab`, `pkg/fitment`,
   `pkg/ui`, `cmd/nitrovin`, `cmd/nitrovin-epa`, `cmd/nitrovin-sw`,
   `scripts/sw.sh`, `testdata/vocab/`, `docs/api`'s two schemas,
-  `openapi.yaml` and `mcp-tools.json`, `README.md`, `go.mod`, `go.sum`,
+  `openapi.yaml` and `mcp-tools.json`, `go.mod`, `go.sum`,
   `mise.toml`, `mise.lock`, `.github/actions/mise/` and the workflow
   itself. The tests that run the vocabulary fixture, the demo set or the
   EPA sample against the embedded month must pass, not skip, and so must

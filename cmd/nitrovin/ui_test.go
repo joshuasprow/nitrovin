@@ -43,27 +43,19 @@ func TestUI(t *testing.T) {
 	for _, c := range []struct {
 		a       *api
 		target  string
-		htmx    bool
 		status  int
 		want    string
 		cache   string
 		content string
 	}{
-		{good, "/ui/nothing", false, 404, "<!doctype html>", "", "text/html; charset=utf-8"},
-		{good, "/ui/nothing", true, 404, "<p><strong>Not Found.</strong> There is no page at /ui/nothing.</p>", "", "text/html; charset=utf-8"},
-		{good, "/ui/r/v0.1.8/2026_10/blake3:00ff/htmx.min.js", false, 200, "var htmx=function()", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
-		{good, "/ui/r/v0.1.7/2026_09/blake3:00ff/htmx.min.js", false, 404, "<!doctype html>", "", "text/html; charset=utf-8"},
-		{bad, "/ui/nothing", false, 500, "<h1>Internal Server Error</h1>", "", "text/html; charset=utf-8"},
+		{good, "/ui/nothing", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
+		{good, "/ui/r/v0.1.8/2026_10/blake3:00ff/landing.js", 200, "use strict", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{good, "/ui/r/v0.1.7/2026_09/blake3:00ff/landing.js", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
+		{bad, "/ui/nothing", 500, "<h1>Internal Server Error</h1>", "", "text/html; charset=utf-8"},
 	} {
 		name := c.target
-		if c.htmx {
-			name += " (htmx)"
-		}
 		r := httptest.NewRequest("GET", c.target, nil)
 		r.Header.Set("Origin", "https://example.com")
-		if c.htmx {
-			r.Header.Set("HX-Request", "true")
-		}
 		w := httptest.NewRecorder()
 		c.a.ServeHTTP(w, r)
 		h := w.Result().Header

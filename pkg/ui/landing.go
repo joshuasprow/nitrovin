@@ -640,7 +640,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	// first ready for every partner.
 	rows, row := s.rows, s.row
 	at := -1
-	if row == nil && want < 0 && !hasFields(q) {
+	if row == nil && want < 0 {
 		if at = pickHero(rows, -1); at >= 0 {
 			row = &rows[at]
 		}
