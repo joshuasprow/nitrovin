@@ -21,12 +21,12 @@ Three audiences, in this order (ADR 0030).
   the request behind each answer. For them every view is a live
   demonstration of the contract, with its `/v1` call, its MCP call and its
   deep link one press away. Developers evaluating nitrovin are integrators.
-- **Counter staff,** through the tools beside the landing. Yard staff, and
-  a catalog's author or receiver (ADR 0023), with one vehicle or one part
-  in front of them. The VIN plate and part-number mode give the decode,
-  the vehicle's names in every vocabulary, the part types that fit, and
-  what is in stock. They value density and speed over looks
-  ([docs/research/vin-page.md](docs/research/vin-page.md)).
+- **Counter staff,** through the yard's lane. Yard staff, and a
+  catalog's author or receiver (ADR 0023), with one vehicle or one part in
+  front of them: typed into the first lane, a VIN or a part reads in every
+  partner's words. The decode, the part types that fit and what is in
+  stock are `/v1`'s and the command line's. They value density and speed
+  over looks.
 
 ## Product Purpose
 
@@ -41,8 +41,8 @@ Each partner's profile says what that partner speaks and requires, and
 acceptance judges every row against it. The page shows one part read lane
 by lane, each partner writing it in its own words, then how many parts are
 ready to send to each partner, and what would make more of them ready,
-each fix with its parts (ADR 0031). The decoder and the plates are how a
-part is read.
+each fix with its parts (ADR 0031). The decoder is how a part's vehicle
+is read.
 
 Its goals are compatibility, answering exactly as vPIC does, and
 interoperability, working with other systems through vPIC's ids, its output
@@ -83,19 +83,18 @@ Success is:
 - A deployer runs `nitrovin serve` with its own vocabularies, catalog, stock
   sources and partner profiles, on its own instance, to the viewers it
   invites.
-- The browser surface opens at `GET /` (`pkg/ui`). On a server with an
-  inventory, the Demo Yard or a stock source, and a partner's profile,
-  it is the landing: one part read lane by lane, each partner's ready
-  count, and on the Demo Yard its vehicles (ADR 0031). The VIN plate is at
-  `/?from.vin=` and part-number mode at `/?from.fitment.number=`, drawn as
-  ADR 0027 has them; with no inventory on the server or in the browser,
-  `/` is the plate.
-- The inventory input is on `/ui/inventory` and in the Vocabularies dialog:
-  a visitor's own CSV, kept in the browser, the seed's Demo Yard and a
-  deployer's stock sources, each scored there in a plain table a partner,
-  and each one press from the landing.
-- A visitor loads their own inventory and vocabulary files, EPA's
-  vocabulary, or the seed data, each in one press.
+- The browser surface is one page, `GET /` (`pkg/ui`): the landing. On an
+  inventory, the Demo Yard, a stock source or a visitor's file, and a
+  partner's profile, it reads one part lane by lane, each partner's ready
+  count, and the inventory's vehicles (ADR 0031); with none, it says how
+  to add one. The VIN plate, part-number mode, the inventory page and the
+  Vocabularies dialog are gone (#456); their links move to the landing.
+- The inventory input is the landing's **Your own files**: a visitor's
+  own CSV, kept in the browser, its columns mapped first. The seed's Demo
+  Yard and a deployer's stock sources are the server's, one press away; a
+  stock source is scored only when asked.
+- A visitor loads their own inventory and vocabulary files, or EPA's
+  vocabulary, each in one press.
 - Every view's state is in the URL, so a deep link reopens it.
 
 ## Capabilities and Constraints
@@ -177,8 +176,7 @@ Success is:
    never uploaded.
 5. **Readiness first.** The page leads with what each partner can take
    today, in parts and dollars, and what would make more of it ready, never
-   with what is lost. The plates stay dense and fast for the person at the
-   counter, one press from the landing.
+   with what is lost.
 6. **Every view shows its request.** Its `/v1` call, its MCP call and its
    deep link are one press away.
 

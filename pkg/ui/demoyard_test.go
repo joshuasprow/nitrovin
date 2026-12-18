@@ -24,8 +24,8 @@ import (
 //
 //	go test ./pkg/ui -run 'TestDemoYard$' -update-demo-yard
 //
-// They live in demo/seed (seedDir), not embedded, so Load demo does not
-// offer them.
+// They live in demo/seed (seedDir), apart from the demo set; seed.go
+// embeds them in the server's build alone.
 //
 // Every id in them is invented and starts DEMO- (TestDemoSynthetic). The
 // vehicles are vPIC's own, which is public: each VIN is a stem of a vPIC
@@ -969,8 +969,9 @@ func TestDemoYard(t *testing.T) {
 	}
 }
 
-// TestDemoSeedNotOffered: Load demo offers the demo set alone; no file it
-// loads is one of the seed's, which stays out of the demo's pages.
+// TestDemoSeedNotOffered: the demo set and the seed share no file name,
+// so `serve --vocab pkg/ui/demo --vocab pkg/ui/demo/seed` loads them side
+// by side, as `serve --seed` does.
 func TestDemoSeedNotOffered(t *testing.T) {
 	des, err := os.ReadDir(seedDir)
 	if err != nil {
@@ -982,7 +983,7 @@ func TestDemoSeedNotOffered(t *testing.T) {
 	for _, f := range theDemo().files {
 		for _, de := range des {
 			if f.FileName == de.Name() || f.Name == strings.TrimSuffix(de.Name(), filepath.Ext(de.Name())) {
-				t.Errorf("Load demo loads %s (%s), a seed file", f.Name, f.FileName)
+				t.Errorf("the demo set holds %s (%s), a seed file's name", f.Name, f.FileName)
 			}
 		}
 	}

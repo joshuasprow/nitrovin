@@ -29,7 +29,7 @@ func (uiService) Info() contract.Info {
 
 // TestUI: serve hands /ui and everything under it to pkg/ui, which answers
 // HTML with its CSP, never a problem and never CORS: an unknown path is the
-// error page (a fragment for htmx), a fault the 500 page, and the
+// error page, a fault the 500 page, and the
 // release's assets are immutable.
 func TestUI(t *testing.T) {
 	newUI := func(d decodeService) *api {

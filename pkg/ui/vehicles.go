@@ -72,7 +72,7 @@ func (h *Handler) theYard() (*yardData, error) {
 	return h.yard()
 }
 
-// readYard reads the Demo Yard as /ui/inventory?demo= reads it: its
+// readYard reads the Demo Yard as the landing scores it: its
 // vehicles in the seed's vehicle vocabulary's fields. Its groups are by
 // most rows, then by VIN, the rows without a VIN last; each VIN is
 // decoded on the server's data month, which is fixed while it runs.

@@ -167,3 +167,38 @@ vehicle into one part's lanes. [docs/design/page.md](../design/page.md) describe
 
 What a visit costs is unchanged: a stock source still opens on no row. Opening a stock source's
 rows moved to [#456](https://github.com/joshuasprow/nitrovin/issues/456).
+
+## Amendment (2026-12-18): the landing is the one page
+
+[#456](https://github.com/joshuasprow/nitrovin/issues/456) removes the pages beside the landing
+and folds what they did that the landing needs into it. ADR 0027 is superseded in full, and the
+sections above that keep the plate's pages ("It supersedes ADR 0027 for `/`": the query rule and
+the worker rule for a server with no inventory) no longer hold.
+
+- **Gone:** the VIN plate and part-number mode (`/?from.vin=`, `/?from.fitment.number=`), the
+  inventory page (`/ui/inventory`), the Vocabularies dialog with its files panel, and the
+  vocabulary entry pages (`/ui/vocabularies/<name>`). htmx goes with them: the landing is plain
+  forms and two scripts, `landing.js` and `files.js`.
+- **Folded in:** **Your own files**, a section of the landing, loads a visitor's files into the
+  browser (the worker, EPA's vocabulary, a catalog compiled there, drift, refused removes); an
+  inventory file opens the landing on it, its column map first. A stock source opens on its
+  lanes, and **Score it** scores it whole in one pass, saying how long that took; its parts open
+  in the lanes by their fields (`f.`), never by a row, since a live source has no stable row
+  number. Its vehicles are cards, as the Demo Yard's are.
+- **Old URLs keep working.** Public links to the old pages exist. A link whose content the
+  landing holds moves there for good (`301`): a VIN (`/?from.vin=`, `/?vin=`, `/ui/decode`,
+  `/ui/translate`) to `/?f.vin=<VIN>#part`, its VIN in the yard's lane; any other query the
+  landing does not read and `/vocab` to `/`; an inventory page to the landing on the same
+  inventory; the Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to `/#files`. A page with
+  no counterpart, a vocabulary's entry list or an old form, answers `410 Gone` linking `/`: a
+  `404` would read as a typo, and a `410` says the page existed. `GET
+  /v1/vocabularies/<name>/entries` lists a server's file.
+- **A server with no inventory** opens `/` on how to add one: the seed, a stock source and
+  profiles, or Your own files.
+- **Removed, not replaced:** Load demo and Refresh demo (the seed is built in, and a deployer's
+  own files load in Your own files); the compiled catalog's download; a file read in the browser
+  offered as an inventory under another name; the page's error texts for a VIN.
+- `/v1`, the CLI and MCP do not change.
+- **Considered:** keeping the vocabulary entry pages beside the landing (the API lists a server's
+  file, and a browser's file is the visitor's own, which they hold already); a `404` for every
+  old URL (it breaks public links with no word of where the content went).

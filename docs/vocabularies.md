@@ -68,8 +68,7 @@ version, with `"server_only": true`, so you can check what is kept back.
 published anyway, and takes no such field. A catalog is never published
 either, but `list` pages its fitment lines, so a catalog's header may say
 `"server_only": true` too (#443): it answers fit, stocked and acceptance
-as before, and `list` refuses it, as does its entries page at
-`/ui/vocabularies/<name>`. A catalog is server-only without the mark
+as before, and `list` refuses it. A catalog is server-only without the mark
 when its spine, vehicle vocabulary or `filed_under` vocabulary is, or
 when its vehicles name an extension (`ext:<set>/<id>`) of a server-only
 extension set, since its lines carry their ids, codes and names;
@@ -1348,90 +1347,60 @@ file again when it is asked for, and refuses with a 500 a file that
 changed on disk since it was loaded: restart `serve` to publish the new
 one.
 
-**In a browser**: `serve`'s page at `/?from.vin=` (and `/` on a server
-with no inventory to open on; ADR 0031) decodes a VIN, as a diagram of
-its six groups, and shows the vehicle's names in every vocabulary loaded
-on vPIC's spine, with JavaScript or without. Its form is a plate that
-takes a VIN (or, in its second mode, a part type and a part number), so
-a VIN's page is `/?from.vin=…` and names no vocabulary: there are no
-targets to pick, and what is loaded is what is shown. The page reads no
-model year and no clock: either in its URL is ignored, and the
-translation is the VIN's as of now.
-A refusal is said below the plate. Older links
-(`/?vin=…`, `/ui/decode`, `/ui/translate`, `/vocab`,
-`/ui/vocabularies`) redirect to it (`301`) with the VIN they named and
-nothing else. Below the plate the answer
-is a card for each group and, under them, "Also known as": a tag for
-each vocabulary, in one row that scrolls sideways, one with a name before
-one without. A tag reads the vocabulary, then the make, the rest of the
-entry and the years its mapping holds for. A vocabulary with several
-names shows every one, with their count. A dashed underline is a doubt:
-a mapping matched by rule, or
-a qualifier or the model year that was not checked; each part's title
-says which, and a small button on the name opens how it was reached.
-A vocabulary with no name for the vehicle
-keeps a tag that says so. The Developers button at the page's foot
-shows the answer's JSON, the decode's and the translation's. Back and
-forward ask the server for each page again,
-never a copy the browser kept. The header's Vocabularies button
-opens a dialog that
-lists what is loaded, each file marked by where it is kept, with its
-drift counted by kind as `/v1/info` counts it (the first examples behind
-a disclosure), each linked to its entries (`/ui/vocabularies/{name}`, a
-page that carries the same dialog).
-With JavaScript the dialog also loads your own files,
-picked from disk or dropped anywhere on the page, into the browser: a
-Service Worker (`/sw.js`), started when the dialog first opens or a file
-is dropped, and at page load when one is already registered, keeps
-each file's text and parsed index in
-IndexedDB and runs the same pages, built from the same Go to WebAssembly,
-over them and the server's files, which it links from the URLs above.
-The dialog then lists one catalog: vPIC, the server's files and yours, each
-marked as built in, on this server or in this browser, yours with their
-file name, size and when they were stored, and how much the site keeps in
-the browser. Files loaded together load as one batch, which must link
-(with the server's files and those already stored), and a file named like
-a stored one replaces it; a file named like one of the server's is
-refused, and so is a file with a fault, naming the file and line. Removing
-a file others link to is refused, naming them, with an offer to remove
-them all. A stored file that this release can no longer read, or that no
-longer links, is listed with its fault and can be removed. Once the
-browser holds a file, the worker answers the page, over the server's
-files and yours, and the entry lists of your files, and leaves
-every other request to the server (for a VIN, the
-decode is `/v1/decode`'s). The page's link names no file, so it opens in
-every browser and with JavaScript off: it shows the server's
-vocabularies everywhere, and yours beside them only in the browser that
-holds them. A link to the entries of your file, opened in another
-browser, says where it lives. Answers carry the `decoder_version` and `data_month`
-of the decode they used. When the server moves to a new release, the
-worker steps aside: every page comes from the server, your files are
-paused, and Vocabularies says so. Once the new release's worker is ready,
-**Update now** lights up in the header, beside the brand; it hands the
-page to that worker and reloads, and your files stay. Without the click,
-the new worker takes over once every tab of the site is closed. A tab
-left open hears of a new release without a worker too, from the server's
-next answer or when the tab is shown again, and its Update now reloads
-it. A deploy's old container may answer once after the new one: the
-files pause, the worker asks the server again within seconds, and they
-come back by themselves. Every page's foot names the release that
-drew it. A page loaded with
-a hard reload is not the worker's, and says your files are paused for
-that load. Release builds also offer [EPA's vocabulary](#epas-vocabulary)
-of their data month as a one-click load: `serve` publishes it, byte for
-byte as nitrovin-data's release has it, at
-`/ui/r/<release>/vocab/<blake3>/epa-vehicles.jsonl`, and the browser keeps
-it like a file of yours. Every build with the worker offers [the demo
-set](#the-demo-set) the same way, publishing each of its files there. A catalog picked on its own is compiled in the
-browser instead, while the server has none, and the dialog offers the
-compiled file as a download
-([ADR 0023](adr/0023-fitment-in-the-browser.md)). Stock files load in the
-dialog too: a shelf beside that catalog, which the browser must hold, and
-a yard, whose VINs (of the rows with no `decoded`) the worker sends to the
+**In a browser**: `serve`'s page, `/`, reads an inventory one part at a
+time, lane by lane, in each partner's language (ADR 0031). A VIN's names
+in every vocabulary loaded are `/v1/translate`'s; the page reads the
+vocabularies through a part's lanes. Older links to the VIN decoder
+(`/?from.vin=…`, `/?vin=…`, `/ui/decode`, `/ui/translate`) move to `/`
+(`301`) with the VIN in the yard's lane, `/vocab` to `/`, and the
+Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the page's
+**Your own files** (`/#files`); a vocabulary's entry list
+(`/ui/vocabularies/<name>`) is gone (`410`): `GET
+/v1/vocabularies/<name>/entries` lists a server's file.
+
+**Your own files**, with JavaScript, loads files picked from disk or
+dropped on the section into the browser: a Service Worker (`/sw.js`),
+started when you press **Load your own files** or drop a file, and at
+page load when one is already registered, keeps each file's text and
+parsed index in IndexedDB and runs the same page, built from the same Go
+to WebAssembly, over them and the server's files, which it links from
+the URLs above. The section lists the files the browser holds, with
+their file name, size and when they were stored, their drift counted by
+kind as `/v1/info` counts it, and how much the site keeps in the
+browser. Files loaded together load as one batch, which must link (with
+the server's files and those already stored), and a file named like a
+stored one replaces it; a file named like one of the server's is refused,
+and so is a file with a fault, naming the file and line. Removing a file
+others link to is refused, naming them, with an offer to remove them all.
+A stored file that this release can no longer read, or that no longer
+links, is listed with its fault and can be removed. Once the browser
+holds a file, the worker answers `/` over the server's files and yours,
+and leaves every other request to the server (for a VIN, the decode is
+`/v1/decode`'s). When the server moves to a new release, the worker steps
+aside: every page comes from the server, your files are paused, and the
+section says so. Once the new release's worker is ready, **Update now**
+lights up in the header, beside the brand; it hands the page to that
+worker and reloads, and your files stay. Without the click, the new
+worker takes over once every tab of the site is closed. A tab left open
+hears of a new release without a worker too, when the tab is shown again,
+and its Update now reloads it. A deploy's old container may answer once
+after the new one: the files pause, the worker asks the server again
+within seconds, and they come back by themselves. The page's foot names
+the release that drew it. A page loaded with a hard reload is not the
+worker's, and says your files are paused for that load. Release builds
+also offer [EPA's vocabulary](#epas-vocabulary) of their data month as a
+one-click load: `serve` publishes it, byte for byte as nitrovin-data's
+release has it, at `/ui/r/<release>/vocab/<blake3>/epa-vehicles.jsonl`,
+and the browser keeps it like a file of yours. A catalog picked on its
+own is compiled in the browser instead, while the server has none
+([ADR 0023](adr/0023-fitment-in-the-browser.md)). Stock files load there
+too: a shelf beside that catalog, which the browser must hold, and a
+yard, whose VINs (of the rows with no `decoded`) the worker sends to the
 server's `POST /v1/decode` once as it loads, keeping the decodes with the
-file. A row's fields never leave
-the browser, and the dialog repeats that a stock file supplies no personal
-data. A connector's file is refused: connectors run on a server.
+file. A row's fields never leave the browser. A connector's file is
+refused: connectors run on a server. An inventory export, CSV or JSON
+Lines, opens the page on it, its columns mapped first ([The
+seed](#the-seed)).
 
 **stdio**: a line with `"op": "translate"` or `"op": "list"` carries that
 request, and its reply is keyed `translation` or `list`:
@@ -1581,27 +1550,11 @@ value in it is made up, and says so.
 | `demo-vehicles` | `vocabulary` (vehicle) | the catalog's vehicles, mapped onto vPIC: `F150` is vPIC's `F-150`, `Silverado 1500` its `Silverado` of Series 1500, the Ram 1500 a Dodge to 2012 and a Ram from 2013 |
 | `demo-classics` | `extension-set` | a Studebaker Champion and a Volkswagen Type 2, which vPIC lacks |
 | `demo-catalog` | `catalog` | 46 fitments, release `DEMO-2`: qualified applications, sides, a redirect and a retired number |
-| `demo-shelf` | `stock` (shelf) | numbered parts, one under a retired number and one with none, of release `DEMO-1`; its header declares `stock_number` and `condition`, the page's columns for a shelf row |
-| `demo-yard-stock` | `stock` (yard) | whole vehicles, twenty by VIN and two by the catalog's vehicle; five Camrys and four 2017 RAV4s, so the page's "In stock" has an order; its header declares `stock_number` and `row` and leaves `color` out, so the page prints two columns and folds the colour under its row |
+| `demo-shelf` | `stock` (shelf) | numbered parts, one under a retired number and one with none, of release `DEMO-1`; its header declares `stock_number` and `condition`, the fields `stocked` answers |
+| `demo-yard-stock` | `stock` (yard) | whole vehicles, twenty by VIN and two by the catalog's vehicle; five Camrys and four 2017 RAV4s, so `stocked` has an order; its header declares `stock_number` and `row` and leaves `color` out |
 | `vpic/demo-vpic-catalog` | `catalog` (`"vehicles": "vpic"`) | the same vehicles and part types as vPIC's own, with no vehicle vocabulary: 46 fitments, release `DEMO-V1`, numbers `DEMO-V…`; applications to vPIC models (the F-150 is model 1801), to a make (every Toyota) and to `demo-classics`' extensions; qualified applications, sides, a redirect and a retired number. A server's alone, in place of `demo-catalog` (below) |
 
-**In a browser**, the Vocabularies dialog of any `serve` with the browser
-translator (release builds, and nitrovin.app) offers it as one **Load
-demo**: the vocabularies load as one batch, the catalog compiles in the
-browser as a catalog you pick does, and the shelf and the yard load
-beside it, the yard's VINs alone going to the server to be decoded. It
-loads in well under a second. One catalog per nitrovin holds: while the
-server or the browser holds another catalog, the dialog says so instead.
-**Remove demo** removes every file of it; after a new release whose
-demo differs, the dialog offers **Refresh demo**. Beside a server that
-loaded [the seed](#the-seed) (`serve --seed`), which holds the demo's
-spine, vocabularies and extension set with the demo's own bytes, Load
-demo loads the rest, the catalog, the shelf and the yard, and Remove demo
-removes those; a browser that loaded the whole demo before its server had
-the seed is offered Refresh demo, which removes its copies of the server's
-files. A server file named like a demo file but with other bytes refuses
-the offer, in words. **On a server**, it
-loads like any directory, for `/v1/fit`, stdio and MCP over the same data:
+**On a server**, it loads like any directory, for `/v1/fit`, stdio and MCP over the same data:
 
 ```sh
 nitrovin --vocab pkg/ui/demo serve       # then ask localhost:8080/v1/fit
@@ -1621,16 +1574,14 @@ nitrovin --vocab pkg/ui/demo/vpic --vocab pkg/ui/demo/demo-part-types.jsonl \
   --vocab pkg/ui/demo/demo-classics.jsonl --vocab pkg/ui/demo/demo-part-codes.jsonl serve
 ```
 
-Its pages name each vehicle in vPIC's words: the fit card's `F-150 /
-Ford` for `/?from.vin=1FTEW1EG7FFA12345`; the catalog's lines, filtered
-by one of make, model and ext
-(`/ui/vocabularies/demo-vpic-catalog?where.model=1801`); and part-number
-mode's vehicles, `vPIC model 1801 (F-150)` for
-`/?from.fitment.type=alternator&from.fitment.number=DEMO-V1001`. The
-shelf and the yard name `demo-catalog`'s numbers and vehicles, so it loads
-without them. Load demo never offers it: `pkg/ui` embeds only the files
-directly in `pkg/ui/demo/`, so no server publishes it
-(`TestDemoVPICNotOffered`).
+Its answers name each vehicle in vPIC's words: `/v1/fit` for
+`from.fitment.type=alternator&from.fitment.number=DEMO-V1001` names
+`vPIC model 1801 (F-150)`, and `list` filters its lines by one of make,
+model and ext
+(`/v1/vocabularies/demo-vpic-catalog/entries?where.model=1801`). The
+shelf and the yard name `demo-catalog`'s numbers and vehicles, so it
+loads without them. `pkg/ui` embeds only the files directly in
+`pkg/ui/demo/`, so no server publishes it.
 
 `nitrovin vocab check pkg/ui/demo` finds nothing in it on the pinned month,
 nor does `vocab check` on the vPIC catalog beside the files it names, nor
@@ -1645,8 +1596,7 @@ is what the showcase scores: the **Demo Yard**, an invented yard's
 inventory export, and three invented trading partners, each a profile and
 the vocabularies it speaks. It lives in
 [`pkg/ui/demo/seed/`](../pkg/ui/demo/seed) and loads beside the demo set,
-on its spine; it is not in Load demo, so the demo's
-own pages stay as they are:
+on its spine:
 
 ```sh
 nitrovin --vocab pkg/ui/demo --vocab pkg/ui/demo/seed serve
@@ -1661,8 +1611,8 @@ vocabularies and extension set it stands on (`demo-part-types`,
 `demo-part-codes`, `demo-vehicles`, `demo-classics`), as if `--vocab`
 named them after the files `--vocab` or `NITROVIN_VOCAB` name. The demo's
 catalog and stock stay out: the Demo Yard scores without them, and a
-server with a catalog keeps a visitor's own catalog, and Load demo, out of
-the browser (one catalog per nitrovin). `/v1/info` lists each file with
+server with a catalog keeps a visitor's own catalog out of the browser
+(one catalog per nitrovin). `/v1/info` lists each file with
 the path `embedded:pkg/ui/demo/…`, and `/ui/r/` publishes it as any file
 of the server's. The released image's command turns it on (`serve --addr
 :8080 --seed`); `--seed=false` or `NITROVIN_SEED=false` leaves it off, and
@@ -1719,17 +1669,18 @@ the yard's own and map to none:
 **On the page**, a server that loaded the seed (`serve --seed`, or the
 files on `--vocab`) opens `/` on the Demo Yard (ADR 0031): one of its
 parts read lane by lane, each partner's ready count over all of it, and
-its vehicles. It also offers **Score the Demo
-Yard** in the Vocabularies dialog's Inventory section: it scores the
-2,000 rows on the server against every profile loaded, its columns
+its vehicles (`/?demo=demo-yard`), with JavaScript or without. It scores
+the 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
-`demo-yard-codes` and `demo-interchange-parts`, and its vehicles
-through `demo-yard-vehicles`
-(`/ui/inventory?demo=demo-yard`), with JavaScript or without. The page
-embeds the export; the profiles and vocabularies are the server's, so
-`/v1/acceptance` answers the same for the same rows. A visitor's own CSV
-scores in the browser beside it, its column map guessed from these same
-header spellings.
+`demo-yard-codes` and `demo-interchange-parts`, and its vehicles through
+`demo-yard-vehicles`. The page embeds the export; the profiles and
+vocabularies are the server's, so `/v1/acceptance` answers the same for
+the same rows. A visitor's own CSV, loaded in **Your own files**, scores
+in the browser instead, its column map guessed from these same header
+spellings and shown first, to correct. A server's stock source opens the
+page on its lanes and scores nothing on a visit, since it may be a live
+connector: **Score it** scores it whole, in one pass, and says how long
+that took.
 
 **Its built-in drops** are what a real export lacks, in fixed proportions:
 of the 2,000 rows, about 14% have no interchange (the seats among them),
@@ -1845,7 +1796,7 @@ From a fitment's key:
 ## Keeping a vocabulary private
 
 nitrovin reads vocabulary files from the paths you give it and sends them
-nowhere (a file loaded in the page's Vocabularies dialog stays in that browser: only a VIN to
+nowhere (a file loaded in the page's Your own files stays in that browser: only a VIN to
 decode goes to the server), and an answer names a file only by its `name` and `version`
 (`/v1/info` adds its hash and local path). nitrovin ships no third-party
 vocabulary but EPA's, and the hosted [nitrovin.app](https://nitrovin.app)
@@ -1859,20 +1810,15 @@ publishes it nor offers it to the browser.
 `serve` does publish every other file it loads, for the page's browser
 translation, unless its header says `"server_only": true`
 ([The six kinds](#the-six-kinds)). A server-only file is left out of
-the Service Worker's files and its files panel. A server file that needs
+the Service Worker's files and Your own files. A server file that needs
 one, a part vocabulary on a server-only spine or a profile speaking a
 server-only vocabulary or extension set, is withheld from the browser
 too; a file a visitor picks that needs one, and a catalog a visitor
 compiles on a server-only spine or vocabulary, is refused, naming the
-server-only file, since the browser would link it short. A catalog whose
-spine or heading vocabulary is server-only gets no part types dialog
-listing every type in part-number mode: the dialog is a search instead,
-at least 2 characters of a part type's name or code, answering at most
-10 types by name, with no headings, with or without JavaScript. While the server holds
-any server-only file, the VIN's page is the server's answer, not the
-browser's, so its "Also known as" and parts that fit still name what those
-files reach. A visitor's own files still load, and their entry lists
-still answer in the browser, but the page does not translate through
+server-only file, since the browser would link it short. While the
+server holds any server-only file, the page is the server's answer, not
+the browser's, so its lanes still name what those files reach. A
+visitor's own files still load, but the page does not translate through
 them on such a server. `nitrovin vocab check` says on stderr which
 files it checked are server-only, so a file left unmarked shows before a
 deploy.

@@ -503,7 +503,7 @@ _Avoid_: refresh (that is a new data month), hot reload, sync, snapshot (the fil
 read is a stock file)
 
 **Browser's stock**:
-The stock files a visitor's browser holds, loaded in the Vocabularies dialog and
+The stock files a visitor's browser holds, loaded in the page's Your own files and
 kept in IndexedDB with their index (ADR 0023): a shelf beside the browser's
 catalog, never the server's, and a yard, its VINs decoded once by the server as
 it loads and the decodes kept with the file. Its fields never leave the
@@ -545,9 +545,8 @@ _Avoid_: sample inventory, test yard
 **Demo set**:
 The invented catalog and the files around it that `pkg/ui/demo` holds, each
 named `demo-*` (a part spine, a part vocabulary, a vehicle vocabulary of popular
-vPIC models, an extension set, a shelf and a yard). The Vocabularies dialog
-loads it into a browser in one
-click ("Load demo"), and `serve --vocab pkg/ui/demo` serves it. It is not a
+vPIC models, an extension set, a shelf and a yard). `serve --vocab
+pkg/ui/demo` serves it, and the seed stands on its spine and vocabularies. It is not a
 fixture: no test but its own reads it.
 _Avoid_: sample data, fixture, example catalog
 

@@ -32,7 +32,7 @@
 //   reaches the server.
 // - It installs beside an older release's worker and waits until that
 //   one's pages close, or until the visitor asks for it (Update now:
-//   vocab.js posts {op: "skipWaiting"} to it, then reloads); once active it
+//   files.js posts {op: "skipWaiting"} to it, then reloads); once active it
 //   controls the pages that have none (clients.claim). It keeps its
 //   release's assets in a cache of its own.
 // - It answers only while the server runs its release. The server names

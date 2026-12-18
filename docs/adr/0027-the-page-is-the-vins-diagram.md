@@ -1,12 +1,15 @@
 ---
-status: accepted; superseded by ADR 0031 for `/` when the server or browser has an inventory; it holds for `/?from.vin=`
+status: superseded by ADR 0031
 ---
 
 # The page is the VIN's diagram, and takes a VIN alone
 
-> **Superseded for `/`.** ADR 0031 opens `/` on one part read lane by lane.
-> This ADR still draws the plate's pages: `/?from.vin=…` and part-number
-> mode.
+> **Superseded.** ADR 0031 opens `/` on one part read lane by lane, and its
+> 2026-12-18 amendment ([#456](https://github.com/joshuasprow/nitrovin/issues/456))
+> removes the plate's pages: `/?from.vin=…`, `/?vin=…`, `/ui/decode` and
+> `/ui/translate` move to `/` with the VIN in the yard's lane, and
+> part-number mode and the Vocabularies dialog are gone. The text below is
+> the decision as it was taken; none of it holds.
 
 `GET /`, nitrovin's one page for browsers, is the VIN decoder drawn as the
 VIN's diagram: a plate of 17 cells under six groups, a card for each group, and

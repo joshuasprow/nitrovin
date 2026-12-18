@@ -170,36 +170,18 @@ Type or paste a part into the first lane, and drag or move the lanes to
 change who reads whom. Every figure opens its `/v1` and MCP request
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
-The VIN decoder is at `/?from.vin=`, and is `/` itself when neither the
-server nor your browser holds an inventory: drawn as the VIN's diagram.
-Type a VIN on the plate, 17 cells under the six groups of a VIN (maker,
-vehicle, check digit, model year, plant, serial): each
-group's card fills as its characters are typed, a partial VIN included.
-A whole VIN gets the check digit's verdict, with its arithmetic behind a
-button, the decoder's error codes in NHTSA's words, and a suggested VIN
-as a link. Below the cards, "Also known as" shows the vehicle's names in
-every vocabulary loaded ([Vocabularies](#vocabularies)), a doubt drawn
-dashed. A refusal is said below the plate. The page is rendered on the
-server and every answer is a
-shareable URL (`/?from.vin=1HGCM82633A004352`; older `/?vin=`,
-`/ui/decode`, `/ui/translate`, `/vocab` and `/ui/vocabularies` links
-redirect to it, with their VIN and nothing else). The plate takes a VIN
-or, switched to its second mode, a part type and a part number, and the
-URL names what is on the plate and what is open under it: `model_year`,
-`shape`, `full` and `now` are the API's and the command line's, and the
-page ignores them. Three buttons open the rest: VINs, over the plate,
-offers examples, the VINs you decoded lately and Surprise me;
-Vocabularies, in the header, lists what is loaded; and Developers, at
-the page's foot, holds the page's URL,
-`curl` and `nitrovin decode` equivalents to copy, each the plain request
-for the VIN, the answer's JSON, a
-link to the same VIN on NHTSA's decoder, how to install,
-configure MCP and verify this version, and links to the API docs, its
-release and data month. Everything works without
-JavaScript; with it, the page answers as you type, the URL follows the
-plate, back and forward ask the server again, and copy buttons appear.
-The pages are not part of the API: they are
-not in the OpenAPI document and may change.
+A server with no inventory and no profile opens `/` on how to add one.
+**Your own files**, on the same page, loads your inventory export (CSV
+or JSON Lines) and your partners' profiles into your browser: the page
+then reads your inventory the same way, and nothing of a row but its VIN,
+to be decoded, reaches the server. A server's stock source opens on its
+lanes and is scored only when you press **Score it**, since it may be a
+live connector. Older links to the VIN decoder (`/?from.vin=…`,
+`/?vin=…`, `/ui/decode`, `/ui/translate`) move to `/` with the VIN in the
+yard's lane. Everything works without JavaScript, but your own files need
+it. The page is not part of the API: it is not in the OpenAPI document and
+may change. A VIN's decode and its names in every vocabulary loaded are
+`/v1/decode` and `/v1/translate`.
 
 `POST /v1/decode` takes up to 1,000 requests and returns an array of
 decodes in order; `POST /v1/translate` does the same for translate
@@ -525,11 +507,11 @@ nitrovin --vocab testdata/vocab translate --to fleet 1C6RR7LT5FS123456 # a VIN t
 nitrovin --vocab testdata/vocab serve                                 # /v1/translate, /v1/vocabularies
 ```
 
-`serve`'s page shows a VIN's names in every vocabulary loaded on vPIC's
-spine, the server's own files with or without JavaScript. Its Vocabularies
-button opens a dialog that lists what is loaded, each file marked by where
-it is kept and with its drift; with JavaScript, the dialog loads your own files, picked or dropped on the
-page, into your browser, where they stay: a Service Worker keeps them in
+`serve`'s page reads an inventory's parts through every vocabulary
+loaded, the server's own files with or without JavaScript. With
+JavaScript, its **Your own files** loads your own files, picked or
+dropped on the page, into your browser, where they stay, each listed with
+its drift: a Service Worker keeps them in
 IndexedDB and
 translates with the same Go, built to WebAssembly, linking them with the
 server's files, which `serve` publishes with the data month's spine bundle
@@ -541,25 +523,21 @@ without them, and says so.
 The **demo set** in [`pkg/ui/demo`](pkg/ui/demo) is a small, invented
 catalog of popular vPIC models with its part and vehicle vocabularies, an
 extension set, a shelf and a yard, every number and stock row made up.
-With the worker, the dialog offers it as one **Load demo**, which
-compiles its catalog in your browser; `nitrovin --vocab pkg/ui/demo
-serve` serves the same files
+`nitrovin --vocab pkg/ui/demo serve` serves it
 ([The demo set](docs/vocabularies.md#the-demo-set)). The **seed** beside
 it, the invented Demo Yard and three invented trading partners' profiles
 and vocabularies, is built into the binary: `nitrovin serve --seed` loads
 it with no file of yours, as the Docker image does
 ([The seed](docs/vocabularies.md#the-seed)).
 
-The dialog's **Inventory** section scores an inventory against every
-partner's profile loaded, through acceptance (`/ui/inventory`). With the
-worker, it takes your own inventory CSV, picked or dropped on the page:
-the browser keeps it, guesses what each column holds from its header or
-its values, and lets you correct each guess, keeping your column map for
-that header; it scores the rows in the browser, so only their VINs reach
-the server, to be decoded. It offers the seed's **Demo Yard** on a server
-that loaded the seed (`nitrovin serve --seed`, as the Docker image does),
-and each stock source the server loaded; those
-score on the server, with JavaScript or without
+The page scores an inventory against every partner's profile loaded,
+through acceptance. **Your own files** takes your own inventory CSV,
+picked or dropped on the page: the browser keeps it, guesses what each
+column holds from its header or its values, and lets you correct each
+guess, keeping your column map for that header; it scores the rows in
+the browser, so only their VINs reach the server, to be decoded. The
+seed's **Demo Yard** and each stock source the server loaded score on
+the server, with JavaScript or without
 ([The seed](docs/vocabularies.md#the-seed)).
 
 Each data release also carries `epa-vehicles.jsonl`, a vocabulary of the

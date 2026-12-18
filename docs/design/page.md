@@ -1,22 +1,22 @@
 # The landing as built
 
-`GET /` with no question of the plate's is the **landing** (ADR 0031): one
-part of an inventory read **lane by lane**, then each partner's **ready
-count**, then, on the Demo Yard, a card per vehicle with a dot per part.
+`GET /` is the **landing** (ADR 0031), nitrovin's one page: one part of an
+inventory read **lane by lane**, then each partner's **ready count**, then
+a card per vehicle with a dot per part, then **Your own files**.
 This file describes it as built. The code is the source:
 [landing.html](../../pkg/ui/landing.html),
 [landing.css](../../pkg/ui/static/landing.css),
 [landing.js](../../pkg/ui/static/landing.js),
-[landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go) and
-[vehicles.go](../../pkg/ui/vehicles.go). [DESIGN.md](../../DESIGN.md) is
+[files.js](../../pkg/ui/static/files.js),
+[landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go),
+[vehicles.go](../../pkg/ui/vehicles.go), [inventory.go](../../pkg/ui/inventory.go)
+and [files.go](../../pkg/ui/files.go). [DESIGN.md](../../DESIGN.md) is
 this file's map.
 
-The plate's pages (`/?from.vin=…`, part-number mode at
-`/?from.fitment.number=`), the vocabulary entry lists, the inventory page
-and the files panel keep `ui.css` and the look ADR 0027 chose. This file
-does not describe that look; its earlier description is
+The plate's pages, the inventory page and the Vocabularies dialog are gone
+(#456); their links move here or answer `410` (`pkg/ui/gone.go`). Their
+look, ADR 0027's, is described in
 [docs/design/page.md at f5a38dd](https://github.com/joshuasprow/nitrovin/blob/f5a38dd/docs/design/page.md).
-The ground rules below bind those pages too.
 
 ## Ground rules
 
@@ -38,20 +38,20 @@ The ground rules below bind those pages too.
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
-  worker draws it, as it draws that file's inventory page, and a bare `/`
-  too once the browser holds an inventory file: it opens on that file.
-  The plate's pages are the worker's whenever the browser holds a file
-  (ADR 0027). A visitor's file is never uploaded, and nothing on its
-  landing offers a command that would send it or its name.
+  worker draws it, and a bare `/` too once the browser holds a file. A
+  visitor's file is never uploaded, and nothing on its landing offers a
+  command that would send it or its name.
 - **A visit costs the lanes.** The Demo Yard's acceptance, the whole
   yard's and each vehicle's, is scored once while the server runs; a part
   asked for by `row=` is read from it, and a `row` that is no number from
   0 is refused before anything is scored. A visitor's file is scored in
   the browser at each load. A stock source, which may be a live
-  connector, is never scored by the landing: its landing is the lanes
-  alone, and "Score every part of …" opens its inventory page, where it is
-  scored on request. A lane's field, a pick or a filter longer than 256
-  bytes is refused (400).
+  connector, is never scored on a visit: its landing is the lanes, and
+  **Score it** (`score=1`) scores it whole, in one pass, saying how long
+  that took and when (10,000 parts in about 0.15 s, 50,000 in about 0.75 s,
+  on a laptop). Its parts open in the lanes by their fields (`f.`), never
+  by a row. A lane's field, a pick or a filter longer than 256 bytes is
+  refused (400).
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   its `/v1` call, its MCP call and the figure's path in the answer (jq).
@@ -60,21 +60,31 @@ The ground rules below bind those pages too.
 
 One column, at most 80 rem wide, in this order:
 
-1. **The header**: the name, which links to `/`, and the tools: Decode a
-   VIN (`/?from.vin=`), Find a part by number, Inventories (`/ui/inventory`)
-   and API.
+1. **The header**: the name, which links to `/`, then Your own files
+   (`/#files`), API, and Update now once a new release's worker waits.
 2. **The intro**: the page's one sentence of what nitrovin does, then
    which inventory is shown and, when there is more than one, the others
    as links (the Demo Yard, each stock source, each file this browser
-   holds, Your own CSV).
+   holds, Your own CSV). On a visitor's file, **How nitrovin reads it**
+   (`#columns`) follows: its column map, each column's guess a select, and
+   Score with this map. A server with no inventory and a browser with none
+   show **No inventory to read yet**, the ways to add one, in place of
+   sections 3 to 5.
 3. **One part, read lane by lane** (`#part`): the lanes, then links to
    another part (one ready everywhere, one that needs a fix, one that
    needs its trim or engine).
-4. **Ready to send, partner by partner**: a card per partner; for a stock
-   source, a link to its counts on its inventory page instead.
-5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard only.
-6. **The foot**: Developers, which opens the whole inventory's request,
-   and the release and data month.
+4. **Ready to send, partner by partner** (`#ready`): a card per partner;
+   for a stock source not scored yet, Score it instead, and once scored the
+   cards and how long it took.
+5. **Vehicles in the yard** (`#vehicles`), on any scored inventory.
+6. **Your own files** (`#files`): what the browser holds and the inputs
+   to load more, drawn by `files.js` from `/ui/landing/files` once the
+   worker runs; before that, Load your own files and what it costs (the
+   module, about 12 MB, once). Without JavaScript it says the files need
+   it.
+7. **The foot**: Developers, which opens the whole inventory's request,
+   and the release and data month. The error page's foot is the same
+   release line.
 
 From 64 rem the lanes sit in a row, as many columns as lanes; from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
@@ -215,7 +225,8 @@ the legend's text carries them.
 
 ## Vehicles
 
-On the Demo Yard, a card per VIN, most parts first: the decoded year, make
+On a scored inventory (the Demo Yard, a visitor's file, a stock source
+once Score it was pressed), a card per VIN, most parts first: the decoded year, make
 and model, body and part count, the VIN, then a row per partner with a dot
 per part in the vehicle's row order (filled ready, a ring not ready yet, a
 dashed ring can't tell yet) and its count, a button that opens its
@@ -226,7 +237,8 @@ A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner, each
 cell the part's names there or what would make it ready; under 48 rem each
 part is a card. Each part's name links to its row in the lanes
-(`/?demo=demo-yard&row=<n>#part`), at least 44 px high. Then the fixes
+(`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to its fields
+(`f.`), at least 44 px high. Then the fixes
 that would make more of it ready, what a partner can't tell yet, and the
 page's request in full.
 
@@ -299,6 +311,29 @@ other font size is used.
 1.33, at 1280 px 1.55. Names and codes are in the data face
 (`ui-monospace` and its fallbacks), prose in `system-ui`.
 
+## Your own files
+
+The section (`#files`) is the landing's own; nothing opens over the page.
+Before the worker runs it holds one button, Load your own files, and what
+pressing it costs. Once the worker runs, `files.js` puts its panel in the
+section: the files the browser holds, each with its size, when it was
+stored, its drift and a Remove (a 44 px button); the CSV and JSON Lines
+inputs, each a 44 px target with its accepted types said; and EPA's
+vocabulary as a one-click load when the server offers it. A file dropped
+anywhere on the section loads like one picked. What happened is said in a
+polite live region (`#own-told`), and the worker's state, paused,
+outdated or an update waiting, in another (`#own-state`). A remove that
+would leave a file unlinked is refused on a page of its own, naming the
+files that link to it, with Remove them all.
+
+A visitor's inventory file opens the landing on it, its column map first
+(`#columns`): how the file was read, then the columns in a `details`, open
+until the map is kept: each column's header, its first values and a
+select of what it holds, with how that was guessed; the fields no column
+holds; the part and vehicle vocabularies its codes are read through; and
+Score with these columns, a POST form. The map is kept for that header,
+and Remove takes the file out of the browser.
+
 ## Focus order
 
 The page reads, draws and takes the Tab key in one order at every width:
@@ -314,7 +349,9 @@ The page reads, draws and takes the Tab key in one order at every width:
    its API call.
 6. The vehicles: Find a vehicle, the makes, each card's heading and its
    figures, the pages.
-7. Developers and the release.
+7. Your own files: Load your own files, then once the worker runs the
+   inputs, EPA's vocabulary, each file's Remove.
+8. Developers and the release.
 
 The grip is for the pointer and hidden from assistive technology; the move
 buttons are the keyboard's way, and the dragging movement's alternative
@@ -337,7 +374,9 @@ region.
   hidden.
 - Details and popovers open natively; every link is a full page.
 - The vehicles' make filter, search and pages are links and a GET form.
-- Only a visitor's own file needs a script: the browser holds it.
+- Score it is a GET form.
+- Only a visitor's own file needs a script: the browser holds it. Your
+  own files says so in a `noscript` note and offers no input.
 
 ## Motion
 

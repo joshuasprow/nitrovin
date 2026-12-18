@@ -167,16 +167,15 @@ Routes, bodies and status codes are in [`openapi.yaml`](openapi.yaml):
 `GET /v1/vocabularies/{name}/entries`, `GET /v1/info`,
 `GET /v1/openapi.json`, `GET /healthz`, and `POST /mcp`, the MCP server
 below over Streamable HTTP. `GET /` (`HEAD` too) and `/ui/…` are pages for
-browsers (HTML, a fragment for htmx, and the whole page for its history
-restore: back and forward ask again, htmx keeps no snapshot; ADR 0013):
-`/` the landing on a server with an inventory and a profile (one part
-read lane by lane, each partner's ready count; ADR 0031), else the VIN
-decoder, which is `/?from.vin=…` there too and which old links (`/?vin=…`, `/ui/decode`,
-`/ui/translate`, `/vocab`, `/ui/vocabularies`) redirect to (`301`); a
-vocabulary's entries (`/ui/vocabularies/{name}`), which carries the same
-Vocabularies dialog; the Service Worker's panel (`/ui/files`) and
-`/sw.js`; and their assets under `/ui/r/<release>/`. All are outside the
-contract, not in `openapi.yaml`, and may change.
+browsers (HTML; ADR 0013): `/` the landing (one part read lane by lane,
+each partner's ready count; ADR 0031), the sections its scripts redraw
+(`/ui/landing/…`), the Service Worker's `/sw.js`, and their assets under
+`/ui/r/<release>/`. Links to the pages before it move to `/` (`301`:
+`/?from.vin=…`, `/?vin=…`, `/ui/decode`, `/ui/translate` with the VIN in
+the yard's lane, `/vocab`, `/ui/inventory`, `/ui/vocabularies`,
+`/ui/files`), or are gone (`410`: `/ui/vocabularies/{name}` and the old
+pages' forms). All are outside the contract, not in `openapi.yaml`, and
+may change.
 
 **Translate, list and fit** ([Translation](#translation-translate),
 [Listing](#listing-list), [Fit](#fit-fit)) carry the same request objects:
