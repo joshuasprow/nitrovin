@@ -363,8 +363,10 @@ type partnerCard struct {
 	ID, Name, Kind string
 	Invented       bool
 	Placeholder    bool
-	// Show is the lanes with this partner's added, its "Show in lanes".
+	// Show is the lanes with this partner's added, its "Show in lanes",
+	// hidden while Shown, the partner having a lane.
 	Show             string
+	Shown            bool
 	Ready, Total     string
 	Held, Unknown    string
 	UnknownN         int
@@ -762,8 +764,10 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	slices.SortStableFunc(lv.Cards, func(a, b partnerCard) int {
 		return cmp.Compare(slices.Index(ids, a.Name), slices.Index(ids, b.Name))
 	})
+	shown := strings.Split(lanes.Order, ",")
 	for i := range lv.Cards {
 		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
+		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
 	}
 	// Each fix's example parts open in the lanes' order, as another part
 	// does; landing.js keeps them in step with a move.

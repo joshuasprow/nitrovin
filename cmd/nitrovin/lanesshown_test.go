@@ -128,6 +128,46 @@ func TestLandingLanesShown(t *testing.T) {
 		})
 		tb.until("the arrow keys scroll the lanes", sc+`.scrollLeft > 0 && `+sc+`.classList.contains("more-l")`)
 
+		// Tab from the region: each control focused in it is scrolled
+		// fully inside it, clear of the faded band at an edge with more
+		// beyond it (WCAG 2.4.11).
+		eval[bool](tb, `(`+sc+`.scrollLeft = 0, `+sc+`.focus(), true)`)
+		still := `new Promise(r => { let x = -1; const t = setInterval(() => { const s = document.querySelector("[data-scroll]").scrollLeft; if (s === x) { clearInterval(t); r(true); } x = s; }, 120); })`
+		eval[bool](tb, still)
+		clear := `(() => {
+			const s = document.querySelector("[data-scroll]"), a = document.activeElement;
+			if (!s.contains(a) || a === s) return "out";
+			const b = s.getBoundingClientRect(), r = a.getBoundingClientRect(), more = s.scrollWidth - s.clientWidth;
+			if (r.left < b.left - 1 || r.right > b.right + 1) return "outside the scroller";
+			if (s.scrollLeft > 1 && r.left < b.left + 63) return "under the left fade";
+			if (s.scrollLeft < more - 1 && r.right > b.right - 63) return "under the right fade";
+			return "";
+		})()`
+		tabbed := 0
+		for range 80 {
+			tb.call(func(ctx context.Context) error {
+				p := input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeRawKeyDown, Key: "Tab", Code: "Tab", WindowsVirtualKeyCode: 9}
+				if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, p); err != nil {
+					return err
+				}
+				p.Type = input.DispatchKeyEventTypeKeyUp
+				_, err := chromedp.Call(ctx, input.DispatchKeyEvent, p)
+				return err
+			})
+			eval[bool](tb, still)
+			got := eval[string](tb, clear)
+			if got == "out" {
+				break
+			}
+			tabbed++
+			if got != "" {
+				t.Fatalf("Tab %d: %s is %s: %s", tabbed, eval[string](tb, `document.activeElement.id`), got, eval[string](tb, `JSON.stringify([document.querySelector("[data-scroll]").scrollLeft, document.querySelector("[data-scroll]").getBoundingClientRect().left, document.activeElement.getBoundingClientRect().left])`))
+			}
+		}
+		if tabbed < 10 || eval[float64](tb, sc+`.scrollLeft`) < 400 {
+			t.Errorf("Tab reached %d controls in the lanes and scrolled them %v px; want it through the row", tabbed, eval[float64](tb, sc+`.scrollLeft`))
+		}
+
 		// A lane held near the row's right edge scrolls the row.
 		eval[bool](tb, `(`+sc+`.scrollLeft = 0, document.querySelector('.lane[data-lane="demo-interchange"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		eval[bool](tb, `new Promise(r => setTimeout(() => r(true), 300))`)
@@ -151,6 +191,12 @@ func TestLandingLanesShown(t *testing.T) {
 		tb.until("the edge scroll", sc+`.scrollLeft > 200`)
 		mouse(input.DispatchMouseEventTypeMouseReleased, edge, grip[1])
 		tb.until("the drag along the scrolled row", `!`+landingLanes+`.join().startsWith("yard,demo-interchange,")`)
+
+		// Stacked, the lanes do not scroll: no region, no tab stop.
+		tb.window(390, 844)
+		tb.until("no region when stacked", `!`+sc+`.hasAttribute("tabindex") && !`+sc+`.hasAttribute("role")`)
+		tb.window(1280, 900)
+		tb.until("a region again in a row", sc+`.tabIndex === 0 && `+sc+`.getAttribute("role") === "region"`)
 
 		tb.mu.Lock()
 		defer tb.mu.Unlock()

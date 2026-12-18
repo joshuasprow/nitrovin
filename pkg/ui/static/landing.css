@@ -309,6 +309,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: normal; hyphens: manual; }
 .card-head .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
 .show-lane { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--t-small); font-weight: 600; }
+.show-lane[hidden] { display: none; }
 /* The ready figure, "1,309 / 2,000", led by the ready mark; a screen
    reader hears it in words. */
 .big { margin: .6rem 0 0; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }

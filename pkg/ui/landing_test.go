@@ -1059,6 +1059,9 @@ func TestLandingLanesShown(t *testing.T) {
 	if n := strings.Count(body, `class="show-lane"`); n != 7 {
 		t.Errorf("%d cards with Show in lanes; want all 7", n)
 	}
+	if !strings.Contains(body, `data-add="demo-interchange" hidden>`) || !strings.Contains(body, `data-add="demo-ymm-marketplace">`) {
+		t.Error("Show in lanes is not hidden for a partner with a lane alone")
+	}
 	if l := laneOf(body, "demo-salvage-exchange"); !strings.Contains(l, `<p class="kind is-long" id="lane2-kind">`) || !strings.Contains(l, `aria-expanded="false" aria-controls="lane2-kind" data-kind-more>more`) {
 		t.Error("a long description is not clamped with its more")
 	}
@@ -1083,6 +1086,13 @@ func TestLandingLanesShown(t *testing.T) {
 		t.Error("the removal is not said in the live region")
 	}
 	q.Del(dropParam)
+	// Adding a lane shown already changes nothing, and says nothing.
+	q.Set(addParam, "demo-interchange")
+	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	same := get(t, h, hdr.Get("Location"))
+	if got := laneOrderOf(same); !slices.Equal(got, laneOrderOf(body)) || strings.Contains(same, " is added") {
+		t.Errorf("adding a lane shown already: %q, or it is said to be added", got)
+	}
 	q.Set(addParam, "demo-ymm-wholesale")
 	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
 	added := get(t, h, hdr.Get("Location"))

@@ -631,13 +631,11 @@ func dropped(order []string, id string) ([]string, bool) {
 }
 
 // added is order with the lane id last; ok is false for an id that names
-// no lane. A lane shown already stays where it is.
+// no lane or a lane shown already, which stays where it is, so nothing is
+// said to have changed.
 func added(order []string, id string, specs map[string]*laneSpec) ([]string, bool) {
-	if specs[id] == nil {
+	if specs[id] == nil || slices.Contains(order, id) {
 		return order, false
-	}
-	if slices.Contains(order, id) {
-		return order, true
 	}
 	return append(slices.Clone(order), id), true
 }

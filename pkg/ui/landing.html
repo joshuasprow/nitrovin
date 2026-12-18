@@ -74,7 +74,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
-<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}">Show in lanes<span class="vh">: {{.Name}}</span></a>
+<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
 </header>
 <p class="big" aria-hidden="true"><span class="n">&#8212;</span></p>
 <svg class="bar" role="img" aria-label="Not scored yet" viewBox="0 0 1 1" preserveAspectRatio="none" focusable="false"></svg>
@@ -83,7 +83,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
-<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}">Show in lanes<span class="vh">: {{.Name}}</span></a>
+<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
 </header>
 <p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} parts ready to send</span></p>
 <svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
@@ -214,7 +214,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes-form" -}}
 <form class="chain" method="get" action="{{.Action}}" data-lanes data-href="{{.Href}}" data-all="{{.All}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
-{{end}}<div class="lane-scroll" role="region" aria-label="The lanes" tabindex="0" data-scroll>
+{{end}}<div class="lane-scroll" role="region" aria-label="The lanes" data-label="The lanes" tabindex="0" data-scroll>
 <ol class="lane-row" aria-label="Lanes, in the order each reads the one before">
 {{range .Lanes}}{{template "lane" .}}{{end}}{{with .Add}}{{template "lane-add" .}}{{end}}</ol>
 </div>

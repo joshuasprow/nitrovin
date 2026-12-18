@@ -124,7 +124,9 @@ in `#lane0-interchange`.
 
 From 64 rem the lanes sit in a row, each at least 17 rem wide; more than
 the row holds scroll sideways in a focusable region ("The lanes"), snapping
-to a lane's edge, the side with more faded (a mask, so nothing shifts);
+to a lane's edge, the side with more faded (a mask, so nothing shifts). A
+control focused in it is scrolled clear of the 64 px faded band at either
+edge. With a script it is a region and a tab stop only while it scrolls;
 from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
 down, an arrow only between a lane and the one beside it; under it they
@@ -173,7 +175,9 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   (`add=<lane>`, the lane added last). Both answer with a redirect to the
   changed chain, say what changed in the live region, and are each a step
   Back undoes. Every partner card still shows, those with no lane after
-  the rest, with a "Show in lanes" link that adds its lane.
+  the rest, with a "Show in lanes" link that adds its lane, hidden while
+  the partner has one. Adding a lane shown already changes and says
+  nothing.
 - **No request certain to fail:** a lane translates a part only from a
   list on its own part spine. When parts reach it on another spine only,
   its slot says "Not reached: <lane> writes it on <spine>; <list> maps

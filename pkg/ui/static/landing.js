@@ -216,18 +216,54 @@ document.addEventListener("click", (e) => {
   }
 
   // fades marks the sides of the lanes' scroller that have more lanes
-  // beyond them, which the stylesheet fades.
+  // beyond them, which the stylesheet fades, and makes it a region the
+  // keyboard reaches only while it scrolls: in a row (from 64 rem, as
+  // the stylesheet lays it out) holding more lanes than it shows. The
+  // page as served keeps it a region, for a row without the script.
+  const ROW = matchMedia("(min-width: 64rem)");
   function fades(sc) {
     if (!sc) return;
     const more = sc.scrollWidth - sc.clientWidth;
     sc.classList.toggle("more-l", more > 1 && sc.scrollLeft > 1);
     sc.classList.toggle("more-r", more > 1 && sc.scrollLeft < more - 1);
+    if (ROW.matches && more > 1) {
+      sc.setAttribute("role", "region");
+      sc.setAttribute("aria-label", sc.dataset.label);
+      sc.tabIndex = 0;
+    } else {
+      sc.removeAttribute("role");
+      sc.removeAttribute("aria-label");
+      sc.removeAttribute("tabindex");
+    }
   }
   section.addEventListener("scroll", (e) => {
     if (e.target.matches && e.target.matches("[data-scroll]")) fades(e.target);
   }, { capture: true, passive: true });
   addEventListener("resize", () => fades(section.querySelector("[data-scroll]")), { passive: true });
+  ROW.addEventListener("change", () => fades(section.querySelector("[data-scroll]")));
   fades(section.querySelector("[data-scroll]"));
+
+  // A control focused in the scroller is scrolled clear of the faded
+  // band at either edge (BAND, the stylesheet's 4rem fade), which the
+  // browser alone would leave it under, or past. It waits a frame, for
+  // the browser's own scroll to the focus.
+  const BAND = 64;
+  section.addEventListener("focusin", (e) => {
+    const sc = e.target.closest && e.target.closest("[data-scroll]");
+    if (!sc || e.target === sc) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== e.target || sc.scrollWidth - sc.clientWidth <= 1) return;
+      const b = sc.getBoundingClientRect();
+      const r = e.target.getBoundingClientRect();
+      let by = 0;
+      if (r.left < b.left + BAND) by = r.left - (b.left + BAND);
+      else if (r.right > b.right - BAND) by = Math.min(r.right - (b.right - BAND), r.left - (b.left + BAND));
+      // Short of the row's start or end there is no band to clear.
+      by = Math.max(-sc.scrollLeft, Math.min(sc.scrollWidth - sc.clientWidth - sc.scrollLeft, by));
+      if (Math.abs(by) < 1) return;
+      sc.scrollBy({ left: by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+  });
 
   // A long description's more opens the rest of it, and less closes it.
   section.addEventListener("click", (e) => {
@@ -301,10 +337,13 @@ document.addEventListener("click", (e) => {
       const sorted = [...cards.children].sort((a, b) => all.indexOf(a.dataset.partner) - all.indexOf(b.dataset.partner));
       if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
     }
+    // A partner with a lane has no Show in lanes.
+    const shown = order ? order.value.split(",") : [];
     for (const a of document.querySelectorAll("a[data-add]")) {
       const u = new URL(f.dataset.href, location.href);
       u.searchParams.set("add", a.dataset.add);
       a.href = u.pathname + u.search + "#part";
+      a.hidden = shown.includes(a.dataset.add);
     }
     // Each vehicle card's rows, and their key, stand in the lanes' order,
     // numbered as the lanes are.
