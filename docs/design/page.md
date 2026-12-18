@@ -283,6 +283,48 @@ why from the same words): the rule's fix sentence, then its reason code,
 and, for an undecided rule, why it could not be decided. The card says the
 field after the reason code, since it has no chip. **Sent without** names
 the fields the partner does not carry, which the lanes after it lose.
+Each rule is a box on `--sunk` with a full 1 px edge in `--held`, dashed
+and in `--unknown` when the lane can't tell yet or needs its trim or
+engine; never a bar down one side.
+
+### How we made this connection
+
+Every reading lane, the yard's too when it is not first, ends in **How
+we made this connection**, a link-styled button (44 px high, in
+`--accent`) whose words hidden text finish ("…, from demo-interchange to
+demo-aces-shaped"). It opens a popover, the same `.pop` as the API call,
+which draws the lane's connection to the lane it reads as a timeline that
+forks:
+
+- **A strand a name** (the part in each of its lists, the vehicle), side
+  by side where two fit (14 rem each), stacked where not. A translated
+  name is three steps: **Took** (the left lane's name, in its list),
+  **Read as** (on its spine, or vPIC), **Written as** (in this lane's
+  list; "Your pick, one of 44" after a pick). A VIN's is **Took its VIN**,
+  **Decoded** (on vPIC, with the data month), **Written as**. A name
+  carried as it was is one step, **Carried as it was**; a gap one step, its
+  words and why; an open choice ends the strand in **Waits on a pick**.
+- **Where they meet:** the strands end on one line, and the timeline goes
+  on as one: **Checked against <lane>'s rules**, with the lane's state
+  (its pill, the one colour in the dialog), what it needs and what it is
+  sent without, or **Not checked** and why (a lane no profile judges, a
+  refusal); then **Staff review**.
+- **Staff review** lists each mapping the strands crossed, "from → to",
+  with how it was set, read from its origin alone: `curated` "Set by a
+  person", `derived` "Automatic: not reviewed", `seed` "Imported", none
+  "Its list does not say"; and its note. It is reviewed when every mapping
+  was set by a person; with no mapping crossed there is nothing to
+  review.
+
+A step's mark is a filled ink dot on a 2 px rail in `--line-strong`; a
+gap's a dashed `--muted` ring; the review's a ring, filled once reviewed.
+None takes a state's colour. Under `forced-colors` the marks take
+`CanvasText`.
+
+The dialog is drawn with its lane, so a move, a drag or Back draws it
+again from the new lane before. With a script, a dialog open when the
+lanes are drawn again opens again on the same lane, unless the lane is
+now first, where it reads none.
 
 ## The partner card
 
@@ -452,8 +494,8 @@ The page reads, draws and takes the Tab key in one order at every width:
 2. The other inventories.
 3. Lane by lane, left to right (top to bottom when stacked): the source's
    fields, then in each reading lane its choices (the summary, then the
-   filter, the options and Go on with this pick), then its two move
-   buttons and API call.
+   filter, the options and Go on with this pick), How we made this
+   connection, then its two move buttons and API call.
 4. Another part, and the other part links.
 5. Each partner card: What holds the rest back, its example parts, its
    API call.

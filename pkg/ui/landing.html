@@ -250,6 +250,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
 {{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p><p class="fix-meta"><span class="code">{{.Reason}}</span>{{with .Why}} · {{.}}{{end}}</p></li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
+{{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>{{end}}
 {{end}}<div class="lane-foot">
 <div class="moves">
 <button type="submit" class="mv" name="move" value="{{.ID}}:left" title="{{.Earlier}}" aria-label="{{.Earlier}}"{{if .First}} disabled{{end}}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -259,8 +260,37 @@ in from /ui/landing/lanes; the live region stays. */}}
 <button type="button" class="api-btn icon" popovertarget="{{.API.ID}}" title="API call for {{.Name}}"><span class="vh">API call for {{.Name}}</span></button>
 </div>
 {{template "lane-pop" .API}}
+{{with .How}}{{template "how-pop" .}}{{end}}
 </li>
 {{end}}
+
+{{/* how-pop is a reading lane's "How we made this connection": a
+strand a name, each a timeline from the lane before it; then where they
+meet, the lane's rules and the staff review of the mappings crossed. */}}
+{{define "how-pop" -}}
+<div class="pop how" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
+<div class="pop-head"><h3 id="{{.ID}}-h">How we made this connection</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide">Close</button></div>
+<p class="how-route"><span class="code">{{.From}}</span><svg class="arrow" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true" focusable="false"><path d="M0 5h13M9 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="vh"> to </span><span class="code">{{.To}}</span></p>
+<div class="how-strands">
+{{range .Strands}}<section class="strand" aria-labelledby="{{.ID}}">
+<h4 id="{{.ID}}">{{.Label}}</h4>
+<ol class="tl">
+{{range .Steps}}<li class="tl-step{{if .Gap}} is-gap{{end}}"><p class="tl-what">{{.What}}</p>{{if .Value}}<p class="tl-v{{if .Code}} code{{end}}">{{.Value}}</p>{{end}}{{with .Detail}}<p class="tl-d">{{.}}</p>{{end}}</li>
+{{end}}</ol>
+</section>
+{{end}}</div>
+<section class="strand meet" aria-labelledby="{{.ID}}-meet">
+<h4 id="{{.ID}}-meet">Where they meet</h4>
+<ol class="tl">
+{{with .Check}}<li class="tl-step{{if not .State}} is-gap{{end}}"><p class="tl-what">{{.What}}</p>{{with .State}}<p class="tl-v"><span class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.Check.StateText}}</span></p>{{end}}{{with .Needs}}<p class="tl-d">Needs: {{.}}</p>{{end}}{{with .Without}}<p class="tl-d">Sent without: {{.}}</p>{{end}}{{with .Detail}}<p class="tl-d">{{.}}</p>{{end}}</li>
+{{end}}{{with .Review}}<li class="tl-step review{{if .Done}} is-done{{end}}"><p class="tl-what">Staff review</p><p class="tl-v">{{.Text}}</p>
+{{with .Mappings}}<ul class="how-maps" aria-label="The mappings it crossed">
+{{range .}}<li><span class="how-map"><span>{{.From}}</span><svg class="arrow" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true" focusable="false"><path d="M0 5h13M9 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="vh"> maps to </span><span>{{.To}}</span></span><span class="how-set">{{.How}}{{with .Note}} · {{.}}{{end}}</span></li>
+{{end}}</ul>{{end}}<p class="tl-d">A mapping counts as reviewed when its list says a person set it (its origin, <code>curated</code>).</p></li>
+{{end}}</ol>
+</section>
+</div>
+{{- end}}
 
 {{/* lane-add is the last place in the row: a button a partner with no
 lane, which adds its lane last. */}}

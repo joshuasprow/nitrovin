@@ -32,5 +32,5 @@ times the one below; the data face (monospace) for names and codes,
 
 Each is a section of page.md: the lane, the slot (a value, a gap, a choice
 and its filter), readiness and needs, the partner card, the vehicle card
-and its dots, the vehicle page, the request popover,
+and its dots, the vehicle page, the request popover, the connection dialog,
 [Your own files](docs/design/page.md#your-own-files) and the column map.
