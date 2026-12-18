@@ -218,3 +218,8 @@ landing found the same fact said two to nine times, and prose where a mark would
   ids"), its full sentence hidden text. A name carried as it was is a pass-through mark ("=")
   with hidden words. A move or Back slides the lanes to their new places (at most 0.35 s, none
   under reduced motion). The links to another part are led by their state's mark.
+- **Ready.** One vocabulary of states everywhere, "Ready", "after a fix", "Can't tell yet",
+  drawn with the vehicles' marks (filled, ring, dashed ring), the cards' legend included. A card's
+  figure is "1,309 / 2,000" with its sentence as hidden text, its legend the other two states, its
+  bar decoration; the list price in all is said once, in the section's lede. The fix list opens
+  on "What holds the rest back", which also holds what a partner can't tell.

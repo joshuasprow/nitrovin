@@ -256,7 +256,10 @@ type landingView struct {
 	Empty *emptyView
 	Error string
 	Total string
-	Lanes *lanesView
+	// ListPrice is the inventory's list price in all, said once for every
+	// card; "" when it carries no prices.
+	ListPrice string
+	Lanes     *lanesView
 	Cards []partnerCard
 	// Score is a stock source's Score it, and Scored what its score
 	// found, nil for another inventory.
@@ -329,10 +332,10 @@ type partnerCard struct {
 	API              apiView
 }
 
-// barView is a card's bar, in rows: ready, then held, then unknown.
+// barView is a card's bar, in rows: ready, then held, then unknown. It
+// is decoration: the card's figure and legend say what it draws.
 type barView struct {
 	Total, Ready, Held, Unknown, HeldX, UnknownX int
-	Label                                        string
 }
 
 // fixView is one fix: the parts it is the first thing holding back.
@@ -621,6 +624,10 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		for i, p := range s.profiles {
 			lv.Cards = append(lv.Cards, newPartnerCard(i, p, s.rows, partHref, origin, body, bodyHref))
 		}
+		// Every partner's list price in all is the inventory's.
+		if d := s.profiles[0].Dollars; d != nil {
+			lv.ListPrice = wholeMoney(d.Total)
+		}
 	}
 	lv.Dev = scoreAPI("api-dev", "Every figure on this page", "Each partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance.", origin, body, bodyHref, ".total")
 	lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
@@ -826,17 +833,16 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		UnknownN: p.Parts.Unknown,
 		Bar:      barView{Total: max(p.Parts.Total, 1), Ready: p.Parts.Accepted, Held: p.Parts.Dropped, Unknown: p.Parts.Unknown, HeldX: p.Parts.Accepted, UnknownX: p.Parts.Accepted + p.Parts.Dropped},
 	}
-	c.Bar.Label = fmt.Sprintf("%s of %s parts ready, %s waiting on a fix, %s not judged yet", c.Ready, c.Total, c.Held, c.Unknown)
 	at := fmt.Sprintf(".profiles[%d]", i)
 	c.API = scoreAPI("api-"+c.ID, "Where "+p.Name+"'s figures come from", "One acceptance request over the whole inventory answers every figure on this card: its scoreboard for "+p.Name+".", origin, body, bodyHref, at+".parts.accepted")
 	c.API.Figures = []figure{
 		{c.Ready + " ready", at + ".parts.accepted"},
 		{"of " + c.Total + " parts", at + ".parts.total"},
-		{c.Held + " waiting on a fix", at + ".parts.dropped"},
-		{c.Unknown + " not judged yet", at + ".parts.unknown"},
+		{c.Held + " after a fix", at + ".parts.dropped"},
+		{c.Unknown + " can't tell yet", at + ".parts.unknown"},
 	}
 	if d := p.Dollars; d != nil {
-		c.Dollars = wholeMoney(d.Accepted) + " of " + wholeMoney(d.Total) + " list price is ready"
+		c.Dollars = wholeMoney(d.Accepted) + " ready"
 		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
 	}
 	examples := func(verdict, reason string, undecided bool) ([]exampleLink, string) {
@@ -875,7 +881,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		}
 		f.Examples, _ = examples(contract.VerdictDropped, rs.Reason, false)
 		c.Fixes = append(c.Fixes, f)
-		c.API.Figures = append(c.API.Figures, figure{f.Parts + " waiting on " + rs.Reason, fmt.Sprintf("%s.reasons[%d].parts", at, j)})
+		c.API.Figures = append(c.API.Figures, figure{f.Parts + " after a fix: " + rs.Reason, fmt.Sprintf("%s.reasons[%d].parts", at, j)})
 	}
 	for j, rs := range p.Undecided {
 		if rs.Parts == 0 {
@@ -884,7 +890,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		f := fixView{Parts: count(rs.Parts), ruleWords: ruleWords{Fix: rs.Fix, Reason: rs.Reason}}
 		f.Examples, f.Why = examples(contract.VerdictUnknown, rs.Reason, true)
 		c.Undecided = append(c.Undecided, f)
-		c.API.Figures = append(c.API.Figures, figure{f.Parts + " not judged by " + rs.Reason, fmt.Sprintf("%s.undecided[%d].parts", at, j)})
+		c.API.Figures = append(c.API.Figures, figure{f.Parts + " can't tell yet: " + rs.Reason, fmt.Sprintf("%s.undecided[%d].parts", at, j)})
 	}
 	for j, nc := range p.NotCarried {
 		if nc.Parts == 0 {

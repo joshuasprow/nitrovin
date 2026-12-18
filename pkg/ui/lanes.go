@@ -1163,7 +1163,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	case verdict.Verdict == contract.VerdictAccepted && open:
 		v.State, v.StateText = "pick", "Ready once you pick"
 	case verdict.Verdict == contract.VerdictAccepted:
-		v.State, v.StateText = "ok", "Ready to send"
+		v.State, v.StateText = "ok", "Ready"
 	case verdict.Verdict == contract.VerdictDropped:
 		v.State, v.StateText = "wait", "Ready after a fix"
 	default:

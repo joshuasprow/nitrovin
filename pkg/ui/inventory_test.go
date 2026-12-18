@@ -90,13 +90,15 @@ func demoYardBytes(t *testing.T) []byte {
 // ready.
 func scoreboardOf(t *testing.T, name, body string) []string {
 	t.Helper()
-	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span>.*?<p class="of">of ([0-9,]+) parts</p>.*?<span class="sw b-held" aria-hidden="true"></span>([0-9,]+) after a fix</li>(.*?)</article>`)
+	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span> <span class="of">/ ([0-9,]+)</span>.*?<span class="dot dropped" aria-hidden="true"></span>([0-9,]+) after a fix</li>(.*?)</article>`)
 	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
+	// The list price in all is said once, for every card.
+	all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body)
 	var out []string
 	for _, m := range card.FindAllStringSubmatch(body, -1) {
 		dollars := ""
-		if d := money.FindStringSubmatch(m[5]); d != nil {
-			dollars = d[1]
+		if d := money.FindStringSubmatch(m[5]); d != nil && all != nil {
+			dollars = d[1] + " of " + all[1]
 		}
 		out = append(out, strings.Join(append(m[1:5], dollars), " "))
 	}
@@ -114,7 +116,7 @@ func scoreboardOfAnswer(a contract.Acceptance) []string {
 	for _, p := range a.Profiles {
 		money := ""
 		if d := p.Dollars; d != nil {
-			money = html.EscapeString(wholeMoney(d.Accepted) + " of " + wholeMoney(d.Total) + " list price is ready")
+			money = html.EscapeString(wholeMoney(d.Accepted) + " ready of " + wholeMoney(d.Total))
 		}
 		out = append(out, strings.Join([]string{p.Name, count(p.Parts.Accepted), count(p.Parts.Total), count(p.Parts.Dropped), money}, " "))
 	}
@@ -348,7 +350,7 @@ func TestLibraryInventory(t *testing.T) {
 	}
 	unpriced := scoreboardOf(t, "price ignored", body)
 	for _, line := range unpriced {
-		if !strings.HasSuffix(line, " $0 of $0 list price is ready") {
+		if !strings.HasSuffix(line, " $0 ready of $0") {
 			t.Errorf("price ignored: %s; want no dollars", line)
 		}
 	}
@@ -518,7 +520,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		t.Error("dollars.csv: a price formatted as money is not read")
 	}
 	for _, line := range scoreboardOf(t, "dollars.csv", body) {
-		if !strings.HasSuffix(line, " of $1,364 list price is ready") {
+		if !strings.HasSuffix(line, " ready of $1,364") {
 			t.Errorf("dollars.csv: %s; want $1,364 in all", line)
 		}
 	}

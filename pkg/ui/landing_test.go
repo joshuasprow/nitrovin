@@ -118,10 +118,11 @@ func TestLanding(t *testing.T) {
 	for i, p := range want.Profiles {
 		for _, s := range []string{
 			`<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`,
-			`<p class="big"><span class="n">` + count(p.Parts.Accepted) + `</span> <span class="unit">ready to send</span></p>` + "\n" + `<p class="of">of ` + count(p.Parts.Total) + ` parts</p>`,
-			`<li><span class="sw b-held" aria-hidden="true"></span>` + count(p.Parts.Dropped) + ` after a fix</li>`,
-			`<summary>What would make ` + count(p.Parts.Dropped) + ` more ready</summary>`,
-			`<p class="money">` + wholeMoney(p.Dollars.Accepted) + ` of ` + wholeMoney(p.Dollars.Total) + ` list price is ready</p>`,
+			`<span class="n">` + count(p.Parts.Accepted) + `</span> <span class="of">/ ` + count(p.Parts.Total) + `</span></span><span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`,
+			`<li><span class="dot dropped" aria-hidden="true"></span>` + count(p.Parts.Dropped) + ` after a fix</li>`,
+			`<summary>What holds the rest back</summary>`,
+			`<p class="money">` + wholeMoney(p.Dollars.Accepted) + ` ready</p>`,
+			`<span class="list-price">` + wholeMoney(p.Dollars.Total) + `</span> at list price`,
 		} {
 			if !strings.Contains(body, s) {
 				t.Errorf("%s's card lacks %s", p.Name, s)
@@ -247,7 +248,7 @@ func TestLandingLanes(t *testing.T) {
 	// Read lane by lane it is ready for the first two; the ACES-shaped
 	// receiver sends it without its grade, which the marketplace, reading
 	// that lane, then needs.
-	ok := `<p class="state ok"><span class="dot" aria-hidden="true"></span>Ready to send</p>`
+	ok := `<p class="state ok"><span class="dot" aria-hidden="true"></span>Ready</p>`
 	if !strings.Contains(laneOf(body, "demo-interchange"), ok) || !strings.Contains(laneOf(body, "demo-aces-shaped"), ok) {
 		t.Error("the part opened is not ready to send in the first two lanes")
 	}
@@ -500,7 +501,7 @@ func TestLandingSource(t *testing.T) {
 		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
 			t.Errorf("no card for %s", p.Name)
 		}
-		if s := `<p class="big"><span class="n">` + count(p.Parts.Accepted) + `</span>`; !strings.Contains(body, s) {
+		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`; !strings.Contains(body, s) {
 			t.Errorf("%s's card lacks %s", p.Name, s)
 		}
 	}
@@ -790,7 +791,7 @@ func TestLibraryLanding(t *testing.T) {
 	}
 	mine := get(t, h, "/?file=my-yard.csv")
 	demo := get(t, server, "/?demo=demo-yard")
-	figures := regexp.MustCompile(`<p class="big"><span class="n">[0-9,]+</span>`)
+	figures := regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`)
 	if got, want := figures.FindAllString(mine, -1), figures.FindAllString(demo, -1); len(got) != 3 || !slices.Equal(got, want) {
 		t.Errorf("the browser's figures %q; want the server's %q", got, want)
 	}
@@ -885,7 +886,7 @@ func TestLandingSourceChoice(t *testing.T) {
 	t.Cleanup(func() { tr.Close() })
 	h := New(served{tr}, log.New(io.Discard, "", 0))
 	cards := func(target string) []string {
-		return regexp.MustCompile(`<p class="big"><span class="n">[^<]*</span>`).FindAllString(get(t, h, target), -1)
+		return regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`).FindAllString(get(t, h, target), -1)
 	}
 	bound := "/?source=yard-own&part_code=" + demoYardVocabularies["part_code"] + "&interchange=" + demoYardVocabularies["interchange"] + "&vehicle_vocabulary=" + demoYardVocabularies["vehicle"] + "&score=1"
 	want := cards(bound)

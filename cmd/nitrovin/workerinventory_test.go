@@ -31,13 +31,15 @@ const (
 // the dollars ready, as the card says them.
 func landingScoreboard(t *testing.T, name, body string) []string {
 	t.Helper()
-	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span>.*?<p class="of">of ([0-9,]+) parts</p>.*?</span>([0-9,]+) after a fix</li>(.*?)</article>`)
+	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span> <span class="of">/ ([0-9,]+)</span>.*?</span>([0-9,]+) after a fix</li>(.*?)</article>`)
 	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
+	// The list price in all is said once, for every card.
+	all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body)
 	var out []string
 	for _, m := range card.FindAllStringSubmatch(body, -1) {
 		dollars := ""
-		if d := money.FindStringSubmatch(m[5]); d != nil {
-			dollars = d[1]
+		if d := money.FindStringSubmatch(m[5]); d != nil && all != nil {
+			dollars = d[1] + " of " + all[1]
 		}
 		out = append(out, strings.Join(append(m[1:5], dollars), " "))
 	}
@@ -210,7 +212,7 @@ func TestWorkerInventory(t *testing.T) {
 		t.Errorf("after the map: price %q; want ignored", got[price])
 	}
 	for _, line := range answer("price ignored") {
-		if !strings.HasSuffix(line, " $0 of $0 list price is ready") {
+		if !strings.HasSuffix(line, " $0 ready of $0") {
 			t.Errorf("price ignored: %s; want $0", line)
 		}
 	}

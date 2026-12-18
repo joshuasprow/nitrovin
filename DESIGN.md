@@ -18,8 +18,9 @@ is its map and stays within 1,600 bytes.
 
 [Colour](docs/design/page.md#colour): custom properties on `:root` in
 [landing.css](pkg/ui/static/landing.css), light and dark. Colour says only
-readiness: green ready, amber after a fix, grey not judged, violet a trim or
-engine to learn, blue a choice. [Contrast pairs](docs/design/page.md#contrast-pairs).
+readiness: green ready, amber after a fix, grey can't tell yet, violet a
+trim or engine to learn, blue a choice; each state has one name and one
+mark everywhere. [Contrast pairs](docs/design/page.md#contrast-pairs).
 
 ## Typography
 

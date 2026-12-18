@@ -2,7 +2,7 @@
    stands alone: every page loads it and nothing else. A quiet, plain page whose
    one loud thing is the part handed lane to lane: names are set in the
    data face, prose in the system's. Colour says only readiness: green
-   ready, amber after a fix, grey not judged, violet a trim or engine to
+   ready, amber after a fix, grey can't tell yet, violet a trim or engine to
    learn, blue a choice to make. A gap is a dashed slot, a choice a stack
    of chips with its count. docs/design/page.md describes it; every font
    size is a step of the type scale below. */
@@ -257,17 +257,18 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.25rem 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: var(--shadow); min-width: 0; }
 .card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .card-head .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
-.big { margin: .6rem 0 0; display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+/* The ready figure, "1,309 / 2,000", led by the ready mark; a screen
+   reader hears it in words. */
+.big { margin: .6rem 0 0; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.big .dot { width: 14px; height: 14px; }
 .big .n { font-size: var(--t-h2); font-weight: 750; letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; }
-.big .unit { font-weight: 600; }
-.of { margin: 0; color: var(--muted); font-size: var(--t-body); }
+.big .of { color: var(--muted); font-size: var(--t-h4); font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { display: block; width: 100%; height: 12px; margin-top: .4rem; border-radius: 999px; overflow: hidden; background: var(--unknown-bg); }
 .b-ready { fill: var(--bar-ready); background: var(--bar-ready); }
 .b-held { fill: var(--bar-held); background: var(--bar-held); }
 .b-unknown { fill: var(--bar-unknown); background: var(--bar-unknown); }
 .legend { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .legend li { display: inline-flex; align-items: center; gap: .4rem; }
-.sw { width: .7rem; height: .7rem; border-radius: 3px; display: inline-block; }
 .money { margin: .1rem 0 0; font-size: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .why-not { margin-top: .6rem; border-top: 1px solid var(--line); }
@@ -282,6 +283,8 @@ li.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap
 li.fix > * { grid-column: 2; margin: 0; }
 .fix .fix-n { grid-column: 1; grid-row: 1 / span 4; font-size: var(--t-small); color: var(--muted); line-height: 1.2; }
 .fix .fix-n strong { display: block; font-size: var(--t-h4); color: var(--held); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.und .fix .fix-n strong { color: var(--unknown); }
+.why-not h4 .dot { margin-right: .5rem; vertical-align: .1em; }
 .fix-do { font-weight: 550; }
 .fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
 .fix-meta { overflow-wrap: anywhere; }
@@ -580,6 +583,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 }
 @media (forced-colors: active) {
   .dot.accepted, .st::before, .state .dot { background: CanvasText; }
+  .dot.dropped, .dot.unknown, .dot.decode { border-color: CanvasText; }
   .badge { border: 1px solid CanvasText; }
   .slot.is-gap .slot-gap { border-color: CanvasText; }
 }

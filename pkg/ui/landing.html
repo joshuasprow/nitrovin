@@ -76,7 +76,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
-<p>All {{$.Total}} parts of {{$.Input.Label}}, checked against each partner&#8217;s rules. Open a partner to see what would make more of them ready.</p>
+<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}<p class="took" role="status">Scored {{.Parts}} parts in {{.Took}}, at {{.At}}. The source may have changed since.</p>
 {{template "score-ask" .Again}}{{end}}
 </div>
@@ -86,21 +86,19 @@ it makes (#429). docs/design/page.md describes it. */}}
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 </header>
-<p class="big"><span class="n">{{.Ready}}</span> <span class="unit">ready to send</span></p>
-<p class="of">of {{.Total}} parts</p>
-<svg class="bar" role="img" aria-label="{{.Bar.Label}}" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
+<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} parts ready to send</span></p>
+<svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
 <rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
 <rect class="b-held" x="{{.Bar.HeldX}}" y="0" width="{{.Bar.Held}}" height="1"/>
 <rect class="b-unknown" x="{{.Bar.UnknownX}}" y="0" width="{{.Bar.Unknown}}" height="1"/>
 </svg>
 <ul class="legend">
-<li><span class="sw b-ready" aria-hidden="true"></span>{{.Ready}} ready</li>
-<li><span class="sw b-held" aria-hidden="true"></span>{{.Held}} after a fix</li>
-{{if .UnknownN}}<li><span class="sw b-unknown" aria-hidden="true"></span>{{.Unknown}} not judged yet</li>{{end}}
+<li><span class="dot dropped" aria-hidden="true"></span>{{.Held}} after a fix</li>
+{{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span>{{.Unknown}} can&#8217;t tell yet</li>{{end}}
 </ul>
 {{with .Dollars}}<p class="money">{{.}}</p>{{end}}
 {{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
-<summary>What would make {{.Held}} more ready</summary>
+<summary>What holds the rest back</summary>
 {{with .Fixes}}<ol class="fixes">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
@@ -109,8 +107,8 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with .Examples}}<p class="eg">See one: {{range $i, $e := .}}{{if $i}}, {{end}}<a href="{{$e.Href}}">{{$e.Label}}</a>{{end}}</p>{{end}}
 </li>
 {{end}}</ol>{{end}}
-{{with .Undecided}}<h4>Not judged yet</h4>
-<ul class="fixes">
+{{with .Undecided}}<h4><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</h4>
+<ul class="fixes und">
 {{range .}}<li class="fix">
 <p class="fix-n"><strong>{{.Parts}}</strong> parts</p>
 {{template "rule" .}}
@@ -354,7 +352,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 {{range .Makes}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}} <span class="count">{{.Count}}</span></a></li>
 {{end}}</ul>
 </nav>
-<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>Not ready yet</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span></p>
+<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span></p>
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
 <h3><a href="{{.Href}}">{{.Label}}{{if .InLanes}}<span class="vh">: its VIN, read lane by lane</span>{{end}}</a></h3>
@@ -428,7 +426,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <span class="plabel" aria-hidden="true">{{.Partner}}</span>
 <button type="button" class="verdict" popovertarget="{{.Fig.ID}}">
 {{if eq .Verdict "accepted"}}<span class="st">Ready</span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}
-{{else if eq .Verdict "dropped"}}<span class="st">Not yet</span> <span class="fix">{{.Fix}}</span>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
+{{else if eq .Verdict "dropped"}}<span class="st">After a fix</span> <span class="fix">{{.Fix}}</span>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
 {{else}}<span class="st">Can&#8217;t tell yet</span> <span class="fix">{{.Why}}</span>{{end}}
 <span class="vh">: its request</span></button>
 {{template "yard-fig" .Fig}}
@@ -462,7 +460,7 @@ request over /v1 and MCP. Its button is the caller's. */}}
 <p class="vfix-t">{{.Fix}}</p>
 <ul class="vfix-p">
 {{range .Partners}}<li>
-{{with .Fig}}<button type="button" class="fig quiet" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">undecided</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
+{{with .Fig}}<button type="button" class="fig quiet" popovertarget="{{.ID}}"><span class="n">{{.Value}}</span> <span class="of">can&#8217;t tell yet</span><span class="vh">: its request</span></button>{{template "yard-fig" .}}{{end}}
 <span class="for">for <span class="pname">{{.Name}}</span></span>{{if .Parts}} <span class="which">{{range $i, $p := .Parts}}{{if $i}}, {{end}}{{$p}}{{end}}</span>{{end}}
 </li>
 {{end}}</ul>

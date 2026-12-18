@@ -200,7 +200,7 @@ mark:
 
 | State | Mark | Means |
 | --- | --- | --- |
-| Ready to send | filled dot, green | the profile accepts what reached it |
+| Ready | filled dot, green | the profile accepts what reached it |
 | Ready once you pick | filled dot, blue | accepted, with a choice still open |
 | Ready after a fix | ring, amber | a rule drops it; its rules name the fields |
 | Can't tell yet | dashed ring, grey | a rule is undecided |
@@ -218,14 +218,22 @@ the fields the partner does not carry, which the lanes after it lose.
 
 ## The partner card
 
+The page has one vocabulary of states, drawn with the vehicles' marks
+everywhere: **Ready** (a filled dot), **after a fix** (a ring), **Can't
+tell yet** (a dashed ring); the lanes' pills, the cards' legend, the
+vehicles' key and a vehicle's page all use them. The section's lede says
+the inventory's size and its list price in all, once.
+
 A card per profile, in the profiles' order: the partner's name and kind,
-the parts ready to send (display size) of the total, a bar of ready, after
-a fix and not judged, its legend in words, and the list-price dollars
-ready. "What would make N more ready" opens the fixes: each its parts, the
-profile's fix, the reason code and field, its dollars, and up to three
-example parts that open in the lanes, in the lanes' current order.
-"Not judged yet" and "Ready, with one field left out" follow. The card's
-API call gives the acceptance request over the whole inventory.
+the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
+a screen reader hears "1,309 of 2,000 parts ready to send"), a bar of
+ready, after a fix and can't tell yet, a legend of the other two states,
+and the list-price dollars ready. "What holds the rest back" opens the
+fixes: each its parts, the profile's fix, the reason code and field, its
+dollars, and up to three example parts that open in the lanes, in the
+lanes' current order. "Can't tell yet" (its counts grey) and "Ready, with
+one field left out" follow. The card's API call gives the acceptance
+request over the whole inventory.
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -234,15 +242,15 @@ one of its example parts opens it again, before the browser restores the
 scroll, and a link to the fragment opens it. Without a script, Back
 reopens it only from the back/forward cache.
 
-The bar repeats the legend's figures, so its fills are not held to 3:1;
-the legend's text carries them.
+The bar is decoration (`aria-hidden`): the figure and the legend say its
+numbers, so its fills are not held to 3:1.
 
 ## Vehicles
 
 On the Demo Yard, and on a stock source once Score it was pressed, a
 card per VIN, most parts first: the decoded year, make
 and model, body and part count, the VIN, then a row per partner with a dot
-per part in the vehicle's row order (filled ready, a ring not ready yet, a
+per part in the vehicle's row order (filled ready, a ring after a fix, a
 dashed ring can't tell yet) and its count, a button that opens its
 request. A make filter, a search and pages of 12 narrow them; the parts
 with no VIN are one link under them.
@@ -279,7 +287,7 @@ Colour says readiness and nothing else.
 | `--accent`, `--accent-bg` | `#2b45c9`, `#e8ecfd` | `#9fb0ff`, `#1f2647` | links, focus, a choice to make |
 | `--ready`, `--ready-bg` | `#14794a`, `#e3f3ea` | `#5ad09a`, `#143326` | ready |
 | `--held`, `--held-bg` | `#a84b06`, `#fbeedf` | `#f4ad62`, `#3a2614` | after a fix |
-| `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | not judged |
+| `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | can't tell yet |
 | `--decode`, `--decode-bg` | `#7a3fa8`, `#f2eafa` | `#d2a8f5`, `#2e2140` | trim or engine |
 
 ## Contrast pairs
@@ -359,8 +367,8 @@ The page reads, draws and takes the Tab key in one order at every width:
    filter, the options and Go on with this pick), then its two move
    buttons and API call.
 4. Another part, and the other part links.
-5. Each partner card: What would make N more ready, its example parts,
-   its API call.
+5. Each partner card: What holds the rest back, its example parts, its
+   API call.
 6. The vehicles: Find a vehicle, the makes, each card's heading and its
    figures, the pages.
 7. Your own files: Load your own files, then once the worker runs the
