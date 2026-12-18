@@ -1,0 +1,287 @@
+# Every pull request's checks, behind the one check main requires: gate.
+#
+# changes reads the files the pull request changes and, for each workflow
+# below, whether one of them is a path it watches (its list in FILTERS,
+# with on.<event>.paths semantics: in order, a ! pattern excludes, a later
+# pattern includes again). Each workflow then runs as a reusable workflow
+# (workflow_call) only when it has a path, and is skipped otherwise. gate
+# runs last whatever happened, and fails when any of them failed or was
+# cancelled; skipped counts as passed. A pull request that changes none of
+# the paths passes on gate alone.
+#
+# The workflows keep their own push, tag, schedule and dispatch triggers.
+# Each job here holds the permissions its workflow's jobs ask for, which a
+# called workflow can only narrow: a job that never runs on a pull request
+# (the release, the drift check, the issues they open) still needs them to
+# start.
+name: Gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Workflows to run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      contract: ${{ steps.paths.outputs.contract }}
+      tests: ${{ steps.paths.outputs.tests }}
+      c-library: ${{ steps.paths.outputs.c-library }}
+      release: ${{ steps.paths.outputs.release }}
+      tools: ${{ steps.paths.outputs.tools }}
+      deploy: ${{ steps.paths.outputs.deploy }}
+      oracle-smoke: ${{ steps.paths.outputs.oracle-smoke }}
+    steps:
+      # The files the branch changes since it left the base, from the compare
+      # API (renames by both names): no checkout. 300 is the most it lists; at
+      # that, run everything.
+      - id: paths
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          import json, os, re, subprocess
+
+          FILTERS = {
+              "contract": [
+                  "pkg/contract/**",
+                  "pkg/nitrovin/**",
+                  "pkg/decoder/**",
+                  "pkg/vocab/**",
+                  "pkg/fitment/**",
+                  "pkg/ui/**",
+                  "cmd/nitrovin/**",
+                  "cmd/nitrovin-epa/**",
+                  "cmd/nitrovin-sw/**",
+                  "scripts/sw.sh",
+                  "testdata/vocab/**",
+                  "docs/api/decode.schema.json",
+                  "docs/api/mcp-tools.json",
+                  "docs/api/openapi.yaml",
+                  "docs/api/vocabulary.schema.json",
+                  "go.mod",
+                  "go.sum",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  ".github/workflows/contract.yml",
+                  "!**/*.md",
+                  # Re-included after the exclusion (order matters): TestFormREADME
+                  # holds the README's install, MCP and verify text to the form's.
+                  "README.md",
+              ],
+              "tests": [
+                  "pkg/**",
+                  "cmd/**",
+                  "go.mod",
+                  "go.sum",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  "testdata/parity/**",
+                  "testdata/vocab/**",
+                  "scripts/oracle.sh",
+                  ".github/workflows/import.yml",
+                  "!**/*.md",
+              ],
+              "c-library": [
+                  "cmd/libnitrovin/**",
+                  "pkg/stdio/**",
+                  "pkg/nitrovin/**",
+                  "pkg/contract/**",
+                  "pkg/fitment/**",
+                  "pkg/decoder/**",
+                  "pkg/vocab/**",
+                  "testdata/vocab/*.jsonl",
+                  "testdata/vocab/fitment/*.jsonl",
+                  "testdata/vocab/stock/*.jsonl",
+                  "testdata/vocab/stock/order/*.jsonl",
+                  "testdata/vocab/profile/*.jsonl",
+                  "testdata/vocab/acceptance/*.jsonl",
+                  "go.mod",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  "scripts/libnitrovin.sh",
+                  ".github/workflows/libnitrovin.yml",
+                  "!**/*.md",
+              ],
+              "release": [
+                  ".goreleaser.yaml",
+                  "Dockerfile",
+                  "scripts/libnitrovin.sh",
+                  "scripts/mcp-server-json.sh",
+                  "scripts/release.sh",
+                  "scripts/release_test.go",
+                  "scripts/epa.sh",
+                  "docs/api/mcp-tools.json",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  ".github/workflows/release.yml",
+                  "bench/vocab/**",
+                  "cmd/nitrovin/workerinventory_test.go",
+                  "docs/vocabularies.md",
+                  "testdata/vocab/fitment/**",
+              ],
+              "tools": [
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  ".github/workflows/**",
+                  "scripts/tools.sh",
+                  # The postgres:17 digest, which check holds to one value.
+                  "scripts/oracle.sh",
+                  "deploy/cloudflare/worker/package.json",
+                  "deploy/cloudflare/worker/package-lock.json",
+                  # corgi's held Node, which check holds to the one benchmarks.json records.
+                  "bench/decode/mise.toml",
+                  "docs/benchmarks.json",
+              ],
+              "deploy": [
+                  "deploy/cloudflare/**",
+                  ".github/workflows/deploy.yml",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+              ],
+              "oracle-smoke": [
+                  ".github/workflows/oracle.yml",
+                  ".github/workflows/oracle-smoke.yml",
+                  "scripts/oracle.sh",
+                  "mise.toml",
+                  "mise.lock",
+                  ".github/actions/mise/**",
+                  "testdata/oracle/**",
+                  "docs/deviations/**",
+                  "!**/*.md",
+                  # The witnesses are listed in these Markdown files (scripts/oracle.sh corpus).
+                  "docs/deviations/*.md",
+              ],
+          }
+
+          # A glob as on.<event>.paths reads it: * stops at /, ** does not,
+          # and **/ also matches no directory at all.
+          def compile(glob):
+              out, i = [], 0
+              while i < len(glob):
+                  if glob.startswith("**/", i):
+                      out.append("(?:.*/)?")
+                      i += 3
+                  elif glob.startswith("**", i):
+                      out.append(".*")
+                      i += 2
+                  elif glob[i] == "*":
+                      out.append("[^/]*")
+                      i += 1
+                  else:
+                      out.append(re.escape(glob[i]))
+                      i += 1
+              return re.compile("".join(out))
+
+          def watched(patterns, path):
+              hit = False
+              for pattern in patterns:
+                  if compile(pattern.removeprefix("!")).fullmatch(path):
+                      hit = not pattern.startswith("!")
+              return hit
+
+          compare = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/compare/{os.environ['BASE']}...{os.environ['HEAD']}"],
+              check=True, capture_output=True, text=True).stdout)
+          files = compare.get("files") or []
+          paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
+          print(f"{len(files)} files changed since {os.environ['BASE']}")
+          everything = len(files) >= 300
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for name, patterns in FILTERS.items():
+                  hits = [p for p in paths if watched(patterns, p)]
+                  run = everything or bool(hits)
+                  print(f"{name}: {'run' if run else 'skip'}" + (f" ({hits[0]}{', …' if len(hits) > 1 else ''})" if hits else ""))
+                  out.write(f"{name}={str(run).lower()}\n")
+
+  contract:
+    needs: changes
+    if: needs.changes.outputs.contract == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/contract.yml
+
+  tests:
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/import.yml
+
+  c-library:
+    needs: changes
+    if: needs.changes.outputs.c-library == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/libnitrovin.yml
+
+  release:
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/release.yml
+
+  tools:
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/tools.yml
+
+  # The Terraform plan reads the Cloudflare and state-bucket secrets.
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+
+  oracle-smoke:
+    needs: changes
+    if: needs.changes.outputs.oracle-smoke == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/oracle-smoke.yml
+
+  gate:
+    name: gate
+    needs: [changes, contract, tests, c-library, release, tools, deploy, oracle-smoke]
+    # always(), not !cancelled(): a cancelled run must fail gate, never skip it,
+    # since a skipped required check counts as passed.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every workflow passed or was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          if jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' <<<"$NEEDS" >/dev/null; then
+            echo "gate: a workflow failed or was cancelled" >&2
+            exit 1
+          fi
