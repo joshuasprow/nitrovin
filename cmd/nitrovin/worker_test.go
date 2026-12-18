@@ -214,7 +214,10 @@ const drawnMain = `(doc => {
 		panel.removeAttribute("inert");
 		panel.classList.remove("paused");
 		const start = own.querySelector("[data-own-start]");
-		if (start) start.hidden = true;
+		if (start) {
+			start.hidden = true;
+			start.classList.remove("gone");
+		}
 	}
 	return main.outerHTML;
 })`

@@ -51,7 +51,7 @@ func TestUI(t *testing.T) {
 		{good, "/ui/nothing", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
 		{good, "/ui/r/v0.1.8/2026_10/blake3:00ff/landing.js", 200, "use strict", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
 		{good, "/ui/r/v0.1.7/2026_09/blake3:00ff/landing.js", 404, "<!doctype html>", "", "text/html; charset=utf-8"},
-		{bad, "/ui/nothing", 500, "<h1>Internal Server Error</h1>", "", "text/html; charset=utf-8"},
+		{bad, "/ui/nothing", 500, "<span class=\"code-badge\">500 Internal Server Error</span>", "", "text/html; charset=utf-8"},
 	} {
 		name := c.target
 		r := httptest.NewRequest("GET", c.target, nil)

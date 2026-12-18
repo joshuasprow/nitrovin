@@ -101,6 +101,7 @@
   }
 
   if (!('serviceWorker' in navigator)) {
+    if (opener) opener.classList.add('gone');
     say('unsupported', 'This browser runs no Service Workers, so it cannot keep your own files.');
     return;
   }
@@ -149,7 +150,7 @@
     panel.classList.remove('paused');
     panel.removeAttribute('style');
     keepHeight();
-    if (opener) opener.hidden = true;
+    if (opener) opener.classList.add('gone');
     usage().catch(() => {});
   };
   // drawnHere says the worker drew this page (the landing on a visitor's
@@ -343,6 +344,8 @@
   // panel's last height; any other is offered Load your own files.
   sw.getRegistration('/').then((reg) => {
     if (reg) {
+      // The panel takes Load your own files' place.
+      if (opener) opener.classList.add('gone');
       try {
         const h = Number(localStorage.getItem(HEIGHT));
         if (h > 0 && panel.childElementCount === 0) panel.style.minBlockSize = h + 'px';
