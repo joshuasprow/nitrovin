@@ -162,12 +162,13 @@ curl 'localhost:8080/v1/vocabularies/vpic/entries?where.make=474&limit=5'
 Open the address in a browser. On a server with an inventory to show and
 a partner's profile (`nitrovin serve --seed`, as the Docker image runs,
 or your own stock source and profiles), `/` is the landing: one part of
-the inventory read lane by lane, the yard's words first and then each
-partner's, each lane translating the one on its left; how many parts are
-ready to send to each partner, and what would make more of them ready;
-and, on the Demo Yard, each vehicle's parts as a row of dots a partner.
-Type or paste a part into the first lane, and drag or move the lanes to
-change who reads whom. Every figure opens its `/v1` and MCP request
+the inventory in every partner's words, the yard's lane first and each
+partner's lane translating it, judged as that partner's count judges it;
+how many parts are ready to send to each partner, and what would make
+more of them ready; and, on the Demo Yard, each vehicle's parts as a row
+of dots a partner. Type or paste a part into the yard's lane; the link
+between two lanes picks a lane up from the one before it, to show one
+partner's words read into another's. Every figure opens its `/v1` and MCP request
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
 A server with no inventory and no profile opens `/` on how to add one.

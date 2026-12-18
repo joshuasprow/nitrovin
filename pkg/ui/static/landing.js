@@ -3,11 +3,12 @@
 // it the lanes are one GET form whose move buttons are submit buttons, and
 // the page works as it is. With it:
 //
-// - typing or pasting into the leftmost lane redraws every lane after it,
+// - typing or pasting into the yard's lane redraws every lane after it,
 //   debounced, from /ui/landing/lanes, which runs the same translate and
 //   acceptance requests the page does;
-// - a pick pressed with the pointer, a move button or a drag redraws at
-//   once; a pick made with the arrow keys waits for its button or Enter;
+// - a pick pressed with the pointer, a move button, a drag or a lane's
+//   link (picking it up from the lane before it) redraws at once; a pick
+//   made with the arrow keys waits for its button or Enter;
 // - the address bar follows, so a reload or a link gives the same chain:
 //   a pick, a move or a drag is a step of its own (history.pushState),
 //   which Back undoes and Forward makes again; typing replaces the step
@@ -15,8 +16,9 @@
 //   by keystroke;
 // - a partner card's open fix list is in the fragment (#p0-fixes), so
 //   Back from an example part opens it again where it was;
-// - a lane drags by its grip, with the pointer or a finger; the move
-//   buttons stay the keyboard's way, and every move is announced;
+// - a partner's lane drags by its grip, with the pointer or a finger,
+//   the yard's staying first; the move buttons stay the keyboard's way,
+//   and every move is announced;
 // - a lane's remove button, a partner in Add a partner, and a partner
 //   card's Show in lanes redraw in place too, each a step of its own,
 //   announced;
@@ -303,8 +305,6 @@ document.addEventListener("click", (e) => {
       const b = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"] [data-kind-more]');
       if (b) b.click();
     }
-    // A lane moved first is the source, which reads none: its dialog
-    // stays closed.
     const cxNext = cxLane && f.querySelector('.lane[data-lane="' + CSS.escape(cxLane) + '"] .pop.how');
     if (cxNext) cxNext.showPopover();
     for (const key of opened) {
@@ -368,13 +368,14 @@ document.addEventListener("click", (e) => {
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;
     }
-    // Score it keeps the lanes as they stand: their order and the part
-    // typed into the first.
+    // Score it keeps the lanes as they stand: their order, those picked
+    // up, and the part typed into the yard's.
+    const kept = (k) => k === "lanes" || k === "pickup" || k.startsWith("f.");
     for (const sf of document.querySelectorAll("form.score-ask")) {
       for (const i of [...sf.querySelectorAll('input[type="hidden"]')]) {
-        if (i.name === "lanes" || i.name.startsWith("f.")) i.remove();
+        if (kept(i.name)) i.remove();
       }
-      const keep = [...new URLSearchParams(location.search)].filter(([k, v]) => v !== "" && (k === "lanes" || k.startsWith("f.")));
+      const keep = [...new URLSearchParams(location.search)].filter(([k, v]) => v !== "" && kept(k));
       sf.prepend(...keep.map(([k, v]) => Object.assign(document.createElement("input"), { type: "hidden", name: k, value: v })));
     }
     if (restore) restore(f);
@@ -538,6 +539,14 @@ document.addEventListener("click", (e) => {
     };
   }
 
+  // linkTo is the focus after lane id's link was pressed: that link.
+  function linkTo(id) {
+    return (f) => {
+      const b = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"] button[name="link"]');
+      if (b) b.focus({ preventScroll: true });
+    };
+  }
+
   // A partner card's Show in lanes adds its lane in place.
   document.addEventListener("click", (e) => {
     const a = e.target.closest("a[data-add]");
@@ -563,6 +572,10 @@ document.addEventListener("click", (e) => {
     }
     if (b && b.name === "add") {
       update(params(b), addTo(b.value), "push", true);
+      return;
+    }
+    if (b && b.name === "link") {
+      update(params(b), linkTo(b.value), "push");
       return;
     }
     // A pick sent from its choice, by its button or Enter on an option,
@@ -592,7 +605,8 @@ document.addEventListener("click", (e) => {
     if (!grip || e.button !== 0 || section.hasAttribute("aria-busy")) return;
     const lane = grip.closest(".lane");
     const row = lane.parentElement;
-    const lanes = [...row.children].filter((l) => l.matches(".lane[data-lane]"));
+    // The yard's lane stays first: the partners' move among themselves.
+    const lanes = [...row.children].filter((l) => l.matches(".lane[data-lane]:not(.is-source)"));
     const sc = row.closest("[data-scroll]");
     const sx0 = sc.scrollLeft;
     const from = lanes.indexOf(lane);
@@ -707,7 +721,7 @@ document.addEventListener("click", (e) => {
       lanes.forEach((l) => place(l, 0, 0));
       if (to === from) return;
       const id = lane.dataset.lane;
-      update(params(null, { move: id + ":" + to }), moveTo(id, to < from ? "left" : "right"), "push", true);
+      update(params(null, { move: id + ":" + (to + 1) }), moveTo(id, to < from ? "left" : "right"), "push", true);
     };
     grip.addEventListener("pointermove", onMove);
     grip.addEventListener("pointerup", onUp);

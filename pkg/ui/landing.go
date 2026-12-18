@@ -49,7 +49,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -399,6 +399,19 @@ type ruleWords struct {
 	Fix, Reason, Field, Why, Dollars string
 }
 
+// Meta is what a fix says after its sentence, " · " between: the field,
+// why it could not be decided, and its dollars. The reason code is the
+// request popover's alone (#487).
+func (r ruleWords) Meta() string {
+	var out []string
+	for _, s := range []string{r.Field, r.Why, r.Dollars} {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
 // dropWords is a rule that drops a part, in words.
 func dropWords(reason, field, fix string) ruleWords {
 	return ruleWords{Fix: fix, Reason: reason, Field: fieldLabel(field)}
@@ -662,10 +675,10 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
 			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
 		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Hidden: []hiddenField{{"source", choice.Source}}}
-		// The lanes as they stand go with it: their order and the part
-		// typed into the first.
+		// The lanes as they stand go with it: their order, those picked
+		// up, and the part typed into the yard's.
 		for k, vs := range q {
-			if (k == lanesParam || strings.HasPrefix(k, fieldPrefix)) && vs[0] != "" {
+			if (k == lanesParam || k == pickupParam || strings.HasPrefix(k, fieldPrefix)) && vs[0] != "" {
 				ask.Hidden = append(ask.Hidden, hiddenField{k, vs[0]})
 			}
 		}

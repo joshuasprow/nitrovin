@@ -1,8 +1,8 @@
 # The page's design
 
-`/` (`pkg/ui`) is the landing, the one page: one part read lane by lane,
-each partner's ready count, the inventory's vehicles, Your own files
-(ADR 0031).
+`/` (`pkg/ui`) is the landing, the one page: one part in each partner's
+words, every lane reading the yard's, each partner's ready count, the
+inventory's vehicles, Your own files (ADR 0031).
 [docs/design/page.md](docs/design/page.md) describes it as built; this file
 is its map and stays within 1,600 bytes.
 
@@ -18,9 +18,9 @@ is its map and stays within 1,600 bytes.
 
 [Colour](docs/design/page.md#colour): custom properties on `:root` in
 [landing.css](pkg/ui/static/landing.css), light and dark. Colour says only
-readiness: green ready, amber after a fix, grey can't tell yet, violet a
-trim or engine to learn, blue a choice; each state has one name and one
-mark everywhere. [Contrast pairs](docs/design/page.md#contrast-pairs).
+readiness: green Ready, amber After a fix, grey Can't tell yet, blue a
+choice; each state has one word and one mark everywhere, reason codes only
+in a request popover. [Contrast pairs](docs/design/page.md#contrast-pairs).
 
 ## Typography
 

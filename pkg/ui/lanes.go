@@ -19,33 +19,38 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
-// The landing's lanes (#430, ADR 0031): one part, handed lane to lane.
-// The leftmost lane holds the part as it was typed or pasted; each
-// lane after it writes the part in its own language from the lane to its
-// left alone: GET /v1/translate from the left lane's names into its own
-// vocabularies, and POST /v1/acceptance of the left lane's fields against
-// its profile. A lane gets only what its left neighbour could say, so the
-// order changes the answer: a name nothing to the left could give is a
-// gap, and a name that reads as several is a choice the visitor makes,
-// which then flows on. Nothing waits on a guess: an open choice stops
-// that name until it is made.
+// The landing's lanes (#430, #487, ADR 0031): one part in every partner's
+// words. The yard's lane, always first, holds the part as it was typed or
+// pasted; every partner's lane reads the yard's, as its card and
+// POST /v1/acceptance do: GET /v1/translate from the yard's names into its
+// own vocabularies, and the acceptance of the yard's fields against its
+// profile, so a lane's verdict is its card's for the same row, whatever
+// the order. The order is display only, but for a lane picked up from the
+// lane before it (pickup): that lane reads the one before instead, to
+// show how one partner's words read into another's, and its verdict is
+// the acceptance of what reached it. A name nothing could give is a gap,
+// and a name that reads as several is a choice the visitor makes; a pick
+// is never confirmed, so it never changes a verdict of the lane it is
+// made in.
 //
 // One GET form carries it all, so it works without JavaScript: the order
-// (lanes), the leftmost lane's fields (f.<field>), each choice made
+// (lanes), the yard's fields (f.<field>), each choice made
 // (pick.<lane>.<vocabulary>), what narrows a long choice
-// (filter.<lane>.<vocabulary>), a move (move=<lane>:left, :right or
-// :<index>), a lane removed (drop=<lane>) and a lane added (add=<lane>),
-// which the lanes' buttons submit and which each answer with a redirect
-// to the changed chain. The order names the lanes shown: a partner it
-// does not name has no lane until it is added. landing.js drags, moves,
-// narrows as it is typed and redraws the section in place from
-// lanesPath.
+// (filter.<lane>.<vocabulary>), the lanes picked up (pickup), a move
+// (move=<lane>:left, :right or :<index>), a pick-up toggled (link=<lane>),
+// a lane removed (drop=<lane>) and a lane added (add=<lane>), which the
+// lanes' buttons submit and which each answer with a redirect to the
+// changed chain. The order names the lanes shown: a partner it does not
+// name has no lane until it is added. landing.js drags, moves, narrows as
+// it is typed and redraws the section in place from lanesPath.
 
 const (
-	lanesParam = "lanes"
-	moveParam  = "move"
-	dropParam  = "drop"
-	addParam   = "add"
+	lanesParam  = "lanes"
+	moveParam   = "move"
+	dropParam   = "drop"
+	addParam    = "add"
+	pickupParam = "pickup"
+	linkParam   = "link"
 	// defaultPartners is how many partners have a lane when the order
 	// names none: the yard's lane and this many after it.
 	defaultPartners = 3
@@ -265,6 +270,9 @@ type heldEntry struct {
 	Name  string
 	// Year is the one model year the entry maps to, "" for several.
 	Year string
+	// Picked marks a name that rests on a visitor's pick: never
+	// confirmed.
+	Picked bool
 }
 
 // rowValue is e as an acceptance row's field writes it: one field's
@@ -317,6 +325,10 @@ type laneChain struct {
 	order []string
 	// picks are the choices made, and filters what narrows each long one.
 	picks, filters url.Values
+	// pickup are the lanes that read the lane before them, not the
+	// yard's: each from the third place on, where the lane before is a
+	// partner's.
+	pickup map[string]bool
 	// interchange is the vocabulary whose entries are interchange numbers:
 	// the yard's; "" when it names none.
 	interchange string
@@ -335,6 +347,11 @@ type laneRun struct {
 	// lane stops, and gaps those nothing reached.
 	waits, gaps map[string]bool
 	view        laneView
+	// row is what it hands a lane that reads it, as one acceptance row,
+	// and vocabs the vocabularies its fields are in (rowOf); picked marks
+	// a row with a name that rests on a pick.
+	row, vocabs map[string]string
+	picked      bool
 }
 
 // laneView is one lane as the template draws it.
@@ -349,16 +366,25 @@ type laneView struct {
 	// along a row or down a column: "Move demo-x before demo-y".
 	Earlier, Later string
 	Source         bool
-	// Reads is the name of the lane it reads, "" for the source.
-	Reads  string
+	// Reads is the name of the lane it reads, "" for the source: the
+	// yard's, or the lane before it once picked up (PickedUp).
+	Reads    string
+	PickedUp bool
+	// Link toggles reading the lane before it, from the third place on;
+	// nil before that, where the lane before is the yard's.
+	Link   *linkView
 	Inputs []laneInput
 	// Facts are the source's facts in words; Hidden carry them.
 	Facts  string
 	Hidden []hiddenField
 	Slots  []slotView
-	// State is the class of its readiness (ok, pick, wait, maybe), "" for
-	// a lane no profile judges; StateText its words.
+	// State is the class of its readiness (ok, wait, maybe), "" for a
+	// lane no profile judges; StateText its words: Ready, After a fix,
+	// Can't tell yet, or Waiting for a part.
 	State, StateText string
+	// OnPick marks a verdict judged on a name that rests on a pick, in a
+	// lane picked up: not confirmed.
+	OnPick bool
 	// Rules are what its partner's profile says of each rule that holds
 	// the part back, in the cards' words (ruleWords), each led by the
 	// field it needs: what the lane needs, said once.
@@ -366,23 +392,30 @@ type laneView struct {
 	Without string
 	Problem string
 	API     laneAPI
-	// How is how this lane's connection to the lane before it was made;
+	// How is how this lane's connection to the lane it reads was made;
 	// nil for the source, which reads none.
 	How *connectionView
 }
 
+// linkView is a lane's pick-up toggle: whether it reads the lane before
+// it, Before, and its name in words.
+type linkView struct {
+	Before, Label string
+	On            bool
+}
+
 // connectionView is a reading lane's "How we made this connection": a
-// strand a name it holds, each the steps from the lane before it to this
+// strand a name it holds, each the steps from the lane it reads to this
 // lane's name; then where the strands meet, this lane's rules; then the
 // staff review of the mappings they crossed. A move redraws it from the
-// new lane before.
+// lane it now reads.
 type connectionView struct {
 	ID, From, To string
 	// Fork says why the way splits: what this lane needs, one strand
 	// each; "" for one strand.
 	Fork    string
 	Strands []strandView
-	// Forked counts the strands the lane before forks into, the first;
+	// Forked counts the strands the lane read forks into, the first;
 	// the rest start at their own Source.
 	Forked int
 	Check  checkView
@@ -390,7 +423,7 @@ type connectionView struct {
 }
 
 // strandView is one name's way through a connection. Source names the
-// lane it starts at when that is not the lane before: the first lane,
+// lane it starts at when that is not the lane read: the yard's lane,
 // whose VIN rides along every lane.
 type strandView struct {
 	ID, Label, Source string
@@ -445,7 +478,7 @@ func originWords(origin string) string {
 	return origin
 }
 
-// connection is lane v's connection to the lane before it, left: its
+// connection is lane v's connection to the lane it reads, left: its
 // slots' strands, its rules, and the review of the mappings crossed. A
 // strand from the VIN starts at source, the first lane, when that is not
 // left and some other strand starts at left.
@@ -504,8 +537,6 @@ func connection(v *laneView, left, source string) *connectionView {
 	switch {
 	case v.Problem != "":
 		cx.Check = checkView{What: "Not checked", Detail: v.Problem}
-	case v.State == "":
-		cx.Check = checkView{What: "Not checked", Detail: v.Name + " has no profile here, so no rules judge what reached it"}
 	default:
 		var needs []string
 		for _, r := range v.Rules {
@@ -636,6 +667,8 @@ type slotView struct {
 	// Gap says nothing reached it, and Why why.
 	Gap, Why string
 	Choice   *choiceView
+	// Picked marks a name that rests on a pick: not confirmed.
+	Picked bool
 	// trail is how it was reached, for the lane's connection; mapped the
 	// mappings it crossed. Empty for a gap and a name no request gave.
 	trail  []cxStep
@@ -643,6 +676,10 @@ type slotView struct {
 	// vin marks a name reached from the VIN, the source's, not the left
 	// lane's.
 	vin bool
+	// cand is a choice's pick, else its first option, for what a pick
+	// would do (choiceNote); field the row field it would fill.
+	cand  *heldEntry
+	field string
 }
 
 // choiceView is a name that read as several: the visitor picks one. It
@@ -659,6 +696,10 @@ type choiceView struct {
 	// Filter narrows a choice of more than choiceFilterAt options; nil
 	// for a shorter one.
 	Filter *choiceFilter
+	// By says what tells the options apart, or that nothing here does;
+	// Note what a pick can do for the lane's verdict: that none makes
+	// the part ready, and why; or that it is not confirmed.
+	By, Note, NoteWhy string
 }
 
 // choiceFilter is a long choice's filter: its field, what was typed into
@@ -841,22 +882,37 @@ type laneAdd struct {
 	ID, Name, Kind string
 }
 
-// laneOrder is the lanes shown: those s names, in its order, unknown and
-// repeated names dropped, and the yard's after them when s leaves it out;
-// for an s that names none, defaultLanes.
+// laneOrder is the lanes shown: the yard's first, then the partners s
+// names, in its order, unknown and repeated names dropped; for an s that
+// names none, defaultLanes. The yard's lane is the one every other reads,
+// so it stands first wherever s puts it.
 func laneOrder(s string, specs []*laneSpec) []string {
-	var out []string
+	out := []string{yardLane}
+	named := false
 	for id := range strings.SplitSeq(s, ",") {
 		id = strings.TrimSpace(id)
-		if id != "" && !slices.Contains(out, id) && slices.ContainsFunc(specs, func(l *laneSpec) bool { return l.ID == id }) {
+		if !slices.ContainsFunc(specs, func(l *laneSpec) bool { return l.ID == id }) {
+			continue
+		}
+		named = true
+		if !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}
-	if len(out) == 0 {
+	if !named {
 		return defaultLanes(specs)
 	}
-	if !slices.Contains(out, yardLane) {
-		out = append(out, yardLane)
+	return out
+}
+
+// pickedUp are the lanes of pickup, a comma-separated list, that order
+// shows from the third place on: where the lane before is a partner's.
+func pickedUp(pickup string, order []string) map[string]bool {
+	out := map[string]bool{}
+	for id := range strings.SplitSeq(pickup, ",") {
+		if i := slices.Index(order, strings.TrimSpace(id)); i >= 2 {
+			out[order[i]] = true
+		}
 	}
 	return out
 }
@@ -893,11 +949,12 @@ func added(order []string, id string, specs map[string]*laneSpec) ([]string, boo
 }
 
 // moved is order with the move m applied (<lane>:left, :right or :<index
-// from 0>); ok is false for a move that names no lane or no place.
+// from 0>); ok is false for a move that names no partner's lane or no
+// place. The yard's lane stays first.
 func moved(order []string, m string) ([]string, string, bool) {
 	id, where, found := strings.Cut(m, ":")
 	i := slices.Index(order, id)
-	if !found || i < 0 {
+	if !found || i < 1 {
 		return order, "", false
 	}
 	to := i
@@ -913,13 +970,13 @@ func moved(order []string, m string) ([]string, string, bool) {
 		}
 		to = n
 	}
-	to = max(0, min(to, len(order)-1))
+	to = max(1, min(to, len(order)-1))
 	out := slices.Delete(slices.Clone(order), i, i+1)
 	out = slices.Insert(out, to, id)
 	return out, id, true
 }
 
-// hasFields reports whether q names the leftmost lane's fields.
+// hasFields reports whether q names the yard lane's fields.
 func hasFields(q url.Values) bool {
 	for k := range q {
 		if strings.HasPrefix(k, fieldPrefix) {
@@ -929,43 +986,31 @@ func hasFields(q url.Values) bool {
 	return false
 }
 
-// sourceOf is what lane s holds when q's fields are its own.
+// sourceOf is what the yard's lane s holds when q's fields are its own.
 func sourceOf(q url.Values, s *laneSpec) laneHeld {
 	get := func(k string) string { return strings.TrimSpace(q.Get(fieldPrefix + k)) }
 	hd := laneHeld{facts: map[string]string{}, vin: strings.ToUpper(get("vin")), year: get("year")}
-	entry := func(v laneVocab) *heldEntry {
+	for _, v := range s.Parts {
+		if x := get(v.Row); x != "" {
+			hd.parts = append(hd.parts, heldEntry{Vocab: v.Name, Entry: map[string]string{v.Fields[0]: x}})
+		}
+	}
+	// A part code or interchange number in no vocabulary is a fact.
+	for _, row := range laneParts {
+		if x := get(row); x != "" && !slices.ContainsFunc(s.Parts, func(v laneVocab) bool { return v.Row == row }) {
+			hd.facts[row] = x
+		}
+	}
+	if v := s.Vehicles; v != nil {
 		e := map[string]string{}
 		for _, f := range v.Fields {
 			if x := get(f); x != "" {
 				e[f] = x
 			}
 		}
-		if len(e) == 0 {
-			return nil
+		if len(e) > 0 {
+			hd.vehicle = &heldEntry{Vocab: v.Name, Entry: e}
 		}
-		return &heldEntry{Vocab: v.Name, Entry: e}
-	}
-	if s.ID == yardLane {
-		for _, v := range s.Parts {
-			if x := get(v.Row); x != "" {
-				hd.parts = append(hd.parts, heldEntry{Vocab: v.Name, Entry: map[string]string{v.Fields[0]: x}})
-			}
-		}
-		// A part code or interchange number in no vocabulary is a fact.
-		for _, row := range laneParts {
-			if x := get(row); x != "" && !slices.ContainsFunc(s.Parts, func(v laneVocab) bool { return v.Row == row }) {
-				hd.facts[row] = x
-			}
-		}
-	} else {
-		for _, v := range s.Parts {
-			if e := entry(v); e != nil {
-				hd.parts = append(hd.parts, *e)
-			}
-		}
-	}
-	if s.Vehicles != nil {
-		hd.vehicle = entry(*s.Vehicles)
 	}
 	for _, f := range laneFacts {
 		if x := get(f); x != "" {
@@ -975,22 +1020,12 @@ func sourceOf(q url.Values, s *laneSpec) laneHeld {
 	return hd
 }
 
-// fieldsOf are hd's fields, lane s's, as the form names them.
+// fieldsOf are hd's fields, the yard's lane s's, as the form names them.
 func fieldsOf(hd laneHeld, s *laneSpec) url.Values {
 	q := url.Values{}
-	if s.ID == yardLane {
-		for _, v := range s.Parts {
-			if e := hd.part(v.Name); e != nil {
-				q.Set(fieldPrefix+v.Row, e.Entry[v.Fields[0]])
-			}
-		}
-	} else {
-		for _, v := range s.Parts {
-			if e := hd.part(v.Name); e != nil {
-				for _, f := range v.Fields {
-					q.Set(fieldPrefix+f, e.Entry[f])
-				}
-			}
+	for _, v := range s.Parts {
+		if e := hd.part(v.Name); e != nil {
+			q.Set(fieldPrefix+v.Row, e.Entry[v.Fields[0]])
 		}
 	}
 	if s.Vehicles != nil && hd.vehicle != nil && hd.vehicle.Vocab == s.Vehicles.Name {
@@ -1059,39 +1094,35 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		}
 	}
 	c.order = laneOrder(q.Get(lanesParam), list)
+	c.pickup = pickedUp(q.Get(pickupParam), c.order)
 
 	var src laneHeld
 	switch {
 	case hasFields(q):
-		src = sourceOf(q, c.specs[c.order[0]])
+		src = sourceOf(q, c.specs[yardLane])
 	case row != nil:
-		// The row is in the yard's words: a chain from the yard gives the
-		// leftmost lane's.
-		seed := *c
-		seed.order = append([]string{yardLane}, slices.DeleteFunc(slices.Clone(c.order), func(id string) bool { return id == yardLane })...)
 		fields, long := carried(row.Fields)
 		src = sourceOf(rowFields(fields, c.specs[yardLane]), c.specs[yardLane])
-		if c.order[0] != yardLane {
-			runs, err := h.runLanes(r.Context(), &seed, src)
-			if err != nil {
-				return nil, "", err
-			}
-			src = runs[slices.Index(seed.order, c.order[0])].out
-		}
 		src.long = long
 	default:
 		src = laneHeld{facts: map[string]string{}}
 	}
 
-	// A move, a lane removed or a lane added answers with the changed
-	// chain's URL, which says what changed.
-	var order []string
+	// A move, a pick-up toggled, a lane removed or a lane added answers
+	// with the changed chain's URL, which says what changed.
+	order := c.order
 	var id, said string
 	var ok bool
 	switch {
 	case q.Get(moveParam) != "":
 		order, id, ok = moved(c.order, q.Get(moveParam))
 		said = "moved"
+	case q.Get(linkParam) != "":
+		id = q.Get(linkParam)
+		if ok = slices.Index(c.order, id) >= 2; ok {
+			c.pickup[id] = !c.pickup[id]
+		}
+		said = "linked"
 	case q.Get(dropParam) != "":
 		id = q.Get(dropParam)
 		order, ok = dropped(c.order, id)
@@ -1102,14 +1133,6 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		said = "added"
 	}
 	if said != "" {
-		if ok && order[0] != c.order[0] {
-			// The new leftmost lane holds what it held in the chain before.
-			runs, err := h.runLanes(r.Context(), c, src)
-			if err != nil {
-				return nil, "", err
-			}
-			src = runs[slices.Index(c.order, order[0])].out
-		}
 		if !ok {
 			id = ""
 		}
@@ -1138,6 +1161,9 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		}
 	}
 	lv.Hidden = append(lv.Hidden, hiddenField{lanesParam, strings.Join(c.order, ",")})
+	if p := c.pickupList(); p != "" {
+		lv.Hidden = append(lv.Hidden, hiddenField{pickupParam, p})
+	}
 	// A lane says its partner is invented only when invented and real
 	// partners mix: else the intro says it, once.
 	isInvented := func(s *laneSpec) bool { return s.Profile && s.Invented }
@@ -1152,32 +1178,45 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		n := len(c.order) - 1
 		lv.Status = fmt.Sprintf("%s is removed: %d partner lanes show, %d to add.", c.specs[id].Name, n, len(lv.Add))
 	}
-	if id := cmp.Or(q.Get("moved"), q.Get("added")); id != "" {
-		if i := slices.Index(c.order, id); i >= 0 {
+	if id := cmp.Or(q.Get("moved"), q.Get("added"), q.Get("linked")); id != "" {
+		if i := slices.Index(c.order, id); i > 0 {
 			s := c.specs[id]
-			lv.Status = fmt.Sprintf("%s is lane %d of %d", s.Name, i+1, len(c.order))
-			if q.Get("added") == id {
-				lv.Status = fmt.Sprintf("%s is added: lane %d of %d", s.Name, i+1, len(c.order))
-			}
-			if i == 0 {
-				lv.Status += ", the source: type or paste the part into it."
-			} else {
-				lv.Status += ", reading " + c.specs[c.order[i-1]].Name + "."
+			lv.Status = fmt.Sprintf("%s is lane %d of %d, reading %s.", s.Name, i+1, len(c.order), runs[i].view.Reads)
+			switch id {
+			case q.Get("added"):
+				lv.Status = fmt.Sprintf("%s is added: lane %d of %d, reading %s.", s.Name, i+1, len(c.order), runs[i].view.Reads)
+			case q.Get("linked"):
+				lv.Status = s.Name + " reads " + runs[i].view.Reads + "."
 			}
 		}
 	}
 	return lv, "", nil
 }
 
-// query is the chain's own query: the inventory, the order, the leftmost
-// lane's fields and the choices made.
+// pickupList is the lanes picked up, in the order's, comma-separated:
+// those from the third place on.
+func (c *laneChain) pickupList() string {
+	var out []string
+	for i, id := range c.order {
+		if i >= 2 && c.pickup[id] {
+			out = append(out, id)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// query is the chain's own query: the inventory, the order, the lanes
+// picked up, the yard's fields and the choices made.
 func (c *laneChain) query(input *landingInput, src laneHeld) url.Values {
 	u := url.Values{}
 	for k, v := range input.query {
 		u[k] = v
 	}
 	u.Set(lanesParam, strings.Join(c.order, ","))
-	for k, v := range fieldsOf(src, c.specs[c.order[0]]) {
+	if p := c.pickupList(); p != "" {
+		u.Set(pickupParam, p)
+	}
+	for k, v := range fieldsOf(src, c.specs[yardLane]) {
 		u[k] = v
 	}
 	for k, v := range c.picks {
@@ -1189,7 +1228,8 @@ func (c *laneChain) query(input *landingInput, src laneHeld) url.Values {
 	return u
 }
 
-// runLanes runs c's chain from src, the leftmost lane's.
+// runLanes runs c's lanes from src, the yard's: each partner's lane reads
+// the yard's, or the lane before it once picked up.
 func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]laneRun, error) {
 	c.waiting = len(src.parts) == 0 && src.vin == "" && src.vehicle == nil && src.year == "" && len(src.facts) == 0
 	runs := make([]laneRun, 0, len(c.order))
@@ -1197,20 +1237,34 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 		s := c.specs[id]
 		var run laneRun
 		var err error
+		from := 0
+		if i >= 2 && c.pickup[id] {
+			from = i - 1
+		}
 		if i == 0 {
 			run, err = h.sourceLane(c, s, src)
 		} else {
-			run, err = h.lane(ctx, c, s, &runs[i-1])
+			run, err = h.lane(ctx, c, s, &runs[from])
 		}
 		if err != nil {
 			return nil, err
+		}
+		if i > 0 {
+			run.row, run.vocabs, run.picked = c.rowOf(&run)
+		}
+		if i >= 2 {
+			before := runs[i-1].spec.Name
+			run.view.Link = &linkView{Before: before, On: from > 0, Label: s.Name + " reads " + before}
+			run.view.PickedUp = from > 0
 		}
 		v := &run.view
 		v.ID, v.Name, v.Kind, v.Profile, v.Invented = s.ID, s.Name, s.Kind, s.Profile, s.Invented
 		v.DOMID = "lane" + strconv.Itoa(i)
 		v.Index, v.Of, v.First, v.Last = i+1, len(c.order), i == 0, i == len(c.order)-1
+		// The yard's lane stays first: the first partner's lane moves
+		// only later.
 		v.Earlier, v.Later = "Move "+s.Name+" earlier", "Move "+s.Name+" later"
-		if i > 0 {
+		if i > 1 {
 			v.Earlier = "Move " + s.Name + " before " + c.specs[c.order[i-1]].Name
 		}
 		if i < len(c.order)-1 {
@@ -1218,20 +1272,22 @@ func (h *Handler) runLanes(ctx context.Context, c *laneChain, src laneHeld) ([]l
 		}
 		v.API.ID = "api-" + v.DOMID
 		if i > 0 {
-			v.How = connection(v, runs[i-1].spec.Name, runs[0].spec.Name)
+			v.How = connection(v, runs[from].spec.Name, runs[0].spec.Name)
 		}
 		runs = append(runs, run)
 	}
 	return runs, nil
 }
 
-// sourceLane is the leftmost lane: its fields to type or paste into, each
+// sourceLane is the yard's lane: its fields to type or paste into, each
 // with what it reads as.
 func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, error) {
 	run := laneRun{spec: s, out: src}
+	// Its row is the part as typed, before a VIN's decode gives a year.
+	run.row, run.vocabs, _ = c.rowOf(&run)
 	v := &run.view
 	v.Source, v.DOMID = true, "lane0"
-	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "The leftmost lane holds the part as you typed or pasted it. What each value reads as is one translation to the spine, a GET each."}
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "The yard's lane holds the part as you typed or pasted it, the row every partner's lane reads. What each value reads as is one translation to the spine, a GET each."}
 	input := func(field, label, value string) *laneInput {
 		in := laneInput{ID: v.DOMID + "-" + field, Name: fieldPrefix + field, Label: label, Value: value, Code: isCode(field)}
 		if field == "year" {
@@ -1252,56 +1308,36 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 		}
 		v.API.Steps = append(v.API.Steps, translateStep(c.origin, "What its "+what+" reads as: GET /v1/translate", q, ".spine[] | {name, id, model, make}"))
 	}
-	if s.ID == yardLane {
-		for _, voc := range s.Parts {
-			e := src.part(voc.Name)
-			val := ""
-			if e != nil {
-				val = e.Entry[voc.Fields[0]]
+	for _, voc := range s.Parts {
+		e := src.part(voc.Name)
+		val := ""
+		if e != nil {
+			val = e.Entry[voc.Fields[0]]
+		}
+		in := input(voc.Row, fieldLabel(voc.Row), val)
+		if val != "" {
+			spineName(in, entryQuery(voc.Name, e.Entry, ""), strings.ToLower(fieldLabel(voc.Row)))
+		}
+	}
+	input("oe_number", fieldLabel("oe_number"), src.facts["oe_number"])
+	vin := input("vin", fieldLabel("vin"), src.vin)
+	vin.Wide = true
+	if src.vin != "" {
+		q := url.Values{"from.vin": {src.vin}}
+		tr, words := h.laneTranslate(q)
+		switch {
+		case words != "":
+			vin.Hint = words
+		case tr.Vehicle != nil:
+			vin.Hint = "Decodes to " + vinName(tr)
+			if vinName(tr) == "" {
+				vin.Hint = "Names no vehicle: its decode gives no make or model"
 			}
-			in := input(voc.Row, fieldLabel(voc.Row), val)
-			if val != "" {
-				spineName(in, entryQuery(voc.Name, e.Entry, ""), strings.ToLower(fieldLabel(voc.Row)))
+			if y := tr.Vehicle.ModelYear; run.out.year == "" && y.Valid {
+				run.out.year = strconv.Itoa(int(y.V))
 			}
 		}
-		input("oe_number", fieldLabel("oe_number"), src.facts["oe_number"])
-		vin := input("vin", fieldLabel("vin"), src.vin)
-		vin.Wide = true
-		if src.vin != "" {
-			q := url.Values{"from.vin": {src.vin}}
-			tr, words := h.laneTranslate(q)
-			switch {
-			case words != "":
-				vin.Hint = words
-			case tr.Vehicle != nil:
-				vin.Hint = "Decodes to " + vinName(tr)
-				if vinName(tr) == "" {
-					vin.Hint = "Names no vehicle: its decode gives no make or model"
-				}
-				if y := tr.Vehicle.ModelYear; run.out.year == "" && y.Valid {
-					run.out.year = strconv.Itoa(int(y.V))
-				}
-			}
-			v.API.Steps = append(v.API.Steps, translateStep(c.origin, "The vehicle its VIN decodes to: GET /v1/translate", q, "{vehicle, spine: [.spine[] | {name, make, model}]}"))
-		}
-	} else {
-		for _, voc := range s.Parts {
-			e := src.part(voc.Name)
-			for _, f := range voc.Fields {
-				val := ""
-				if e != nil {
-					val = e.Entry[f]
-				}
-				input(f, vocabFieldLabel(f), val)
-			}
-			if e != nil && len(e.Entry) == len(voc.Fields) {
-				spineName(&v.Inputs[len(v.Inputs)-1], entryQuery(voc.Name, e.Entry, ""), "part")
-			}
-		}
-		if src.vin != "" {
-			// A VIN rides along whichever lane holds the part: it wins.
-			v.Hidden = append(v.Hidden, hiddenField{fieldPrefix + "vin", src.vin})
-		}
+		v.API.Steps = append(v.API.Steps, translateStep(c.origin, "The vehicle its VIN decodes to: GET /v1/translate", q, "{vehicle, spine: [.spine[] | {name, make, model}]}"))
 	}
 	input("year", "Year", src.year)
 	if voc := s.Vehicles; voc != nil {
@@ -1321,12 +1357,9 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 		}
 	}
 	var facts []string
-	if src.vin != "" && s.ID != yardLane {
-		facts = append(facts, "VIN "+src.vin)
-	}
 	for _, f := range laneFacts {
 		x := src.facts[f]
-		if x == "" || f == "oe_number" && s.ID == yardLane {
+		if x == "" || f == "oe_number" {
 			continue
 		}
 		v.Hidden = append(v.Hidden, hiddenField{fieldPrefix + f, x})
@@ -1344,15 +1377,20 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 	return run, nil
 }
 
-// lane is lane s from the lane to its left: its names translated from the
-// left lane's, and its readiness judged from what reached it.
+// lane is partner lane s reading left: the yard's lane, or the lane
+// before it once picked up. Its names are translated from left's, and its
+// readiness is left's row judged against its profile: for the yard's, the
+// row its card and the API judge, so the verdict is theirs.
 func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *laneRun) (laneRun, error) {
 	in := left.out
+	yard := left.spec.ID == yardLane
 	run := laneRun{spec: s, out: laneHeld{facts: map[string]string{}}, waits: map[string]bool{}, gaps: map[string]bool{}}
 	v := &run.view
 	v.Reads = left.spec.Name
-	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads only the lane before it, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is that lane's fields judged against " + s.Name + "'s profile."}
-	open := false
+	v.API = laneAPI{Title: "Where " + s.Name + "'s values come from", Lede: "This lane reads the yard's, as " + s.Name + "'s card and the API do: each name is a translation of the yard's, and its readiness is the yard's fields judged against " + s.Name + "'s profile."}
+	if !yard {
+		v.API.Lede = "This lane is picked up from the lane before it, " + left.spec.Name + ": each name is a translation of that lane's, and its readiness is what reached it judged against " + s.Name + "'s profile, which its card does not count."
+	}
 
 	// Its part, in each part vocabulary it speaks.
 	for _, t := range s.Parts {
@@ -1368,7 +1406,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 				}
 				continue
 			}
-			froms = append(froms, fromName{q: entryQuery(e.Vocab, e.Entry, t.Name), what: c.entryWords(left.spec, e)})
+			froms = append(froms, fromName{q: entryQuery(e.Vocab, e.Entry, t.Name), what: c.entryWords(left.spec, e), picked: e.Picked})
 		}
 		slot, got, isOpen, steps := h.slot(c, s, left.spec.Name, t, "part", in.part(t.Name), froms)
 		if slot.Gap != "" && len(froms) == 0 && len(across) > 0 {
@@ -1377,13 +1415,17 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		if slot.Gap != "" {
 			slot.Why = cmp.Or(slot.Why, whyGap(left, "part"))
 		}
+		slot.field = "part_code"
+		if t.Name == c.interchange {
+			slot.field = "interchange"
+		}
 		v.Slots = append(v.Slots, slot)
 		v.API.Steps = append(v.API.Steps, steps...)
 		if got != nil {
 			run.out.parts = append(run.out.parts, *got)
 		}
 		if isOpen {
-			open, run.waits["part"] = true, true
+			run.waits["part"] = true
 		}
 	}
 
@@ -1399,8 +1441,8 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	}
 	run.gaps["part"] = s.UnreadParts == nil && len(run.out.parts) == 0 && !run.waits["part"]
 
-	// Its vehicle: from the VIN, which wins, else the left lane's
-	// vehicle, in its year when one is known.
+	// Its vehicle: from the VIN, which wins, else the vehicle read, in
+	// its year when one is known.
 	run.out.vin, run.out.year = in.vin, in.year
 	if s.Vehicles != nil {
 		var froms []fromName
@@ -1417,13 +1459,14 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 				q.Set("model_year", in.year)
 				what = in.year + " " + what
 			}
-			froms = []fromName{{q: q, what: what}}
+			froms = []fromName{{q: q, what: what, picked: in.vehicle.Picked}}
 		}
 		slot, got, isOpen, steps := h.slot(c, s, left.spec.Name, *s.Vehicles, "vehicle", carried, froms)
 		if slot.Gap != "" {
 			slot.Why = cmp.Or(slot.Why, whyGap(left, "vehicle"))
 			run.gaps["vehicle"] = true
 		}
+		slot.field = "vehicle"
 		v.Slots = append(v.Slots, slot)
 		v.API.Steps = append(v.API.Steps, steps...)
 		run.out.vehicle = got
@@ -1431,20 +1474,13 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			run.out.year = got.Year
 		}
 		if isOpen {
-			open, run.waits["vehicle"] = true, true
+			run.waits["vehicle"] = true
 		}
 	}
 	vehicleAt := -1
 	if s.UnreadVehicles != nil {
 		v.Slots = append(v.Slots, unreadSlot(s, s.UnreadVehicles, "vehicle"))
 		vehicleAt = len(v.Slots) - 1
-	}
-	if s.ID == yardLane {
-		vin := slotView{Kind: "vehicle", Label: fieldLabel("vin"), Value: in.vin, Same: true, From: "a VIN rides along every lane", vin: true}
-		if in.vin == "" {
-			vin = slotView{Kind: "vehicle", Label: fieldLabel("vin"), Gap: "Not reached", Why: "No partner's language names a VIN"}
-		}
-		v.Slots = append(v.Slots, vin)
 	}
 	if run.out.year != "" {
 		year := slotView{Kind: "year", Label: "Year", Value: run.out.year, Same: true}
@@ -1454,10 +1490,6 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		v.Slots = append(v.Slots, year)
 	}
 
-	if !s.Profile {
-		maps.Copy(run.out.facts, in.facts)
-		return run, nil
-	}
 	if c.waiting {
 		// Nothing typed yet: there is no part to judge, so no rule holds
 		// one back.
@@ -1466,43 +1498,9 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		return run, nil
 	}
 
-	// Its readiness: the left lane's fields, its own part as it reached
-	// it, judged against its profile.
-	row := map[string]string{}
-	vocabs := map[string]string{}
-	maps.Copy(row, in.facts)
-	if in.vin != "" {
-		row["vin"] = in.vin
-	}
-	if in.year != "" {
-		row["year"] = in.year
-	}
-	if e := in.vehicle; e != nil {
-		// The vehicle it received, in the words it came in.
-		row["vehicle"], vocabs["vehicle"] = e.rowValue(), e.Vocab
-	}
-	put := func(e *heldEntry, field string) {
-		if e == nil || len(e.Entry) != 1 {
-			return
-		}
-		for _, x := range e.Entry {
-			row[field], vocabs[field] = x, e.Vocab
-		}
-	}
-	if len(in.parts) > 0 {
-		put(&in.parts[0], "part_code")
-	}
-	if c.interchange != "" {
-		put(in.part(c.interchange), "interchange")
-	}
-	for i := range run.out.parts {
-		own := &run.out.parts[i]
-		if own.Vocab == c.interchange {
-			put(own, "interchange")
-		} else {
-			put(own, "part_code")
-		}
-	}
+	// Its readiness: the row it reads, judged against its profile.
+	row, vocabs := left.row, left.vocabs
+	v.OnPick = left.picked
 	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Unpriced: c.unpriced, Limit: contract.Value(int32(1))}
 	if len(vocabs) == 0 {
 		req.Vocabularies = nil
@@ -1511,15 +1509,18 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	if err != nil {
 		return run, err
 	}
-	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The fields of the lane before it, its vehicle in that lane's words (a VIN, when one rides along, wins), with this lane's own part as it reached it, as one row judged against " + s.Name + "'s profile alone."}
-	step.Curl, step.MCP = postCommands(c.origin, "/v1/acceptance", "acceptance", body, ".rows[0].verdicts[0] | {verdict, reasons: [.reasons[].field], undecided: [.undecided[].field], not_carried}")
+	step := apiStep{Title: "Is it ready for " + s.Name + ": POST /v1/acceptance", Note: "The yard's fields as one row, judged against " + s.Name + "'s profile alone: the row " + s.Name + "'s card counts, with the same verdict."}
+	if !yard {
+		step.Note = "The fields of the lane before it, " + left.spec.Name + ", its names in that lane's words (a VIN, when one rides along, wins), as one row judged against " + s.Name + "'s profile alone."
+	}
+	step.Curl, step.MCP = postCommands(c.origin, "/v1/acceptance", "acceptance", body, ".rows[0].verdicts[0] | {verdict, reasons: [.reasons[] | {reason, field}], undecided: [.undecided[] | {reason, field, why}], not_carried}")
 	if step.Body, err = indentText(body); err != nil {
 		return run, err
 	}
 	step.Figures = []figure{{"Ready or not", ".rows[0].verdicts[0].verdict"}, {"What it needs", ".rows[0].verdicts[0].reasons[].field, .rows[0].verdicts[0].undecided[].field"}, {"Sent without", ".rows[0].verdicts[0].not_carried"}}
-	v.API.Steps = append(v.API.Steps, step)
 	a, err := h.p.Acceptance(ctx, req)
 	if err != nil {
+		v.API.Steps = append(v.API.Steps, step)
 		_, words, fault := refusal(err)
 		if fault != nil {
 			return run, fault
@@ -1539,6 +1540,14 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		return run, fmt.Errorf("acceptance of one row against %s answered %d rows", s.ID, len(a.Rows))
 	}
 	verdict := a.Rows[0].Verdicts[0]
+	// Each rule's reason code is the request's to show, never the lane's.
+	for i, hit := range verdict.Reasons {
+		step.Figures = append(step.Figures, figure{"After a fix: " + hit.Reason, fmt.Sprintf(".rows[0].verdicts[0].reasons[%d].reason", i)})
+	}
+	for i, hit := range verdict.Undecided {
+		step.Figures = append(step.Figures, figure{"Can’t tell yet: " + hit.Reason, fmt.Sprintf(".rows[0].verdicts[0].undecided[%d].reason", i)})
+	}
+	v.API.Steps = append(v.API.Steps, step)
 	// A file not loaded here names nothing: only a spine or vPIC fills.
 	if partAt >= 0 && s.UnreadParts.Kind != "" {
 		v.Slots[partAt].named(verdict.Part, s.UnreadParts.Name)
@@ -1546,7 +1555,8 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
 		v.Slots[vehicleAt].named(verdict.Vehicle, s.UnreadVehicles.words())
 	}
-	// Each rule leads with the field it needs, in this lane's words.
+	// Each rule leads with the field it needs, in this lane's words; a
+	// rule that waits on a decode needs the VIN.
 	need := func(field string) string {
 		switch {
 		case field == "part_code" && len(s.Parts) > 0:
@@ -1560,24 +1570,21 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		v.Rules = append(v.Rules, laneRule{dropWords(hit.Reason, hit.Field, hit.Fix), need(hit.Field)})
 	}
 	for _, hit := range verdict.Undecided {
-		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field)}
-		if hit.Why != contract.UndecidedNoDecode {
-			r.Need = need(hit.Field)
+		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field), Need: need(hit.Field)}
+		if hit.Why == contract.UndecidedNoDecode {
+			r.Need = fieldLabel("vin")
 		}
 		v.Rules = append(v.Rules, r)
 	}
-	noDecode := slices.ContainsFunc(verdict.Undecided, func(hit contract.AcceptanceRuleHit) bool { return hit.Why == contract.UndecidedNoDecode })
-	switch {
-	case verdict.Verdict == contract.VerdictUnknown && noDecode:
-		v.State, v.StateText = "decode", "Needs trim or engine"
-	case verdict.Verdict == contract.VerdictAccepted && open:
-		v.State, v.StateText = "pick", "Ready once you pick"
-	case verdict.Verdict == contract.VerdictAccepted:
-		v.State, v.StateText = "ok", "Ready"
-	case verdict.Verdict == contract.VerdictDropped:
-		v.State, v.StateText = "wait", "Ready after a fix"
-	default:
-		v.State, v.StateText = "maybe", "Can’t tell yet"
+	v.State, v.StateText = verdictState(verdict.Verdict)
+	// What a pick can do: never confirmed, it changes no verdict, so say
+	// whether the part's own record naming it would, or why none can.
+	if verdict.Verdict != contract.VerdictAccepted {
+		for i := range v.Slots {
+			if err := h.choiceNote(ctx, c, s, &v.Slots[i], row, vocabs); err != nil {
+				return run, err
+			}
+		}
 	}
 	var without []string
 	for k, x := range in.facts {
@@ -1592,11 +1599,93 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	return run, nil
 }
 
-// fromName is one name a slot can be translated from: its request, and
-// the name in words.
+// verdictState is a verdict's state on the page, its class and its one
+// word: Ready, After a fix, Can't tell yet, as the cards, their legend
+// and a vehicle's page say it.
+func verdictState(verdict string) (class, words string) {
+	switch verdict {
+	case contract.VerdictAccepted:
+		return "ok", "Ready"
+	case contract.VerdictDropped:
+		return "wait", "After a fix"
+	}
+	return "maybe", "Can’t tell yet"
+}
+
+// rowOf is the row lane r hands a lane that reads it, its vocabularies,
+// and whether a name in it rests on a pick: the yard's as typed, the
+// row its card and the API judge; a partner's, its facts carried, its
+// VIN and year, and its own names in its own words.
+func (c *laneChain) rowOf(r *laneRun) (row, vocabs map[string]string, picked bool) {
+	hd := r.out
+	row, vocabs = map[string]string{}, map[string]string{}
+	maps.Copy(row, hd.facts)
+	if hd.vin != "" {
+		row["vin"] = hd.vin
+	}
+	if hd.year != "" {
+		row["year"] = hd.year
+	}
+	if e := hd.vehicle; e != nil {
+		row["vehicle"], vocabs["vehicle"] = e.rowValue(), e.Vocab
+		picked = e.Picked
+	}
+	for _, e := range hd.parts {
+		field := "part_code"
+		switch {
+		case r.spec.ID == yardLane:
+			field = r.spec.Parts[slices.IndexFunc(r.spec.Parts, func(v laneVocab) bool { return v.Name == e.Vocab })].Row
+		case e.Vocab == c.interchange:
+			field = "interchange"
+		}
+		if row[field] != "" || len(e.Entry) != 1 {
+			continue
+		}
+		for _, x := range e.Entry {
+			row[field], vocabs[field] = x, e.Vocab
+		}
+		picked = picked || e.Picked
+	}
+	return row, vocabs, picked
+}
+
+// choiceNote says, under slot's choice, what a pick can do for lane s,
+// which row, as vocabs read it, does not make ready: a pick is never
+// confirmed, so it changes no verdict; the part is ready once its own
+// record names one, or no pick makes it ready, and why. It asks the
+// acceptance of row with the pick, else the first option, in the
+// choice's field.
+func (h *Handler) choiceNote(ctx context.Context, c *laneChain, s *laneSpec, slot *slotView, row, vocabs map[string]string) error {
+	ch := slot.Choice
+	if ch == nil || slot.cand == nil {
+		return nil
+	}
+	with, vs := maps.Clone(row), maps.Clone(vocabs)
+	with[slot.field], vs[slot.field] = slot.cand.rowValue(), slot.cand.Vocab
+	a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: with}}, Profiles: []string{s.ID}, Vocabularies: vs, Unpriced: c.unpriced, Limit: contract.Value(int32(1))})
+	if err != nil {
+		_, _, fault := refusal(err)
+		return fault
+	}
+	verdict := a.Rows[0].Verdicts[0]
+	switch {
+	case verdict.Verdict == contract.VerdictAccepted:
+		ch.Note, ch.NoteWhy = "A pick is not confirmed.", "It changes no verdict: the part is ready for "+s.Name+" once its own record names the right one."
+	case slices.ContainsFunc(verdict.Undecided, func(hit contract.AcceptanceRuleHit) bool { return hit.Why == contract.UndecidedNoDecode }):
+		ch.Note, ch.NoteWhy = "No pick makes it ready.", "Only the VIN’s decode tells the trim or engine "+s.Name+" needs: add the VIN."
+	default:
+		hits := append(slices.Clone(verdict.Reasons), verdict.Undecided...)
+		ch.Note, ch.NoteWhy = "No pick makes it ready.", "It needs this too: "+hits[0].Fix
+	}
+	return nil
+}
+
+// fromName is one name a slot can be translated from: its request, the
+// name in words, and whether it rests on a pick.
 type fromName struct {
-	q    url.Values
-	what string
+	q      url.Values
+	what   string
+	picked bool
 }
 
 // slot is lane s's name in vocabulary t: carried as it was when the left
@@ -1613,7 +1702,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind
 	}()
 	if carried != nil {
 		e := *carried
-		slot.Value, slot.Name, slot.Same, slot.From = entryText(t.Fields, e.Entry), e.Name, true, "the same list, "+t.Name
+		slot.Value, slot.Name, slot.Same, slot.From, slot.Picked = entryText(t.Fields, e.Entry), e.Name, true, "the same list, "+t.Name, e.Picked
 		slot.trail = []cxStep{{What: "Carried as it was from " + left, Value: slot.Value, Code: true, Detail: "The same list, " + t.Name + ", so nothing changes it"}}
 		steps = append(steps, apiStep{Title: "Its " + strings.ToLower(t.label()) + ": carried as it was", Note: "The lane before it holds it in the same list, " + t.Name + ", so no request changes it."})
 		return slot, &e, false, steps
@@ -1667,7 +1756,7 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind
 		// The step that wrote it, once the choice is known.
 		switch {
 		case got != nil && slot.Choice != nil:
-			slot.trail = append(slot.trail, cxStep{What: "Written as", Value: slot.Value, Code: true, Detail: "Your pick, one of " + strconv.Itoa(slot.Choice.N) + " in " + t.Name})
+			slot.trail = append(slot.trail, cxStep{What: "Written as", Value: slot.Value, Code: true, Detail: "Your pick, one of " + strconv.Itoa(slot.Choice.N) + " in " + t.Name + ", not confirmed"})
 		case got != nil:
 			slot.trail = append(slot.trail, cxStep{What: "Written as", Value: slot.Value, Code: true, Detail: "In " + t.Name})
 		default:
@@ -1682,10 +1771,10 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind
 	}()
 	entries := make([]heldEntry, len(cands))
 	for i, e := range cands {
-		entries[i] = heldEntry{Vocab: t.Name, Entry: e.Entry, Name: candidateName(e, tr), Year: entryYear(e)}
+		entries[i] = heldEntry{Vocab: t.Name, Entry: e.Entry, Name: candidateName(e, tr), Year: entryYear(e), Picked: from.picked}
 	}
 	if len(entries) == 1 {
-		slot.Value, slot.Name = entryText(t.Fields, entries[0].Entry), entries[0].Name
+		slot.Value, slot.Name, slot.Picked = entryText(t.Fields, entries[0].Entry), entries[0].Name, from.picked
 		return slot, &entries[0], false, steps
 	}
 	key := s.ID + "." + t.Name
@@ -1694,13 +1783,17 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind
 	// The slot's own: the yard's lane holds two part lists, each a choice.
 	dom := strings.ReplaceAll(s.ID+"-"+t.Name, ".", "-") + "-" + kind
 	ch := &choiceView{Field: field, What: pluralWords(strings.ToLower(t.label())), ListID: dom + "-opts", N: len(entries)}
+	by, names := h.apart(t, entries)
+	ch.By = by
 	for i, e := range entries {
-		chip := chipView{ID: fmt.Sprintf("%s-%d", dom, i), Value: entryKey(t.Fields, e.Entry), Text: entryText(t.Fields, e.Entry), Name: e.Name}
+		chip := chipView{ID: fmt.Sprintf("%s-%d", dom, i), Value: entryKey(t.Fields, e.Entry), Text: entryText(t.Fields, e.Entry), Name: names[i]}
 		if chip.Value == pick {
 			chip.Checked, got = true, &entries[i]
+			got.Picked = true
 		}
 		ch.Options = append(ch.Options, chip)
 	}
+	slot.cand = cmp.Or(got, &entries[0])
 	if len(entries) > choiceFilterAt {
 		// A long choice narrows on what is typed: on the server for a
 		// form sent without a script, as landing.js does as it is typed.
@@ -1729,9 +1822,90 @@ func (h *Handler) slot(c *laneChain, s *laneSpec, left string, t laneVocab, kind
 	ch.Picked = got != nil
 	slot.Choice = ch
 	if got != nil {
-		slot.Value, slot.Name = entryText(t.Fields, got.Entry), got.Name
+		slot.Value, slot.Name, slot.Picked = entryText(t.Fields, got.Entry), got.Name, true
 	}
 	return slot, got, got == nil, steps
+}
+
+// apart is what tells the options of a choice in t apart, in words, and
+// each option's name with what sets it apart: what it reads as (its
+// years, make and model, or part type) and each qualifier its entry's
+// mappings hold, by its element's name ("Displacement (L) 3.5"). Only
+// what differs among them is said; with nothing that does, by says so,
+// and no pick can be told from another.
+func (h *Handler) apart(t laneVocab, entries []heldEntry) (by string, names []string) {
+	els := h.info().Elements
+	facets := make([]map[string]string, len(entries))
+	var keys []string
+	for i, e := range entries {
+		facets[i] = map[string]string{"": e.Name}
+		l, err := h.listAll(contract.ListRequest{Of: t.Name, Where: e.Entry, Limit: 1})
+		if err != nil { // a translation just reached this entry of t: unreachable
+			panic(err)
+		}
+		for _, le := range l.Entries {
+			ve, ok := le.(contract.VocabularyEntry)
+			if !ok {
+				continue
+			}
+			for _, m := range ve.Mappings {
+				for _, id := range slices.Sorted(maps.Keys(m.Qualifiers)) {
+					name := "Element " + id
+					if n, err := strconv.ParseInt(id, 10, 32); err == nil {
+						if el, ok := els.Find(int32(n)); ok {
+							name = el.Variable
+						}
+					}
+					var vs []string
+					for _, q := range m.Qualifiers[id] {
+						vs = append(vs, cmp.Or(q.Text, "#"+strconv.Itoa(int(q.Attribute))))
+					}
+					if !slices.Contains(keys, name) {
+						keys = append(keys, name)
+					}
+					facets[i][name] = strings.Join(append(strings.Fields(facets[i][name]), vs...), " ")
+				}
+			}
+		}
+	}
+	differs := func(k string) bool {
+		return slices.ContainsFunc(facets, func(f map[string]string) bool { return f[k] != facets[0][k] })
+	}
+	var apart []string
+	if differs("") {
+		apart = append(apart, "what each reads as")
+	}
+	names = make([]string, len(entries))
+	for i, e := range entries {
+		var said []string
+		if e.Name != "" {
+			said = append(said, e.Name)
+		}
+		for _, k := range keys {
+			if differs(k) && facets[i][k] != "" {
+				said = append(said, k+" "+facets[i][k])
+			}
+		}
+		names[i] = strings.Join(said, " · ")
+	}
+	for _, k := range keys {
+		if differs(k) {
+			apart = append(apart, k)
+		}
+	}
+	if len(apart) == 0 {
+		return "Nothing in " + t.Name + " tells them apart", names
+	}
+	return "Told apart by " + joinWords(apart), names
+}
+
+// joinWords is words joined as a sentence lists them: "a", "a and b",
+// "a, b and c".
+func joinWords(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 // whyGap is why nothing reached a lane's name of subject from left.
