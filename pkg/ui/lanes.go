@@ -559,25 +559,45 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 // breaks on a spine no list bridges, then the rest, each by name.
 func defaultOrder(specs []*laneSpec) []string {
 	yard := specs[0]
-	yardSpines := yard.partSpines()
-	tier := func(s *laneSpec) int {
-		switch {
-		case slices.ContainsFunc(s.Parts, func(v laneVocab) bool {
-			return slices.ContainsFunc(yard.Parts, func(y laneVocab) bool { return y.Name == v.Name })
-		}):
-			return 0
-		case slices.ContainsFunc(s.partSpines(), func(sp string) bool { return slices.Contains(yardSpines, sp) }):
-			return 1
-		}
-		return 2
-	}
 	rest := slices.Clone(specs[1:])
 	slices.SortStableFunc(rest, func(a, b *laneSpec) int {
-		return cmp.Or(cmp.Compare(tier(a), tier(b)), strings.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(spineTier(yard, a), spineTier(yard, b)), strings.Compare(a.ID, b.ID))
 	})
 	out := []string{yard.ID}
 	for _, s := range rest {
 		out = append(out, s.ID)
+	}
+	return out
+}
+
+// spineTier is 0 for a lane sharing a vocabulary with the yard, 1 for one
+// writing its part on the yard's spine, 2 for one on no spine of the yard's.
+func spineTier(yard, s *laneSpec) int {
+	switch {
+	case slices.ContainsFunc(s.Parts, func(v laneVocab) bool {
+		return slices.ContainsFunc(yard.Parts, func(y laneVocab) bool { return y.Name == v.Name })
+	}):
+		return 0
+	case slices.ContainsFunc(s.partSpines(), func(sp string) bool { return slices.Contains(yard.partSpines(), sp) }):
+		return 1
+	}
+	return 2
+}
+
+// defaultLanes is the chain shown when none is named: the yard's lane and
+// up to defaultPartners partners of the default order on the yard's spine,
+// never one from another spine; with none on it, the first defaultPartners.
+func defaultLanes(specs []*laneSpec) []string {
+	d := defaultOrder(specs)
+	out := []string{d[0]}
+	for _, id := range d[1:] {
+		i := slices.IndexFunc(specs, func(l *laneSpec) bool { return l.ID == id })
+		if len(out) <= defaultPartners && spineTier(specs[0], specs[i]) < 2 {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 1 {
+		return d[:min(len(d), 1+defaultPartners)]
 	}
 	return out
 }
@@ -589,8 +609,7 @@ type laneAdd struct {
 
 // laneOrder is the lanes shown: those s names, in its order, unknown and
 // repeated names dropped, and the yard's after them when s leaves it out;
-// for an s that names none, the yard's and the first defaultPartners
-// partners of the default order.
+// for an s that names none, defaultLanes.
 func laneOrder(s string, specs []*laneSpec) []string {
 	var out []string
 	for id := range strings.SplitSeq(s, ",") {
@@ -600,8 +619,7 @@ func laneOrder(s string, specs []*laneSpec) []string {
 		}
 	}
 	if len(out) == 0 {
-		d := defaultOrder(specs)
-		return d[:min(len(d), 1+defaultPartners)]
+		return defaultLanes(specs)
 	}
 	if !slices.Contains(out, yardLane) {
 		out = append(out, yardLane)
