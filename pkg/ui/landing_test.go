@@ -1135,4 +1135,24 @@ func TestDefaultOrderSpines(t *testing.T) {
 	if got, want := defaultOrder(specs), []string{"yard", "cc-other", "ab-spine", "bb-other", "aa-demo"}; !slices.Equal(got, want) {
 		t.Errorf("a yard on another spine: %q; want %q", got, want)
 	}
+	if got, want := laneOrder("", specs), []string{"yard", "cc-other", "ab-spine", "bb-other"}; !slices.Equal(got, want) {
+		t.Errorf("the default chain: %q; want %q", got, want)
+	}
+	// A fourth on the yard's spine: still three shown.
+	four := append(slices.Clone(specs), a("dd-other", "d-list", "other"))
+	if got, want := laneOrder("", four), []string{"yard", "cc-other", "ab-spine", "bb-other"}; !slices.Equal(got, want) {
+		t.Errorf("four partners on the yard's spine: %q; want %q", got, want)
+	}
+	// Only two partners on the yard's spine: the chain stops at them
+	// rather than fill from a spine no part of the yard's reaches.
+	two := slices.Delete(slices.Clone(specs), 3, 4)
+	if got, want := laneOrder("", two), []string{"yard", "ab-spine", "bb-other"}; !slices.Equal(got, want) {
+		t.Errorf("two partners on the yard's spine: %q; want %q", got, want)
+	}
+	// None on it: the first three, so the page is not empty.
+	none := []*laneSpec{specs[0], a("aa-demo", "demo-list", "demo"), a("bb-demo", "demo-list", "demo"),
+		a("cc-demo", "demo-list", "demo"), a("dd-demo", "demo-list", "demo")}
+	if got, want := laneOrder("", none), []string{"yard", "aa-demo", "bb-demo", "cc-demo"}; !slices.Equal(got, want) {
+		t.Errorf("none on the yard's spine: %q; want %q", got, want)
+	}
 }

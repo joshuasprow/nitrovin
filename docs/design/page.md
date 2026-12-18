@@ -170,7 +170,9 @@ is a `GET /v1/translate` from that lane's names, and its readiness is
   lane and three partners show, taken from the default order: the yard,
   then the lanes that share a vocabulary with it, then those on the yard's
   part spine, so the chain never breaks on a spine no list bridges, then
-  the rest, each tier by name.
+  the rest, each tier by name. Only partners on the yard's part spine
+  fill the default chain, so it may hold fewer than three; with none on
+  it, the first three show.
 - **Remove and add:** each partner's lane has a remove button in its foot
   (`drop=<lane>`; the yard's has none). The last place in the row, "Add a
   partner", counts the partners with no lane and lists each as a button
