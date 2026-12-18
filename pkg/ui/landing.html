@@ -20,6 +20,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <link rel="stylesheet" href="{{.Assets}}/landing.css">
 <script src="{{.Assets}}/landing.js" defer></script>
 <script src="{{.Assets}}/files.js" defer></script>
+<script src="{{.Assets}}/search.js" defer></script>
 {{- end}}
 </head>
 <body class="lp">
@@ -35,6 +36,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <nav aria-label="Tools">
 <ul>
 {{if .Files}}<li><a href="/#files">Your own files</a></li>
+{{end}}{{if eq .Proto "c"}}{{template "search-palette-button"}}
 {{end}}<li><a href="{{.APIDocs}}">API</a></li>
 {{if .Files}}<li class="update"><button type="button" id="update-now">Update now</button></li>
 {{end}}
@@ -46,7 +48,10 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{define "landing" -}}
 {{template "lp-top" .Nav}}
 <main id="main">
-<section class="intro" aria-labelledby="lp-h">
+{{with .Search}}{{if eq $.Proto "a"}}{{template "search-ask" .}}
+{{else if eq $.Proto "b"}}{{template "search-narrow" .}}
+{{else if and (eq $.Proto "c") .Query}}<section class="ask palette-fallback" id="ask" aria-label="Search results">{{template "search-list" .}}</section>
+{{end}}{{end}}<section class="intro" aria-labelledby="lp-h">
 <h1 id="lp-h">One inventory, in every partner&#8217;s language.</h1>
 <p class="lede">nitrovin reads the stock a yard already has and shows how much each partner would take, and what would make more of it ready.</p>
 {{with .Input}}<nav class="choices" aria-label="Inventory">
@@ -60,6 +65,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
 {{with .Input}}{{with .Map}}{{template "column-map" .}}{{end}}{{end}}
 
+{{if eq .FoundAt "part"}}{{template "search-found-parts" .Search}}{{end}}
 {{with .Lanes}}{{template "lanes" .}}{{end}}
 
 {{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
@@ -69,6 +75,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}{{template "score-again" .}}{{end}}
 {{end}}</div>
+{{if eq $.FoundAt "ready"}}<div class="found" id="found" tabindex="-1" aria-labelledby="srf-h">{{template "search-fixes" $.Search}}{{template "search-says" $.Search}}</div>{{end}}
 <div class="cards">
 {{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
 <header class="card-head">
@@ -96,7 +103,13 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span>{{.Unknown}} can&#8217;t tell yet</li>{{end}}
 </ul>
 {{with .Dollars}}<p class="money">{{.}}</p>{{end}}
-{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
+{{with .Found}}<div class="card-found">
+<p class="cf-n"><strong>{{.Ready}} / {{.Total}}</strong> of what you found ready</p>
+{{with .Held}}<ul class="cf-held">
+{{range .}}<li><a href="{{.Href}}">{{.Label}}</a> <span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span>{{with .Fix}} <span class="sr-fix">{{.}}</span>{{end}}</li>
+{{end}}</ul>{{end}}
+</div>{{end}}
+{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes"{{if .Open}} open{{end}}>
 <summary>What holds the rest back</summary>
 {{with .Fixes}}<ol class="fixes">
 {{range .}}<li class="fix">
@@ -123,6 +136,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{end}}{{end}}</div>
 </section>{{end}}
 
+{{if eq .FoundAt "vehicles"}}<div class="found" id="found" tabindex="-1">{{template "search-says" .Search}}</div>{{end}}
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
 {{with .Files}}{{template "own-files" .}}{{end}}
 </main>
@@ -131,6 +145,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{end}}{{template "version" .}}
 </footer>
 {{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
+{{if eq .Proto "c"}}{{template "search-palette-pop" .Search}}{{end}}
 {{- end}}
 
 {{/* choice-chip is an inventory's chip: a check when it is the one
@@ -429,7 +444,7 @@ button is the caller's. */}}
 {{define "vehicles" -}}
 <section class="vehicles" id="vehicles" aria-labelledby="veh-h">
 <div class="sec-head">
-<h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
+<h2 id="veh-h">{{if .Narrowed}}Vehicles you found{{else if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
 <p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
 </div>
 <form class="find" method="get" action="/#vehicles" role="search">
@@ -464,7 +479,8 @@ button is the caller's. */}}
 {{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
 {{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}
 </nav>
-{{end}}{{if and .NoVINs (not .Make) (not .Find)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} parts carry no VIN</a>: see which partners can still take them.</p>
+{{end}}{{if and .Narrowed .NoVINs}}<p class="novin"><strong>{{.NoVINs}}</strong> part{{if ne .NoVINs 1}}s{{end}} you found carr{{if eq .NoVINs 1}}ies{{else}}y{{end}} no VIN, so no vehicle above holds {{if eq .NoVINs 1}}it{{else}}them{{end}}: <a href="{{.NoVINHref}}">see every part with no VIN</a>.</p>
+{{else if and .NoVINs (not .Make) (not .Find)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} parts carry no VIN</a>: see which partners can still take them.</p>
 {{end}}</section>
 {{- end}}
 

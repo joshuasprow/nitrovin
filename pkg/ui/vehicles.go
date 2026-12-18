@@ -272,6 +272,8 @@ type vehiclesView struct {
 	Prev, Next           string
 	NoVINs               int
 	NoVINHref            string
+	// Narrowed marks vehicles a search narrowed (?proto=b).
+	Narrowed bool
 }
 
 // vehicleCard is one vehicle: its decoded name, its parts, and for each
@@ -378,6 +380,10 @@ type vehicleSet struct {
 	card   func(g *yardGroup) (vehicleCard, error)
 	noVIN  string
 	order  []string
+	// only narrows the vehicles to these keys (a search, ?proto=b), and
+	// noVINFound is how many of its parts carry no VIN; nil for no search.
+	only       map[string]bool
+	noVINFound int
 }
 
 // yardVehicles are the Demo Yard's vehicles, each card scored once.
@@ -467,6 +473,9 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 			vv.NoVINs = len(g.Rows)
 		}
 	}
+	if set.only != nil {
+		vv.Narrowed, vv.NoVINs = true, set.noVINFound
+	}
 
 	// The makes, as the VINs decode, by most vehicles.
 	makes := map[string]int{}
@@ -499,7 +508,7 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	find := strings.ToUpper(vv.Find)
 	for _, g := range set.groups {
 		n := names[g.Key]
-		if g.VIN == "" || vv.Make != "" && n.Make != vv.Make {
+		if g.VIN == "" || vv.Make != "" && n.Make != vv.Make || set.only != nil && !set.only[g.Key] {
 			continue
 		}
 		if find != "" && !strings.Contains(strings.ToUpper(g.VIN+" "+n.Label+" "+n.Body), find) {
@@ -598,6 +607,8 @@ type vehicleView struct {
 type landingNav struct {
 	Files   bool
 	APIDocs string
+	// Proto is the search prototype drawn: "c" puts its button here.
+	Proto string
 }
 
 // partnerCol is one partner's column: the vehicle in its language and its

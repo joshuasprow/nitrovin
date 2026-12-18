@@ -86,6 +86,7 @@ var static = func() map[string]asset {
 	return map[string]asset{
 		"landing.css": {"text/css; charset=utf-8", read("landing.css")},
 		"landing.js":  {"text/javascript; charset=utf-8", read("landing.js")},
+		"search.js":   {"text/javascript; charset=utf-8", read("search.js")},
 		"files.js":    {"text/javascript; charset=utf-8", read("files.js")},
 		"compile.js":  {"text/javascript; charset=utf-8", read("compile.js")},
 		"disk.js":     {"text/javascript; charset=utf-8", read("disk.js")},
@@ -231,6 +232,8 @@ type Handler struct {
 	// which never scores it.
 	yard      func() (*yardData, error)
 	yardScore func() (*yardScored, error)
+	// searchIndex is the prototype search's index (search.go).
+	searchIndex func() (*searchIndex, error)
 	// clock is the time a stock source's score is measured by (landing.go),
 	// time.Now when nil; kept, its scores (stockscore.go).
 	clock func() time.Time
@@ -267,6 +270,7 @@ func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
 	h.yardScore = sync.OnceValues(h.scoreYard)
+	h.searchIndex = sync.OnceValues(h.buildSearch)
 	h.pageRoutes()
 	return h
 }

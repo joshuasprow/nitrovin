@@ -49,7 +49,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam, protoParam, searchParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -288,6 +288,12 @@ type landingView struct {
 	Dev apiView
 	Nav landingNav
 	footView
+	// Proto is the search prototype drawn (a, b or c; "" for none), and
+	// Search what its box found; FoundAt where ?proto=b lands: "part",
+	// "ready" or "vehicles".
+	Proto   string
+	Search  *searchAnswer
+	FoundAt string
 }
 
 // footView is what a page's foot says of the release answering: its
@@ -375,6 +381,10 @@ type partnerCard struct {
 	Fixes, Undecided []fixView
 	NotCarried       []string
 	API              apiView
+	// Found narrows the card to the parts a search found (?proto=b), and
+	// Open opens its fixes.
+	Found *foundView
+	Open  bool
 }
 
 // barView is a card's bar, in rows: ready, then held, then unknown. It
@@ -587,6 +597,33 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		return view{}, err
 	}
 	lv.OneChoice = len(lv.Choices) == 1 && lv.Files == nil
+	// PROTOTYPE: the search box, three ways.
+	var ix *searchIndex
+	if p := q.Get(protoParam); (p == "a" || p == "b" || p == "c") && input.query.Get("demo") == demoYard && h.vehiclesOffered() {
+		if ix, err = h.theSearch(); err != nil {
+			return view{}, err
+		}
+		lv.Proto, lv.Nav.Proto = p, p
+		lv.Search = ix.find(q.Get(searchParam), p)
+		if p == "b" && lv.Search.Asked && want < 0 && !hasFields(q) && len(lv.Search.Parts) > 0 {
+			want = lv.Search.Parts[0].Row
+		}
+		if p == "b" {
+			for i := range lv.Search.Parts {
+				sp := &lv.Search.Parts[i]
+				sp.Href = withFind(sp.Href, lv.Search.Query)
+				sp.Current = sp.Row == want
+			}
+			switch {
+			case lv.Search.FixFirst:
+				lv.FoundAt = "ready"
+			case len(lv.Search.Parts) > 0:
+				lv.FoundAt = "part"
+			case lv.Search.Asked:
+				lv.FoundAt = "vehicles"
+			}
+		}
+	}
 	if input.Invented {
 		lv.Invented = &inventedNote{"Invented", "Every value in it is invented"}
 	}
@@ -720,6 +757,15 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			return view{}, err
 		}
 		set.order = allOrder(laneOrder(q.Get(lanesParam), specs), specs)
+		if lv.Proto == "b" && lv.Search.Asked {
+			set.only = map[string]bool{}
+			for _, ri := range lv.Search.rows {
+				if vin := ix.rows[ri].vin; vin != "" {
+					set.only[vin] = true
+				}
+			}
+			set.noVINFound = lv.Search.NoVIN
+		}
 		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
 			return view{}, err
 		}
@@ -768,6 +814,10 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	for i := range lv.Cards {
 		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
 		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
+		if lv.Proto == "b" && lv.Search.Asked && !lv.Search.FixFirst {
+			lv.Cards[i].Found = ix.found(lv.Search, lv.Cards[i].Name)
+		}
+		lv.Cards[i].Open = lv.Proto == "b" && lv.Search.FixFirst
 	}
 	// Each fix's example parts open in the lanes' order, as another part
 	// does; landing.js keeps them in step with a move.

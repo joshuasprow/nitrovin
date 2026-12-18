@@ -1,0 +1,149 @@
+{{/* PROTOTYPE (prototype/search): one search box over the Demo Yard,
+three ways (search.go, search.js). ?proto=a draws search-ask, a box at the
+top whose answer is one mixed list; ?proto=b search-narrow, a box that
+narrows the page in place; ?proto=c palette, a command palette in a
+popover. Each works without a script as a GET form. */}}
+
+{{define "search-ask" -}}
+<section class="ask" id="ask" aria-labelledby="ask-l">
+<form class="ask-form" method="get" action="/#ask" role="search" aria-label="The yard">
+<input type="hidden" name="proto" value="a">
+<label id="ask-l" for="ask-q">Find a part or a vehicle</label>
+<div class="ask-row">
+<input type="search" id="ask-q" name="find" value="{{.Query}}" placeholder="2017 F-150 starter" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="ask-help" aria-controls="ask-results">
+<button type="submit">Find</button>
+</div>
+<p id="ask-help" class="ask-help">A VIN or part of one, a year, make and model in any order, a part, a stock or interchange number; or ask &#8220;what should I fix first&#8221;.</p>
+</form>
+<p class="vh" role="status" id="ask-status">{{if .Query}}{{.Says}}{{end}}</p>
+<div id="ask-results" class="sr-wrap">{{template "search-list" .}}</div>
+</section>
+{{- end}}
+
+{{define "search-narrow" -}}
+<section class="narrow" id="narrow" aria-label="Narrow the page">
+<form class="narrow-form" method="get" action="/#found" role="search" aria-label="The yard">
+<input type="hidden" name="proto" value="b">
+<div class="ask-row">
+<label class="narrow-l" for="narrow-q">Narrow the page</label>
+<input type="search" id="narrow-q" name="find" value="{{.Query}}" placeholder="VIN, year make model, part, stock no." autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="narrow-help">
+<button type="submit">Narrow</button>
+{{if .Query}}<a class="clear" href="/?proto=b" title="Clear the search"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2"/></svg><span class="vh">Clear the search: show the whole yard</span></a>{{end}}
+</div>
+<p class="vh" id="narrow-help">A VIN or part of one, a year, make and model, a part, a stock or interchange number, or &#8220;fix first&#8221;. The page then shows only what matches.</p>
+</form>
+</section>
+{{- end}}
+
+{{define "search-says" -}}
+<p class="narrow-says">{{template "search-read" .}} <strong>{{.Says}}</strong>{{if and .Asked .PartsN}}. The lanes open on the first; the partner cards and the vehicles below count only {{if eq .PartsN 1}}it{{else}}these{{end}}.{{end}} <a href="/?proto=b">Show the whole yard</a></p>
+{{- end}}
+
+{{define "search-found-parts" -}}
+<div class="found" id="found" tabindex="-1" aria-labelledby="found-h">
+<h2 class="found-h" id="found-h">Found <span class="count">{{.PartsN}}</span></h2>
+{{template "search-says" .}}
+<ul class="found-parts">
+{{range .Parts}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}><span class="state {{.Mark}} mark-only"><span class="dot" aria-hidden="true"></span></span><span class="fp-main">{{.Part}} · {{.Vehicle}}</span><span class="fp-sub"><span class="code">{{.Stock}}</span>{{if not .VIN}} · no VIN{{end}} · {{.Summary}}</span>{{if .Current}}<span class="fp-now">In the lanes below</span>{{end}}</a></li>
+{{end}}</ul>
+{{if gt .PartsN (len .Parts)}}<p class="more">The first {{len .Parts}} of {{.PartsN}}; add a word to narrow.</p>{{end}}
+</div>
+{{- end}}
+
+{{define "search-read" -}}
+{{if or .Read .NotRead}}<span class="read">{{range .Read}}<span class="tok"><span class="k">{{.Kind}}</span> {{.As}}</span> {{end}}{{if .NotRead}}<span class="tok nr"><span class="k">Not read</span> {{range $i, $w := .NotRead}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}</span>{{end}}
+{{- end}}
+
+{{define "search-list" -}}
+<div class="sr" data-says="{{.Says}}">
+{{if .Query}}<p class="sr-read">Read as {{template "search-read" .}}</p>
+{{if .FixFirst}}{{template "search-fixes" .}}{{end}}
+{{if .Asked}}{{if .Parts}}<h3 class="sr-h">Parts <span class="count">{{.PartsN}}</span></h3>
+<ol class="sr-parts">
+{{range .Parts}}{{template "sr-part" .}}{{end}}</ol>
+{{if gt .PartsN (len .Parts)}}<p class="more">The first {{len .Parts}} of {{.PartsN}}, those not ready somewhere first; add a word to narrow.</p>{{end}}
+{{else}}<p class="empty">No part matches.</p>
+{{end}}{{with .Vehicles}}<h3 class="sr-h">Vehicles <span class="count">{{$.VehiclesN}}</span></h3>
+<ul class="sr-veh">
+{{range .}}<li><a href="{{.Href}}">{{.Label}}</a> <span class="code">{{.VIN}}</span><span class="meta">{{.Matched}} of its {{.Parts}} parts match · {{.Ready}} ready for every partner</span></li>
+{{end}}</ul>
+{{end}}{{if .NoVIN}}<p class="sr-novin"><strong>{{.NoVIN}}</strong> {{if eq .NoVIN 1}}part found carries{{else}}parts found carry{{end}} no VIN, so no vehicle holds {{if eq .NoVIN 1}}it{{else}}them{{end}}. <a href="{{.NoVINHref}}">Every part with no VIN</a></p>
+{{end}}{{else if not .FixFirst}}<p class="empty">Nothing to find in that. Try a VIN, a year and model, a part, or a stock number.</p>
+{{end}}{{else}}<p class="try">Try {{range $i, $t := .Try}}{{if $i}} · {{end}}<a href="{{$t.Href}}">{{$t.Label}}</a>{{end}}</p>
+{{end}}</div>
+{{- end}}
+
+{{define "sr-part" -}}
+<li class="sr-part">
+<h4><a href="{{.Href}}">{{.Part}}<span class="vh">, {{.Vehicle}}: read it lane by lane</span></a> <span class="sr-veh-name" aria-hidden="true">{{.Vehicle}}</span></h4>
+<p class="ids"><span class="code">{{.Stock}}</span> · interchange <span class="code">{{.Interchange}}</span>{{with .Price}} · {{.}}{{end}} · {{if .VIN}}VIN <a class="code" href="{{.VehicleHref}}">{{.VIN}}</a>{{else}}<strong>no VIN</strong>{{end}}</p>
+{{if .ReadyAll}}<p class="state ok"><span class="dot" aria-hidden="true"></span>{{.Summary}}</p>
+{{else}}<p class="sr-sum">{{.Summary}}</p>
+<ul class="sr-verdicts">
+{{range .Verdicts}}<li><span class="code pname">{{.Partner}}</span><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span>{{if ne .State "ok"}}{{with .Fix}}<span class="sr-fix">{{.}}</span>{{end}}{{end}}</li>
+{{end}}</ul>
+{{end}}</li>
+{{end}}
+
+{{define "search-fixes" -}}
+<section class="sr-fixes" aria-labelledby="srf-h">
+<h3 id="srf-h" class="sr-h">What to fix first, across every partner</h3>
+<p class="sr-lede">Fixes in your own record, by how many more parts each would make ready on its own, a part counted once for each partner it frees.</p>
+<ol class="sr-fixlist">
+{{range .Fixes}}<li><p class="fix-n"><strong>{{.Frees}}</strong> more ready · {{.Parts}} parts held{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-do">{{.Fix}}</p>
+<p class="fix-meta">{{.Field}} · for {{range $i, $p := .Partners}}{{if $i}}, {{end}}<span class="code">{{$p}}</span>{{end}} · <a href="{{.Example}}">See one<span class="vh">: {{.ExampleTo}}</span></a></p></li>
+{{end}}</ol>
+{{with .Theirs}}<h4 class="sr-h4">A partner&#8217;s to make: their list doesn&#8217;t know your names yet</h4>
+<ul class="sr-theirs">
+{{range .}}<li><strong>{{.Parts}}</strong> parts · <span class="code">{{index .Partners 0}}</span>: {{.Fix}}</li>
+{{end}}</ul>{{end}}
+</section>
+{{- end}}
+
+{{define "search-palette-button" -}}
+<li><button type="button" class="palette-btn" popovertarget="palette" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.8"/></svg>Search<kbd aria-hidden="true">Ctrl K</kbd></button></li>
+{{- end}}
+
+{{define "search-palette-pop" -}}
+<div id="palette" class="palette" popover role="dialog" aria-labelledby="palette-l">
+<form class="palette-form" method="get" action="/" role="search" aria-label="The yard">
+<input type="hidden" name="proto" value="c">
+<label id="palette-l" for="palette-q" class="vh">Search the yard</label>
+<svg class="palette-icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.8"/></svg>
+<input type="search" id="palette-q" name="find" value="{{.Query}}" placeholder="VIN, vehicle, part, stock or interchange number" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+<button type="submit" class="palette-go">Go</button>
+<button type="button" class="close" popovertarget="palette" popovertargetaction="hide">Close</button>
+</form>
+<p class="vh" role="status" id="palette-status"></p>
+<div id="palette-results" class="palette-results">{{template "search-palette" .}}</div>
+<p class="palette-keys" aria-hidden="true"><kbd>&#8593;</kbd><kbd>&#8595;</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p>
+</div>
+{{- end}}
+
+{{define "search-palette" -}}
+<div id="palette-list" role="listbox" aria-label="Results" data-says="{{.Says}}">
+{{if .Query}}{{if or .Read .NotRead}}<p class="sr-read" role="presentation">Read as {{template "search-read" .}}</p>{{end}}{{end}}
+{{if not .Query}}<div role="group" aria-labelledby="pg-ask"><p class="grp" id="pg-ask" role="presentation">Ask</p>
+<a role="option" id="po-fix" class="po" href="/?proto=c&amp;find=what+should+I+fix+first" data-fill="what should I fix first"><span class="type">Ask</span><span class="main">What should I fix first?</span><span class="sub">Your fixes across every partner, biggest first</span></a>
+<a role="option" id="po-held" class="po" href="/?proto=c&amp;find=not+ready" data-fill="not ready "><span class="type">Ask</span><span class="main">Parts not ready for some partner</span><span class="sub">Add a vehicle or part to narrow</span></a>
+<a role="option" id="po-novin" class="po" href="{{.NoVINHref}}"><span class="type">Go to</span><span class="main">Parts with no VIN</span><span class="sub">Their vehicle page, every partner&#8217;s language</span></a>
+<a role="option" id="po-eg" class="po" href="/?proto=c&amp;find=2017+F-150+starter" data-fill="2017 F-150 starter"><span class="type">Example</span><span class="main">2017 F-150 starter</span><span class="sub">Year, model and part, in any order</span></a>
+</div>
+{{end}}{{if .FixFirst}}<div role="group" aria-labelledby="pg-fix"><p class="grp" id="pg-fix" role="presentation">Your fixes, biggest first</p>
+{{range $i, $f := .Fixes}}<a role="option" id="po-f{{$i}}" class="po" href="{{$f.Example}}"><span class="type">Fix</span><span class="main">{{$f.Fix}}</span><span class="sub"><strong>{{$f.Frees}}</strong> more ready · {{$f.Parts}} parts{{with $f.Dollars}} · {{.}}{{end}} · {{range $j, $p := $f.Partners}}{{if $j}}, {{end}}{{$p}}{{end}}</span></a>
+{{end}}</div>
+{{with .Theirs}}<div role="group" aria-labelledby="pg-theirs"><p class="grp" id="pg-theirs" role="presentation">A partner&#8217;s to make</p>
+{{range $i, $f := .}}<a role="option" id="po-t{{$i}}" class="po" href="{{$f.Example}}"><span class="type">Theirs</span><span class="main">{{$f.Fix}}</span><span class="sub">{{$f.Parts}} parts · {{index $f.Partners 0}}</span></a>
+{{end}}</div>{{end}}
+{{end}}{{if .Asked}}{{with .Parts}}<div role="group" aria-labelledby="pg-parts"><p class="grp" id="pg-parts" role="presentation">Parts · {{$.PartsN}}</p>
+{{range $i, $p := .}}<a role="option" id="po-p{{$i}}" class="po" href="{{$p.Href}}"><span class="type">Part</span><span class="main">{{$p.Part}} · {{$p.Vehicle}}</span><span class="sub"><span class="code">{{$p.Stock}}</span> · {{if $p.VIN}}<span class="code">{{$p.VIN}}</span>{{else}}no VIN{{end}}</span><span class="verdicts">{{range $p.Verdicts}}<span class="v"><span class="state {{.State}} mark-only"><span class="dot"></span></span><span class="code">{{.Partner}}</span> {{.Word}}{{if ne .State "ok"}}{{with .Fix}}: {{.}}{{end}}{{end}}</span>{{end}}</span></a>
+{{end}}{{if gt $.PartsN (len .)}}<p class="more" role="presentation">The first {{len .}} of {{$.PartsN}}; add a word to narrow.</p>{{end}}</div>
+{{end}}{{with .Vehicles}}<div role="group" aria-labelledby="pg-veh"><p class="grp" id="pg-veh" role="presentation">Vehicles · {{$.VehiclesN}}</p>
+{{range $i, $v := .}}<a role="option" id="po-v{{$i}}" class="po" href="{{$v.Href}}"><span class="type">Vehicle</span><span class="main">{{$v.Label}}</span><span class="sub"><span class="code">{{$v.VIN}}</span> · {{$v.Matched}} of {{$v.Parts}} parts match</span></a>
+{{end}}</div>
+{{end}}{{if .NoVIN}}<div role="group" aria-labelledby="pg-nv"><p class="grp" id="pg-nv" role="presentation">No VIN</p><a role="option" id="po-nv" class="po" href="{{.NoVINHref}}"><span class="type">Go to</span><span class="main">{{.NoVIN}} found with no VIN</span><span class="sub">Every part with no VIN</span></a></div>
+{{end}}{{if not .PartsN}}<p class="empty" role="presentation">No part matches.</p>{{end}}
+{{else if and .Query (not .FixFirst)}}<p class="empty" role="presentation">Nothing to find in that. Try a VIN, a year and model, a part, or a stock number.</p>
+{{end}}</div>
+{{- end}}
