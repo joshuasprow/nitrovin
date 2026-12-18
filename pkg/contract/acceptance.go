@@ -517,7 +517,11 @@ func (d *Dollars) UnmarshalJSON(b []byte) error {
 // Parts and Dollars where it is a row's primary reason, Also where it is
 // another of the row's.
 type AcceptanceReason struct {
-	Reason  string         `json:"reason"`
+	Reason string `json:"reason"`
+	// Rule is the rule's kind (vocab.RuleKind): what a caller tells a
+	// fix in the yard's own records (required, one-of, placeholder) from
+	// one in a list the partner keeps (unmapped-*) by.
+	Rule    string         `json:"rule"`
 	Field   string         `json:"field"`
 	Fix     string         `json:"fix"`
 	Parts   int            `json:"parts"`
@@ -2181,7 +2185,7 @@ func (a *acceptor) finish(used map[*vocab.File]bool) {
 			})
 			for _, i := range order {
 				rule, t := &sp.p.Rules[i], ts[i]
-				r := AcceptanceReason{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix, Parts: t.parts, Also: AcceptanceAlso{Parts: t.alsoParts}}
+				r := AcceptanceReason{Reason: rule.Reason, Rule: string(rule.Kind), Field: rule.Field, Fix: rule.Fix, Parts: t.parts, Also: AcceptanceAlso{Parts: t.alsoParts}}
 				if priced {
 					r.Dollars, r.Also.Dollars = new(t.dollars), new(t.alsoDollars)
 				}

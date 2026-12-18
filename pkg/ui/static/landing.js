@@ -35,7 +35,8 @@
 // browser restores the scroll, from the back/forward cache or not; a link
 // to the fragment opens it too. The first card's list is open from the
 // markup: the toggle that fires for it at load is no visitor's, and
-// leaves the address alone.
+// leaves the address alone. A list the visitor opens takes the focus on
+// its first fix, so the next step of a screen reader is what opened.
 (() => {
   const lists = document.querySelectorAll("details.why-not[id]");
   if (!lists.length) return;
@@ -48,10 +49,17 @@
   addEventListener("hashchange", open);
   addEventListener("popstate", open);
   for (const d of lists) {
-    let was = d.open;
+    let was = d.open, pressed = false;
+    d.querySelector("summary").addEventListener("click", () => { pressed = true; });
     d.addEventListener("toggle", () => {
       if (d.open === was) return;
       was = d.open;
+      const first = pressed && d.open && d.querySelector("li.fix");
+      pressed = false;
+      if (first) {
+        first.tabIndex = -1;
+        first.focus();
+      }
       const at = decodeURIComponent(location.hash.slice(1));
       if (d.open && at !== d.id) history.replaceState(history.state, "", "#" + d.id);
       if (!d.open && at === d.id) history.replaceState(history.state, "", location.pathname + location.search);

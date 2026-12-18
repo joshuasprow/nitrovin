@@ -130,7 +130,7 @@ func TestLanding(t *testing.T) {
 			}
 		}
 		for _, r := range p.Reasons {
-			if r.Parts > 0 && !strings.Contains(body, `<p class="fix-do">`+html.EscapeString(r.Fix)+`</p>`) {
+			if r.Parts > 0 && !strings.Contains(body, `<p class="fix-do" aria-hidden="true">`+html.EscapeString(r.Fix)+`</p>`) {
 				t.Errorf("%s's fixes lack %q", p.Name, r.Fix)
 			}
 		}
@@ -308,7 +308,7 @@ func TestLandingLanes(t *testing.T) {
 		t.Error("a lane or a card says its partner is invented, which the intro says")
 	}
 	// A fix's example parts open in the moved order (#432).
-	egs := regexp.MustCompile(`<p class="eg">See one: <a href="([^"]+)"`).FindAllStringSubmatch(moved, -1)
+	egs := regexp.MustCompile(`<ul class="eg" aria-label="See one"><li><a href="([^"]+)"`).FindAllStringSubmatch(moved, -1)
 	if len(egs) == 0 {
 		t.Fatal("no fix's example part")
 	}
@@ -545,7 +545,7 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("a vehicle card opens %s; want its first part in the lanes by its fields, unscored", m[1])
 		}
 	}
-	for _, m := range regexp.MustCompile(`<p class="eg">See one: <a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`<ul class="eg" aria-label="See one"><li><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
 		u, err := url.Parse(html.UnescapeString(m[1]))
 		if err != nil || u.Query().Has("row") || u.Query().Has("score") || !hasFields(u.Query()) {
 			t.Errorf("an example part opens %s; want it by its fields, unscored", m[1])
@@ -726,7 +726,7 @@ func TestLandingReasons(t *testing.T) {
 	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<ul class="rules"`) || !strings.Contains(l, lane) {
 		t.Errorf("the marketplace's lane does not say its fix as its card does: want %s\n%s", lane, l)
 	}
-	card := `<p class="fix-do">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta"><span class="code">` + grade.Reason + `</span> · Grade`
+	card := `<p class="fix-do" aria-hidden="true">` + html.EscapeString(grade.Fix) + `</p>` + "\n" + `<p class="fix-meta" aria-hidden="true"><span class="code">` + grade.Reason + `</span> · Grade`
 	if !strings.Contains(body, card) {
 		t.Errorf("the card does not say the grade's fix as the lane does: want %s", card)
 	}

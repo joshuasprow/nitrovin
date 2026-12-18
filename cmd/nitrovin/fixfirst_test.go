@@ -55,9 +55,9 @@ type acceptanceProfile struct {
 	}
 	Parts   struct{ Accepted int }
 	Reasons []struct {
-		Reason, Fix string
-		Parts       int
-		Dollars     *json.Number
+		Reason, Rule, Field, Fix string
+		Parts                    int
+		Dollars                  *json.Number
 	}
 }
 
@@ -75,10 +75,11 @@ func demoAcceptance(t *testing.T, srvURL string) []acceptanceProfile {
 
 // TestFixFirst (#488): the landing's one fix-first list is the drop
 // reasons of every partner's scoreboard in /v1/acceptance: the yard's
-// own fixes, each counted once however many partners share it and
-// naming each partner with its own count, then the fixes only a partner
-// can make (they name a list the partner keeps), grouped apart; each
-// list sorted by the dollars, then the parts, it unlocks.
+// own fixes (a rule of kind required, one-of or placeholder), one a rule
+// kind and field however many partners share it, naming each partner
+// with its own count, then the fixes only a partner can make (unmapped-*),
+// grouped apart; each list sorted by the parts, then the dollars, it
+// unlocks for any one partner.
 func TestFixFirst(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
@@ -98,15 +99,16 @@ func TestFixFirst(t *testing.T) {
 
 	type entry struct {
 		fix      string
+		fixes    map[string]bool
 		partners map[string]int
 		parts    int
 		dollars  float64
 	}
 	parse := func(s string) []entry {
 		var out []entry
-		for _, li := range regexp.MustCompile(`(?s)<li class="fix">(.*?)</li>`).FindAllStringSubmatch(s, -1) {
-			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do">([^<]*)</p>`).FindStringSubmatch(li[1])[1]), partners: map[string]int{}}
-			for _, m := range regexp.MustCompile(`<span class="code">([^<]+)</span></a> ([\d,]+)`).FindAllStringSubmatch(li[1], -1) {
+		for _, li := range regexp.MustCompile(`(?s)<li class="fix">(.*?)</ul>\n</li>`).FindAllStringSubmatch(s, -1) {
+			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do" aria-hidden="true">([^<]*)</p>`).FindStringSubmatch(li[1])[1]), partners: map[string]int{}}
+			for _, m := range regexp.MustCompile(`<span class="code">([^<]+)</span> ([\d,]+)`).FindAllStringSubmatch(li[1], -1) {
 				n, _ := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
 				e.partners[m[1]] = n
 			}
@@ -117,9 +119,6 @@ func TestFixFirst(t *testing.T) {
 	gotYard, gotPartner := parse(yardPart), parse(partnerPart)
 
 	// What /v1/acceptance says, grouped as the page should group it.
-	side := func(p acceptanceProfile, fix string) bool {
-		return strings.Contains(fix, p.Vocabularies.Parts.Name) || p.Vocabularies.Vehicles.Name != "" && strings.Contains(fix, p.Vocabularies.Vehicles.Name)
-	}
 	want := map[string]*entry{}
 	wantPartner := map[string]*entry{}
 	for _, p := range profiles {
@@ -127,61 +126,66 @@ func TestFixFirst(t *testing.T) {
 			if r.Parts == 0 {
 				continue
 			}
-			m := want
-			if side(p, r.Fix) {
-				m = wantPartner
+			m, key := want, r.Rule+" "+r.Field
+			if strings.HasPrefix(r.Rule, "unmapped-") {
+				m, key = wantPartner, p.Name+" "+key
 			}
-			e := m[r.Fix]
+			e := m[key]
 			if e == nil {
-				e = &entry{fix: r.Fix, partners: map[string]int{}}
-				m[r.Fix] = e
+				e = &entry{fixes: map[string]bool{}, partners: map[string]int{}}
+				m[key] = e
 			}
+			e.fixes[r.Fix] = true
 			e.partners[p.Name] = r.Parts
 			d := 0.0
 			if r.Dollars != nil {
 				d, _ = r.Dollars.Float64()
 			}
-			if r.Parts > e.parts || r.Parts == e.parts && d > e.dollars {
-				e.parts, e.dollars = r.Parts, d
-			}
+			e.parts, e.dollars = max(e.parts, r.Parts), max(e.dollars, d)
 		}
 	}
-	sameGroup := func(a, b entry) bool {
-		for name := range a.partners {
-			if _, ok := b.partners[name]; ok {
-				return true
+	find := func(want map[string]*entry, g entry) *entry {
+		for _, w := range want {
+			if !w.fixes[g.fix] || len(w.partners) != len(g.partners) {
+				continue
+			}
+			same := true
+			for name := range w.partners {
+				if _, ok := g.partners[name]; !ok {
+					same = false
+				}
+			}
+			if same {
+				return w
 			}
 		}
-		return false
+		return nil
 	}
 	check := func(what string, got []entry, want map[string]*entry, byPartner bool) {
 		t.Helper()
 		if len(got) != len(want) {
-			t.Errorf("%s: %d fixes; want %d, one a fix", what, len(got), len(want))
+			t.Errorf("%s: %d fixes; want %d, one a rule kind and field", what, len(got), len(want))
 		}
-		seen := map[string]bool{}
-		for i, g := range got {
-			w := want[g.fix]
-			if w == nil || seen[g.fix] {
-				t.Errorf("%s: %q is no fix of the answer, or is listed twice", what, g.fix)
+		var prev *entry
+		var prevGot entry
+		for _, g := range got {
+			w := find(want, g)
+			if w == nil {
+				t.Errorf("%s: %q for %v is no fix of the answer", what, g.fix, g.partners)
 				continue
 			}
-			seen[g.fix] = true
 			for name, n := range w.partners {
 				if g.partners[name] != n {
 					t.Errorf("%s: %q for %s: %d parts; want the answer's %d", what, g.fix, name, g.partners[name], n)
 				}
 			}
-			if len(g.partners) != len(w.partners) {
-				t.Errorf("%s: %q names %d partners; want %d", what, g.fix, len(g.partners), len(w.partners))
-			}
 			// Ordered within a group: the yard's, or one partner's.
-			if i > 0 && (!byPartner || sameGroup(got[i-1], g)) {
-				prev := want[got[i-1].fix]
-				if prev != nil && cmp.Or(cmp.Compare(prev.dollars, w.dollars), cmp.Compare(prev.parts, w.parts)) < 0 {
-					t.Errorf("%s: %q before %q; want by dollars, then parts", what, got[i-1].fix, g.fix)
+			if prev != nil && (!byPartner || len(g.partners) == 1 && prevGot.partners != nil && sameKeys(prevGot.partners, g.partners)) {
+				if cmp.Or(cmp.Compare(prev.parts, w.parts), cmp.Compare(prev.dollars, w.dollars)) < 0 {
+					t.Errorf("%s: %q before %q; want by parts, then dollars", what, prevGot.fix, g.fix)
 				}
 			}
+			prev, prevGot = w, g
 		}
 	}
 	check("the yard's fixes", gotYard, want, false)
@@ -194,6 +198,19 @@ func TestFixFirst(t *testing.T) {
 	if !regexp.MustCompile(`<details class="why-not" id="p\d+-fixes" open>`).MatchString(page) {
 		t.Error("the first card's What holds the rest back is not open")
 	}
+}
+
+// sameKeys reports whether a and b name the same partners.
+func sameKeys(a, b map[string]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // TestCardCommands (#488): each partner card's API call holds the

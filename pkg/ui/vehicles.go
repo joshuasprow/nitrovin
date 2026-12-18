@@ -348,10 +348,20 @@ func withoutPartners(a contract.Acceptance, skip map[string]string) contract.Acc
 			out.Profiles = append(out.Profiles, p)
 		}
 	}
-	out.Rows = make([]contract.AcceptanceRowResult, len(a.Rows))
-	for i, r := range a.Rows {
-		r.Verdicts = slices.DeleteFunc(slices.Clone(r.Verdicts), func(v contract.AcceptanceVerdict) bool { return !keep(v.Profile) })
-		out.Rows[i] = r
+	out.Rows = rowsWithout(a.Rows, skip)
+	return out
+}
+
+// rowsWithout are rows with the verdicts of the profiles skip names left
+// out, in their order; rows itself when skip names none.
+func rowsWithout(rows []contract.AcceptanceRowResult, skip map[string]string) []contract.AcceptanceRowResult {
+	if len(skip) == 0 {
+		return rows
+	}
+	out := make([]contract.AcceptanceRowResult, len(rows))
+	for i, r := range rows {
+		r.Verdicts = slices.DeleteFunc(slices.Clone(r.Verdicts), func(v contract.AcceptanceVerdict) bool { _, ok := skip[v.Profile]; return ok })
+		out[i] = r
 	}
 	return out
 }
@@ -776,7 +786,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	skip := unreadPartners(specs)
+	skip := unreadPartners(specs, ys.answer.Profiles)
 	a := withoutPartners(ys.groups[key], skip)
 	info := h.info()
 	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, g, skip)
@@ -995,6 +1005,23 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		title = "Parts with no VIN"
 	}
 	return view{title: title + " in the Demo Yard", template: "vehicle", data: p}, nil
+}
+
+// Facts are the part's yard facts in one run of words, so a screen
+// reader hears them as one: its stock number, part code, interchange
+// number, grade, side and price.
+func (p partRow) Facts() string {
+	grade := ""
+	if p.Grade != "" {
+		grade = "grade " + p.Grade
+	}
+	var out []string
+	for _, f := range []string{p.Stock, p.Code, p.Interchange, grade, p.Side, p.Price} {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return strings.Join(out, " · ")
 }
 
 // verdictSummary is a verdict as its figure's jq picks it out.

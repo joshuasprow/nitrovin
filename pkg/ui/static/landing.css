@@ -345,7 +345,11 @@ li.fix > * { grid-column: 2; margin: 0; }
 .fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
 .fix-meta { overflow-wrap: anywhere; }
 .fix-meta .code { font-size: var(--t-small); }
-.eg a { padding-block: .15rem; }
+/* A fix's example parts, and a shared fix's partners: lists of links,
+   one stop each for a screen reader; "See one:" is the eye's. */
+ul.eg, ul.by-partner { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; font-size: var(--t-small); }
+ul.eg::before { content: "See one:" / ""; color: var(--muted); }
+ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
 /* Fix first: one list across the partners, above their cards; the
    yard's own fixes, then each partner's, grouped apart. */
@@ -354,7 +358,6 @@ li.fix > * { grid-column: 2; margin: 0; }
 .first h4 { margin: 1.4rem 0 .25rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
 .first h5 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
 .first-l { margin: .3rem 0 .4rem; font-size: var(--t-small); color: var(--muted); }
-.first .fix-meta a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (min-width: 60rem) { .first .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .unread { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .unread h3 { font-size: var(--t-h4); font-weight: 700; }
@@ -459,7 +462,7 @@ li.fix > * { grid-column: 2; margin: 0; }
 .kk { color: var(--muted); font-size: var(--t-small); }
 .matrix tbody th { font-weight: 400; }
 .matrix a.word { display: flex; align-items: center; min-height: 44px; margin-block: -.6rem -.2rem; font-weight: 650; overflow-wrap: anywhere; }
-.matrix .facts { display: flex; flex-wrap: wrap; gap: .1rem .6rem; margin-top: .2rem; }
+.matrix .facts { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
 .plabel { display: none; }
 .pcols { display: none; }
 .lp button.verdict { font: inherit; color: var(--ink); text-align: left; cursor: pointer; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: .35rem .5rem; margin: -.35rem -.5rem; display: block; min-height: 44px; }
@@ -512,7 +515,9 @@ li.fix > * { grid-column: 2; margin: 0; }
   .pcols .pname { font-weight: 700; font-size: var(--t-small); color: var(--ink); }
   .matrix-wrap { background: transparent; border: 0; box-shadow: none; }
   .matrix, .matrix tbody, .matrix tr, .matrix th, .matrix td { display: block; width: 100%; }
-  .matrix thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The header is the partners' list above; each cell says its partner
+     (.plabel) instead, so a screen reader hears neither twice. */
+  .matrix thead { display: none; }
   .matrix tbody tr { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: .75rem; overflow: hidden; }
   .matrix tbody th { border-top: 0; background: var(--sunk); }
   .plabel { display: block; font-family: var(--mono); font-size: var(--t-small); color: var(--muted); margin-bottom: .3rem; }
@@ -676,7 +681,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 /* ---- Buttons and the request popovers ------------------------------- */
 .lp button { font: 600 var(--t-small) var(--sans); min-height: 44px; padding: .45rem 1rem; border-radius: 10px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
 .lp button.api-btn, .lp button.close { background: transparent; color: var(--accent); border-color: var(--line-strong); }
-.lp button.api-btn::before { content: "{ }"; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
+.lp button.api-btn::before { content: "{ }" / ""; font: 700 var(--t-small) var(--mono); margin-right: .45rem; }
 .lp button.api-btn:hover, .lp button.close:hover { border-color: var(--accent); }
 /* A lane's API call is its mark alone, a 44 px square: its words are
    hidden text and its title. */

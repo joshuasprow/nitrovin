@@ -450,12 +450,12 @@ type apiView struct {
 	// Local marks a visitor's file: BodyHref is built in this browser,
 	// and the commands send the request.json the visitor saved from it.
 	Local bool
-	// Path is the jq the commands pick the answer down to, and Figure
-	// what it prints, as the page shows it; "" for the whole request.
-	Path, Figure string
-	Curl         string
-	MCP          string
-	Figures      []figure
+	// Figure is what the commands print, as the page shows it; "" for
+	// none of the page's own.
+	Figure  string
+	Curl    string
+	MCP     string
+	Figures []figure
 }
 
 // figure is one figure of a view and its path in the answer (jq).
@@ -663,7 +663,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if err != nil {
 		return view{}, err
 	}
-	unread := unreadPartners(specs)
+	unread := unreadPartners(specs, s.profiles)
 	partHref := func(r contract.AcceptanceRowResult) string {
 		if !input.stock() {
 			return input.href(r.Row)
@@ -742,7 +742,6 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lede += " This inventory is your file, scored in this browser: its rows and its name never reach the server. Its request.json is built here too, from your rows: save it, and the commands below send it when you run them."
 	}
 	lv.Dev = scoreAPI("api-dev", "Developers", lede, rq, ".total")
-	lv.Dev.Path = ""
 	lv.Dev.Docs = apiDocs(&info)
 	if s.scored {
 		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
@@ -772,12 +771,15 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	}
 
 	// The part the lanes open on: the row the query names, else the
-	// first ready for every partner.
-	rows, row := s.rows, s.row
+	// first ready for every partner that reads the inventory; the other
+	// part links pick by the same partners (rows, the page's rows with
+	// theirs alone).
+	row := s.row
+	rows := rowsWithout(s.rows, unread)
 	at := -1
 	if row == nil && want < 0 {
 		if at = pickHero(rows, -1); at >= 0 {
-			row = &rows[at]
+			row = &s.rows[at]
 		}
 	} else if row != nil {
 		at = slices.IndexFunc(rows, func(r contract.AcceptanceRowResult) bool { return r.Row == row.Row })
@@ -1089,12 +1091,14 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 	return c
 }
 
-// unreadPartners are the partners whose part list no part list of the
-// inventory reaches, by name, each with why in one line: its list is on
+// unreadPartners are the partners that cannot read the inventory, by
+// name, each with why in one line: a partner whose part list is on
 // another spine than every list the yard's lane reads (specs[0]), so no
-// part of the inventory translates into it (ADR 0010) and it scores
-// none. Nil when the yard reads no list on a spine.
-func unreadPartners(specs []*laneSpec) map[string]string {
+// part of the inventory translates into it (ADR 0010), and whose
+// scoreboard (profiles) shows it: it has an unmapped-part rule that held
+// parts back and accepted none. A partner with no such rule reads the
+// inventory whatever spine its list is on. Nil when none.
+func unreadPartners(specs []*laneSpec, profiles []contract.AcceptanceProfile) map[string]string {
 	if len(specs) == 0 {
 		return nil
 	}
@@ -1108,12 +1112,28 @@ func unreadPartners(specs []*laneSpec) map[string]string {
 		if len(theirs) == 0 || slices.ContainsFunc(theirs, func(sp string) bool { return slices.Contains(yard, sp) }) {
 			continue
 		}
+		i := slices.IndexFunc(profiles, func(p contract.AcceptanceProfile) bool { return p.Name == s.ID })
+		if i < 0 || !readsNone(profiles[i]) {
+			continue
+		}
 		if out == nil {
 			out = map[string]string{}
 		}
 		out[s.ID] = "Its part list is on " + strings.Join(theirs, ", ") + "; this inventory's part lists are on " + strings.Join(yard, ", ") + ", so no part of it reaches that list."
 	}
 	return out
+}
+
+// readsNone reports whether p's scoreboard shows it reads none of the
+// inventory: it scored parts, accepted none, and an unmapped-part rule
+// held some back.
+func readsNone(p contract.AcceptanceProfile) bool {
+	if p.Parts.Total == 0 || p.Parts.Accepted > 0 {
+		return false
+	}
+	return slices.ContainsFunc(append(slices.Clone(p.Reasons), p.Undecided...), func(r contract.AcceptanceReason) bool {
+		return r.Rule == string(vocab.RuleUnmappedPart) && r.Parts+r.Also.Parts > 0
+	})
 }
 
 // unreadCard is a partner that cannot read the inventory: its name, what
@@ -1133,14 +1153,16 @@ type fixFirstView struct {
 // firstFix is one fix and what it unlocks: for each partner it holds
 // back, the parts it is the first thing holding back there and their
 // list price, as that partner's card counts them; Parts and Dollars are
-// the most of any one partner, the fix counted once however many
-// partners share it.
+// each the most for any one partner, the fix counted once however many
+// partners share it. Its words are the fix the most partners say for
+// it.
 type firstFix struct {
 	ruleWords
 	Parts    string
 	Partners []firstPartner
 	parts    int
 	dollars  contract.Dollars
+	said     map[string]int
 }
 
 // firstPartner is one partner a fix unlocks parts for, and its card's
@@ -1155,74 +1177,77 @@ type partnerFixes struct {
 	Fixes    []firstFix
 }
 
-// partnerSide reports whether fix is the partner's to make: it names a
-// list the partner keeps (map it in <list>), not a field of the yard's.
-func partnerSide(fix string, p contract.AcceptanceProfile) bool {
-	for _, name := range []string{p.Vocabularies.Parts.Name, p.Vocabularies.Vehicles.Name} {
-		if name != "" && name != vocab.Reserved && strings.Contains(fix, name) {
-			return true
-		}
-	}
-	return false
+// partnerSide reports whether a rule of kind rule is the partner's to
+// fix: an unmapped-* rule wants an entry in a list the partner keeps;
+// every other kind (required, one-of, placeholder) a field of the yard's.
+func partnerSide(rule string) bool {
+	return rule == string(vocab.RuleUnmappedPart) || rule == string(vocab.RuleUnmappedVehicle)
 }
 
 // newFixFirst is the fix-first list of profiles, whose cards are ids:
-// each drop reason by its fix, sorted by the dollars it unlocks, then
-// the parts.
+// each drop reason by its rule's kind and field, the yard's shared across
+// partners, sorted by the parts it unlocks, then the dollars.
 func newFixFirst(profiles []contract.AcceptanceProfile, ids []string) *fixFirstView {
-	byDollars := func(a, b firstFix) int {
-		if c := cmp.Compare(b.dollars, a.dollars); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.parts, a.parts)
+	biggest := func(a, b firstFix) int {
+		return cmp.Or(cmp.Compare(b.parts, a.parts), cmp.Compare(b.dollars, a.dollars))
 	}
 	add := func(f *firstFix, p contract.AcceptanceProfile, id string, rs contract.AcceptanceReason) {
 		fp := firstPartner{Name: p.Name, ID: id, Parts: count(rs.Parts)}
-		var d contract.Dollars
 		if rs.Dollars != nil && *rs.Dollars > 0 {
-			d = *rs.Dollars
-			fp.Dollars = wholeMoney(d)
+			fp.Dollars = wholeMoney(*rs.Dollars)
+			if *rs.Dollars > f.dollars {
+				f.dollars = *rs.Dollars
+				f.ruleWords.Dollars = fp.Dollars
+			}
 		}
 		f.Partners = append(f.Partners, fp)
-		if rs.Parts > f.parts || rs.Parts == f.parts && d > f.dollars {
-			f.parts, f.dollars = rs.Parts, d
-			f.Parts = count(rs.Parts)
-			f.ruleWords.Dollars = fp.Dollars
+		if rs.Parts > f.parts {
+			f.parts, f.Parts = rs.Parts, count(rs.Parts)
+		}
+		if f.said == nil {
+			f.said = map[string]int{}
+		}
+		// The most partners' words, the first said on a tie.
+		f.said[rs.Fix]++
+		if n := f.said[rs.Fix]; n > f.said[f.Fix] || f.Fix == "" {
+			f.ruleWords.Fix, f.ruleWords.Reason = rs.Fix, rs.Reason
 		}
 	}
 	v := &fixFirstView{}
-	yard := map[string]int{}
+	type kind struct{ rule, field string }
+	yard := map[kind]int{}
 	for i, p := range profiles {
 		var mine partnerFixes
 		for _, rs := range p.Reasons {
 			if rs.Parts == 0 {
 				continue
 			}
-			if partnerSide(rs.Fix, p) {
-				f := firstFix{ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix)}
+			if partnerSide(rs.Rule) {
+				f := firstFix{ruleWords: ruleWords{Field: fieldLabel(rs.Field)}}
 				add(&f, p, ids[i], rs)
 				mine.Fixes = append(mine.Fixes, f)
 				continue
 			}
-			j, ok := yard[rs.Fix]
+			k := kind{rs.Rule, rs.Field}
+			j, ok := yard[k]
 			if !ok {
 				j = len(v.Yard)
-				yard[rs.Fix] = j
-				v.Yard = append(v.Yard, firstFix{ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix)})
+				yard[k] = j
+				v.Yard = append(v.Yard, firstFix{ruleWords: ruleWords{Field: fieldLabel(rs.Field)}})
 			}
 			add(&v.Yard[j], p, ids[i], rs)
 		}
 		if len(mine.Fixes) > 0 {
 			mine.Name, mine.ID = p.Name, ids[i]
-			slices.SortStableFunc(mine.Fixes, byDollars)
+			slices.SortStableFunc(mine.Fixes, biggest)
 			v.Partner = append(v.Partner, mine)
 		}
 	}
 	if len(v.Yard) == 0 && len(v.Partner) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(v.Yard, byDollars)
-	slices.SortStableFunc(v.Partner, func(a, b partnerFixes) int { return byDollars(a.Fixes[0], b.Fixes[0]) })
+	slices.SortStableFunc(v.Yard, biggest)
+	slices.SortStableFunc(v.Partner, func(a, b partnerFixes) int { return biggest(a.Fixes[0], b.Fixes[0]) })
 	return v
 }
 
@@ -1260,7 +1285,7 @@ func (q scoreRequest) commands(path string) (curl, mcp string) {
 // scoreAPI is a request popover for the page's request rq, whose
 // commands pick path out of the answer: the request on /v1 and on MCP.
 func scoreAPI(id, title, lede string, rq scoreRequest, path string) apiView {
-	v := apiView{ID: id, Title: title, Lede: lede, BodyHref: rq.bodyHref, Local: rq.local, Path: path}
+	v := apiView{ID: id, Title: title, Lede: lede, BodyHref: rq.bodyHref, Local: rq.local}
 	v.Curl, v.MCP = rq.commands(path)
 	return v
 }

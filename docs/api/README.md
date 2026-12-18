@@ -1604,7 +1604,9 @@ row scored, whatever the page:
 - `parts`: the rows, `total`, `accepted`, `dropped` and `unknown`;
   `dollars` the same over the priced sources' rows, absent when no source
   of the request is priced.
-- `reasons`: each drop reason that dropped a row. A dropped row counts
+- `reasons`: each drop reason that dropped a row, with its `rule`, the
+  rule's kind (`required`, `one-of`, `placeholder`, `unmapped-vehicle`,
+  `unmapped-part`). A dropped row counts
   once, under its primary reason: `parts` and `dollars` there sum exactly
   to `parts.dropped` and `dollars.dropped`. Its other reasons count it
   under their `also`, which is never summed into a total: fixing a primary
@@ -1623,7 +1625,8 @@ then each stock source, kind `file` or `live`, with its `version`,
 `rows` (the page: each row's `source` for a stock row, its index `row`
 in its source, a stock row's `id`, its `fields` as read, a stock row's
 catalog `vehicle` (its vehicle vocabulary entry, by field) and `year`
-when it names them, its `problems`, and its `verdicts` in `profiles`
+when it names them and is not read by VIN, its `problems`, and its
+`verdicts` in `profiles`
 order), `total`, `next`
 (absent on the last page and with `limit` 0), and what it was computed
 from: `vocabularies`, every file read, profiles among them, by name with

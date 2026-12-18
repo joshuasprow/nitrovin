@@ -70,9 +70,16 @@ look, ADR 0027's, is described in
   values, each with its commands.
 - **A partner that cannot read the inventory is in no count.** A
   partner whose part list is on another spine than every list the yard
-  reads scores none of it. It is no card, no vehicle row and no part of
-  "Fix first" or a vehicle page's headline: it is named under the cards,
-  in **Can't read this inventory**, with why in one line.
+  reads, and whose scoreboard shows it read none (an unmapped-part rule
+  held parts back and it accepted none), is no card, no vehicle row, no
+  part of "Fix first", a vehicle page's headline or the part the lanes
+  open on: it is named under the cards, in **Can't read this
+  inventory**, with why in one line. A partner on another spine with no
+  such rule reads the inventory like any other.
+- **What a press opens takes the focus.** Opening a card's What holds
+  the rest back focuses its first fix; every request popover and a
+  vehicle's parts list open on their Close (`autofocus`). A fix is one
+  run of words for a screen reader, its example parts a list of links.
 
 ## Composition
 
@@ -374,13 +381,16 @@ the inventory's size and its list price in all, once.
 
 **Fix first, across every partner** stands above the cards, one list
 for every partner that reads the inventory, drawn from the cards' own
-figures. First the fixes in the yard's own records, a fix the partners
-share counted once: its parts and dollars are the most it unlocks for
-any one partner, and it names each partner with that partner's own
-count, a link to its card's list. Then, under "Only the partner can fix
-these", the fixes that name a list the partner keeps ("map it in …"),
-grouped by partner. Each list is sorted by the dollars a fix unlocks,
-then its parts.
+figures. A fix's side is its rule's kind (`/v1`'s `reasons[].rule`):
+required, one-of and placeholder rules are fixes in the yard's own
+records, and come first; a fix the partners share is one by its rule's
+kind and field, said in the words most of them use. Its parts and its
+dollars are each the most it unlocks for any one partner, and it names
+each partner with that partner's own count, a link to its card's list.
+Then, under "Only the partner can fix these", the unmapped-vehicle and
+unmapped-part fixes, grouped by partner. Each list is sorted by the
+parts a fix unlocks, then its dollars, so a missing price (no dollars by
+definition) stands where its parts put it.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
@@ -415,8 +425,9 @@ names each number once; a screen reader hears the partner's name in the
 row's button), with a dot per part in the vehicle's row order (filled
 ready, a ring after a fix, a dashed ring can't tell yet) and its count.
 The dots and the count are one 44 px button that opens the partner's
-parts by name, each with its state and its fix or why; a dot carries
-its part's name and state in hidden text. The request is behind a `{ }`
+parts by name, each with its state and its fix or why; its name is
+short ("9 of 10 ready for demo-interchange; list parts"), and a dot's
+part and state are its title. The request is behind a `{ }`
 button beside it. A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
 with its vehicles counted ("All makes (380)", "HONDA (68)"), and a
@@ -432,7 +443,11 @@ state's mark, alone, a button that opens its request (its state in
 hidden text), with the part's names there when ready, or "Fix 2", a link
 to that fix in the numbered list below (the fix's sentence in hidden
 text); the fixes and what a partner can't tell are numbered as one list.
-Under 48 rem each part is a card. Each part's name links to its row in
+A column's header is the partner's name alone (what it calls the
+vehicle is the partners' list above), and a part's yard facts are one
+run of words. Under 48 rem each part is a card: the header is gone for
+the eye and a screen reader alike, and each cell starts with its
+partner's name. Each part's name links to its row in
 the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
 its fields (`f.`), at least 44 px high. Then the fixes that would make
 more of it ready, what a partner can't tell yet, and the page's request

@@ -4306,6 +4306,11 @@
                 "type": "string",
                 "minLength": 1
               },
+              "rule": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The rule's kind, as its profile writes it: required, one-of, placeholder, unmapped-vehicle or unmapped-part; new kinds are additive."
+              },
               "field": {
                 "type": "string",
                 "minLength": 1
@@ -4378,11 +4383,11 @@
                 "additionalProperties": {
                   "type": "string"
                 },
-                "description": "A stock row's catalog vehicle, the entry of the catalog's vehicle vocabulary the row names, by field; absent for a row that names none, for a catalog whose vehicles are vpic, and for the request's own rows."
+                "description": "A stock row's catalog vehicle, the entry of the catalog's vehicle vocabulary the row names, by field; absent for a row that names none, for a catalog whose vehicles are vpic, for a source read by VIN (acceptance_vehicle vin), and for the request's own rows."
               },
               "year": {
                 "type": "integer",
-                "description": "A stock row's model year, when it names one; absent for the request's own rows."
+                "description": "A stock row's model year, when it names one; absent for a source read by VIN (acceptance_vehicle vin) and for the request's own rows."
               },
               "problems": {
                 "type": "array",
