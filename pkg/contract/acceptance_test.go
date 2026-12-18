@@ -2,6 +2,8 @@ package contract
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/big"
 	"reflect"
 	"testing"
 	"time"
@@ -122,5 +124,39 @@ func TestDollars(t *testing.T) {
 	var d Dollars
 	if json.Unmarshal([]byte("1.234"), &d) == nil {
 		t.Error("1.234 read as dollars; want a refusal: not whole cents")
+	}
+}
+
+// TestAcceptancePrice: a price reads as pricePattern and exact decimals
+// read it, the common ones without them: whole cents, the problem's
+// words, and the highest a row may give.
+func TestAcceptancePrice(t *testing.T) {
+	// exact is the reading by pattern and big.Rat alone.
+	exact := func(s string) (Dollars, string) {
+		x, ok := new(big.Rat).SetString(s)
+		if !ok || !pricePattern.MatchString(s) {
+			return 0, fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
+		}
+		c := new(big.Rat).Mul(x, big.NewRat(100, 1))
+		switch {
+		case !c.IsInt():
+			return 0, fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
+		case c.Cmp(big.NewRat(int64(MaxAcceptancePrice), 1)) > 0:
+			return 0, fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
+		}
+		return Dollars(c.Num().Int64()), ""
+	}
+	prices := []string{"0", "1", "12", "129.5", "129.50", "129.500", "129.505", "129.5000001", "007.10", "0.01", "0.001", ".5", "5.", "",
+		"10000000", "10000000.00", "10000000.01", "10000000.001", "999999999999999", "9999999999999999", "1e2", "1.5E1", "1.555e1",
+		"-1", "+1", "1,00", " 1", "1 ", "1.2.3", "0x10", "١٢", "1.0e-2", "1e-3"}
+	for i := range 2000 {
+		prices = append(prices, fmt.Sprintf("%d.%0*d", i*7919%100000, i%5, i*31%100000))
+	}
+	for _, s := range prices {
+		cents, err := AcceptancePrice(s)
+		wantCents, problem := exact(s)
+		if problem == "" && (err != nil || cents != wantCents) || problem != "" && (err == nil || err.Error() != problem) {
+			t.Errorf("%q: %d, %v; want %d, %q", s, cents, err, wantCents, problem)
+		}
 	}
 }

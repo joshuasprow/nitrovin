@@ -1,9 +1,11 @@
 package vocab
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -518,5 +520,89 @@ func BenchmarkAppendStockFields(b *testing.B) {
 				_ = AppendStockFields(make([]byte, 0, len(fields)), fields, bc.order)
 			}
 		})
+	}
+}
+
+// TestStockFieldValues: the members a stock row's fields name are read
+// as encoding/json reads the object into a map: by the name decoded, the
+// last of a repeated name, each value its JSON text as written.
+func TestStockFieldValues(t *testing.T) {
+	names := []string{"price", "vin", "grade", "side"}
+	for _, fields := range []string{
+		`{}`,
+		`{"price":129.50,"vin":"1D7RV1GT5AS123456","comments":"a, \"b\": {c}"}`,
+		`{"price": "12", "price": 13, "pri\u0063e": "14", "grade" : null, "nested": {"vin": "no"}, "list": ["vin", 1]}`,
+		`{ "vin" : "x\"y" ,"side":"left","zz":true}`,
+		`{"grade":{"a":[1,{"b":"}"}]},"price":-0.0e1}`,
+		`{"Price":1,"price ":2,"side\u0000":3}`,
+	} {
+		var want map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(fields), &want); err != nil {
+			t.Fatal(err)
+		}
+		values := make([][]byte, len(names))
+		StockFieldValues([]byte(fields), names, values)
+		for i, name := range names {
+			if w, ok := want[name]; !ok && values[i] != nil || ok && string(values[i]) != string(w) {
+				t.Errorf("%s: %s is %q; want %q, as encoding/json reads it", fields, name, values[i], w)
+			}
+		}
+	}
+}
+
+// TestUnconditionedTranslateAlike: a vocabulary with no mapping bounded
+// by model years or qualified translates alike whatever the vehicle and
+// year, from it and to it, so acceptance translates a part through it
+// once for every row; one with such a mapping is not unconditioned.
+func TestUnconditionedTranslateAlike(t *testing.T) {
+	set := fixtureSet(t)
+	if set.Unconditioned("no-such-file") {
+		t.Error("a name nothing loaded has is unconditioned")
+	}
+	year := func(y int) *int { return &y }
+	decoded := &Decoded{Make: 474, Model: 1861, ModelYear: year(2010), Values: map[int32][]Value{5: {{Attribute: 1}}, 9: {{IsText: true, Text: "3.5"}}}}
+	vehicles := []Query{{}, {ModelYear: year(1990)}, {ModelYear: year(2030)}, {Decoded: decoded}}
+	for _, f := range set.Files() {
+		if f.Kind != KindVocabulary {
+			continue
+		}
+		conditioned := slices.ContainsFunc(f.Entries, func(e Entry) bool {
+			return slices.ContainsFunc(e.Mappings, func(mp Mapping) bool { return mp.First != nil || mp.Last != nil || len(mp.Qualifiers) > 0 })
+		})
+		if set.Unconditioned(f.Name) == conditioned {
+			t.Errorf("%s: unconditioned %v; it has a conditioned mapping: %v", f.Name, set.Unconditioned(f.Name), conditioned)
+		}
+		if conditioned {
+			continue
+		}
+		// alike translates from under every vehicle, to the files to.
+		alike := func(from From, to []string, what string) {
+			t.Helper()
+			var want *Translation
+			for _, v := range vehicles {
+				v.From, v.To = from, to
+				got, err := set.Translate(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want == nil {
+					want = got
+				} else if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s for %+v: %+v\nwant as for no vehicle: %+v", what, v, got, want)
+				}
+			}
+		}
+		for i := range f.Entries {
+			e := &f.Entries[i]
+			alike(From{Vocabulary: f.Name, Entry: f.FieldsOf(e)}, nil, fmt.Sprintf("%s line %d", f.Name, e.Line))
+			for _, mp := range e.Mappings {
+				if f.Spine != "" && mp.ID != "" {
+					alike(From{Ref: Ref{Spine: f.Spine, Target: mp.Target}}, []string{f.Name}, fmt.Sprintf("%s %s to %s", f.Spine, mp.ID, f.Name))
+				}
+			}
+		}
+	}
+	if !slices.ContainsFunc(set.Files(), func(f *File) bool { return f.Kind == KindVocabulary && !set.Unconditioned(f.Name) }) {
+		t.Error("no vocabulary of testdata/vocab is conditioned; want one, to tell the two apart")
 	}
 }

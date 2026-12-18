@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/joshuasprow/nitrovin/pkg/stock"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -374,6 +376,10 @@ func readAcceptanceRow(raw json.RawMessage, ptr string) (AcceptanceRow, *Problem
 func fieldValue(raw json.RawMessage, name string) (s, problem string) {
 	switch c := firstByte(raw); {
 	case c == '"':
+		raw = bytes.TrimSpace(raw)
+		if b := raw[1 : len(raw)-1]; bytes.IndexByte(b, '\\') < 0 && utf8.Valid(b) {
+			return strings.TrimSpace(string(b)), "" // a string as it is written: no escape to decode
+		}
 		_ = json.Unmarshal(raw, &s)
 		return strings.TrimSpace(s), ""
 	case c == '-' || c >= '0' && c <= '9':
@@ -655,7 +661,8 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 	if p := req.validate(); p != nil {
 		return Acceptance{}, p
 	}
-	a := &acceptor{f: f, ctx: ctx, now: req.Now.UTC().Truncate(time.Second), fieldVocab: map[string]*vocab.File{}}
+	a := &acceptor{f: f, ctx: ctx, now: req.Now.UTC().Truncate(time.Second), fieldVocab: map[string]*vocab.File{}, sharedFields: map[string]bool{},
+		parts: map[string]*reach{}, types: map[string][]string{}}
 	if f.Catalog != nil {
 		info := f.Catalog.Info()
 		a.catalog = &info
@@ -710,6 +717,9 @@ type acceptor struct {
 	now        time.Time
 	catalog    *vocab.CatalogInfo
 	fieldVocab map[string]*vocab.File // a part field's vocabulary
+	// sharedFields are the part fields whose vocabulary reads no vehicle
+	// (vocab.Set.Unconditioned).
+	sharedFields map[string]bool
 	// vehicleVocab is the vehicle vocabulary rows' vehicles are entries
 	// of, nil for none.
 	vehicleVocab *vocab.File
@@ -720,8 +730,14 @@ type acceptor struct {
 	// acceptanceMemo only within a page (decode). elements are the set's
 	// qualifier elements, the values a decode keeps; noVehicle is what a
 	// malformed VIN, or one that decodes to no vehicle, is.
-	vins      map[string]*sharedVehicle
-	shared    map[string]*sharedVehicle
+	vins   map[string]*sharedVehicle
+	shared map[string]*sharedVehicle
+	// parts are what a part reaches in a profile's part vocabulary, and
+	// types the part types a part field's value reaches, when the route
+	// reads no vehicle: the same for every row naming that part, so each
+	// is translated once while the memo keeps it (part, partTypes).
+	parts     map[string]*reach
+	types     map[string][]string
 	memo      int
 	elements  []int32
 	noVehicle *sharedVehicle
@@ -741,14 +757,21 @@ type scoredProfile struct {
 	spine    string      // the spine parts is on
 	// partRoute is the row field a row's part is named by in its verdict:
 	// the first unmapped-part rule's, else part_code.
-	partRoute  string
-	placeholds map[int][]*big.Rat // a placeholder price rule's values, by rule index
-	priceRules []string           // the reasons of the rules on price
-	partRules  []string           // the reasons of the rules a yard's row skips
-	out        AcceptanceProfile
-	reasons    []tally // by rule index
-	undecided  []tally
-	notCarried []int
+	partRoute string
+	// placeholds are a placeholder price rule's values in cents, by rule
+	// index: a value that is no whole number of cents matches no price,
+	// and is left out.
+	placeholds map[int][]Dollars
+	// sharedParts is true when parts reads no vehicle
+	// (vocab.Set.Unconditioned), so what a part reaches in it is the
+	// same in every row (acceptor.part).
+	sharedParts bool
+	priceRules  []string // the reasons of the rules on price
+	partRules   []string // the reasons of the rules a yard's row skips
+	out         AcceptanceProfile
+	reasons     []tally // by rule index
+	undecided   []tally
+	notCarried  []int
 }
 
 // tally is what a rule counts for: rows where it is primary, and rows
@@ -777,7 +800,8 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 		files = append(files, f)
 	}
 	for _, f := range files {
-		sp := &scoredProfile{file: f, p: f.Profile, parts: set.File(f.Profile.Parts.Name), partRoute: "part_code", placeholds: map[int][]*big.Rat{}}
+		sp := &scoredProfile{file: f, p: f.Profile, parts: set.File(f.Profile.Parts.Name), partRoute: "part_code", placeholds: map[int][]Dollars{}}
+		sp.sharedParts = set.Unconditioned(sp.parts.Name)
 		used[f], used[sp.parts] = true, true
 		sp.spine = sp.parts.Name
 		if sp.parts.Kind != vocab.KindSpine {
@@ -807,7 +831,9 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 			if r.Kind == vocab.RulePlaceholder && r.Field == "price" {
 				for _, v := range r.Values {
 					x, _ := new(big.Rat).SetString(v) // a placeholder price is a decimal number (#427)
-					sp.placeholds[i] = append(sp.placeholds[i], x)
+					if c := x.Mul(x, big.NewRat(100, 1)); c.IsInt() && c.Num().IsInt64() {
+						sp.placeholds[i] = append(sp.placeholds[i], Dollars(c.Num().Int64()))
+					}
 				}
 			}
 		}
@@ -839,6 +865,7 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 			return NewProblem(InvalidRequest, ptr, fmt.Sprintf("part vocabulary %q has %d fields; a row's %s is an entry of a vocabulary of one field", name, len(f.Fields), field))
 		}
 		a.fieldVocab[field] = f
+		a.sharedFields[field] = set.Unconditioned(f.Name)
 		used[f] = true
 		if s := set.File(f.Spine); s != nil {
 			used[s] = true
@@ -1043,8 +1070,9 @@ type scoringRow struct {
 	echo     map[string]string // the fields as read
 	fields   map[string]string // the fields as scored: a malformed price is absent
 	problems []AcceptanceProblem
-	price    *big.Rat
-	cents    Dollars
+	// price is true when the row gives a price, of cents.
+	price bool
+	cents Dollars
 	// partTypes are a stock row's own, on partSpine.
 	partTypes []string
 	partSpine string
@@ -1096,10 +1124,10 @@ func inlineRow(i int, row AcceptanceRow) *scoringRow {
 // member of that name; its part types are on spine.
 func (a *acceptor) stockRow(name string, index int, row *stock.Row, spine string) *scoringRow {
 	r := &scoringRow{source: name, index: index, id: row.ID, echo: map[string]string{}, partTypes: row.PartTypes, partSpine: spine, vehicle: row.Vehicle, year: row.Year}
-	var members map[string]json.RawMessage
-	_ = json.Unmarshal(row.Fields, &members) // a row's fields are an object
-	for _, k := range vocab.RowFields {
-		if v, ok := members[k]; ok {
+	values := make([][]byte, len(vocab.RowFields))
+	vocab.StockFieldValues(row.Fields, vocab.RowFields, values) // a row's fields are an object
+	for i, k := range vocab.RowFields {
+		if v := values[i]; v != nil {
 			if s, problem := fieldValue(v, k); problem != "" {
 				r.problems = append(r.problems, AcceptanceProblem{Pointer: "/fields/" + k, Detail: problem})
 			} else if s != "" {
@@ -1134,27 +1162,65 @@ var pricePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$
 // that reads a file counts such rows with this, so it never states the
 // rule twice.
 func AcceptancePrice(s string) (Dollars, error) {
-	cents, _, problem := parsePrice(s)
+	cents, problem := parsePrice(s)
 	if problem != "" {
 		return 0, errors.New(problem)
 	}
 	return cents, nil
 }
 
-// parsePrice reads s as a price: its cents and its value, or the problem.
-func parsePrice(s string) (Dollars, *big.Rat, string) {
-	x, ok := new(big.Rat).SetString(s)
-	c := new(big.Rat)
-	if ok && pricePattern.MatchString(s) {
-		c.Mul(x, big.NewRat(100, 1))
+// parsePrice reads s as a price: its cents, or the problem.
+func parsePrice(s string) (Dollars, string) {
+	cents, ok := plainCents(s)
+	if !ok {
+		x, ok := new(big.Rat).SetString(s)
+		c := new(big.Rat)
+		if ok && pricePattern.MatchString(s) {
+			c.Mul(x, big.NewRat(100, 1))
+		}
+		switch {
+		case !ok || !pricePattern.MatchString(s) || !c.IsInt():
+			return 0, fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
+		case c.Cmp(new(big.Rat).SetInt64(int64(MaxAcceptancePrice))) > 0:
+			return 0, fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
+		}
+		cents = Dollars(c.Num().Int64())
 	}
-	switch {
-	case !ok || !pricePattern.MatchString(s) || !c.IsInt():
-		return 0, nil, fmt.Sprintf("price %q is not a whole number of cents, such as 129.50", s)
-	case c.Cmp(new(big.Rat).SetInt64(int64(MaxAcceptancePrice))) > 0:
-		return 0, nil, fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
+	if cents > MaxAcceptancePrice {
+		return 0, fmt.Sprintf("price %q is over the highest a row may give, 10000000.00", s)
 	}
-	return Dollars(c.Num().Int64()), x, ""
+	return cents, ""
+}
+
+// plainCents is s, a price as most rows give one, in cents: up to 15
+// digits, then perhaps a point and digits, every one past the second a 0.
+// ok is false for any other s, which pricePattern and a big.Rat read.
+func plainCents(s string) (_ Dollars, ok bool) {
+	whole, frac, point := strings.Cut(s, ".")
+	if whole == "" || len(whole) > 15 || point && frac == "" {
+		return 0, false
+	}
+	var c int64
+	for i := range len(whole) {
+		d := whole[i] - '0'
+		if d > 9 {
+			return 0, false
+		}
+		c = c*10 + int64(d)
+	}
+	c *= 100
+	for i := range len(frac) {
+		d := frac[i] - '0'
+		switch {
+		case d > 9, i > 1 && d != 0:
+			return 0, false
+		case i == 0:
+			c += 10 * int64(d)
+		case i == 1:
+			c += int64(d)
+		}
+	}
+	return Dollars(c), true
 }
 
 // yearPattern is a row's year: a model year of four digits.
@@ -1172,11 +1238,11 @@ func (a *acceptor) read(r *scoringRow) {
 		r.problems = append(r.problems, AcceptanceProblem{Pointer: "/" + field, Detail: detail})
 	}
 	if s, ok := r.echo["price"]; ok {
-		if cents, x, p := parsePrice(s); p != "" {
+		if cents, p := parsePrice(s); p != "" {
 			problem("price", p)
 			absent = append(absent, "price")
 		} else {
-			r.price, r.cents = x, cents
+			r.price, r.cents = true, cents
 		}
 	}
 	if s, ok := r.echo["year"]; ok {
@@ -1428,7 +1494,19 @@ func (a *acceptor) filedVehicle(v *vocab.Vehicle, year *int) *sharedVehicle {
 // keep has v remember got, what it reaches in target, and counts it
 // against the memo.
 func (a *acceptor) keep(v *sharedVehicle, target string, got *reach) {
-	n := reachBytes + len(target)
+	n := reachSize(target, got)
+	if v.reached == nil {
+		v.reached = map[string]*reach{}
+		n += mapBytes
+	}
+	v.reached[target] = got
+	v.bytes += n
+	a.memo += n
+}
+
+// reachSize is about how many bytes got, kept under key, holds.
+func reachSize(key string, got *reach) int {
+	n := reachBytes + len(key)
 	for _, e := range got.names.Entries {
 		n += mapBytes
 		for k, s := range e {
@@ -1438,13 +1516,7 @@ func (a *acceptor) keep(v *sharedVehicle, target string, got *reach) {
 	for _, e := range got.names.Spine {
 		n += spineBytes + len(e.Name) + len(e.Ext) + len(e.Spine) + len(e.ID)
 	}
-	if v.reached == nil {
-		v.reached = map[string]*reach{}
-		n += mapBytes
-	}
-	v.reached[target] = got
-	v.bytes += n
-	a.memo += n
+	return n
 }
 
 // decode decodes the chunk's VINs that no page before it decoded, each
@@ -1520,6 +1592,7 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 // the vehicles they decode to.
 func (a *acceptor) forget(page map[string]*sharedVehicle) {
 	a.vins, a.shared, a.memo = page, map[string]*sharedVehicle{}, 0
+	a.parts, a.types = map[string]*reach{}, map[string][]string{}
 	for vin, v := range page {
 		a.memo += vinBytes + len(vin)
 		if _, ok := a.shared[v.key]; !ok && v != a.noVehicle {
@@ -1561,7 +1634,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		case vocab.RulePlaceholder:
 			if s := r.fields[rule.Field]; s != "" {
 				if rule.Field == "price" {
-					drops = slices.ContainsFunc(sp.placeholds[i], func(x *big.Rat) bool { return x.Cmp(r.price) == 0 })
+					drops = slices.Contains(sp.placeholds[i], r.cents)
 				} else {
 					drops = slices.Contains(rule.Values, s)
 				}
@@ -1624,7 +1697,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		v.Verdict = VerdictAccepted
 	}
 	if priced {
-		if r.price != nil && !placeholder {
+		if r.price && !placeholder {
 			v.cents = r.cents
 		}
 		v.Dollars = new(v.cents)
@@ -1732,13 +1805,30 @@ func (a *acceptor) partTypes(r *scoringRow, spine string) ([]string, error) {
 		if fv == nil || v == "" || fv.Spine != spine {
 			continue
 		}
-		tr, err := a.translate(r, vocab.From{Vocabulary: fv.Name, Entry: map[string]string{fv.Fields[0]: v}}, nil)
-		if err != nil {
-			return nil, err
+		var key string
+		if a.sharedFields[field] {
+			key = fv.Name + "\x00" + v
 		}
-		for _, it := range tr.Spine {
-			if it.Ref.Spine == spine && !slices.Contains(ids, it.Ref.ID) {
-				ids = append(ids, it.Ref.ID)
+		reached, ok := a.types[key]
+		if !ok || key == "" {
+			tr, err := a.translate(r, vocab.From{Vocabulary: fv.Name, Entry: map[string]string{fv.Fields[0]: v}}, nil)
+			if err != nil {
+				return nil, err
+			}
+			reached = []string{}
+			for _, it := range tr.Spine {
+				if it.Ref.Spine == spine {
+					reached = append(reached, it.Ref.ID)
+				}
+			}
+			if key != "" {
+				a.types[key] = reached
+				a.memo += reachBytes + len(key) + spineBytes*len(reached)
+			}
+		}
+		for _, id := range reached {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
 			}
 		}
 	}
@@ -1948,12 +2038,32 @@ func (a *acceptor) part(r *scoringRow, sp *scoredProfile, field string) (*reach,
 	if got, ok := r.cache[key]; ok {
 		return got, nil
 	}
-	got := &reach{}
 	var to []string
 	if sp.parts.Kind != vocab.KindSpine {
 		to = []string{sp.parts.Name}
 	}
 	fv, v := a.fieldVocab[field], r.fields[field]
+	// shared is the key a.parts keeps what the part reaches under, when
+	// no vehicle changes it: its route, into sp's parts. A file's name
+	// holds no NUL; the part types are each told by their length.
+	var shared string
+	switch {
+	case !sp.sharedParts:
+	case v == "" && r.partSpine == sp.spine && len(r.partTypes) > 0:
+		b := append([]byte("t\x00"), sp.parts.Name...)
+		for _, id := range r.partTypes {
+			b = append(strconv.AppendInt(append(b, 0), int64(len(id)), 10), ':')
+			b = append(b, id...)
+		}
+		shared = string(b)
+	case v != "" && fv != nil && fv.Spine == sp.spine && fv != sp.parts && a.sharedFields[field]:
+		shared = "v\x00" + sp.parts.Name + "\x00" + fv.Name + "\x00" + v
+	}
+	if got, ok := a.parts[shared]; ok && shared != "" {
+		r.remember(key, got)
+		return got, nil
+	}
+	got := &reach{}
 	switch {
 	case v == "" && r.partSpine == sp.spine && len(r.partTypes) > 0:
 		for _, id := range r.partTypes {
@@ -1979,6 +2089,10 @@ func (a *acceptor) part(r *scoringRow, sp *scoredProfile, field string) (*reach,
 			return nil, err
 		}
 		got.names, got.mapped = names(tr, sp.parts, sp.spine)
+	}
+	if shared != "" {
+		a.parts[shared] = got
+		a.memo += reachSize(shared, got)
 	}
 	r.remember(key, got)
 	return got, nil
