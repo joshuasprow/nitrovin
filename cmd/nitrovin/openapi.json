@@ -5029,7 +5029,7 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "The reasons of the profile's rules on price, which an unpriced source's rows are not scored by."
+            "description": "The reasons of the profile's rules the source's rows are not scored by, in the profile's order: its rules on price for an unpriced source; for a yard source, every rule but unmapped-vehicle and the rules, unscoped by part_types, whose fields are all vin, vehicle, year, stock_number or location."
           }
         },
         "additionalProperties": false

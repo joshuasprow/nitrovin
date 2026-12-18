@@ -1092,9 +1092,10 @@ entry of the vehicle vocabulary the request names, at its `year` or,
 without one, at every year the entry maps to. A row of a stock source
 that holds a yard is a vehicle, not a pulled part, so only the rules about
 the vehicle alone judge it: `unmapped-vehicle`, and a rule of any other
-kind whose `field` and `fields` are all `vin`, `vehicle` or `year`, each
-without `part_types`; every other rule is skipped for it, as a price rule
-is on an unpriced source
+kind whose `field` and `fields` are all `vin`, `vehicle`, `year`,
+`stock_number` or `location`, each without `part_types`; every other rule
+is skipped for it, as a price rule is on an unpriced source, and a yard
+source is unpriced
 ([#460](https://github.com/joshuasprow/nitrovin/issues/460)). A yard's
 export read as rows (a CSV, the request's `rows`) is judged by every rule.
 
