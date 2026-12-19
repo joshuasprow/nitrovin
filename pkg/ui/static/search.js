@@ -57,6 +57,9 @@
   let pending = null;
   let asked = null;
   let back = null;
+  // then runs once the palette has closed, in place of giving the focus
+  // back: a result on this page takes it.
+  let then = null;
   const options = () => [...out.querySelectorAll("[role=option]")];
   // setActive highlights option i, none for -1.
   const setActive = (i) => {
@@ -136,6 +139,12 @@
     button.setAttribute("aria-expanded", "false");
     const to = back && document.contains(back) ? back : button;
     back = null;
+    if (then) {
+      const f = then;
+      then = null;
+      f();
+      return;
+    }
     to.focus();
   });
   button.setAttribute("aria-expanded", "false");
@@ -184,9 +193,13 @@
     }
     const to = new URL(o.href, location.href);
     if (to.pathname === location.pathname && to.search === location.search && to.hash) {
+      // The close event, a task after the close, would give the focus
+      // back to the opener: the result takes it then.
+      then = () => {
+        if (location.hash === to.hash) focusFragment();
+        else location.hash = to.hash;
+      };
       close();
-      if (location.hash === to.hash) focusFragment();
-      else location.hash = to.hash;
       return;
     }
     location.assign(to.href);

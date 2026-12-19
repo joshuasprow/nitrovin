@@ -505,7 +505,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		// The card opens the vehicle's first part in the lanes, by its
 		// fields: a VIN alone is no part.
 		v := st.vehicles[st.byVIN[g.Key]]
-		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(v.rows[0]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
+		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(st.all[v.rows[0]]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
 		for i, p := range a.Profiles {
 			cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
 			cp.Dots = newDots(a.Rows, i, func(_ int, r contract.AcceptanceRowResult) string { return stockPartName(r) })

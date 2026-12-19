@@ -241,11 +241,14 @@ type Handler struct {
 	choices sync.Map
 	// searchVocab is what the vehicle vocabularies and vPIC call
 	// vehicles, read once; demoSearch the Demo Yard's search index, nil
-	// in the browser; files the visitor's files' indexes, the browser's
-	// (search.go).
+	// in the browser; files the visitor's files' indexes, the browser's;
+	// stockIx the last searched kept stock score's index, and scans the
+	// bounded reads of stock sources not scored (search.go).
 	searchVocab func() (*searchVocab, error)
 	demoSearch  func() (*demoSearch, error)
 	files       fileSearches
+	stockIx     stockIndexSlot
+	scans       scannedSources
 }
 
 // route answers one page: the view, or the error the page shows instead.

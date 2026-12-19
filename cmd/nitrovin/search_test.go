@@ -93,11 +93,11 @@ func TestSearchPalette(t *testing.T) {
 	if eval[bool](tb, `document.getElementById("palette").open`) {
 		t.Error(`"/" in a field opened the palette`)
 	}
-	tb.do(chromedp.Focus(chromedp.CSS(`.choices a[aria-current]`)))
+	tb.do(chromedp.Focus(chromedp.CSS(`a.brand`)))
 	tb.press("/", "Slash", 191, "/", noModifier)
 	tb.wait(open)
 	shut()
-	tb.wait(`.choices a[aria-current]:focus`)
+	tb.wait(`a.brand:focus`)
 
 	// Search opens it; Maria's query highlights her starter, said once.
 	tb.still()

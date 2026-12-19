@@ -139,6 +139,7 @@ func TestSearchMatcher(t *testing.T) {
 		// Years: two digits, ranges.
 		{"'17 silverado", isModel(2017, 2017, "Silverado"), "Year 2017"},
 		{"2015-2017 tahoe", isModel(2015, 2017, "Tahoe"), "Years 2015 to 2017"},
+		{"2015 to 2017 tahoe", isModel(2015, 2017, "Tahoe"), "Years 2015 to 2017"},
 		{"15-17 tahoe", isModel(2015, 2017, "Tahoe"), "Years 2015 to 2017"},
 		{"tahoe 2015 - 2017", isModel(2015, 2017, "Tahoe"), "Years 2015 to 2017"},
 		// Model names in other words: a partner's list, vPIC's.
@@ -180,6 +181,18 @@ func TestSearchMatcher(t *testing.T) {
 		if v := sc.search(q); !every(v, holds) {
 			t.Errorf("%s: %q; want each part it names", q, stocks(v))
 		}
+	}
+	// Two digits are a year right beside a vehicle, and no later than
+	// 2035.
+	if v := sc.search("tahoe starter 15"); !slices.Equal(v.NotRead, []string{"15"}) {
+		t.Errorf("tahoe starter 15: not read %q; want 15, not beside the vehicle", v.NotRead)
+	}
+	if v := sc.search("'49 tahoe"); !slices.Equal(v.NotRead, []string{"'49"}) {
+		t.Errorf("'49 tahoe: not read %q; want '49, past 2035", v.NotRead)
+	}
+	// A nickname is no typo's: "hummer" is not BMW's "bimmer".
+	if v := sc.search("hummer"); !slices.Equal(v.NotRead, []string{"hummer"}) {
+		t.Errorf("hummer: read %+v; want it not read", v.Read)
 	}
 	// Four characters with a digit are no partial number.
 	if v := sc.search("1477"); v.PartsN != 0 || !slices.Equal(v.NotRead, []string{"1477"}) {
@@ -227,6 +240,39 @@ func TestSearchMatcher(t *testing.T) {
 	// An empty box asks what to fix first and offers examples.
 	if v := sc.search(""); len(v.Asks) != 1 || len(v.Try) == 0 || v.Asked {
 		t.Errorf("an empty box: %+v", v)
+	}
+}
+
+// TestSearchStopWords (#493): a word that says nothing alone ("is",
+// "what") is no vehicle, though a loaded vocabulary names a model so;
+// the model is read when its make comes with it.
+func TestSearchStopWords(t *testing.T) {
+	d := embedded(t)
+	path := filepath.Join(t.TempDir(), "short-names.jsonl")
+	if err := os.WriteFile(path, []byte(`{"fields":["make","model"],"format":1,"kind":"vocabulary","name":"short-names","subject":"vehicle","version":"1"}
+{"entry":{"make":"Lexus","model":"IS"},"mappings":[{"model":2184,"origin":"curated"}]}
+{"entry":{"make":"Honda","model":"Fit"},"mappings":[{"model":1864,"origin":"curated"}]}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	short, err := vocab.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, append(seedFiles(t, false), short...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	sc := searchOf(t, New(served{tr}, log.New(io.Discard, "", 0)))
+	for _, q := range []string{"what is not ready", "ford starter that is not ready", "what parts is ford missing"} {
+		v := sc.search(q)
+		if v.PartsN == 0 || slices.ContainsFunc(v.Read, func(r searchToken) bool { return strings.Contains(r.As, "Lexus") }) {
+			t.Errorf("%s: %d parts, read %+v; want parts, and no Lexus", q, v.PartsN, v.Read)
+		}
+	}
+	if v := sc.search("lexus is"); !slices.ContainsFunc(v.Read, func(r searchToken) bool { return r.Kind == "Vehicle" && r.As == "Lexus IS" }) {
+		t.Errorf("lexus is: read %+v; want the Lexus IS", v.Read)
 	}
 }
 

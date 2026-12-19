@@ -51,16 +51,26 @@ type stockScore struct {
 	fields   *fieldTable
 	vehicles []stockVehicle
 	byVIN    map[string]int
-	// search is every row as the search reads it (search.go), its fields
-	// in fields; empty for a source that failed part way.
-	search *searchIndex
+	// all are every row's fields in fields (a row with no VIN's as it
+	// opens in the lanes, its catalog vehicle and year among them), and
+	// what the search reads of each beside them (search.go, which builds
+	// its index from them on the first search): partners, each row's
+	// verdicts' codes (a row of len(partners) a row) and the fixes they
+	// name, and each row's vehicle names, one of nameSets. All empty for
+	// a source that failed part way.
+	all      [][]string
+	partners []string
+	codes    []uint16
+	fixes    *fixTable
+	names    []uint32
+	nameSets []nameSet
 }
 
-// stockVehicle is one VIN of a scored stock source: its rows' fields, as
-// the source's field table holds them, which its card's request sends.
+// stockVehicle is one VIN of a scored stock source: its rows, by their
+// place in all, whose fields its card's request sends.
 type stockVehicle struct {
 	vin  string
-	rows [][]string
+	rows []int32
 }
 
 // fieldTable holds rows' fields compactly: each row a slice of values in
@@ -138,31 +148,51 @@ func (k *keptScores) put(key string, s *stockScore) {
 // back each row's verdicts as it is scored (contract.AcceptanceRequest's
 // Each), and keeps the score: the first page of rows, which the fixes'
 // examples and the other parts come from, and each VIN's rows' fields,
-// which its card's request sends, and every row as the search reads it;
-// never the whole answer. A source that failed part way keeps no rows.
+// which its card's request sends, and what the search reads of every
+// row; never the whole answer. A source that failed part way keeps no
+// rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{fields: newFieldTable(), byVIN: map[string]int{}}
-	b, err := h.newIndexer(input.req.Vocabularies)
-	if err != nil {
-		return nil, err
-	}
-	b.ix.table = s.fields
+	s := &stockScore{fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable()}
+	sets := map[string]uint32{}
 	req := input.req
 	req.Limit = contract.Value(int32(0))
 	req.Each = func(row contract.AcceptanceRowResult) error {
 		if len(s.rows) < int(landingPage) {
 			s.rows = append(s.rows, row)
 		}
-		b.add(row, "", nil, s.fields.row(openFields(row)))
-		if vin := row.Fields["vin"]; vin != "" {
+		if s.partners == nil {
+			for _, v := range row.Verdicts {
+				s.partners = append(s.partners, v.Profile)
+			}
+		}
+		vin := row.Fields["vin"]
+		f := row.Fields
+		if vin == "" {
+			f = openFields(row)
+		}
+		at := int32(len(s.all))
+		s.all = append(s.all, s.fields.row(f))
+		for _, v := range row.Verdicts {
+			s.codes = append(s.codes, s.fixes.code(v, vin == ""))
+		}
+		ns := namesOf(row, f, nil)
+		key := fmt.Sprint(ns)
+		id, ok := sets[key]
+		if !ok {
+			id = uint32(len(s.nameSets))
+			sets[key] = id
+			s.nameSets = append(s.nameSets, ns)
+		}
+		s.names = append(s.names, id)
+		if vin != "" {
 			i, ok := s.byVIN[vin]
 			if !ok {
 				i = len(s.vehicles)
 				s.byVIN[vin] = i
 				s.vehicles = append(s.vehicles, stockVehicle{vin: vin})
 			}
-			s.vehicles[i].rows = append(s.vehicles[i].rows, s.fields.row(row.Fields))
+			s.vehicles[i].rows = append(s.vehicles[i].rows, at)
 		}
 		return nil
 	}
@@ -170,10 +200,9 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 	if err != nil {
 		return nil, err
 	}
-	s.search = b.ix
 	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
 		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
-		s.search.docs = nil
+		s.all, s.codes, s.names = nil, nil, nil
 	}
 	s.profiles, s.total, s.at, s.took = a.Profiles, a.Total, h.now(), h.now().Sub(start)
 	for _, src := range a.Sources {
@@ -191,8 +220,8 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 func (s *stockScore) vehicleRequest(input *landingInput, i int) contract.AcceptanceRequest {
 	v := s.vehicles[i]
 	req := contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(v.rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(v.rows)))}
-	for j, row := range v.rows {
-		req.Rows[j] = contract.AcceptanceRow{Fields: s.fields.fields(row)}
+	for j, at := range v.rows {
+		req.Rows[j] = contract.AcceptanceRow{Fields: s.fields.fields(s.all[at])}
 	}
 	return req
 }
