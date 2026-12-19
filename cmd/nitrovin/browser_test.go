@@ -289,6 +289,27 @@ func (tb *tab) scripts(on bool) {
 	})
 }
 
+// still waits until the page is still: no animation that ends is
+// running, and the page and each sideways scroller stand where they stood
+// 150 ms before. A redraw's slide and its smooth scroll to the focus move
+// what a click aims at; a visitor clicks what they see, once it stops.
+func (tb *tab) still() {
+	tb.t.Helper()
+	eval[bool](tb, `new Promise(r => {
+		const at = () => [scrollX, scrollY, ...[...document.querySelectorAll("[data-scroll]")].map(s => s.scrollLeft)].join();
+		let was = "";
+		const t = setInterval(() => {
+			const now = at();
+			const moving = document.getAnimations().some(a => a.playState === "running" && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
+			if (now === was && !moving) {
+				clearInterval(t);
+				r(true);
+			}
+			was = now;
+		}, 150);
+	})`)
+}
+
 // waitText waits, up to 10 s, for the text of the element sel matches to
 // be want, and fails with what it is instead.
 func (tb *tab) waitText(sel, want string) {
