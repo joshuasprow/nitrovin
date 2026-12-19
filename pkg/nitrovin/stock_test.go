@@ -1110,7 +1110,7 @@ func (s panicking) Yard(context.Context, []stock.YardQuery, stock.Page) ([]stock
 }
 
 // TestFitStockPanic: a panic in a stock lookup, on a goroutine of its own,
-// reaches Fit's caller, who can recover it, as a *contract.LookupPanic
+// reaches Fit's caller, who can recover it, as a *contract.Panic
 // with the original value and the stack it happened on, whether the
 // source is a file, looked up on concurrently's goroutine, or live, on
 // the lookup's own. A live lookup that panics after the fit stopped
@@ -1129,14 +1129,14 @@ func TestFitStockPanic(t *testing.T) {
 				defer func() { v = recover() }()
 				tr.Fit(context.Background(), req)
 			}()
-			p, ok := v.(*contract.LookupPanic)
+			p, ok := v.(*contract.Panic)
 			if !ok || p.Value != "a fault in faulty-yard" || fmt.Sprint(p) != "a fault in faulty-yard" || !strings.Contains(string(p.Stack), "panicking.fail") {
-				t.Fatalf("recovered %#v; want a *contract.LookupPanic of the source's panic, with its stack", v)
+				t.Fatalf("recovered %#v; want a *contract.Panic of the source's panic, with its stack", v)
 			}
 		})
 	}
 
-	// An error it panics with is found through the LookupPanic.
+	// An error it panics with is found through the Panic.
 	tr := stockTranslator(t)
 	damaged := &damagedCatalog{"catalog.compiled"}
 	addStock(tr, panicking{value: damaged, name: "damaged-yard", holds: stock.Yard, kind: stock.KindLive})
@@ -1148,10 +1148,10 @@ func TestFitStockPanic(t *testing.T) {
 	err, _ := v.(error)
 	var found *damagedCatalog
 	if !errors.As(err, &found) || found != damaged || !errors.Is(err, damaged) || err.Error() != damaged.Error() {
-		t.Errorf("recovered %#v; want a *contract.LookupPanic unwrapping to the damaged catalog's error", v)
+		t.Errorf("recovered %#v; want a *contract.Panic unwrapping to the damaged catalog's error", v)
 	}
-	if p, _ := v.(*contract.LookupPanic); p == nil || errors.Unwrap(&contract.LookupPanic{Value: "not an error"}) != nil {
-		t.Errorf("a LookupPanic of a string unwraps to an error")
+	if p, _ := v.(*contract.Panic); p == nil || errors.Unwrap(&contract.Panic{Value: "not an error"}) != nil {
+		t.Errorf("a Panic of a string unwraps to an error")
 	}
 
 	tr = stockTranslator(t)

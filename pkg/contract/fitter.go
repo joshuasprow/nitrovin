@@ -75,7 +75,7 @@ func (r FitRequest) kind() fitKind {
 // of the answer stands. req.StockFields cuts its stock rows' fields once
 // every list is whole.
 // A panic in a stock lookup, which runs on a goroutine of its own, panics
-// Fit's caller as a *LookupPanic. One in a live lookup Fit stopped waiting
+// Fit's caller as a *Panic. One in a live lookup Fit stopped waiting
 // for, its ctx having ended, is dropped without a trace: nothing logs it,
 // and the answer already says the source is unavailable.
 func (f Fitter) Fit(ctx context.Context, req FitRequest) (Fit, error) {
