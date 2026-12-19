@@ -699,6 +699,44 @@ VIN" opens that page narrowed to those parts (`&find=`, the same words):
 its figures, fixes and request are theirs alone, with a link to all of
 them; one part found opens in the lanes instead.
 
+### An inventory of vehicles
+
+An inventory's rows are parts, or whole vehicles on a lot, and the page
+decides which once per inventory, from what it already has. A stock
+source's header says it first: a `shelf` source holds parts; a `yard`
+source holds vehicles unless the `fields` its header declares name a
+part (`part_code`, `interchange` or `oe_number`). A yard source that
+declares no fields is read by its first 50 rows' fields, once, and a
+score of the whole source by every row's. A visitor's file holds
+vehicles when its column map maps no column to a part field. Rows that
+mix the two count as parts.
+
+In an inventory of vehicles every count the page gives says
+"vehicles", through one noun (`rowNoun`): the cards ("11,639 of 11,745
+vehicles ready to send", "All 11,745 vehicles of …"), the Ready to send
+copy ("translates each vehicle"), Fix first and a fix's page ("106
+vehicles", "Its vehicles"), the Developers figures, a search (its
+results are "Vehicles", each named by its vehicle and stock number, and
+no second list of the same vehicles by VIN), and the lanes' heading and
+source note ("One vehicle, in each partner's words"). A row in a list
+is its vehicle, then its stock number, never "A part with no name".
+
+The Vehicles section draws no dots and no "0 of 1": each vehicle's row
+for a partner is its state in one word, Ready, After a fix or Can't
+tell yet, its dot beside it and its fix under it (the first after a
+fix, else the first it can't tell yet), and the card says no part
+count. The states are the score's own verdicts, kept with it, so each
+partner's Ready vehicles are exactly its card's ready count: a stock
+source scores a yard's rows by the vehicle rules alone (ADR 0019),
+which a vehicle's rows sent again as a request's would not. So a
+vehicle's row has no request of its own; the page's request
+(Developers) answers every row's verdicts, and the vehicle's page,
+its heading's link, keeps its own. The vehicles stand by make, model and year as their VINs
+decode, then VIN; a partial VIN, or a VIN that decodes no make, after
+every vehicle named. Pages of 12 and the make select are as above, so
+11,745 vehicles are 979 pages, each of 12 cards. An inventory of parts
+draws as before: the Demo Yard's landing is byte for byte the same.
+
 A dot is no control of its own. It is 10 px, and a vehicle may have up
 to 20 in a row: a link a dot would be far under 24 px or would make
 the row several times as tall. The row's one button opens the parts

@@ -545,21 +545,28 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("a link carries the score on: %s", m[1])
 		}
 	}
-	// A card's figure is its own vehicle's request, which it links, and
-	// whose commands are on the vehicle's page (#dev): they fetch that
-	// request, the vehicle's rows through the source's vocabularies,
-	// never the whole source's.
-	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
-	runs := regexp.MustCompile(`<a class="go-link" href="(/\?[^"]*vehicle=[^"]*#dev)">Run it`).FindAllStringSubmatch(body, -1)
-	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(runs) != len(bodies) {
-		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d link their commands; want served, never inline, each linking them", len(bodies), strings.Contains(body, `with this body:`), len(runs))
+	// demo-yard-stock holds vehicles: a card says each partner's state
+	// from the score's own verdicts, with no request of its own. A
+	// vehicle's page holds its request, whose commands fetch the
+	// vehicle's rows through the source's vocabularies, never the whole
+	// source's.
+	if strings.Contains(vehiclesOf(body), `this body</a>`) {
+		t.Error("a vehicle of an inventory of vehicles draws a request of its own")
+	}
+	vpage := regexp.MustCompile(`<h3><a href="(/\?[^"]*vehicle=[^"]*)">`).FindStringSubmatch(body)
+	if vpage == nil {
+		t.Fatal("no vehicle's page")
+	}
+	page := get(t, h, html.UnescapeString(vpage[1]))
+	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(page, -1)
+	if len(bodies) == 0 || strings.Contains(page, `with this body:`) {
+		t.Errorf("the vehicle's page's requests: %d served, inline %v; want served, never inline", len(bodies), strings.Contains(page, `with this body:`))
 	} else {
 		target := html.UnescapeString(bodies[0][1])
 		var req struct{ Rows []map[string]any }
 		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
 			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
 		}
-		page := get(t, h, html.UnescapeString(runs[0][1]))
 		fetched := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(page), -1)
 		if len(fetched) != 2 || strings.TrimPrefix(strings.Trim(fetched[0][1], "'"), "http://example.com") != target {
 			t.Errorf("the vehicle's page's commands fetch %v; want its own request, %s, twice", fetched, target)
@@ -569,7 +576,7 @@ func TestLandingSource(t *testing.T) {
 		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
 			t.Errorf("no card for %s", p.Name)
 		}
-		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`; !strings.Contains(body, s) {
+		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` vehicles ready to send</span>`; !strings.Contains(body, s) {
 			t.Errorf("%s's card lacks %s", p.Name, s)
 		}
 	}
@@ -1452,11 +1459,11 @@ func TestFixTop(t *testing.T) {
 // than repeat its ready figure.
 func TestCardNothingToReview(t *testing.T) {
 	p := contract.AcceptanceProfile{Name: "plain", Parts: contract.AcceptanceCounts{Total: 2, Accepted: 2}}
-	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "No mapping to review" {
+	if c := newPartnerCard(0, p, partRows, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "No mapping to review" {
 		t.Errorf("no reviewed: %q; want No mapping to review", c.Reviewed)
 	}
 	p.Reviewed = &contract.AcceptanceReviewed{Parts: 1, Dollars: new(contract.Dollars(1250))}
-	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
+	if c := newPartnerCard(0, p, partRows, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
 		t.Errorf("reviewed: %q", c.Reviewed)
 	}
 }

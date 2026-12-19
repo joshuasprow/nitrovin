@@ -361,6 +361,8 @@ type laneRun struct {
 
 // laneView is one lane as the template draws it.
 type laneView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun           rowNoun
 	ID, Name, Kind string
 	DOMID          string
 	Profile        bool
@@ -763,6 +765,8 @@ type apiStep struct {
 
 // lanesView is the lanes section: one form.
 type lanesView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun   rowNoun
 	Action string
 	Hidden []hiddenField
 	Lanes  []laneView
@@ -1186,7 +1190,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		return nil, "", err
 	}
 	all := allOrder(c.order, list)
-	lv = &lanesView{Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
+	lv = &lanesView{Noun: input.Rows, Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
 	for _, id := range all[len(c.order):] {
 		s := c.specs[id]
 		lv.Add = append(lv.Add, laneAdd{ID: s.ID, Name: s.Name, Kind: s.Kind})
@@ -1211,6 +1215,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	for i := range runs {
 		v := runs[i].view
 		v.Invented = v.Invented && mixed
+		v.Noun = input.Rows
 		lv.Lanes = append(lv.Lanes, v)
 	}
 	lv.Lanes[0].Notice = notice

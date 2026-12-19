@@ -7,16 +7,16 @@ script or style. */}}
 <main id="main" class="spage flist">
 <p class="back"><a href="{{.Back}}">Fix first</a></p>
 <h1>{{.Fix.Fix}}</h1>
-<p class="flist-sum">The parts of {{.Label}} this is the first fix for{{if .Fix.Unknown}}, which a partner can&#8217;t tell yet until it is made{{end}}.{{with .Fix.Why}} Why: {{.}}.{{end}} Fix first&#8217;s figure, {{.Fix.Parts}}, is the most for any one partner; this page lists each part once across them, so it counts {{.N}}.</p>
-<ul class="flist-for" aria-label="By partner">{{range .Fix.Partners}}<li><span class="code">{{.Name}}</span>: {{.Parts}} part{{if ne .Parts "1"}}s{{end}}{{with .Dollars}}, {{.}} at list price{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>
+<p class="flist-sum">The {{.Fix.Noun.Many}} of {{.Label}} this is the first fix for{{if .Fix.Unknown}}, which a partner can&#8217;t tell yet until it is made{{end}}.{{with .Fix.Why}} Why: {{.}}.{{end}} Fix first&#8217;s figure, {{.Fix.Parts}}, is the most for any one partner; this page lists each {{.Fix.Noun.One}} once across them, so it counts {{.N}}.</p>
+<ul class="flist-for" aria-label="By partner">{{range .Fix.Partners}}<li><span class="code">{{.Name}}</span>: {{.Parts}} {{if eq .Parts "1"}}{{$.Fix.Noun.One}}{{else}}{{$.Fix.Noun.Many}}{{end}}{{with .Dollars}}, {{.}} at list price{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>
 {{end}}</ul>
-<section class="sres" aria-labelledby="fl-parts"><h2 id="fl-parts">Its parts <span class="count">{{.N}}</span></h2>
-{{with .Items}}<ol class="sr-list sr-parts" start="{{$.First}}">{{range .}}<li><a href="{{.Href}}">{{.Part}} · {{.Vehicle}}<span class="vh">: read it lane by lane</span></a>
+<section class="sres" aria-labelledby="fl-parts"><h2 id="fl-parts">Its {{.Fix.Noun.Many}} <span class="count">{{.N}}</span></h2>
+{{with .Items}}<ol class="sr-list sr-parts" start="{{$.First}}">{{range .}}<li><a href="{{.Href}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}<span class="vh">: read it lane by lane</span></a>
 <p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</p>
 <ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}} <span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul></li>
 {{end}}</ol>
-{{else}}<p class="pr-empty">No part is listed under this fix.</p>
-{{end}}{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of parts">
+{{else}}<p class="pr-empty">No {{.Fix.Noun.One}} is listed under this fix.</p>
+{{end}}{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of {{.Fix.Noun.Many}}">
 <p>{{.First}}–{{.Last}} of {{.N}}</p>
 {{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
 {{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}

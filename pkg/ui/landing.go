@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,11 +79,104 @@ func landingKey(k string) bool {
 type landingInput struct {
 	Label    string
 	Invented bool
-	local    bool
-	score    bool
-	query    url.Values
-	req      contract.AcceptanceRequest
-	Map      *mapView
+	// Rows is what one of its rows is, in words (rowNounOf).
+	Rows  rowNoun
+	local bool
+	score bool
+	query url.Values
+	req   contract.AcceptanceRequest
+	Map   *mapView
+}
+
+// rowNoun is what one row of an inventory is, in the words every count
+// of the page says it in: a part, or a vehicle for an inventory whose
+// rows are whole vehicles (ADR 0031, "A row is a part or a vehicle").
+// The zero value is a part.
+type rowNoun struct{ vehicles bool }
+
+var (
+	partRows    = rowNoun{}
+	vehicleRows = rowNoun{vehicles: true}
+)
+
+// One is the noun for one row.
+func (w rowNoun) One() string {
+	if w.vehicles {
+		return "vehicle"
+	}
+	return "part"
+}
+
+// Many is the noun for any other number of rows.
+func (w rowNoun) Many() string { return w.One() + "s" }
+
+// Title and Titles are One and Many as a heading starts them.
+func (w rowNoun) Title() string  { return upperFirst(w.One()) }
+func (w rowNoun) Titles() string { return upperFirst(w.Many()) }
+
+// Of is the noun for n rows.
+func (w rowNoun) Of(n int) string {
+	if n == 1 {
+		return w.One()
+	}
+	return w.Many()
+}
+
+// N is n rows in words: "1 vehicle", "11,745 vehicles".
+func (w rowNoun) N(n int) string { return count(n) + " " + w.Of(n) }
+
+// Vehicles reports whether each row is a whole vehicle.
+func (w rowNoun) Vehicles() bool { return w.vehicles }
+
+// partFields are the row fields that name a part (vocab.RowFields): a
+// row with any of them is a part.
+var partFields = []string{"part_code", "interchange", "oe_number"}
+
+// rowNounOf is what the rows of an inventory with fields are: vehicles
+// when none of fields names a part, else parts. A stock source's header
+// says it first: a yard source holds whole vehicles (ADR 0019), a shelf
+// parts; a yard source whose declared fields name a part holds parts,
+// as a file whose column map maps one does. Rows that mix the two count
+// as parts.
+func rowNounOf(source string, fields []string) rowNoun {
+	if source == "shelf" || slices.ContainsFunc(fields, func(f string) bool { return slices.Contains(partFields, f) }) {
+		return partRows
+	}
+	return vehicleRows
+}
+
+// sourceRows is what f's rows are, a stock source's: as its header says
+// (rowNounOf), else, for a yard source that declares no fields, as its
+// first rows' fields say, read once. A score of the whole source says it
+// of every row (landingWith).
+func (h *Handler) sourceRows(f contract.VocabularyFile) (rowNoun, error) {
+	sc := f.StockCounts
+	if sc == nil || sc.Source != "yard" || len(sc.Fields) > 0 {
+		if sc == nil {
+			return partRows, nil
+		}
+		return rowNounOf(sc.Source, sc.Fields), nil
+	}
+	if keys, ok := h.rowFields.Load(f.Name); ok {
+		return rowNounOf(sc.Source, keys.([]string)), nil
+	}
+	seen := map[string]bool{}
+	n := 0
+	_, err := h.p.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{f.Name}, Limit: contract.Value(int32(0)), Each: func(r contract.AcceptanceRowResult) error {
+		for k := range r.Fields {
+			seen[k] = true
+		}
+		if n++; n >= guessSample {
+			return errSampled
+		}
+		return nil
+	}})
+	if err != nil && !errors.Is(err, errSampled) {
+		return partRows, err
+	}
+	keys := slices.Sorted(maps.Keys(seen))
+	h.rowFields.Store(f.Name, keys)
+	return rowNounOf(sc.Source, keys), nil
 }
 
 // scoreParam asks a stock source's landing to score the source whole:
@@ -321,8 +415,10 @@ type landingView struct {
 // theirs to say.
 type aboutView struct {
 	Invented bool
-	Notes    []partnerNote
-	License  string
+	// Noun is what the inventory's rows are, in words.
+	Noun    rowNoun
+	Notes   []partnerNote
+	License string
 }
 
 // partnerNote is a partner's profile note, as the page says it.
@@ -360,6 +456,8 @@ type scoreAsk struct {
 	Hidden []hiddenField
 	Choice *vocabChoice
 	Source string
+	// Noun is what the source's rows are, in words.
+	Noun rowNoun
 }
 
 // scoredStock is when a stock source's score was taken and how long it
@@ -421,6 +519,8 @@ type partnerCard struct {
 	Fixes, Undecided []fixView
 	NotCarried       []string
 	API              apiView
+	// Noun is what the inventory's rows are, in words.
+	Noun rowNoun
 }
 
 // barView is a card's bar, in rows: ready, then held, then unknown. It
@@ -432,6 +532,7 @@ type barView struct {
 // fixView is one fix: the parts it is the first thing holding back.
 type fixView struct {
 	ruleWords
+	Noun        rowNoun
 	Parts, Also string
 	Examples    []exampleLink
 	parts       int
@@ -562,7 +663,7 @@ func (h *Handler) landingDemo(name string) (*landingInput, error) {
 	}
 	rows := y.rows
 	return &landingInput{
-		Label: "the Demo Yard", Invented: true,
+		Label: "the Demo Yard", Invented: true, Rows: partRows,
 		query: url.Values{"demo": {demoYard}},
 		req:   contract.AcceptanceRequest{Rows: rows, Vocabularies: demoYardVocabularies, Limit: contract.Value(int32(0))},
 	}, nil
@@ -573,8 +674,13 @@ func (h *Handler) landingDemo(name string) (*landingInput, error) {
 // whole when q asks (scoreParam).
 func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput, error) {
 	name := q.Get("source")
-	if !slices.ContainsFunc(in.Sources, func(f contract.VocabularyFile) bool { return f.Name == name }) {
+	at := slices.IndexFunc(in.Sources, func(f contract.VocabularyFile) bool { return f.Name == name })
+	if at < 0 {
 		return nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin has no stock source named " + strconv.Quote(name) + "."}
+	}
+	rows, err := h.sourceRows(in.Sources[at])
+	if err != nil {
+		return nil, err
 	}
 	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Vehicle: q.Get("vehicle_vocabulary")}
 	if !q.Has("part_code") && !q.Has("interchange") && !q.Has("vehicle_vocabulary") {
@@ -591,8 +697,11 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 			query.Set(k, v)
 		}
 	}
+	if st := h.kept.get(query.Encode()); st != nil {
+		rows = st.noun(rows)
+	}
 	return &landingInput{
-		Label: "stock source " + name,
+		Label: "stock source " + name, Rows: rows,
 		score: q.Get(scoreParam) != "",
 		query: query,
 		req:   contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))},
@@ -607,7 +716,7 @@ func (h *Handler) landingFile(name string, sent *mapView) (*landingInput, error)
 		return nil, err
 	}
 	return &landingInput{
-		Label: name, local: true,
+		Label: name, local: true, Rows: rowNounOf("", m.columns()),
 		query: url.Values{"file": {name}},
 		req:   req,
 		Map:   m,
@@ -703,6 +812,9 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lv.Error = words
 		return v, nil
 	}
+	if s.stock != nil {
+		input.Rows = s.stock.noun(input.Rows)
+	}
 	// "Invented" is said once: of the inventory, its partners, or both;
 	// a lane and a card say it only when invented and real partners mix.
 	invented := 0
@@ -753,7 +865,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
 			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
-		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Hidden: []hiddenField{{"source", choice.Source}}}
+		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Noun: input.Rows, Hidden: []hiddenField{{"source", choice.Source}}}
 		// The lanes as they stand go with it: their order, those picked
 		// up, and the part typed into the yard's.
 		for k, vs := range q {
@@ -792,6 +904,9 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			return view{}, err
 		}
 		name = s.examples.namer(word)
+		if input.Rows.Vehicles() {
+			name = vehicleRowName
+		}
 		lv.Total = count(s.total)
 		var read []contract.AcceptanceProfile
 		var ids []string
@@ -801,7 +916,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 				lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
 				continue
 			}
-			c := newPartnerCard(i, p, s.examples, s.unknown[p.Name], name, partHref, rq)
+			c := newPartnerCard(i, p, input.Rows, s.examples, s.unknown[p.Name], name, partHref, rq)
 			lv.Cards = append(lv.Cards, c)
 			read, ids = append(read, p), append(ids, c.ID)
 		}
@@ -825,7 +940,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	}
 	if len(lv.Cards) > 0 {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
-		lv.About = &aboutView{Invented: invented == len(s.profiles), License: repoURL + "/blob/" + ref + "/LICENSE"}
+		lv.About = &aboutView{Noun: input.Rows, Invented: invented == len(s.profiles), License: repoURL + "/blob/" + ref + "/LICENSE"}
 	}
 	if !mixedPartners {
 		for i := range lv.Cards {
@@ -844,7 +959,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	lv.Dev = scoreAPI(searchDevID, "Developers", lede, rq, ".total")
 	lv.Dev.Docs = apiDocs(&info)
 	if s.scored {
-		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"Each part's verdicts", ".rows[]"}}
+		lv.Dev.Figures = []figure{{upperFirst(input.Rows.Many()) + " scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"Each " + input.Rows.One() + "'s verdicts", ".rows[]"}}
 		if page := int(saved.Limit.V); s.total > page {
 			lv.Dev.Figures[2].What += ", the first " + count(page)
 			lv.Dev.Figures = append(lv.Dev.Figures, figure{"Where the other " + count(s.total-page) + " start, sent back as after", ".next"})
@@ -1147,21 +1262,21 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 // commands whose jq prints the card's figure, and each figure's path in
 // the answer, the partner selected by name, never by its place in
 // profiles.
-func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, unknown map[string]*unknownFix, name, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
+func newPartnerCard(i int, p contract.AcceptanceProfile, w rowNoun, examples *exampleRows, unknown map[string]*unknownFix, name, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
-		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note),
+		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note), Noun: w,
 		Ready: count(p.Parts.Accepted), Total: count(p.Parts.Total),
 		Held: count(p.Parts.Dropped), Unknown: count(p.Parts.Unknown),
 		UnknownN: p.Parts.Unknown,
 		Bar:      barView{Total: max(p.Parts.Total, 1), Ready: p.Parts.Accepted, Held: p.Parts.Dropped, Unknown: p.Parts.Unknown, HeldX: p.Parts.Accepted, UnknownX: p.Parts.Accepted + p.Parts.Dropped},
 	}
 	at := profileJQ(p.Name) + " | "
-	c.API = scoreAPI("api-"+c.ID, p.Name+"'s figures", "The page's one request, its answer picked down to this card's "+c.Ready+": the parts ready for "+p.Name+".", rq, at+".parts.accepted")
+	c.API = scoreAPI("api-"+c.ID, p.Name+"'s figures", "The page's one request, its answer picked down to this card's "+c.Ready+": the "+w.Many()+" ready for "+p.Name+".", rq, at+".parts.accepted")
 	c.API.Figure = c.Ready
 	c.API.Figures = []figure{
 		{c.Ready + " ready", at + ".parts.accepted"},
-		{"of " + c.Total + " parts", at + ".parts.total"},
+		{"of " + c.Total + " " + w.Many(), at + ".parts.total"},
 	}
 	// A figure the card does not show is no row.
 	if p.Parts.Dropped > 0 {
@@ -1188,7 +1303,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, 
 			c.API.Figures = append(c.API.Figures, figure{wholeMoney(*rv.Dollars) + " on reviewed mappings", at + ".reviewed.dollars"})
 		}
 	}
-	c.API.Figures = append(c.API.Figures, figure{"Each part's verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
+	c.API.Figures = append(c.API.Figures, figure{"Each " + w.One() + "'s verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
 	// eg are the first parts whose verdict here is verdict, first fixed
 	// by words (firstWords).
 	eg := func(verdict, words string) []exampleLink {
@@ -1202,7 +1317,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, 
 		if rs.Parts == 0 {
 			continue
 		}
-		f := fixView{Parts: count(rs.Parts), ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix), parts: rs.Parts}
+		f := fixView{Noun: w, Parts: count(rs.Parts), ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix), parts: rs.Parts}
 		if rs.Dollars != nil && *rs.Dollars > 0 {
 			f.Dollars = wholeMoney(*rs.Dollars) + " list price"
 			f.dollars = *rs.Dollars
@@ -1217,7 +1332,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, 
 	// a field left empty is one fix, whichever rule waits on it.
 	for _, words := range slices.Sorted(maps.Keys(unknown)) {
 		u := unknown[words]
-		f := fixView{Parts: count(u.parts), ruleWords: ruleWords{Fix: words, Reason: u.reason, Why: u.why}, parts: u.parts, dollars: u.dollars}
+		f := fixView{Noun: w, Parts: count(u.parts), ruleWords: ruleWords{Fix: words, Reason: u.reason, Why: u.why}, parts: u.parts, dollars: u.dollars}
 		f.Examples = eg(contract.VerdictUnknown, words)
 		c.Undecided = append(c.Undecided, f)
 	}
@@ -1243,7 +1358,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, 
 		if nc.Parts == 0 {
 			continue
 		}
-		c.NotCarried = append(c.NotCarried, "Sends no "+strings.ToLower(fieldLabel(nc.Field))+": "+count(nc.Parts)+" ready parts have one.")
+		c.NotCarried = append(c.NotCarried, "Sends no "+strings.ToLower(fieldLabel(nc.Field))+": "+count(nc.Parts)+" ready "+w.Of(nc.Parts)+" have one.")
 		c.API.Figures = append(c.API.Figures, figure{count(nc.Parts) + " ready with " + fieldLabel(nc.Field), at + ".not_carried[] | select(.reason == " + strconv.Quote(nc.Reason) + ") | .parts"})
 	}
 	return c

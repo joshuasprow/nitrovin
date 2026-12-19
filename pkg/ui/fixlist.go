@@ -43,9 +43,9 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 		return view{}, err
 	}
 	if sc.first == nil {
-		msg := "Nothing in " + input.Label + " needs a fix, so Fix first lists no parts."
+		msg := "Nothing in " + input.Label + " needs a fix, so Fix first lists no " + input.Rows.Many() + "."
 		if sc.scoreHref != "" {
-			msg = input.Label + " is not scored yet: score it, and Fix first lists each fix's parts."
+			msg = input.Label + " is not scored yet: score it, and Fix first lists each fix's " + input.Rows.Many() + "."
 		}
 		return view{}, &pageError{Status: http.StatusNotFound, Message: msg}
 	}
@@ -61,6 +61,7 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 	}
 	info := h.info()
 	v := &fixListView{Label: input.Label, Back: input.href(-1) + "#" + id, Fix: *f, Nav: h.navOf(&info, input), footView: footOf(&info)}
+	v.Fix.Noun = input.Rows
 	ix := sc.ix
 	for i := range ix.docs {
 		d := &ix.docs[i]
@@ -87,7 +88,7 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 	// The index names a part's vehicle as the lists do (vehicleOf); one it
 	// names none is said by its VIN.
 	for i := range v.Items {
-		if p := &v.Items[i]; p.Vehicle == "" {
+		if p := &v.Items[i]; p.Vehicle == "" && !input.Rows.Vehicles() {
 			p.Vehicle = unnamedVehicle(p.VIN)
 		}
 	}

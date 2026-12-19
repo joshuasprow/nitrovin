@@ -332,6 +332,9 @@ func profileJQ(p string) string {
 // its one form's select offers, and Vehicles how many it offers in all;
 // Lanes the partners by their lanes' numbers, the key to each card's rows.
 type vehiclesView struct {
+	// Noun is what the inventory's rows are, in words: in an inventory
+	// of vehicles each card is one vehicle, its state a word a partner.
+	Noun                 rowNoun
 	Hidden               []hiddenField
 	Makes                []makeChip
 	Vehicles             int
@@ -373,6 +376,34 @@ type cardPartner struct {
 	// page of them into it (PartsFrag).
 	Bar                  *barView
 	PartsHref, PartsFrag string
+	// Verdict, State and Why are a vehicle's state for the partner in an
+	// inventory of vehicles (vehicleState), drawn in place of its dots.
+	Verdict, State, Why string
+}
+
+// keptState is cp's state, a vehicle of an inventory of vehicles, for
+// partner j of st, read from the verdicts st kept of the vehicle's rows,
+// as the cards count them: Ready when every row is, else its first row
+// after a fix, else its first it can't tell yet, with the fix, in the
+// words a part's dot says it in (newDots).
+func (cp *cardPartner) keptState(st *stockScore, rows []int32, j int) {
+	w := len(st.partners)
+	verdict, fix := contract.VerdictAccepted, ""
+	for _, at := range rows {
+		v, f := st.fixes.verdictOf(st.codes[int(at)*w+j])
+		if v == contract.VerdictDropped && verdict != contract.VerdictDropped || v == contract.VerdictUnknown && verdict == contract.VerdictAccepted {
+			verdict, fix = v, f
+		}
+	}
+	cp.Verdict, cp.Why = verdict, fix
+	switch verdict {
+	case contract.VerdictAccepted:
+		cp.State = "Ready"
+	case contract.VerdictDropped:
+		cp.State = "After a fix"
+	default:
+		cp.State = "Can't tell yet"
+	}
 }
 
 // drawParts draws cp's parts: a dot each, named by name, up to
@@ -566,6 +597,8 @@ type vehicleSet struct {
 	card   func(g *yardGroup) (vehicleCard, error)
 	noVIN  string
 	order  []string
+	// noun is what the inventory's rows are, in words.
+	noun rowNoun
 	// skip are the partners that cannot read the inventory
 	// (unreadPartners): no card has a row for them.
 	skip map[string]string
@@ -610,9 +643,15 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 	if set.names, err = h.decodeNames(set.groups); err != nil {
 		return nil, err
 	}
+	if set.noun = input.Rows; set.noun.Vehicles() {
+		slices.SortStableFunc(set.groups, func(a, b yardGroup) int { return compareVehicles(a, b, set.names) })
+	}
 	figs := &yardFigs{origin: requestOrigin(r), base: set.base}
 	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
+		if set.noun.Vehicles() {
+			return keptCard(st, set.base, set.names[g.Key], g, set.skip), nil
+		}
 		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
 		if err != nil {
 			return vehicleCard{}, err
@@ -620,6 +659,48 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		return stockCard(withoutPartners(a, set.skip), set.base, set.names[g.Key], figs, g, names), nil
 	}
 	return set, nil
+}
+
+// compareVehicles orders the vehicles of an inventory of vehicles by
+// make, model and year as their VINs decode, then VIN; a partial VIN
+// and a VIN that decodes no make after every vehicle named.
+func compareVehicles(a, b yardGroup, names map[string]decodedName) int {
+	na, nb := names[a.Key], names[b.Key]
+	unnamed := func(g yardGroup, n decodedName) bool { return len(g.VIN) < 17 || n.Make == "" }
+	return cmp.Or(
+		cmp.Compare(boolInt(unnamed(a, na)), boolInt(unnamed(b, nb))),
+		strings.Compare(strings.ToUpper(na.Make), strings.ToUpper(nb.Make)),
+		strings.Compare(strings.ToUpper(na.Model), strings.ToUpper(nb.Model)),
+		cmp.Compare(na.Year, nb.Year),
+		strings.Compare(a.VIN, b.VIN),
+	)
+}
+
+// boolInt is 1 for true, 0 for false.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// keptCard draws the card of g, a vehicle of an inventory of vehicles
+// named n, from the verdicts st kept of its rows, never scored again: a
+// stock source's score reads a yard's rows as vehicles (ADR 0019), which
+// the rows of a request do not. Each partner's row is its state in a word
+// (keptState); the page's request (Developers) holds every row's verdicts.
+func keptCard(st *stockScore, base url.Values, n decodedName, g *yardGroup, skip map[string]string) vehicleCard {
+	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(base, g.Key), Parts: len(g.Rows)}
+	rows := st.vehicles[st.byVIN[g.Key]].rows
+	for j, name := range st.partners {
+		if _, skipped := skip[name]; skipped {
+			continue
+		}
+		cp := cardPartner{Name: name}
+		cp.keptState(st, rows, j)
+		c.Partners = append(c.Partners, cp)
+	}
+	return c
 }
 
 // stockCard draws the card of g, a stock source's vehicle named n, from
@@ -652,7 +733,7 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		}
 		return homePath + "?" + v.Encode() + "#vehicles"
 	}
-	vv := &vehiclesView{Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
+	vv := &vehiclesView{Noun: set.noun, Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
 	for k, vs := range set.base {
 		vv.Hidden = append(vv.Hidden, hiddenField{k, vs[0]})
 	}
@@ -1046,7 +1127,12 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	parts := make([]vehiclePart, len(v.rows))
 	for ri, at := range v.rows {
 		f := st.fields.fields(st.all[at])
-		parts[ri] = vehiclePart{word: partWord(codes.word(f["part_code"]), f), href: input.fieldsHref(f, specs) + "#part"}
+		word := partWord(codes.word(f["part_code"]), f)
+		if input.Rows.Vehicles() {
+			// A row of an inventory of vehicles is this vehicle.
+			word = cmp.Or(f["stock_number"], "This vehicle")
+		}
+		parts[ri] = vehiclePart{word: word, href: input.fieldsHref(f, specs) + "#part"}
 	}
 	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query}
 	if err := fillVehicle(p, q, a, skip, key, key, n.Label, parts, figs, req); err != nil {

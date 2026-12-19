@@ -653,3 +653,36 @@ describes it.
     card.
   - Fetching JSON and drawing the list in the browser. The server draws the list once, for its
     page and its popover alike, and the script stays small.
+
+## Amendment (2026-12-19): a row is a part or a vehicle
+
+A deployer's stock source of 11,745 vehicles on a lot, each row a stock number, a VIN, a year,
+a make and a model and no part, read as parts: "11,745 parts ready to send", Fix first's "106
+parts", every list's "A part with no name", and a Vehicles section of 11,745 cards each "0 of 1
+ready", opening on "A partial VIN, 13 of 17". [docs/design/page.md](../design/page.md#an-inventory-of-vehicles)
+describes the result.
+
+- **What a row is, decided once per inventory.** A stock source's header says it first, through
+  the word it already has: `source` (ADR 0019), `shelf` parts and `yard` whole vehicles, unless
+  the `fields` it declares name a part (`part_code`, `interchange`, `oe_number`). A yard source
+  that declares none is read by its first rows' fields, once, and a score of the whole source
+  by every row's. A visitor's file holds vehicles when its column map maps no part field. Rows
+  that mix the two count as parts. No header field is added.
+- **One noun.** Every count the page says goes through one noun for the inventory's rows: the
+  cards, Ready to send, Fix first and a fix's page, the Developers figures, a search, and the
+  lanes' heading and source note. A row of vehicles is named by its vehicle and stock number.
+- **A vehicle is a word a partner.** In an inventory of vehicles the Vehicles section draws each
+  partner's state as one word, Ready, After a fix or Can't tell yet, with the fix, in place of
+  a vehicle's dots and its "0 of 1"; the vehicles stand by make, model and year, partial VINs and
+  VINs that name no vehicle last, 12 a page as before. The states are the verdicts the score
+  kept, so a partner's Ready vehicles are its card's ready count. A vehicle's rows sent again
+  as a request's rows were scored by every rule, a yard source's by the vehicle rules alone
+  (ADR 0019), so the two disagreed; a vehicle's row of an inventory of vehicles therefore has
+  no request of its own, and the page's request answers every row's verdict.
+- **Parts are unchanged.** The Demo Yard's landing is byte for byte the same, and a shelf's
+  differs only where the page already varied between loads.
+- **Considered:**
+  - A new header field (`holds`). `source` already says what a stock source holds, and the
+    page has a file's column map; a second word could disagree with the first.
+  - Least-ready-first ordering for vehicles. It put the rows no partner could read, partial
+    VINs, at the top of the section.

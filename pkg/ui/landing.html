@@ -67,9 +67,9 @@ it makes (#429). docs/design/page.md describes it. */}}
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
 {{with $.Score}}{{template "score-ask" .}}
-{{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
+{{else}}<p>All {{$.Total}} {{$.Input.Rows.Many}} of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}{{template "score-again" .}}{{end}}
-{{end}}<p class="sends">nitrovin sends nothing itself: it translates each part and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
+{{end}}<p class="sends">nitrovin sends nothing itself: it translates each {{$.Input.Rows.One}} and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
 </div>
 <div class="cards">
 {{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
@@ -87,7 +87,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 <a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
 </header>
-<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} parts ready to send</span></p>
+<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} {{.Noun.Many}} ready to send</span></p>
 <p class="rev"><a href="#partners-about">{{.Reviewed}}</a></p>
 <svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
 <rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
@@ -157,7 +157,7 @@ own query and score, which reads the source whole once. */}}
 {{template "vocab-choice" .}}
 </div>
 {{end}}<button type="submit" class="go" aria-describedby="score-why">Score it</button>
-<p class="vh" id="score-why">Reads every part of {{.Source}} once, where it is loaded.</p>
+<p class="vh" id="score-why">Reads every {{.Noun.One}} of {{.Source}} once, where it is loaded.</p>
 </form>
 {{- end}}
 
@@ -210,11 +210,11 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes" -}}
 <section class="lanes" id="part" aria-labelledby="part-h">
 <div class="sec-head">
-<h2 id="part-h">One part, in each partner&#8217;s words</h2>
-<p>Every partner&#8217;s lane reads your yard&#8217;s, as its card does. Type or paste a part into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
+<h2 id="part-h">One {{.Noun.One}}, in each partner&#8217;s words</h2>
+<p>Every partner&#8217;s lane reads your yard&#8217;s, as its card does. Type or paste a {{.Noun.One}} into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
 </div>
 {{template "lanes-form" .}}
-{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another part</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot unknown" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
+{{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another {{$.Noun.One}}</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot unknown" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
 <p class="vh" role="status" data-live>{{.Status}}</p>
 </section>
 {{- end}}
@@ -247,7 +247,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{end}}</div>
 <span class="pos" aria-hidden="true">{{.Index}}</span>
 </div>
-{{if .Source}}<p class="reads src">Source: type or paste the part</p>
+{{if .Source}}<p class="reads src">Source: type or paste the {{.Noun.One}}</p>
 {{with .Notice}}<p class="notice" role="note">{{.}}</p>
 {{end}}
 <div class="inputs">
@@ -423,7 +423,7 @@ which follows the lanes. */}}
 {{with .Top}}<p class="first-l">{{if (index . 0).Owner}}Every fix is a partner&#8217;s: the most dollars first{{else}}In your own records, the most dollars first{{end}}:</p>
 <ol class="fixes first-yard">
 {{range .}}<li class="fix{{if .Unknown}} unk{{end}}">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> parts<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.Many}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do">{{.Fix}}</p>
 {{with .Owner}}<p class="fix-meta fix-for">Only <span class="code">{{.}}</span> can fix this</p>
 {{else}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
@@ -444,7 +444,7 @@ it costs. */}}
 {{end}}{{with .Notes}}<p>In their profiles&#8217; own words:</p>
 <ul class="notes">{{range .}}<li><span class="code">{{.Name}}</span>: {{.Note}}</li>
 {{end}}</ul>{{end}}
-<p><strong>Ready on reviewed mappings</strong> counts the ready parts whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count. A partner whose rules read no list of its own has no mapping to review.</p>
+<p><strong>Ready on reviewed mappings</strong> counts the ready {{.Noun.Many}} whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count. A partner whose rules read no list of its own has no mapping to review.</p>
 <p><strong>What it costs:</strong> nitrovin is free software (<a href="{{.License}}">MIT license</a>). Whoever runs it for your yard says what their service costs, and each partner says what it charges to list a part.</p>
 </div>
 {{- end}}
@@ -456,7 +456,7 @@ each partner's own count; and a few of its parts by name, each opening
 in the lanes. */}}
 {{define "first-fix" -}}
 <li class="fix{{if .Unknown}} unk{{end}}" id="{{.ID}}" tabindex="-1">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> parts<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.Many}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do">{{.Fix}}</p>
 {{if .Unknown}}<p class="fix-meta">Can&#8217;t tell yet{{with .Why}}: {{.}}{{end}}</p>
 {{else}}{{with .Why}}<p class="fix-meta">{{.}}</p>
@@ -470,8 +470,8 @@ a screen reader (the parts, the fix, its field, why and dollars), the
 same drawn for the eye, and its example parts, a list of links. */}}
 {{define "card-fix" -}}
 <li class="fix">
-<p class="vh">{{.Parts}} parts: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
-<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> parts</p>
+<p class="vh">{{.Parts}} {{.Noun.Many}}: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
+<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> {{.Noun.Many}}</p>
 <p class="fix-do" aria-hidden="true">{{.Fix}}</p>
 {{with .Meta}}<p class="fix-meta" aria-hidden="true">{{.}}</p>{{end}}
 {{with .Also}}<p class="fix-also" aria-hidden="true">{{.}}</p>{{end}}
@@ -614,7 +614,8 @@ own: where a score past dotsCap links without a script. */}}
 <section class="vehicles" id="vehicles" aria-labelledby="veh-h">
 <div class="sec-head">
 <h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
-<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line{{with .Barred}}; past {{.}} parts, a bar of them{{end}}.</p>
+{{if .Noun.Vehicles}}<p>Each vehicle, partner by partner: ready, after a fix, or can&#8217;t tell yet, and the fix. By make, model and year; partial VINs, and VINs that name no vehicle, last.</p>
+{{else}}<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line{{with .Barred}}; past {{.}} parts, a bar of them{{end}}.</p>{{end}}
 </div>
 <form class="find" method="get" action="/#vehicles" aria-label="Vehicles by make">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -628,17 +629,19 @@ own: where a score past dotsCap links without a script. */}}
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
 <h3><a href="{{.Href}}">{{.Label}}</a></h3>
-<p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
-{{with .VIN}}<p class="vin">{{.}}</p>{{end}}
+{{if $.Noun.Vehicles}}{{with .Body}}<p class="meta">{{.}}</p>
+{{end}}{{else}}<p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
+{{end}}{{with .VIN}}<p class="vin">{{.}}</p>{{end}}
 <ul class="dotrows" aria-label="Ready, by partner">
 {{range .Partners}}<li data-partner="{{.Name}}">
 <span class="pos" aria-hidden="true">{{.Pos}}</span>
-{{if .Bar}}<a class="vscore" href="{{.PartsHref}}" data-pop="{{.PartsID}}">{{template "part-bar" .Bar}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of"> of {{.Total}} ready</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></a>
+{{if .State}}<p class="vstate"><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vs-word">{{.State}}</span><span class="vh"> for {{.Name}}{{if .Why}}:{{end}}</span>{{with .Why}} <span class="vs-why">{{.}}</span>{{end}}</p>
+{{else if .Bar}}<a class="vscore" href="{{.PartsHref}}" data-pop="{{.PartsID}}">{{template "part-bar" .Bar}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of"> of {{.Total}} ready</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></a>
 {{else}}<button type="button" class="vscore" popovertarget="{{.PartsID}}">{{template "part-dots" .Dots}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></button>
-{{end}}<button type="button" class="api-btn icon" popovertarget="{{.Fig.ID}}" title="Request for {{.Name}}"><span class="vh">Request for {{.Name}}</span></button>
+{{end}}{{if not .State}}<button type="button" class="api-btn icon" popovertarget="{{.Fig.ID}}" title="Request for {{.Name}}"><span class="vh">Request for {{.Name}}</span></button>
 {{template "vparts" .}}
 {{template "yard-fig" .Fig}}
-</li>
+{{end}}</li>
 {{end}}</ul>
 </li>
 {{end}}</ol>
@@ -648,7 +651,7 @@ own: where a score past dotsCap links without a script. */}}
 {{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
 {{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}
 </nav>
-{{end}}{{if and .NoVINs (not .Make)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} parts carry no VIN</a>: see which partners can still take them.</p>
+{{end}}{{if and .NoVINs (not .Make)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} {{.Noun.Many}} carry no VIN</a>: see which partners can still take them.</p>
 {{end}}</section>
 {{- end}}
 

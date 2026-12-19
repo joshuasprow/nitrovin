@@ -81,6 +81,15 @@ type stockVehicle struct {
 	rows []int32
 }
 
+// noun is what s's rows are, given w, what its header or first rows
+// say: parts once any row of them all names a part (rowNounOf).
+func (s *stockScore) noun(w rowNoun) rowNoun {
+	if w.Vehicles() && rowNounOf("", s.fields.keys).Vehicles() {
+		return w
+	}
+	return partRows
+}
+
 // fieldTable holds rows' fields compactly: each row a slice of values in
 // the order of keys, the field names as first seen, every value interned,
 // so that the many rows sharing a make, a location or a code share it.
