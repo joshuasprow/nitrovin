@@ -524,6 +524,57 @@ verdicts behind each card needed a hand edit.
   - Leaving `limit` at 0 and adding a third command for the rows. The saved file would still
     answer no rows, so the command could not run on it unchanged.
 
+## Amendment (2026-12-18): the scoreboards come first, and say what they stand for
+
+A second hallway round found a buyer-group director on a 1024 px tablet four scrolls from the
+partner scoreboards, under the lanes and the whole Fix first list. The fourth lane was cut off
+at that width. Nothing on the page said whether nitrovin sends the parts, which real partners
+the invented ones stand for, or what it costs. The note that their ids are invented, not
+licensed data, was only in `/v1/acceptance`'s answer. The staff review read "Not reviewed: 2
+of 3 mappings were set by a person", and no figure said how much of a ready count rests on
+reviewed mappings ([#500](https://github.com/joshuasprow/nitrovin/issues/500)).
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **The readiness comes before the lanes.** Ready to send, partner by partner follows the
+  intro. It holds the cards, every card's fix list closed, then the yard's first three fixes
+  of Fix first (the partners' first three when every fix is a partner's, each saying whose)
+  and **See all N fixes**, a link to the whole list, which now follows the lanes. The lanes
+  are the "how" for whoever scrolls on. This reverses this ADR's "under the lanes".
+- **The lanes fit a tablet on its side.** Up to 69 rem the lanes are two columns. From 69 rem
+  they are one row, which holds the yard's lane and three partners' whole.
+- **What happens after Ready is said once.** "nitrovin sends nothing itself": it translates
+  and checks each part. What is ready goes out through the yard's own feed or the partner's
+  API, the seam ADR 0030 draws with a commerce caller. "Itself" keeps it apart from a lane's
+  "Sent without", a field a partner drops.
+- **An invented partner names what it stands in for.** Its card's kind is a real-world kind,
+  told by the lists its profile speaks and never by its name. Parts named by interchange number
+  make it an interchange-numbered network, vehicles named by an id of its own an ACES-style
+  catalog, and vehicles named by make and model a year/make/model marketplace. Its lane keeps
+  its note's kind.
+- **About these partners** shows each profile's note, and says that every partner is invented
+  when every one is. It says what nitrovin costs: it is free software, linked to its license.
+  Whoever runs it for a yard says what their service costs, and each partner says what it
+  charges to list a part. The page states no price.
+- **Reviewed is GLOSSARY's "Reviewer".** Only a mapping whose origin is `curated` counts. The
+  staff review reads **Partly reviewed** when some mappings were set by a person and some were
+  not, and says that imported, automatic and unsaid mappings do not count.
+- **A ready figure says how much rests on reviewed mappings.** `/v1/acceptance` adds, per
+  profile, `reviewed` (additive): the accepted rows, and their dollars, whose every mapping the
+  unmapped-* rules crossed, each for a row in its scope, was set by a person. A VIN's decode
+  crosses no mapping, and neither does a value the profile's own list holds as it is. A
+  profile with no unmapped-* rule has no `reviewed`, and its card says "No mapping to review"
+  rather than repeat its ready figure. Each card says it under its ready figure.
+- **Considered:**
+  - Keeping the lanes first and adding a link down to the scoreboards. The director never
+    pressed it.
+  - Moving the whole Fix first list above the lanes. That was round 2's layout, and it pushed
+    the scoreboards down.
+  - Replacing every lane's kind with the stand-in. The lanes keep the note's words, which tell
+    two invented partners of one kind apart.
+  - Hard-coding a real-world name per demo partner. It names no real partner and follows no
+    deployer's profile.
+  - Counting a row reviewed when any mapping, rather than every mapping, was set by a person.
+
 ## Amendment (2026-12-18): a phone swipes between lanes, and a lane names what it drops
 
 On a 375 by 629 px phone the lanes stacked into a section 4.7 screens tall: the yard's lane

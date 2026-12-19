@@ -22,7 +22,7 @@
 // - a lane's remove button, a partner in Add a partner, and a partner
 //   card's Show in lanes redraw in place too, each a step of its own,
 //   announced;
-// - from 64 rem the lanes scroll sideways: the side with more is faded,
+// - from 69 rem the lanes scroll sideways: the side with more is faded,
 //   and a lane dragged near the row's edge scrolls the row;
 // - a long description's more shows the rest of it;
 // - a move, by its buttons, a drag or Back, slides each lane from its
@@ -35,10 +35,10 @@
 // The fix lists: the one opened last is the address's fragment, replaced
 // in place, so Back from one of its example parts reopens it, before the
 // browser restores the scroll, from the back/forward cache or not; a link
-// to the fragment opens it too. The first card's list is open from the
-// markup: the toggle that fires for it at load is no visitor's, and
-// leaves the address alone. A list the visitor opens takes the focus on
-// its first fix, so the next step of a screen reader is what opened.
+// to the fragment opens it too. Every list is closed in the markup: the
+// fixes under the cards say what to do first. A list the visitor opens
+// takes the focus on its first fix, so the next step of a screen reader
+// is what opened.
 (() => {
   const lists = document.querySelectorAll("details.why-not[id]");
   if (!lists.length) return;
@@ -251,10 +251,10 @@ document.addEventListener("click", (e) => {
 
   // fades marks the sides of the lanes' scroller that have more lanes
   // beyond them, which the stylesheet fades, and makes it a region the
-  // keyboard reaches only while it scrolls: in a row (from 64 rem, as
+  // keyboard reaches only while it scrolls: in a row (from 69 rem, as
   // the stylesheet lays it out) holding more lanes than it shows. The
   // page as served keeps it a region, for a row without the script.
-  const ROW = matchMedia("(min-width: 64rem)");
+  const ROW = matchMedia("(min-width: 69rem)");
   // SWIPE is a phone's layout (under 44 rem, as the stylesheet lays it
   // out): the lanes side by side, one a screen, with dots under them.
   const SWIPE = matchMedia("(max-width: 43.99rem)");

@@ -510,6 +510,99 @@ func TestAcceptance(t *testing.T) {
 	}
 }
 
+// TestAcceptanceReviewed: a profile's reviewed counts the accepted rows
+// whose every mapping its unmapped-* rules crossed a person set (#500):
+// a part list entry's onto the spine, the partner's entry's from it, and
+// the partner's vehicle entry's from vPIC; a VIN's decode crosses none.
+// A row crossing a derived mapping, and a row dropped, do not count; a
+// mapping crossed by a rule scoped to other part types does not count
+// against a row.
+func TestAcceptanceReviewed(t *testing.T) {
+	dir := t.TempDir()
+	for name, lines := range map[string][]string{
+		"rv-codes": {
+			`{"format":1,"kind":"vocabulary","name":"rv-codes","version":"1","subject":"part","fields":["code"],"spine":"parts"}`,
+			`{"entry":{"code":"CUR"},"mappings":[{"id":"fender-lf","origin":"curated"}]}`,
+			`{"entry":{"code":"AUTO"},"mappings":[{"id":"fender-lf","origin":"derived"}]}`,
+		},
+		"rv-parts": {
+			`{"format":1,"kind":"vocabulary","name":"rv-parts","version":"1","subject":"part","fields":["pid"],"spine":"parts"}`,
+			`{"entry":{"pid":"P-1"},"mappings":[{"id":"fender-lf","origin":"curated"}]}`,
+		},
+		"rv-vehicles": {
+			`{"format":1,"kind":"vocabulary","name":"rv-vehicles","version":"1","subject":"vehicle","fields":["make","model"]}`,
+			`{"entry":{"make":"Dodge","model":"Ram"},"mappings":[{"model":1938,"origin":"derived"}]}`,
+		},
+		"rv-on-vpic": {
+			`{"format":1,"kind":"profile","name":"rv-on-vpic","version":"1","vehicles":{"name":"vpic"},"parts":{"name":"rv-parts"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Correct the vehicle."}`,
+			`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-part","fix":"Map the part code in rv-parts."}`,
+			`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}`,
+		},
+		"rv-derived": {
+			`{"format":1,"kind":"profile","name":"rv-derived","version":"1","vehicles":{"name":"rv-vehicles"},"parts":{"name":"rv-parts"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","reason":"unmapped-vehicle","fix":"Map the vehicle in rv-vehicles."}`,
+			`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-part","fix":"Map the part code in rv-parts."}`,
+		},
+		// No rule that reads a list: nothing to review.
+		"rv-none": {
+			`{"format":1,"kind":"profile","name":"rv-none","version":"1","vehicles":{"name":"rv-vehicles"},"parts":{"name":"rv-parts"}}`,
+			`{"rule":"required","field":"price","reason":"no-price","fix":"Give the part a list price."}`,
+		},
+		// The same derived vehicles, read only for brake rotors: a fender
+		// rests on none of them.
+		"rv-scoped": {
+			`{"format":1,"kind":"profile","name":"rv-scoped","version":"1","vehicles":{"name":"rv-vehicles"},"parts":{"name":"rv-parts"}}`,
+			`{"rule":"unmapped-vehicle","field":"vehicle","part_types":["brake-rotor"],"reason":"unmapped-vehicle","fix":"Map the vehicle in rv-vehicles."}`,
+			`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-part","fix":"Map the part code in rv-parts."}`,
+		},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := vocab.Open("../../testdata/vocab", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := NewTranslator(embeddedDecoder(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	const ram = "1D7RV1GT5AS123456"
+	row := func(code, price string) contract.AcceptanceRow {
+		return contract.AcceptanceRow{Fields: map[string]string{"vin": ram, "part_code": code, "price": price}}
+	}
+	req := contract.AcceptanceRequest{
+		Rows:         []contract.AcceptanceRow{row("CUR", "10"), row("AUTO", "20"), row("NONE", "5"), row("CUR", "")},
+		Profiles:     []string{"rv-on-vpic", "rv-derived", "rv-scoped", "rv-none"},
+		Vocabularies: map[string]string{"part_code": "rv-codes"},
+		Now:          time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	}
+	a, err := tr.Acceptance(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkArithmetic(t, a)
+	for i, c := range []struct {
+		want     string
+		accepted int
+	}{{`{"parts":1,"dollars":10.00}`, 2}, {`{"parts":0,"dollars":0.00}`, 3}, {`{"parts":2,"dollars":10.00}`, 3}} {
+		p := a.Profiles[i]
+		if b, _ := json.Marshal(p.Reviewed); string(b) != c.want || p.Parts.Accepted != c.accepted {
+			t.Errorf("%s: reviewed %s of %d accepted; want %s of %d", p.Name, b, p.Parts.Accepted, c.want, c.accepted)
+		}
+	}
+	if p := a.Profiles[3]; p.Reviewed != nil || p.Parts.Accepted != 3 {
+		t.Errorf("%s, with no rule that reads a list: reviewed %+v of %d accepted; want none", p.Name, p.Reviewed, p.Parts.Accepted)
+	}
+	req.Unpriced = true
+	if a, err = tr.Acceptance(context.Background(), req); err != nil || a.Profiles[0].Reviewed == nil || *a.Profiles[0].Reviewed != (contract.AcceptanceReviewed{Parts: 2}) {
+		t.Errorf("unpriced: reviewed %+v, %v; want 2 parts, no dollars", a.Profiles[0].Reviewed, err)
+	}
+}
+
 // TestAcceptanceVehicle: a row names its vehicle without a VIN, as an
 // entry of the request's vehicle vocabulary with an optional year (#452).
 // A row with a VIN scores as it does without its vehicle, which the VIN

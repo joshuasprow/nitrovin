@@ -319,7 +319,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
      alone, each a link to its lane. */
   .lane-at { display: none; }
 }
-@media (min-width: 44rem) and (max-width: 63.99rem) {
+@media (min-width: 44rem) and (max-width: 68.99rem) {
   /* Two columns, read left to right, then on down: a tablet's portrait,
      a phone on its side. A lane beside the one before it has its link in
      the gap between them; one that starts a row, whose lane before ends
@@ -329,8 +329,10 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
   .lp .lane:nth-child(even) > button.link { top: 2.6rem; left: calc(-.8rem - 22px); transform: none; }
   .lp .lane:nth-child(odd) > button.link { left: auto; right: calc(-.8rem - 22px); transform: none; }
 }
-@media (min-width: 64rem) {
+@media (min-width: 69rem) {
   /* The lanes in a row, read left to right; the slots aligned across.
+     From 69 rem a row holds the yard's lane and three partners' (#500):
+     four lanes at their least and three gaps are 1,032 px.
      A lane is never narrower than its foot on one row: four 44 px
      controls (Move before, Move after, Remove, API call), the moves'
      gaps, Remove's margin and the foot's gap, inside the lane's padding
@@ -374,6 +376,12 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .legend { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
 .legend li { display: inline-flex; align-items: center; gap: .4rem; }
 .money { margin: .1rem 0 0; font-size: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Beside the ready figure, how much of it rests on reviewed mappings,
+   a link to what that counts. */
+.rev { margin: 0; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+.rev a { display: inline-flex; align-items: center; min-height: 24px; }
+/* What happens after Ready, said once under the section's heading. */
+.sec-head p.sends { color: var(--ink); }
 
 .why-not { margin-top: .6rem; border-top: 1px solid var(--line); }
 .why-not summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding-block: .5rem; font-weight: 650; color: var(--ink); }
@@ -399,12 +407,25 @@ ul.eg, ul.by-partner { list-style: none; margin: .15rem 0 0; padding: 0; display
 ul.eg::before { content: "See one:" / ""; color: var(--muted); }
 ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; }
 .carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
-/* Fix first: one list across the partners, above their cards; the
-   yard's own fixes, then each partner's, grouped apart. */
-.first { margin: 0 0 1.25rem; padding: 1.1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.first h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; }
-.first h4 { margin: 1.4rem 0 .25rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
-.first h5 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
+/* Fix first: one list across the partners, after the lanes; the yard's
+   own fixes, then each partner's, grouped apart. Its first three of the
+   yard's (.first-top) sit under the cards, above the lanes, with a link to it. */
+.first-all { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; }
+.first { margin: 0; padding: 1.1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.first-top { margin-top: 1.25rem; }
+.first h2, .first-top h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; }
+.first:not(.first-top) h3 { margin: 1.4rem 0 .25rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
+.first h4 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
+.see-all { margin: .5rem 0 0; }
+.see-all a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+/* What the page says of the partners: invented, their notes, what
+   "ready on reviewed mappings" counts, and who says what it costs. */
+.about { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--t-small); color: var(--muted); scroll-margin-top: 1rem; }
+.about h3 { font-size: var(--t-h4); font-weight: 700; color: var(--ink); }
+.about p { margin: .5rem 0 0; max-width: 70ch; }
+.about strong { color: var(--ink); }
+.about .notes { margin: .3rem 0 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; overflow-wrap: anywhere; max-width: 70ch; }
+.about .code { color: var(--ink); }
 .first-l { margin: .3rem 0 .4rem; font-size: var(--t-small); color: var(--muted); }
 @media (min-width: 60rem) { .first .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* A fix's count opens the page of its parts; one no partner can tell

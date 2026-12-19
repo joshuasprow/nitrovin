@@ -1475,6 +1475,7 @@
         },
         "parts": { "$ref": "#/$defs/AcceptanceCounts" },
         "dollars": { "$ref": "#/$defs/AcceptanceDollars", "description": "The priced sources' rows' list prices; absent when no source is priced." },
+        "reviewed": { "$ref": "#/$defs/AcceptanceReviewed" },
         "reasons": { "type": "array", "items": { "$ref": "#/$defs/AcceptanceReason" }, "description": "The drop reasons that dropped a row, ranked by dollars, then parts, then the profile's order. A dropped row counts once, under its primary reason, so parts sum to parts.dropped and dollars to dollars.dropped." },
         "undecided": { "type": "array", "items": { "$ref": "#/$defs/AcceptanceReason" }, "description": "The rules that left a row unknown, counted and ranked as reasons are, over the unknown rows." },
         "not_carried": { "type": "array", "items": { "$ref": "#/$defs/AcceptanceNotCarried" }, "description": "The fields the partner drops from the rows it accepts, in the profile's order." },
@@ -1503,6 +1504,16 @@
         "accepted": { "$ref": "#/$defs/Dollars" },
         "dropped": { "$ref": "#/$defs/Dollars" },
         "unknown": { "$ref": "#/$defs/Dollars" }
+      },
+      "additionalProperties": false
+    },
+    "AcceptanceReviewed": {
+      "type": "object",
+      "description": "The accepted rows that rest on reviewed mappings alone: every mapping the profile's unmapped-vehicle and unmapped-part rules crossed for the row has origin curated, set by a person. A row that crossed no mapping counts. Absent for a profile with no unmapped-vehicle or unmapped-part rule, whose rows cross no mapping.",
+      "required": ["parts"],
+      "properties": {
+        "parts": { "type": "integer", "minimum": 0 },
+        "dollars": { "$ref": "#/$defs/Dollars", "description": "Their list prices; absent when no source is priced." }
       },
       "additionalProperties": false
     },

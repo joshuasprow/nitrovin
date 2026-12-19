@@ -569,9 +569,9 @@ func connection(v *laneView, left, source string) *connectionView {
 	case cx.Review.Done:
 		cx.Review.Text = "Reviewed: all " + strconv.Itoa(set) + " mappings were set by a person"
 	case set == 0:
-		cx.Review.Text = "Not reviewed: no mapping here says a person set it"
+		cx.Review.Text = "Not reviewed: no mapping here was set by a person"
 	default:
-		cx.Review.Text = "Not reviewed: " + strconv.Itoa(set) + " of " + strconv.Itoa(len(crossed)) + " mappings were set by a person"
+		cx.Review.Text = "Partly reviewed: " + strconv.Itoa(set) + " of " + strconv.Itoa(len(crossed)) + " mappings were set by a person"
 	}
 	return cx
 }
@@ -837,6 +837,26 @@ func (h *Handler) laneSpecs(input *landingInput, profiles []contract.AcceptanceP
 		specs = append(specs, s)
 	}
 	return specs, nil
+}
+
+// standIn is the real-world kind of partner a partner's lists make it,
+// which an invented one stands in for (#500): one naming its parts by
+// interchange number, an interchange-numbered network; one naming its
+// vehicles by an id of its own, an ACES-style catalog; one naming them by
+// make and model, a year/make/model marketplace. "" when its lists say
+// none of these.
+func standIn(s *laneSpec) string {
+	switch {
+	case slices.ContainsFunc(s.Parts, func(v laneVocab) bool { return slices.Contains(v.Fields, "interchange") }):
+		return "an interchange-numbered network"
+	case s.Vehicles == nil:
+		return ""
+	case len(s.Vehicles.Fields) == 1 && strings.HasSuffix(s.Vehicles.Fields[0], "_id"):
+		return "an ACES-style catalog"
+	case slices.Contains(s.Vehicles.Fields, "make") && slices.Contains(s.Vehicles.Fields, "model"):
+		return "a year/make/model marketplace"
+	}
+	return ""
 }
 
 // defaultOrder is the yard, then the lanes that share a vocabulary with
