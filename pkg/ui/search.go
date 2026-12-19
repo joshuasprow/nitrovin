@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -88,7 +89,12 @@ const (
 // compact is s upper-cased, every character but letters and digits
 // dropped: "F-150", "f150" and "F 150" are all F150.
 func compact(s string) string {
+	// Already compact (upper-case letters and digits): s itself.
+	if !strings.ContainsFunc(s, func(r rune) bool { return !(r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') }) {
+		return s
+	}
 	var b strings.Builder
+	b.Grow(len(s))
 	for _, r := range s {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			b.WriteRune(unicode.ToUpper(r))
@@ -424,11 +430,14 @@ type nameSet struct {
 // row's as it opens in the lanes), its own word for its part, its VIN's
 // decode, its vehicle names, and its verdicts' codes.
 type rowFacts struct {
-	row    int
-	fields map[string]string
-	part   string
-	dec    *decodedName
-	names  nameSet
+	row   int
+	field func(string) string
+	part  string
+	dec   *decodedName
+	names nameSet
+	// set is names' place among the source's shared name sets, -1 for
+	// names of the row's own.
+	set int32
 }
 
 // namesOf are r's vehicle names: the vehicle its fields name, its VIN's
@@ -509,6 +518,10 @@ type indexer struct {
 	// or a part.
 	lists  map[string][]string
 	models map[string][]int32
+	// vehicles and parts are what rows sharing a vehicle or a part read
+	// once (addFacts).
+	vehicles map[vehicleMemoKey]vehicleMemo
+	parts    map[string]partMemo
 }
 
 // newIndexer is an indexer of an inventory read through vocabularies.
@@ -520,7 +533,8 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}}
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
-	b := &indexer{h: h, ix: ix, codes: map[string][]string{}, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{}}
+	b := &indexer{h: h, ix: ix, codes: map[string][]string{}, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
+		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}
 	cat, err := h.catalog()
 	if err != nil {
 		return nil, err
@@ -593,29 +607,65 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 	if stock {
 		row = -1
 	}
-	b.addFacts(rowFacts{row: row, fields: f, part: part, dec: dec, names: namesOf(r, f, dec)})
+	b.addFacts(rowFacts{row: row, field: func(k string) string { return f[k] }, part: part, dec: dec, names: namesOf(r, f, dec), set: -1})
 }
 
 // addFacts indexes one row's facts; its verdicts' codes are the index's
 // next row of codes.
 func (b *indexer) addFacts(rf rowFacts) {
 	ix := b.ix
-	f := rf.fields
+	f := rf.field
 	dec := rf.dec
-	part := rf.part
-	d := searchDoc{row: int32(rf.row), at: int32(len(ix.docs)), VIN: f["vin"], vin: compact(f["vin"]), stock: f["stock_number"]}
-	if y, err := strconv.Atoi(f["year"]); err == nil {
+	d := searchDoc{row: int32(rf.row), at: int32(len(ix.docs)), VIN: f("vin"), vin: compact(f("vin")), stock: f("stock_number")}
+	if y, err := strconv.Atoi(f("year")); err == nil {
 		d.year = int32(y)
 	}
 	if d.year == 0 && dec != nil {
 		d.year = int32(dec.Year)
 	}
 	for _, k := range []string{"stock_number", "interchange", "oe_number", "part_code"} {
-		if c := compact(f[k]); c != "" {
-			d.ids = append(d.ids, b.str(c))
+		if c := compact(f(k)); c != "" {
+			d.ids = append(d.ids, c)
 		}
 	}
 	d.ids = slices.Clip(d.ids)
+	vk := vehicleMemoKey{rf.set, d.year}
+	if m, ok := b.vehicles[vk]; ok && rf.set >= 0 {
+		d.names, d.models, d.label = m.names, m.models, m.label
+	} else {
+		b.vehicleOf(&d, rf)
+		if rf.set >= 0 {
+			b.vehicles[vk] = vehicleMemo{d.names, d.models, d.label}
+		}
+	}
+	pk := rf.part + "\x00" + f("part_code") + "\x00" + f("interchange")
+	if m, ok := b.parts[pk]; ok {
+		d.part, d.words, d.phrase = m.part, m.words, m.phrase
+	} else {
+		b.partOf(&d, rf)
+		b.parts[pk] = partMemo{d.part, d.phrase, d.words}
+	}
+	ix.docs = append(ix.docs, d)
+}
+
+// vehicleMemoKey and partMemo are what a build reads once for the many
+// rows that share a vehicle, a year and their names, or a part.
+type (
+	vehicleMemoKey struct{ set, year int32 }
+	vehicleMemo    struct {
+		names  []string
+		models []int32
+		label  string
+	}
+	partMemo struct {
+		part, phrase string
+		words        []string
+	}
+)
+
+// vehicleOf sets d's vehicle names, vPIC models and label from rf.
+func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
+	ix := b.ix
 	// Its vehicle, as its row names it, as its VIN decodes, and as each
 	// partner's list calls it.
 	named := rf.names.pairs
@@ -669,12 +719,26 @@ func (b *indexer) addFacts(rf rowFacts) {
 		}
 		d.label = b.str(label)
 	}
+	d.names = b.list(d.names)
+	if len(d.models) > 0 {
+		key := fmt.Sprint(d.models)
+		if m, ok := b.models[key]; ok {
+			d.models = m
+		} else {
+			b.models[key] = slices.Clip(d.models)
+		}
+	}
+}
+
+// partOf sets d's part, its words and its whole names from rf.
+func (b *indexer) partOf(d *searchDoc, rf rowFacts) {
+	ix, f, part := b.ix, rf.field, rf.part
 	// Its part, in its own words and as its code's spine names it.
-	names := b.codeNames(f["part_code"])
+	names := b.codeNames(f("part_code"))
 	if part != "" {
 		names = append([]string{part}, names...)
 	}
-	d.part = b.str(cmp.Or(part, firstOr(names, ""), f["part_code"], f["interchange"], "A part with no name"))
+	d.part = b.str(cmp.Or(part, firstOr(names, ""), f("part_code"), f("interchange"), "A part with no name"))
 	var phrase []string
 	for _, n := range names {
 		phrase = append(phrase, compact(n))
@@ -686,16 +750,7 @@ func (b *indexer) addFacts(rf rowFacts) {
 		}
 	}
 	d.phrase = b.str(strings.Join(phrase, "|"))
-	d.names, d.words = b.list(d.names), b.list(d.words)
-	if len(d.models) > 0 {
-		key := fmt.Sprint(d.models)
-		if m, ok := b.models[key]; ok {
-			d.models = m
-		} else {
-			b.models[key] = slices.Clip(d.models)
-		}
-	}
-	ix.docs = append(ix.docs, d)
+	d.words = b.list(d.words)
 }
 
 // list is s, the one copy the index holds of it.
@@ -1558,7 +1613,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 	case input.stock():
 		st := h.kept.get(input.query.Encode())
 		if st != nil {
-			if sc.ix, err = h.stockIndex(st, input.req.Vocabularies); err != nil {
+			if sc.ix, err = h.stockIndex(r.Context(), st, input.req.Vocabularies); err != nil {
 				return nil, err
 			}
 			ids := cardIDs(st.profiles)
@@ -1687,84 +1742,167 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 	return &demoSearch{ix: b.ix, first: newFixFirst(readProfiles(ys.answer.Profiles, skip, cardIDs(ys.answer.Profiles))), skip: skip}, nil
 }
 
-// stockIndexSlot is the one kept stock score's search index the handler
-// holds: the last one searched, built on its first search.
-type stockIndexSlot struct {
-	mu sync.Mutex
-	of *stockScore
-	ix *searchIndex
+// indexCache holds built search indexes by key: at most max, the least
+// recently used dropped first, each kept at most ttl (0: while it is
+// among them). One build a key runs at a time, its waiters sharing it;
+// a waiter whose request ends leaves, and the build goes on to be kept.
+// Builds run one at a time in the process (Handler.building), so the
+// memory they take at once stays one index's.
+type indexCache struct {
+	mu    sync.Mutex
+	max   int
+	ttl   time.Duration
+	by    map[string]*indexBuild
+	clock uint64
 }
 
-// stockIndex is st's search index, a kept score's, built from its rows
-// on the first search of it; it takes the place of the one before.
-func (h *Handler) stockIndex(st *stockScore, vocabularies map[string]string) (*searchIndex, error) {
-	h.stockIx.mu.Lock()
-	defer h.stockIx.mu.Unlock()
-	if h.stockIx.of == st {
-		return h.stockIx.ix, nil
-	}
-	h.stockIx.of, h.stockIx.ix = nil, nil
-	b, err := h.newIndexer(vocabularies)
-	if err != nil {
-		return nil, err
-	}
-	ix := b.ix
-	ix.table, ix.rows, ix.codes, ix.fixes, ix.partners = st.fields, st.all, st.codes, st.fixes, st.partners
-	for i, row := range st.all {
-		b.addFacts(rowFacts{row: -1, fields: st.fields.fields(row), names: st.nameSets[st.names[i]]})
-	}
-	h.stockIx.of, h.stockIx.ix = st, ix
-	return ix, nil
+// indexBuild is one key's index: done once built, then its index or
+// why not; used is when it was last asked for, at when it was built.
+type indexBuild struct {
+	done chan struct{}
+	ix   *searchIndex
+	err  error
+	used uint64
+	at   time.Time
 }
 
-// scannedSources are the bounded reads of stock sources not scored, by
-// the source's query, kept scanTTL, the newest maxScans.
-type scannedSources struct {
-	mu sync.Mutex
-	by map[string]scannedSource
+// get is key's index: kept, or being built, else built now by build,
+// whose context outlives the request (its waiters may leave).
+func (c *indexCache) get(ctx context.Context, h *Handler, key string, build func(context.Context) (*searchIndex, error)) (*searchIndex, error) {
+	now := h.now()
+	c.mu.Lock()
+	if c.by == nil {
+		c.by = map[string]*indexBuild{}
+	}
+	c.clock++
+	b, ok := c.by[key]
+	if ok && c.ttl > 0 && b.isDone() && now.Sub(b.at) >= c.ttl {
+		delete(c.by, key)
+		ok = false
+	}
+	if !ok {
+		b = &indexBuild{done: make(chan struct{})}
+		c.by[key] = b
+		go c.run(context.WithoutCancel(ctx), h, key, b, build)
+	}
+	b.used = c.clock
+	c.mu.Unlock()
+	select {
+	case <-b.done:
+		return b.ix, b.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
-type scannedSource struct {
-	at time.Time
-	ix *searchIndex
+// isDone reports whether b is built, or failed.
+func (b *indexBuild) isDone() bool {
+	select {
+	case <-b.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// run builds b, one build in the process at a time, and keeps it while
+// it is still key's: a key forgotten meanwhile keeps nothing. A failed
+// build is kept by no one.
+func (c *indexCache) run(ctx context.Context, h *Handler, key string, b *indexBuild, build func(context.Context) (*searchIndex, error)) {
+	h.building <- struct{}{}
+	b.ix, b.err = build(ctx)
+	<-h.building
+	b.at = h.now()
+	close(b.done)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.by[key] != b {
+		return
+	}
+	if b.err != nil {
+		delete(c.by, key)
+		return
+	}
+	for len(c.by) > c.max {
+		oldest := ""
+		for k, o := range c.by {
+			if o.isDone() && (oldest == "" || o.used < c.by[oldest].used) {
+				oldest = k
+			}
+		}
+		if oldest == "" {
+			break
+		}
+		delete(c.by, oldest)
+	}
+}
+
+// forget drops key's index, built or building.
+func (c *indexCache) forget(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.by, key)
 }
 
 const (
+	// maxStockIndexes is how many kept scores' indexes are held.
+	maxStockIndexes = 2
+	// scanTTL and maxScans bound the reads of sources not scored: kept
+	// half a minute, four sources at most.
 	scanTTL  = 30 * time.Second
 	maxScans = 4
+	// scanTimeout bounds a read of a source not scored, which runs on
+	// though the request that asked for it ends.
+	scanTimeout = 30 * time.Second
 )
 
-// scanned is input's bounded read, the one kept while it is fresh, else
-// a new one (scanSource): keystrokes in a row read the source once.
-func (h *Handler) scanned(r *http.Request, input *landingInput) (*searchIndex, error) {
-	key, now := input.query.Encode(), h.now()
-	h.scans.mu.Lock()
-	s, ok := h.scans.by[key]
-	h.scans.mu.Unlock()
-	if ok && now.Sub(s.at) < scanTTL {
-		return s.ix, nil
-	}
-	ix, err := h.scanSource(r, input)
-	if err != nil {
-		return nil, err
-	}
-	h.scans.mu.Lock()
-	defer h.scans.mu.Unlock()
-	if h.scans.by == nil {
-		h.scans.by = map[string]scannedSource{}
-	}
-	h.scans.by[key] = scannedSource{now, ix}
-	for k, s := range h.scans.by {
-		if now.Sub(s.at) >= scanTTL || len(h.scans.by) > maxScans && k != key {
-			delete(h.scans.by, k)
+// initSearch readies the handler's search caches: a score's index goes
+// when the score leaves the kept ones.
+func (h *Handler) initSearch() {
+	h.building = make(chan struct{}, 1)
+	h.stockIx.max = maxStockIndexes
+	h.scans.max, h.scans.ttl = maxScans, scanTTL
+	h.kept.drop = func(st *stockScore) { h.stockIx.forget(stockIndexKey(st)) }
+}
+
+// stockIndexKey is st's key among the indexes: the score itself, which a
+// score again replaces.
+func stockIndexKey(st *stockScore) string { return fmt.Sprintf("%p", st) }
+
+// stockIndex is st's search index, a kept score's, built from its rows
+// on the first search of it; the two last searched are held, and a
+// score that leaves the kept ones takes its index with it
+// (keptScores.drop).
+func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies map[string]string) (*searchIndex, error) {
+	return h.stockIx.get(ctx, h, stockIndexKey(st), func(context.Context) (*searchIndex, error) {
+		b, err := h.newIndexer(vocabularies)
+		if err != nil {
+			return nil, err
 		}
-	}
-	return ix, nil
+		ix := b.ix
+		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners = st.fields, st.all, st.codes, st.fixes, st.partners
+		for i, row := range st.all {
+			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
+		}
+		h.indexBuilds.Add(1)
+		return ix, nil
+	})
+}
+
+// scanned is input's bounded read, the one kept while it is fresh, else
+// a new one (scanSource): keystrokes in a row read the source once, and
+// keystrokes at once share one read.
+func (h *Handler) scanned(r *http.Request, input *landingInput) (*searchIndex, error) {
+	return h.scans.get(r.Context(), h, input.query.Encode(), func(ctx context.Context) (*searchIndex, error) {
+		ctx, cancel := context.WithTimeout(ctx, scanTimeout)
+		defer cancel()
+		return h.scanSource(ctx, input)
+	})
 }
 
 // scanSource reads at most searchScan rows of input, a stock source with
 // no kept score, into an index: a bounded read, never the source whole.
-func (h *Handler) scanSource(r *http.Request, input *landingInput) (*searchIndex, error) {
+func (h *Handler) scanSource(ctx context.Context, input *landingInput) (*searchIndex, error) {
 	b, err := h.newIndexer(input.req.Vocabularies)
 	if err != nil {
 		return nil, err
@@ -1780,7 +1918,7 @@ func (h *Handler) scanSource(r *http.Request, input *landingInput) (*searchIndex
 		}
 		return nil
 	}
-	if _, err := h.p.Acceptance(r.Context(), req); err != nil && !errors.Is(err, errSampled) {
+	if _, err := h.p.Acceptance(ctx, req); err != nil && !errors.Is(err, errSampled) {
 		return nil, err
 	}
 	return b.ix, nil

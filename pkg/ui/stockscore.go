@@ -33,6 +33,8 @@ const (
 type keptScores struct {
 	mu sync.Mutex
 	by map[string]*stockScore
+	// drop is told of a score replaced or dropped, nil for none.
+	drop func(*stockScore)
 }
 
 // stockScore is one score of a stock source: when it was taken and how
@@ -125,12 +127,16 @@ func (k *keptScores) get(key string) *stockScore {
 }
 
 // put keeps s for key, in place of the one before it; past
-// maxKeptScores the oldest goes.
+// maxKeptScores the oldest goes. A score replaced or dropped is handed to
+// k.drop, when set: its search index goes with it.
 func (k *keptScores) put(key string, s *stockScore) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.by == nil {
 		k.by = map[string]*stockScore{}
+	}
+	if old := k.by[key]; old != nil && old != s && k.drop != nil {
+		k.drop(old)
 	}
 	k.by[key] = s
 	for len(k.by) > maxKeptScores {
@@ -140,7 +146,21 @@ func (k *keptScores) put(key string, s *stockScore) {
 				oldest = key
 			}
 		}
+		if k.drop != nil {
+			k.drop(k.by[oldest])
+		}
 		delete(k.by, oldest)
+	}
+}
+
+// lookup is row's field by name, "" for none: a row's fields read in
+// place, no map made.
+func (t *fieldTable) lookup(row []string) func(string) string {
+	return func(k string) string {
+		if i, ok := t.at[k]; ok && i < len(row) {
+			return row[i]
+		}
+		return ""
 	}
 }
 

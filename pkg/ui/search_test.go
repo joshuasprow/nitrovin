@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -422,6 +423,71 @@ func TestSearchStockBounded(t *testing.T) {
 	}
 	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/?source=big-stock#fix-first"`) && !strings.Contains(frag, `href="/?source=big-stock#ready"`) {
 		t.Errorf("what to fix first, the source scored: no link to the page's list\n%s", frag)
+	}
+}
+
+// TestSearchStockIndexes (#493): searches alternating between two kept
+// scores build each one's index once, and hold both; a score scored
+// again leaves its index, which the next search builds anew; and a
+// score that leaves the kept ones takes its index with it.
+func TestSearchStockIndexes(t *testing.T) {
+	d := embedded(t)
+	dir := t.TempDir()
+	var files []*vocab.File
+	for _, name := range []string{"stock-a", "stock-b"} {
+		var b strings.Builder
+		b.WriteString(`{"format":1,"kind":"stock","name":"` + name + `","version":"1","source":"yard","as_of":"2026-11-12","fields":["stock_number","row"],"pin":["row"]}` + "\n")
+		for i := range 40 {
+			fmt.Fprintf(&b, `{"id":"%s-%02d","location":"demo-north","vin":"1FTEW1EG7FFA12345","fields":{"stock_number":"%s-%02d","row":"R-1"}}`+"\n", name, i, name, i)
+		}
+		path := filepath.Join(dir, name+".jsonl")
+		if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		f, err := vocab.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f...)
+	}
+	tr, err := nitrovin.NewTranslator(d, append(seedFiles(t, false), files...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	h := New(served{tr}, log.New(io.Discard, "", 0))
+	get(t, h, "/?source=stock-a&score=1")
+	get(t, h, "/?source=stock-b&score=1")
+	for range 3 {
+		for _, s := range []string{"stock-a", "stock-b"} {
+			if frag := get(t, h, searchPath+"?source="+s+"&find="+s+"-07"); !strings.Contains(frag, `class="code">`+strings.ToUpper(s)+`-07</span>`) && !strings.Contains(frag, `class="code">`+s+`-07</span>`) {
+				t.Fatalf("%s: its part 07 not found\n%s", s, frag)
+			}
+		}
+	}
+	if n := h.indexBuilds.Load(); n != 2 {
+		t.Errorf("searches alternating between two scores built %d indexes; want each once, 2", n)
+	}
+	// Scored again: the old score's index goes, the next search builds.
+	get(t, h, "/?source=stock-a&score=1")
+	h.stockIx.mu.Lock()
+	held := len(h.stockIx.by)
+	h.stockIx.mu.Unlock()
+	if held != 1 {
+		t.Errorf("after stock-a is scored again %d indexes are held; want stock-b's alone", held)
+	}
+	get(t, h, searchPath+"?source=stock-a&find=x")
+	if n := h.indexBuilds.Load(); n != 3 {
+		t.Errorf("a search of the score taken again built %d indexes in all; want 3", n)
+	}
+	// Past the kept scores, the oldest go with their indexes.
+	for i := range maxKeptScores {
+		h.kept.put(fmt.Sprint("newer-", i), &stockScore{at: time.Now().Add(time.Hour)})
+	}
+	h.stockIx.mu.Lock()
+	defer h.stockIx.mu.Unlock()
+	if n := len(h.stockIx.by); n != 0 {
+		t.Errorf("%d indexes of scores no longer kept are held; want none", n)
 	}
 }
 

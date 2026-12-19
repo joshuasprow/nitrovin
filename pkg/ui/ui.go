@@ -39,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
@@ -242,13 +243,17 @@ type Handler struct {
 	// searchVocab is what the vehicle vocabularies and vPIC call
 	// vehicles, read once; demoSearch the Demo Yard's search index, nil
 	// in the browser; files the visitor's files' indexes, the browser's;
-	// stockIx the last searched kept stock score's index, and scans the
-	// bounded reads of stock sources not scored (search.go).
+	// stockIx the last searched kept stock scores' indexes, scans the
+	// bounded reads of stock sources not scored, building one token a
+	// build of either running, and indexBuilds how many kept scores'
+	// indexes were built (search.go).
 	searchVocab func() (*searchVocab, error)
 	demoSearch  func() (*demoSearch, error)
 	files       fileSearches
-	stockIx     stockIndexSlot
-	scans       scannedSources
+	stockIx     indexCache
+	scans       indexCache
+	building    chan struct{}
+	indexBuilds atomic.Int64
 }
 
 // route answers one page: the view, or the error the page shows instead.
@@ -280,6 +285,7 @@ func New(b Backend, log *log.Logger) *Handler {
 	h.yardScore = sync.OnceValues(h.scoreYard)
 	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
 	h.demoSearch = sync.OnceValues(h.buildDemoSearch)
+	h.initSearch()
 	h.pageRoutes()
 	return h
 }
@@ -290,6 +296,7 @@ func New(b Backend, log *log.Logger) *Handler {
 func NewInBrowser(lib *Library, c BrowserConfig, log *log.Logger) *Handler {
 	h := &Handler{p: lib, lib: lib, offer: func() *Offer { return c.Offer }, log: log, routes: map[string]route{}, posts: map[string]route{}}
 	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
+	h.initSearch()
 	h.pageRoutes()
 	return h
 }
