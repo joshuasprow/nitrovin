@@ -204,17 +204,28 @@ func TestSearchMatcher(t *testing.T) {
 	if v := sc.search("hummer"); !slices.Equal(v.NotRead, []string{"hummer"}) {
 		t.Errorf("hummer: read %+v; want it not read", v.Read)
 	}
-	// Four digits are a model year from 1950 to 2035, else part of a
-	// number (#499), a number's own run of digits first: a bare 1601 is
-	// DEMO-1601 before DEMO-24216-01.
-	if v := sc.search("1601"); v.PartsN == 0 || row(v.Parts[0].Stock).Fields["interchange"] != "DEMO-1601" || len(v.Read) != 1 || v.Read[0].Kind != "Number" {
-		t.Errorf("1601: %q, read %+v; want a part of interchange DEMO-1601 first, read as a number", stocks(v), v.Read)
-	}
-	if v := sc.search("1477"); !every(v, func(r contract.AcceptanceRowResult) bool { return r.Fields["vin"] == vin }) {
-		t.Errorf("1477: %q; want the parts of VIN %s", stocks(v), vin)
+	// Four digits are a model year from 1950 to 2035, else a number's own
+	// run of digits (#499): a bare 1601 is DEMO-1601's, never a run
+	// inside DEMO-24216-01 or a VIN.
+	if v := sc.search("1601"); !every(v, func(r contract.AcceptanceRowResult) bool { return r.Fields["interchange"] == "DEMO-1601" }) || len(v.Read) != 1 || v.Read[0].Kind != "Number" {
+		t.Errorf("1601: %q, read %+v; want the parts of interchange DEMO-1601, read as a number", stocks(v), v.Read)
 	}
 	if v := sc.search("2017"); len(v.Read) != 1 || v.Read[0].Kind != "Year" {
 		t.Errorf("2017: read %+v; want a year", v.Read)
+	}
+	// Four digits no number holds as its own run are not read, and narrow
+	// nothing: inside a VIN alone (1477), a truck's series or an engine's
+	// (#501's review).
+	for q, base := range map[string]string{"1477": "", "chevy 2500 starter": "chevy starter", "chevrolet 2500": "chevrolet", "camry 2400": "camry", "f250 2500 starter": "f250 starter", "starter 3000": "starter"} {
+		v := sc.search(q)
+		n := 0
+		if base != "" {
+			n = sc.search(base).PartsN
+		}
+		four := slices.ContainsFunc(v.NotRead, func(w string) bool { return len(w) == 4 && strings.Trim(w, "0123456789") == "" })
+		if v.PartsN != n || !four || slices.ContainsFunc(v.Read, func(r searchToken) bool { return r.Kind == "Number" }) {
+			t.Errorf("%s: %d parts, not read %q; want the %d of %q and its four digits not read", q, v.PartsN, v.NotRead, n, base)
+		}
 	}
 	// Three digits are no number.
 	if v := sc.search("160"); v.PartsN != 0 || !slices.Equal(v.NotRead, []string{"160"}) {

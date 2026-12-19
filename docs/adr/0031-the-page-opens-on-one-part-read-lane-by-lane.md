@@ -432,10 +432,12 @@ verdicts behind each card needed a hand edit.
   the newer ones under the make Ram. A vPIC model named as another vPIC make now reads as
   that make's models too, so "dodge ram" finds every Ram, as "ram 1500" does. The rule comes
   from vPIC's names, not from a list.
-- **Four digits that are no model year are part of a number.** A token from 1950 to 2035 is
-  still a year. Four digits outside that range are read as part of a number, and a number
-  whose own run of digits they are ranks above one that holds them inside a longer run:
-  `1601` is DEMO-1601 before DEMO-24216-01.
+- **Four digits that are no model year are a number's own run of them.** A token from 1950
+  to 2035 is still a year. Four digits outside that range are read as a number only where
+  a part's stock, interchange or OE number or part code holds them as its own run of digits,
+  with no digit beside them: `1601` is DEMO-1601, not DEMO-24216-01. Four digits that only
+  a VIN or a longer run holds are a word not read and narrow nothing, so a truck's series
+  or an engine's ("chevy 2500", "camry 2400") keeps its parts.
 - **An Ask for the API.** A developer's word (api, curl, jq, json, request.json, MCP,
   developers) is an Ask, "How do I call the API?", which opens Developers with its Close
   focused, as the Ask for what to fix first opens Fix first.
@@ -448,5 +450,7 @@ verdicts behind each card needed a hand edit.
   - A fixed alias list (Dodge Ram, Ram). It would stay short of the next brand to split off,
     and vPIC already names both.
   - Reading every four-digit token as a number. It would take "2017" from the year.
+  - Reading four digits inside any number or VIN, as five do. Nearly every four digits are
+    inside some VIN, so "chevrolet 2500" went from 336 parts to none.
   - Leaving `limit` at 0 and adding a third command for the rows. The saved file would still
     answer no rows, so the command could not run on it unchanged.

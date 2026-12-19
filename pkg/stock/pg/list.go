@@ -198,6 +198,16 @@ func (p *pages) Next(ctx context.Context) ([]stock.Row, stock.Meta, error) {
 	if got.err != nil {
 		return nil, stock.Meta{}, got.err
 	}
+	if len(got.rows) == 0 {
+		// The caller asks past the last page, done with every one before
+		// it: the source's Health says how old the rows are. A page read
+		// ahead that finds the end says nothing until it is asked for, so
+		// a reading closed, or a caller that fails, before then changes
+		// nothing.
+		p.s.mu.Lock()
+		p.s.asOf = p.oldest
+		p.s.mu.Unlock()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.next = nil
@@ -219,7 +229,6 @@ func (p *pages) start() {
 		defer func() {
 			p.mu.Lock()
 			p.reading = false
-			whole := false
 			switch {
 			case got.err != nil:
 				if p.err == nil {
@@ -229,15 +238,9 @@ func (p *pages) start() {
 			case p.closed, p.err != nil:
 				p.end()
 			case len(got.rows) == 0:
-				p.done, whole = true, true
+				p.done = true
 			}
 			p.mu.Unlock()
-			if whole {
-				// Every row read: the source's Health says how old they are.
-				p.s.mu.Lock()
-				p.s.asOf = p.oldest
-				p.s.mu.Unlock()
-			}
 			next <- got
 		}()
 		// Deferred last, it runs first: the stack is the read's, still

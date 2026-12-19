@@ -581,8 +581,10 @@ partners' lists ("2017 F-150", "F150 2017", "ford f150"); a short list
 of nicknames (chevy, vw), and a vPIC model named as a make that became
 its own brand as that make's models too ("dodge ram" is every Ram); a
 stock, interchange or OE number, a part code or a VIN, whole or in part:
-from 5 characters with a digit, or 4 digits that are no model year
-("1601", a number's own run of digits ranking above one inside another);
+from 5 characters with a digit (a number's own run of digits ranking
+above one inside another), or 4 digits that are no model year and are a
+number's own run of digits ("1601" is DEMO-1601's; "chevy 2500" reads
+2500 as a word not read, since only VINs and longer runs hold it);
 a developer's word (api, curl, request.json) as the Ask for the API; a part word,
 its start, or a short list of synonyms (headlight is a headlamp); a
 word of 4 letters or more within 1 edit (2 from 6) of a name or part

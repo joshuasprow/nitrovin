@@ -57,9 +57,11 @@ import (
 //     vPIC model named as a make that became its own brand reads as that
 //     make's models too ("Dodge Ram" is the make Ram's);
 //   - a number: a stock, interchange or OE number, a part code or a VIN,
-//     whole; or inside one, 5 characters or more with a digit, or 4
-//     digits that are no model year ("1601"), a number's own run of
-//     digits first (DEMO-1601's, over DEMO-24216-01's);
+//     whole; or inside one, 5 characters or more with a digit, a
+//     number's own run of digits first; or 4 digits that are no model
+//     year and are a part's number's own run of them ("1601" is
+//     DEMO-1601's), never only a VIN's or inside a longer run, so a
+//     truck's series ("chevy 2500") is a word not read;
 //   - a part word: a word, or the start of one, of a part's own name, or
 //     a synonym of one in a small list ("headlight" is a headlamp);
 //   - a fix's field ("price", "grade"), the words of "what should I fix
@@ -500,6 +502,7 @@ type searchIndex struct {
 	vocab    *searchVocab
 	names    map[string]bool
 	ids      func() []string
+	runs     func() map[string]bool
 	words    map[string]bool
 	table    *fieldTable
 	rows     [][]string
@@ -557,6 +560,7 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}}
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
+	ix.runs = sync.OnceValue(ix.numberRuns)
 	b := &indexer{h: h, ix: ix, codes: map[string][]string{}, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
 		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}
 	cat, err := h.catalog()
@@ -833,10 +837,11 @@ func (w wordTerm) said(text string) string {
 
 // idTerm is a number: whole, or inside a part's number or VIN (partial);
 // digits when one inside is all digits, which rank higher where they
-// are a number's own run of them (digitRun).
+// are a number's own run of them (digitRun); run when it matches only
+// there (four digits).
 type idTerm struct {
-	text            string
-	partial, digits bool
+	text                 string
+	partial, digits, run bool
 }
 
 // searchQuery is a query as the matcher reads it.
@@ -975,16 +980,20 @@ func (ix *searchIndex) read(query string) *searchQuery {
 			break
 		}
 	}
-	// Inside one: 5 characters or more with a digit, or four digits,
-	// which are no model year (a year is read above): "1601" is in
-	// DEMO-1601.
+	// Inside one: 5 characters or more with a digit; or four digits, no
+	// model year (a year is read above), that are a part's number's own
+	// run of digits, never only inside a VIN or a longer run: "1601" is
+	// DEMO-1601's, and "2500" beside "chevy" stays a word not read.
 	for i, t := range toks {
 		if used[i] || len(t) < 4 {
 			continue
 		}
 		digits := !strings.ContainsFunc(t, func(r rune) bool { return r < '0' || r > '9' })
-		number := len(t) >= 5 && strings.ContainsFunc(t, unicode.IsDigit) || len(t) == 4 && digits
-		if number && ix.anyIDContains(t) {
+		switch {
+		case len(t) == 4 && digits && ix.runs()[t]:
+			q.ids = append(q.ids, idTerm{text: t, partial: true, digits: true, run: true})
+			read(i, "Number", "part of a number")
+		case len(t) >= 5 && strings.ContainsFunc(t, unicode.IsDigit) && ix.anyIDContains(t):
 			q.ids = append(q.ids, idTerm{text: t, partial: true, digits: digits})
 			read(i, "Number", "part of a VIN or a number")
 		}
@@ -1224,6 +1233,32 @@ func (ix *searchIndex) vehiclePrefix(t string) (vehicleTerm, string, bool) {
 	return term, display, true
 }
 
+// numberRuns are the runs of exactly four digits, with no digit beside
+// them, in the parts' numbers (never a VIN): what four digits alone are
+// read as.
+func (ix *searchIndex) numberRuns() map[string]bool {
+	out := map[string]bool{}
+	for i := range ix.docs {
+		for _, s := range ix.docs[i].ids {
+			for j := 0; j < len(s); {
+				if s[j] < '0' || s[j] > '9' {
+					j++
+					continue
+				}
+				k := j
+				for k < len(s) && s[k] >= '0' && s[k] <= '9' {
+					k++
+				}
+				if k-j == 4 {
+					out[s[j:k]] = true
+				}
+				j = k
+			}
+		}
+	}
+	return out
+}
+
 // anyIDContains reports whether a part's number or VIN holds t.
 func (ix *searchIndex) anyIDContains(t string) bool {
 	for _, c := range ix.ids() {
@@ -1279,7 +1314,7 @@ func (q *searchQuery) match(d *searchDoc, codes []uint16) int {
 				best = max(best, 100)
 			case t.digits && slices.ContainsFunc(d.ids, func(s string) bool { return digitRun(s, t.text) }):
 				best = max(best, 70)
-			case t.partial && (strings.Contains(d.vin, t.text) || slices.ContainsFunc(d.ids, func(s string) bool { return strings.Contains(s, t.text) })):
+			case t.partial && !t.run && (strings.Contains(d.vin, t.text) || slices.ContainsFunc(d.ids, func(s string) bool { return strings.Contains(s, t.text) })):
 				best = max(best, 40)
 			}
 		}

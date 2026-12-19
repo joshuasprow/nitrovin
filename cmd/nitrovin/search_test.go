@@ -53,8 +53,8 @@ func (tb *tab) focusedID() string {
 // highlights the starter with no VIN that a partner can't take yet, its
 // count said once; Up and Down move among the results, and Enter opens
 // the part in the lanes. "What should I fix first" opens the page's Fix
-// first list, focused. A bare "1601" leads with the starter of
-// interchange DEMO-1601, "dodge ram" finds every Ram, and "api" opens
+// first list, focused. A bare "1601" finds the parts of interchange
+// DEMO-1601, the starter first, "dodge ram" finds every Ram, and "api" opens
 // Developers, its Close focused (#499). axe audits the palette open, at
 // a desktop's width and a phone's, and Developers opened from it.
 func TestSearchPalette(t *testing.T) {
@@ -169,7 +169,7 @@ func TestSearchPalette(t *testing.T) {
 	tb.press("k", "KeyK", 75, "", ctrlModifier)
 	tb.wait(open)
 	tb.typeText("1601")
-	tb.waitText("#palette-status", "9 parts, 7 vehicles")
+	tb.waitText("#palette-status", "5 parts, 3 vehicles")
 	if first := eval[string](tb, `document.getElementById("po-0").textContent`); !strings.Contains(first, "DEMO-24083-01") {
 		t.Errorf("1601: the first result reads %q; want the starter of interchange DEMO-1601", first)
 	}

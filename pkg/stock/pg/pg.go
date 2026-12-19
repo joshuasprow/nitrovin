@@ -83,8 +83,8 @@ type Source struct {
 	tried    time.Time
 	checking chan struct{}
 	closed   bool
-	// asOf is the oldest row time the latest reading of every row (List,
-	// read to its end) found, Health's AsOf.
+	// asOf is the oldest row time the latest reading of every row found
+	// (List, its caller asking past its last page), Health's AsOf.
 	asOf string
 }
 

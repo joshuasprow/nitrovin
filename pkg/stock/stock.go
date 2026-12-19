@@ -265,9 +265,10 @@ type Health struct {
 	// Down says why the source is unavailable; nil when it answered.
 	Down *Unavailable
 	// AsOf is the oldest of the rows' own times (Row.AsOf) that the
-	// source's latest reading of every row (a Lister's, read to its end)
-	// found: what a scoreboard of the whole source says it is as of. ""
-	// before one ends, and when its rows carry none.
+	// source's latest reading of every row found (a Lister's, its caller
+	// asking past its last page, so done with every page before it): what
+	// a scoreboard of the whole source says it is as of. "" before one
+	// ends, and when its rows carry none.
 	AsOf string
 }
 

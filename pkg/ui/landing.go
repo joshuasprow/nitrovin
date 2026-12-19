@@ -767,7 +767,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"Each part's verdicts", ".rows[]"}}
 		if page := int(saved.Limit.V); s.total > page {
 			lv.Dev.Figures[2].What += ", the first " + count(page)
-			lv.Dev.Figures = append(lv.Dev.Figures, figure{"The next " + count(page) + ", sent back as after", ".next"})
+			lv.Dev.Figures = append(lv.Dev.Figures, figure{"Where the other " + count(s.total-page) + " start, sent back as after", ".next"})
 		}
 		lv.Dev.Figures = append(lv.Dev.Figures, figure{"The files every figure was computed from", ".vocabularies"})
 	}

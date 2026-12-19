@@ -122,19 +122,23 @@ func TestListPostgres(t *testing.T) {
 		}
 	}
 	s := connector(t, "nvtest.listed", u.String(), "")
-	// A reading closed before its end says nothing of how old the rows
-	// are (#499).
-	early, err := s.List(ctx, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := early.Next(ctx); err != nil {
-		t.Fatal(err)
-	}
-	settled(t, early) // the page read ahead holds rows: the reading has not ended
-	early.Close()
-	if h := s.Health(); h.AsOf != "" {
-		t.Errorf("as of %q after a reading closed before its end; want none", h.AsOf)
+	// A reading closed before its caller asks past its last page says
+	// nothing of how old the rows are (#499): not before the page read
+	// ahead ends, nor once it has found the end unasked, as when the
+	// caller fails scoring the last page.
+	for _, limit := range []int{3, 100} {
+		early, err := s.List(ctx, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := early.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		settled(t, early)
+		early.Close()
+		if h := s.Health(); h.AsOf != "" {
+			t.Errorf("as of %q after a reading of %d a page closed after its first; want none", h.AsOf, limit)
+		}
 	}
 	want := []string{
 		`L-1 north fitment [mirror] {"price": 129.5}`, `L-2 north vehicle [mirror] {}`,
