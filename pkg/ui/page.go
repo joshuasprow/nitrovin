@@ -31,10 +31,12 @@ const homePath = "/"
 const (
 	repoURL = "https://github.com/joshuasprow/nitrovin"
 	// elementMake, elementModel and elementBodyClass are vPIC's element
-	// ids a vehicle card reads of a VIN's decode.
+	// ids a vehicle card reads of a VIN's decode, and elementModelYear
+	// the one a part's vehicle reads besides them.
 	elementBodyClass = 5
 	elementMake      = 26
 	elementModel     = 28
+	elementModelYear = 29
 )
 
 // home is GET /: the landing, or a link to a page that is gone moved to

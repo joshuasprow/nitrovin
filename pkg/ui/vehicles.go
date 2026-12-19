@@ -625,7 +625,8 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	vv.Matched = len(matched)
 	at := 0
 	if p, err := strconv.Atoi(q.Get(vehiclePageParam)); err == nil && p > 1 {
-		at = (p - 1) * cardsPage
+		// Clamped before it is multiplied: no page overflows.
+		at = (min(p, len(matched)/cardsPage+2) - 1) * cardsPage
 	}
 	at = min(at, max(0, (len(matched)-1)/cardsPage*cardsPage))
 	shown := matched[at:min(at+cardsPage, len(matched))]

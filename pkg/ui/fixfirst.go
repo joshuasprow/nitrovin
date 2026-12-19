@@ -2,11 +2,14 @@ package ui
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -169,9 +172,13 @@ type firstFix struct {
 	Examples []exampleLink
 	keys     []firstKey
 	by       map[string]*firstSum
-	parts    int
-	dollars  contract.Dollars
-	said     map[string]int
+	// kind and field are what it is a fix of: its rule's kind (or
+	// "empty" for a field left empty) and field, which with its partners
+	// name it (name).
+	kind, field string
+	parts       int
+	dollars     contract.Dollars
+	said        map[string]int
 }
 
 // firstKey holds a part in a fix for one partner: the part's verdict
@@ -298,14 +305,14 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 		if !ok {
 			j = len(v.Yard)
 			yard[k] = j
-			v.Yard = append(v.Yard, firstFix{ruleWords: ruleWords{Field: fieldLabel(field)}})
+			v.Yard = append(v.Yard, firstFix{ruleWords: ruleWords{Field: fieldLabel(field)}, kind: k.rule + " " + field, field: field})
 		}
 		return &v.Yard[j]
 	}
 	for i, p := range profiles {
 		var mine partnerFixes
-		mineFix := func(field string, c firstCount) {
-			f := firstFix{ruleWords: ruleWords{Field: fieldLabel(field)}}
+		mineFix := func(rule, field string, c firstCount) {
+			f := firstFix{ruleWords: ruleWords{Field: fieldLabel(field)}, kind: rule + " " + field, field: field}
 			f.add(p.Name, c)
 			mine.Fixes = append(mine.Fixes, f)
 		}
@@ -320,7 +327,7 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 			k := kind{rs.Rule, rs.Field}
 			switch {
 			case partnerSide(rs.Rule):
-				mineFix(rs.Field, c)
+				mineFix(rs.Rule, rs.Field, c)
 				continue
 			case rs.Rule == string(vocab.RuleRequired):
 				k.rule = "empty"
@@ -339,7 +346,7 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 			case u.empty:
 				yardFix(kind{"empty", u.field}, u.field).add(p.Name, c)
 			case partnerSide(rules[u.reason]):
-				mineFix(u.field, c)
+				mineFix("unknown "+rules[u.reason], u.field, c)
 			default:
 				yardFix(kind{"unknown " + rules[u.reason], u.field}, u.field).add(p.Name, c)
 			}
@@ -359,17 +366,36 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 		f.Unknown = !slices.ContainsFunc(f.keys, func(k firstKey) bool { return k.verdict != contract.VerdictUnknown })
 	}
 	for i := range v.Yard {
-		f := &v.Yard[i]
-		f.ID, f.For = "ff-"+strconv.Itoa(i+1), f.forText()
+		v.Yard[i].For = v.Yard[i].forText()
+	}
+	used := map[string]bool{}
+	v.each(func(f *firstFix) {
+		f.ID = f.name(used)
 		unknownOnly(f)
-	}
-	for _, p := range v.Partner {
-		for i := range p.Fixes {
-			p.Fixes[i].ID = "ff-" + p.ID + "-" + strconv.Itoa(i+1)
-			unknownOnly(&p.Fixes[i])
-		}
-	}
+	})
 	return v
+}
+
+// name is f's id, a name for the fix rather than its place in the
+// ranking (#502): its field, then a hash of its kind, field and partners,
+// so a link to it holds across scores while they do; used are the ids
+// given before, a clash numbered apart.
+func (f *firstFix) name(used map[string]bool) string {
+	partners := slices.Sorted(maps.Keys(f.by))
+	sum := sha256.Sum256([]byte(f.kind + "\x00" + strings.Join(partners, "\x00")))
+	slug := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(cmp.Or(f.field, "fix")))
+	base := "ff-" + slug + "-" + hex.EncodeToString(sum[:4])
+	id := base
+	for n := 2; used[id]; n++ {
+		id = base + "-" + strconv.Itoa(n)
+	}
+	used[id] = true
+	return id
 }
 
 // each calls fn on every fix of v, the yard's first.
@@ -396,18 +422,30 @@ func (v *fixFirstView) byID(id string) *firstFix {
 }
 
 // withParts gives each fix of v its parts: the page of them all, at
-// input's list, and its first few examples among rows, each named by
-// name and opening at href.
-func (v *fixFirstView) withParts(input *landingInput, rows []contract.AcceptanceRowResult, name func(contract.AcceptanceRowResult) string, href func(contract.AcceptanceRowResult) string) {
+// input's list, and its first few examples among rows, each opening at
+// href and named by its own word for the part (word), its vehicle
+// (vehicleOf) and its stock number. The examples' VINs that name no
+// vehicle of their own are decoded at once, by decode (vinVehicles).
+func (v *fixFirstView) withParts(input *landingInput, rows []contract.AcceptanceRowResult, word func(contract.AcceptanceRowResult) string, decode func([]string) map[string]string, href func(contract.AcceptanceRowResult) string) {
+	var fields []map[string]string
+	picked := map[*firstFix][]contract.AcceptanceRowResult{}
 	v.each(func(f *firstFix) {
 		f.List = fixListHref(input, f.ID)
 		for _, r := range rows {
-			if len(f.Examples) == landingExamples {
+			if len(picked[f]) == landingExamples {
 				break
 			}
 			if f.holds(r) {
-				f.Examples = append(f.Examples, exampleLink{name(r), href(r)})
+				picked[f] = append(picked[f], r)
+				fields = append(fields, openFields(r))
 			}
+		}
+	})
+	decoded := decode(unnamedVINs(fields))
+	v.each(func(f *firstFix) {
+		for _, r := range picked[f] {
+			fs := openFields(r)
+			f.Examples = append(f.Examples, exampleLink{partName(word(r), vehicleOf(fs, decoded), fs), href(r)})
 		}
 	})
 }
@@ -444,15 +482,107 @@ func rowVehicle(fields map[string]string) string {
 	return strings.Join(out, " ")
 }
 
-// noVehicle is what a part with no vehicle of its own is said to be on.
+// noVehicle is what a part with neither a vehicle of its own nor a VIN is
+// said to be on.
 const noVehicle = "no vehicle named"
 
+// vehicleOf is the vehicle a part whose fields are fields is on, in
+// words: its own (rowVehicle), else its VIN's decode (decoded, by VIN),
+// else its VIN, which names one no decode here could read; noVehicle
+// for a part with neither.
+func vehicleOf(fields map[string]string, decoded map[string]string) string {
+	if v := rowVehicle(fields); v != "" {
+		return v
+	}
+	if vin := fields["vin"]; vin != "" {
+		return cmp.Or(decoded[vin], "VIN "+vin)
+	}
+	return noVehicle
+}
+
 // partName is a part in words: its own word for it, then its vehicle,
-// its own (rowVehicle) or noVehicle, then its stock number.
-func partName(word string, fields map[string]string) string {
-	out := []string{cmp.Or(word, fields["part_code"], fields["interchange"], "A part with no name"), cmp.Or(rowVehicle(fields), noVehicle)}
+// then its stock number.
+func partName(word, vehicle string, fields map[string]string) string {
+	out := []string{cmp.Or(word, fields["part_code"], fields["interchange"], "A part with no name"), vehicle}
 	if s := fields["stock_number"]; s != "" && s != out[0] {
 		out = append(out, s)
 	}
 	return strings.Join(out, " · ")
+}
+
+// vinVehicles are vins' vehicles in words, by VIN: each decode's model
+// year, make and model. The server decodes them itself; the browser in
+// one request to the server's /v1/decode, as its acceptance does. A VIN
+// whose decode names no make or model is absent, and so is every VIN
+// when none can be decoded (the server out of reach): the part then says
+// its VIN.
+func (h *Handler) vinVehicles(vins []string) map[string]string {
+	out := map[string]string{}
+	if len(vins) == 0 {
+		return out
+	}
+	name := func(year, mk, md string) string {
+		if strings.TrimSpace(mk+md) == "" {
+			return ""
+		}
+		return strings.Join(strings.Fields(year+" "+mk+" "+md), " ")
+	}
+	switch {
+	case h.b != nil:
+		info := h.info()
+		for _, vin := range vins {
+			req, err := contract.ParseQuery(vin, nil)
+			if err != nil {
+				continue
+			}
+			dec, err := h.b.Decode(req)
+			if err != nil {
+				continue
+			}
+			year := ""
+			if dec.ModelYear.Valid {
+				year = strconv.Itoa(int(dec.ModelYear.V))
+			}
+			if n := name(year, attribute(dec, info.Elements, elementMake), attribute(dec, info.Elements, elementModel)); n != "" {
+				out[vin] = n
+			}
+		}
+	case h.lib != nil:
+		for at := 0; at < len(vins); at += contract.MaxBatch {
+			chunk := vins[at:min(at+contract.MaxBatch, len(vins))]
+			decs, err := h.lib.decodeBatch("the parts named", chunk, time.Time{})
+			if err != nil {
+				return out
+			}
+			for i, d := range decs {
+				var year, mk, md string
+				for _, it := range d.Items {
+					switch it.ElementID {
+					case elementModelYear:
+						year = it.Value.V
+					case elementMake:
+						mk = it.Value.V
+					case elementModel:
+						md = it.Value.V
+					}
+				}
+				if n := name(year, mk, md); n != "" {
+					out[chunk[i]] = n
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unnamedVINs are the VINs of rows that name no vehicle of their own,
+// each once: those whose vehicle a decode names (vinVehicles).
+func unnamedVINs(fields []map[string]string) []string {
+	var out []string
+	for _, f := range fields {
+		if vin := f["vin"]; vin != "" && rowVehicle(f) == "" && !slices.Contains(out, vin) {
+			out = append(out, vin)
+		}
+	}
+	return out
 }

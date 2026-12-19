@@ -438,7 +438,11 @@ Odyssey ([#502](https://github.com/joshuasprow/nitrovin/issues/502)).
   - A part never gets a second fix, in other words, for a field another rule already asks
     for.
   - The partner's own words stay for a field that is there. The Demo Yard's ACES-shaped
-    profile now states its unmapped-vehicle fix as the partner's to make.
+    profile's unmapped-vehicle fix is now "Correct the VIN, or map the vehicle's model and
+    years in demo-aces-vehicles.". That rule also drops a part whose VIN decodes to no
+    vehicle (the seed's partial VINs) and one whose vehicle the yard's own list does not
+    hold. So the yard's correction stays in the sentence, and only the "add" for a VIN that
+    is not there goes.
 - **Fix first counts what a partner can't tell yet.**
   - Each part is counted once, under its first undecided rule, and listed under the fix
     that would tell.
@@ -456,11 +460,18 @@ Odyssey ([#502](https://github.com/joshuasprow/nitrovin/issues/502)).
     opens in the lanes.
   - Its count links to the page of all its parts (`?fix=`). That page is read from the
     search index, which knows each part's first fix, and it lists each part once, a page of
-    100 at a time.
+    100 at a time. It says that Fix first's figure is the most for any one partner, which
+    is why its own count can be higher.
+  - A fix's id names the fix, not its place in the ranking: its field and a hash of its
+    rule's kind, its field and its partners. A saved link holds while those do, and one
+    that no longer matches says so.
   - A partner's count in a row is words now, not a link to its card's sentence.
 - **The parts with no VIN are many vehicles.**
-  - Each part names its own vehicle, or "no vehicle named". A partner's header says it
-    names each part's own vehicle, and its ready cell gives that name.
+  - Each part names its own vehicle. A part with a VIN and no make or model of its own
+    (a stock source read by VIN, a file with a VIN column alone) is named by the VIN's
+    decode, or by its VIN when no decode names one. "No vehicle named" is for a part with
+    neither. A partner's header says it names each part's own vehicle, and its ready cell
+    gives that name.
   - Search's "N parts found with no VIN" opens exactly those parts: one part opens in the
     lanes, and more open on the no-VIN page narrowed to the search (`&find=`), with their
     own figures and request.

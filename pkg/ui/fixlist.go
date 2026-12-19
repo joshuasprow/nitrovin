@@ -52,11 +52,12 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 	id := q.Get(fixParam)
 	f := sc.first.byID(id)
 	if f == nil {
-		return view{}, &pageError{Status: http.StatusNotFound, Message: "Fix first of " + input.Label + " holds no fix " + strconv.Quote(id) + "."}
+		return view{}, &pageError{Status: http.StatusNotFound, Message: "Fix first of " + input.Label + " holds no fix " + strconv.Quote(id) + " now: the inventory or its partners have changed since the link was made, so that fix is gone or holds other partners. Fix first lists the fixes it holds now."}
 	}
 	at := 0
 	if p, err := strconv.Atoi(q.Get(vehiclePageParam)); err == nil && p > 1 {
-		at = (p - 1) * fixListPage
+		// A page past every part is the last: no index overflows.
+		at = (min(p, len(sc.ix.docs)/fixListPage+2) - 1) * fixListPage
 	}
 	info := h.info()
 	v := &fixListView{Label: input.Label, Back: input.href(-1) + "#" + id, Fix: *f, Nav: h.navOf(&info, input), footView: footOf(&info)}
@@ -82,6 +83,19 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 		// A page past the last: the last.
 		at = (v.N - 1) / fixListPage * fixListPage
 		return h.fixList(r, withPage(q, at/fixListPage+1))
+	}
+	// A part with a VIN and no vehicle of its own is named by its decode.
+	var unnamed []map[string]string
+	for _, p := range v.Items {
+		if p.Vehicle == "" && p.VIN != "" {
+			unnamed = append(unnamed, map[string]string{"vin": p.VIN})
+		}
+	}
+	decoded := h.vinVehicles(unnamedVINs(unnamed))
+	for i := range v.Items {
+		if p := &v.Items[i]; p.Vehicle == "" {
+			p.Vehicle = vehicleOf(map[string]string{"vin": p.VIN}, decoded)
+		}
 	}
 	v.First, v.Last = at+1, at+len(v.Items)
 	link := func(page int) string {

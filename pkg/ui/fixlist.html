@@ -7,11 +7,11 @@ script or style. */}}
 <main id="main" class="spage flist">
 <p class="back"><a href="{{.Back}}">Fix first</a></p>
 <h1>{{.Fix.Fix}}</h1>
-<p class="flist-sum">The parts of {{.Label}} this is the first fix for{{if .Fix.Unknown}}, which a partner can&#8217;t tell yet until it is made{{end}}, each listed once however many partners it holds back for.{{with .Fix.Why}} Why: {{.}}.{{end}}</p>
+<p class="flist-sum">The parts of {{.Label}} this is the first fix for{{if .Fix.Unknown}}, which a partner can&#8217;t tell yet until it is made{{end}}.{{with .Fix.Why}} Why: {{.}}.{{end}} Fix first&#8217;s figure, {{.Fix.Parts}}, is the most for any one partner; this page lists each part once across them, so it counts {{.N}}.</p>
 <ul class="flist-for" aria-label="By partner">{{range .Fix.Partners}}<li><span class="code">{{.Name}}</span>: {{.Parts}} part{{if ne .Parts "1"}}s{{end}}{{with .Dollars}}, {{.}} at list price{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>
 {{end}}</ul>
 <section class="sres" aria-labelledby="fl-parts"><h2 id="fl-parts">Its parts <span class="count">{{.N}}</span></h2>
-{{with .Items}}<ol class="sr-list sr-parts" start="{{$.First}}">{{range .}}<li><a href="{{.Href}}">{{.Part}} · {{or .Vehicle "no vehicle named"}}<span class="vh">: read it lane by lane</span></a>
+{{with .Items}}<ol class="sr-list sr-parts" start="{{$.First}}">{{range .}}<li><a href="{{.Href}}">{{.Part}} · {{.Vehicle}}<span class="vh">: read it lane by lane</span></a>
 <p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</p>
 <ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}} <span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul></li>
 {{end}}</ol>

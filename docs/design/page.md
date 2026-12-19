@@ -480,11 +480,16 @@ the search say the same fix for the same part, and a part never gets a
 second fix in other words for the field one already asks for.
 
 Each fix opens its parts. Its count is a link to the page of them all
-(`/?…&fix=ff-1`): each part by name, its vehicle (its own, or "no
-vehicle named") and stock number, every partner's state and fix, a page
-of 100 at a time, a part held back for two partners listed once. Up to
-three of them follow the fix by name ("Starter Motor · 2017 Ford F-150 ·
-DEMO-24083-01"), each opening in the lanes in their current order.
+(`/?…&fix=ff-vin-1a2b3c4d`): each part by name, its vehicle and stock
+number, every partner's state and fix, a page of 100 at a time, a part
+held back for two partners listed once; the page says Fix first's figure
+is the most for any one partner. Up to three of them follow the fix by
+name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
+the lanes in their current order. A part's vehicle is its own, else its
+VIN's decode, else its VIN; "no vehicle named" is for a part with
+neither. A fix's id names it, not its place: its field and a hash of its
+rule's kind, field and partners. A link to one that no longer matches
+answers 404 and says so.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;

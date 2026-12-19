@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -193,7 +196,7 @@ func TestFixFirstPlain(t *testing.T) {
 	}
 	// Its count opens the page of its parts; its examples, by name, open
 	// in the lanes.
-	if !strings.Contains(first, `<a href="/?demo=demo-yard&amp;fix=`+vin.ID+`"><strong>17</strong> parts`) {
+	if !strings.HasPrefix(vin.ID, "ff-vin-") || !strings.Contains(first, `<a href="/?demo=demo-yard&amp;fix=`+vin.ID+`"><strong>17</strong> parts`) {
 		t.Error("Add the VIN.'s count opens no page of its parts")
 	}
 	if !strings.Contains(first, `>Starter Motor · 2017 Ford F-150 · DEMO-24083-01</a>`) {
@@ -206,8 +209,28 @@ func TestFixFirstPlain(t *testing.T) {
 	if n := strings.Count(list, `<p class="osub">`); n != 17 || !strings.Contains(list, "Starter Motor · 2017 Ford F-150") || !strings.Contains(list, `href="/?demo=demo-yard&amp;row=423#part"`) {
 		t.Errorf("Add the VIN.'s parts: %d listed; want its 17, the starter among them, each opening in the lanes", n)
 	}
-	if status, _, _ := response(t, h, "GET", "/?demo=demo-yard&fix=ff-99", nil); status != http.StatusNotFound {
-		t.Errorf("a fix Fix first does not hold: %d; want 404", status)
+	if status, _, page := response(t, h, "GET", "/?demo=demo-yard&fix=ff-2", nil); status != http.StatusNotFound || !strings.Contains(page, "have changed since the link was made") {
+		t.Errorf("a fix Fix first no longer holds (a place in an old ranking): %d; want 404, saying so", status)
+	}
+	// A page far past the last is the last, never a negative one.
+	if page := get(t, h, "/?demo=demo-yard&fix="+vin.ID+"&page=9223372036854775807"); !strings.Contains(page, "<p>1–17 of 17</p>") && strings.Count(page, `<p class="osub">`) != 17 {
+		t.Error("a huge page of Add the VIN.'s parts is not its last")
+	}
+
+	// A part whose VIN decodes to no vehicle (a partial one) is the
+	// yard's to correct: demo-aces-shaped's fix names the VIN.
+	for _, v := range ds.ix.docs {
+		if v.stock != "DEMO-24092-02" {
+			continue
+		}
+		for i, c := range ds.ix.codesOf(&v) {
+			if _, fix := ds.ix.fixes.verdictOf(c); ds.ix.partners[i] == "demo-aces-shaped" && !strings.Contains(fix, "Correct the VIN") {
+				t.Errorf("DEMO-24092-02, a partial VIN, for demo-aces-shaped: %q; want its fix to name the VIN", fix)
+			}
+		}
+	}
+	if page := get(t, h, "/?vehicle=9A100637"); !strings.Contains(page, "Correct the VIN, or map the vehicle") {
+		t.Error("a partial VIN's vehicle page does not say to correct the VIN")
 	}
 
 	// A part with no interchange number gets one fix for it, in its lane
@@ -255,5 +278,56 @@ func TestNoVINParts(t *testing.T) {
 	body := get(t, h, "/ui/yard/request?vehicle=no-vin&find=2017+F-150")
 	if n := strings.Count(body, `"stock_number"`); n != many.NoVIN {
 		t.Errorf("its request holds %d rows; want the %d found", n, many.NoVIN)
+	}
+}
+
+// TestFixFirstVINOnly (#502): a part with a VIN and no make or model of
+// its own, a file with a VIN column alone, is named by its VIN's decode
+// in Fix first and on a fix's page of parts; "no vehicle named" is for a
+// part with neither.
+func TestFixFirstVINOnly(t *testing.T) {
+	d := embedded(t)
+	_, l, h := seedBrowser(t, d, newDisk())
+	lines, err := csv.NewReader(bytes.NewReader(demoYardBytes(t))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keep []int
+	for i, c := range lines[0] {
+		if slices.Contains([]string{"Stock #", "Part", "Part Code", "Price", "VIN"}, c) {
+			keep = append(keep, i)
+		}
+	}
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	for _, line := range lines {
+		var out []string
+		for _, i := range keep {
+			out = append(out, line[i])
+		}
+		if err := w.Write(out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.Flush()
+	if _, err := l.LoadInventory("vins.csv", b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	body := get(t, h, "/?file=vins.csv")
+	first := body[strings.Index(body, `id="fix-first"`):strings.Index(body, `<div class="cards">`)]
+	if !strings.Contains(first, ">DEMO-TRN · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
+		t.Errorf("Fix first names no part with a VIN by its decode\n%.2000s", first)
+	}
+	ids := regexp.MustCompile(`<li class="fix(?: unk)?" id="(ff-[^"]+)"`).FindAllStringSubmatch(first, -1)
+	if len(ids) == 0 {
+		t.Fatal("Fix first lists no fix")
+	}
+	for _, id := range ids {
+		list := get(t, h, "/?file=vins.csv&fix="+id[1])
+		for _, li := range regexp.MustCompile(`(?s)<li><a href="[^"]*">([^<]*)<span class="vh">.*?<p class="osub">(.*?)</p>`).FindAllStringSubmatch(list, -1) {
+			if hasVIN := strings.Contains(li[2], "VIN <span"); hasVIN == strings.HasSuffix(li[1], "· no vehicle named") {
+				t.Errorf("%s: %q, VIN %v", id[1], li[1], hasVIN)
+			}
+		}
 	}
 }

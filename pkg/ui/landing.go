@@ -862,9 +862,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			}
 			word = func(r contract.AcceptanceRowResult) string { return y.parts[r.Row] }
 		}
-		lv.First.withParts(input, s.rows, func(r contract.AcceptanceRowResult) string {
-			return partName(word(r), openFields(r))
-		}, func(r contract.AcceptanceRowResult) string {
+		lv.First.withParts(input, s.rows, word, h.vinVehicles, func(r contract.AcceptanceRowResult) string {
 			return partHref(r) + "&" + order.Encode() + "#part"
 		})
 	}
