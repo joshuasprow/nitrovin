@@ -1017,7 +1017,9 @@ down does not stop nitrovin, at start or later: its lists answer
 `unavailable` (`the database is unreachable`), at once and with no
 connection for 5 s, then it tries again. A slow query fails only its own list. A relation that
 changes under a running nitrovin is checked again. `/v1/info` shows each
-connector's `connector`, `relation` and latest `status`:
+connector's `connector`, `relation` and latest `status`, and, once a
+scoreboard has read every row of it, `as_of`: the oldest of those rows'
+`as_of`, as the scoreboard says:
 
 ```sh
 NITROVIN_STOCK_DSN=postgres://… nitrovin --vocab testdata/vocab --vocab testdata/vocab/fitment --vocab testdata/vocab/stock/live serve

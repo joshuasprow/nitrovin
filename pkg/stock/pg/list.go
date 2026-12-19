@@ -143,6 +143,9 @@ type pages struct {
 	// that ended the reading.
 	done bool
 	err  error
+	// oldest is the oldest row time read so far, written by the page
+	// under way alone.
+	oldest string
 }
 
 // page is one page read: its rows, or the failure, or the panic of the
@@ -194,6 +197,16 @@ func (p *pages) Next(ctx context.Context) ([]stock.Row, stock.Meta, error) {
 	got.panic.Repanic()
 	if got.err != nil {
 		return nil, stock.Meta{}, got.err
+	}
+	if len(got.rows) == 0 {
+		// The caller asks past the last page, done with every one before
+		// it: the source's Health says how old the rows are. A page read
+		// ahead that finds the end says nothing until it is asked for, so
+		// a reading closed, or a caller that fails, before then changes
+		// nothing.
+		p.s.mu.Lock()
+		p.s.asOf = p.oldest
+		p.s.mu.Unlock()
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -254,6 +267,11 @@ func (p *pages) read() ([]stock.Row, error) {
 		return nil, s.unavailable(p.ctx, err)
 	}
 	rows := out[0].Rows
+	for i := range rows {
+		if t := rows[i].AsOf; t != "" && (p.oldest == "" || t < p.oldest) {
+			p.oldest = t
+		}
+	}
 	if s.info.Holds == stock.Shelf {
 		// A numbered row matches by its fitment, whose type is its part
 		// type; one with no number by its part type and vehicle.

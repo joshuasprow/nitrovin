@@ -17,15 +17,21 @@
 //   where it was: the button, or what had it when a key opened it;
 // - a result on this page (Fix first, one of its fixes) closes the
 //   palette, then brings that into view and focuses it, as a load of the
-//   page at that fragment does.
+//   page at that fragment does; the Ask for the API opens Developers, a
+//   popover, the same way.
 "use strict";
 
 (() => {
   // A fragment of the Fix first list takes the focus when the page
-  // opens at it or moves to it: the palette's Ask and Fix land there.
+  // opens at it or moves to it: the palette's Ask and Fix land there. A
+  // popover's (Developers) opens, its Close taking the focus.
   const focusFragment = () => {
     const id = decodeURIComponent(location.hash.slice(1));
     const el = id && document.getElementById(id);
+    if (el && el.matches("[popover]") && typeof el.showPopover === "function") {
+      if (!el.matches(":popover-open")) el.showPopover();
+      return;
+    }
     if (!el || !(el.id === "fix-first" || el.closest("#fix-first"))) return;
     el.scrollIntoView({ block: "start" });
     el.focus({ preventScroll: true });

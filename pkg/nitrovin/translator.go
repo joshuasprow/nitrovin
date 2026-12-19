@@ -217,8 +217,9 @@ func (t *Translator) Decoder() *Decoder { return t.d }
 // Info is the Decoder's Info with the loaded files and all their drift,
 // model-qualifier included: GET /v1/info. The first call measures the
 // model-qualifier drift (AllDrift); LoadInfo does not. A connector's
-// status is what its latest lookup found, and a stock file read again
-// (ReloadStock) is the one served, with what its latest reload came to.
+// status is what its latest lookup found, its as_of what its latest
+// reading of every row found, and a stock file read again (ReloadStock)
+// is the one served, with what its latest reload came to.
 func (t *Translator) Info() contract.Info { return t.withStatus(t.info()) }
 
 // LoadInfo is Info with only the drift measured at load, no
@@ -237,7 +238,8 @@ func (t *Translator) withStatus(info contract.Info) contract.Info {
 	info.Vocabularies = slices.Clone(info.Vocabularies)
 	for i, src := range t.live {
 		c := *info.Vocabularies[i].StockCounts
-		switch h := src.Health(); {
+		h := src.Health()
+		switch {
 		case !h.Checked:
 			c.Status = contract.StockUnchecked
 		case h.Down != nil:
@@ -245,6 +247,7 @@ func (t *Translator) withStatus(info contract.Info) contract.Info {
 		default:
 			c.Status = contract.StockAvailable
 		}
+		c.AsOf = h.AsOf
 		info.Vocabularies[i].StockCounts = &c
 	}
 	for i, v := range reloaded {

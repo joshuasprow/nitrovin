@@ -83,6 +83,9 @@ type Source struct {
 	tried    time.Time
 	checking chan struct{}
 	closed   bool
+	// asOf is the oldest row time the latest reading of every row found
+	// (List, its caller asking past its last page), Health's AsOf.
+	asOf string
 }
 
 var (
@@ -142,14 +145,17 @@ func New(d stock.Declared, dsn string) *Source {
 func (s *Source) Info() stock.Info { return s.info }
 
 // Health is what the latest check found: unchecked before the first
-// lookup, the reason it is unavailable after one that failed.
+// lookup, the reason it is unavailable after one that failed; and the
+// oldest row time the latest reading of every row found.
 func (s *Source) Health() stock.Health {
 	if s.broken != nil {
 		return stock.Health{Checked: true, Down: s.broken}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.health
+	h := s.health
+	h.AsOf = s.asOf
+	return h
 }
 
 // Close closes the source's connections and stops its pool's background
