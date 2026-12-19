@@ -417,3 +417,36 @@ searches were prototyped on the real page, and the owner picked the command pale
     the "why" stays in the lanes.
   - Scoring a stock source at each keystroke, which reads a live connector whole per letter.
   - Searching a visitor's file on the server, which would send its rows.
+
+## Amendment (2026-12-18): search reads a brand's old name, a bare number and the API, and the page's request answers its rows
+
+The second hallway round on v0.10.5 found three searches that came back empty and a saved
+request with nothing in its rows ([#499](https://github.com/joshuasprow/nitrovin/issues/499)).
+A yard owner typed "dodge ram" and got "No part matches" with 23 Rams in the yard. A counter
+typed the interchange number `1601` without its prefix and got "Nothing to find". A developer
+typed "api", "curl" and "request.json" and found no way to the commands. The request.json a
+developer saved said `"limit":0`, which answers the scoreboards alone, so the per-part
+verdicts behind each card needed a hand edit.
+
+- **A make that became its own brand.** vPIC files the older trucks as Dodge's model Ram and
+  the newer ones under the make Ram. A vPIC model named as another vPIC make now reads as
+  that make's models too, so "dodge ram" finds every Ram, as "ram 1500" does. The rule comes
+  from vPIC's names, not from a list.
+- **Four digits that are no model year are part of a number.** A token from 1950 to 2035 is
+  still a year. Four digits outside that range are read as part of a number, and a number
+  whose own run of digits they are ranks above one that holds them inside a longer run:
+  `1601` is DEMO-1601 before DEMO-24216-01.
+- **An Ask for the API.** A developer's word (api, curl, jq, json, request.json, MCP,
+  developers) is an Ask, "How do I call the API?", which opens Developers with its Close
+  focused, as the Ask for what to fix first opens Fix first.
+- **The page's request answers the rows it counts.** The request every card and Developers
+  send, and the request.json a visitor saves, carry a `limit` of every row, up to a page of
+  1,000; the rest follow its `next`. A card's figures add each part's verdict for that partner
+  (`.rows[]`), and Developers says where the next page is when there is one.
+- **Removed:** nothing.
+- **Considered:**
+  - A fixed alias list (Dodge Ram, Ram). It would stay short of the next brand to split off,
+    and vPIC already names both.
+  - Reading every four-digit token as a number. It would take "2017" from the year.
+  - Leaving `limit` at 0 and adding a third command for the rows. The saved file would still
+    answer no rows, so the command could not run on it unchanged.

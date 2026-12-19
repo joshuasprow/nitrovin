@@ -160,6 +160,12 @@ func TestSearchMatcher(t *testing.T) {
 			t.Errorf("%s read as %q; want %q", c.q, said, c.read)
 		}
 	}
+	// A make that became its own brand (#499): vPIC files the newer Rams
+	// under the make Ram and the older under Dodge's model Ram, and
+	// "dodge ram" finds both.
+	if ram, v := stocks(sc.search("ram 1500")), sc.search("dodge ram"); len(ram) == 0 || !slices.Equal(stocks(v), ram) || len(v.Read) != 1 || v.Read[0].As != "Dodge Ram" {
+		t.Errorf("dodge ram: %d parts, read %+v; want the %d of ram 1500, read as Dodge Ram", v.PartsN, v.Read, len(ram))
+	}
 	// Part words: synonyms, prefixes, typos.
 	for q, part := range map[string]string{"headlight": "Headlamp Assembly", "headlights": "Headlamp Assembly", "tranny": "Transmission", "alt": "Alternator", "radiat": "Radiator", "hedlamp": "Headlamp Assembly", "ecu": "Engine Control Module"} {
 		v := sc.search(q)
@@ -171,10 +177,13 @@ func TestSearchMatcher(t *testing.T) {
 	// characters or more with a digit inside one; a VIN whole or in part.
 	vin := "1FTEW1EG9HF101477"
 	for q, holds := range map[string]func(r contract.AcceptanceRowResult) bool{
-		"DEMO-1601":      func(r contract.AcceptanceRowResult) bool { return r.Fields["interchange"] == "DEMO-1601" },
-		"demo 1601":      func(r contract.AcceptanceRowResult) bool { return r.Fields["interchange"] == "DEMO-1601" },
-		"DEMO-24083-01":  func(r contract.AcceptanceRowResult) bool { return r.Fields["stock_number"] == "DEMO-24083-01" },
-		"24083":          func(r contract.AcceptanceRowResult) bool { return strings.Contains(r.Fields["stock_number"], "24083") },
+		"DEMO-1601":     func(r contract.AcceptanceRowResult) bool { return r.Fields["interchange"] == "DEMO-1601" },
+		"demo 1601":     func(r contract.AcceptanceRowResult) bool { return r.Fields["interchange"] == "DEMO-1601" },
+		"DEMO-24083-01": func(r contract.AcceptanceRowResult) bool { return r.Fields["stock_number"] == "DEMO-24083-01" },
+		"24083":         func(r contract.AcceptanceRowResult) bool { return strings.Contains(r.Fields["stock_number"], "24083") },
+		"1601": func(r contract.AcceptanceRowResult) bool {
+			return slices.ContainsFunc([]string{"stock_number", "interchange", "oe_number", "part_code", "vin"}, func(k string) bool { return strings.Contains(compact(r.Fields[k]), "1601") })
+		},
 		"DEMO-OE-713277": func(r contract.AcceptanceRowResult) bool { return r.Fields["oe_number"] == "DEMO-OE-713277" },
 		vin:              func(r contract.AcceptanceRowResult) bool { return r.Fields["vin"] == vin },
 		"HF101477":       func(r contract.AcceptanceRowResult) bool { return r.Fields["vin"] == vin },
@@ -195,9 +204,21 @@ func TestSearchMatcher(t *testing.T) {
 	if v := sc.search("hummer"); !slices.Equal(v.NotRead, []string{"hummer"}) {
 		t.Errorf("hummer: read %+v; want it not read", v.Read)
 	}
-	// Four characters with a digit are no partial number.
-	if v := sc.search("1477"); v.PartsN != 0 || !slices.Equal(v.NotRead, []string{"1477"}) {
-		t.Errorf("1477: %d parts, not read %q; want none found and it not read", v.PartsN, v.NotRead)
+	// Four digits are a model year from 1950 to 2035, else part of a
+	// number (#499), a number's own run of digits first: a bare 1601 is
+	// DEMO-1601 before DEMO-24216-01.
+	if v := sc.search("1601"); v.PartsN == 0 || row(v.Parts[0].Stock).Fields["interchange"] != "DEMO-1601" || len(v.Read) != 1 || v.Read[0].Kind != "Number" {
+		t.Errorf("1601: %q, read %+v; want a part of interchange DEMO-1601 first, read as a number", stocks(v), v.Read)
+	}
+	if v := sc.search("1477"); !every(v, func(r contract.AcceptanceRowResult) bool { return r.Fields["vin"] == vin }) {
+		t.Errorf("1477: %q; want the parts of VIN %s", stocks(v), vin)
+	}
+	if v := sc.search("2017"); len(v.Read) != 1 || v.Read[0].Kind != "Year" {
+		t.Errorf("2017: read %+v; want a year", v.Read)
+	}
+	// Three digits are no number.
+	if v := sc.search("160"); v.PartsN != 0 || !slices.Equal(v.NotRead, []string{"160"}) {
+		t.Errorf("160: %d parts, not read %q; want none found and it not read", v.PartsN, v.NotRead)
 	}
 	// A whole VIN lists its vehicle first, opening its page.
 	if v := sc.search(vin); !v.VehiclesFirst || v.VehiclesN != 1 || v.Vehicles[0].Href != "/?vehicle="+vin {
@@ -232,6 +253,12 @@ func TestSearchMatcher(t *testing.T) {
 	ff := newFixFirst(readProfiles(ys.answer.Profiles, sc.skip, cardIDs(ys.answer.Profiles)))
 	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/?demo=demo-yard#"+ff.Yard[0].ID {
 		t.Errorf("the first fix: %+v; want Fix first's first, %q at #%s", f, ff.Yard[0].Fix, ff.Yard[0].ID)
+	}
+	// The API is an Ask opening Developers (#499).
+	for _, q := range []string{"api", "curl", "request.json", "what is the API"} {
+		if v := sc.search(q); len(v.Asks) != 1 || v.Asks[0].Href != "/?demo=demo-yard#"+searchDevID || v.PartsN != 0 || len(v.NotRead) != 0 {
+			t.Errorf("%s: asks %+v, %d parts, not read %q; want its Ask opening Developers alone", q, v.Asks, v.PartsN, v.NotRead)
+		}
 	}
 	for _, f := range sc.search("price").Fixes {
 		if !strings.Contains(strings.ToLower(f.Main), "price") {

@@ -713,7 +713,11 @@ and nothing answers from it yet.
   its `source`, a shelf's `catalog`, `connector: "postgres"`, its
   `relation` and its `status`: `unchecked` until its first lookup connects
   (nothing connects at load), then `available`, or `unavailable` with a
-  `reason`. Never a DSN, host or user. Either adds `fields`, the names its
+  `reason`; and, once a reading of every row of it has ended (a
+  [scoreboard](#acceptance-acceptance) of the whole source, such as the page's), its
+  `as_of`: the oldest `as_of` of those rows, what that scoreboard's
+  source block says, absent when they carry none (#499). `/v1/info`
+  reads no row for it. Never a DSN, host or user. Either adds `fields`, the names its
   header declares, in the order every row's fields are answered in
   ([Stock](#stock)); absent when it declares none. Either adds `pin`,
   the one or two of those names its header pins ([Stock](#stock));

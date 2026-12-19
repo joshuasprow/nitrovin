@@ -53,8 +53,10 @@ func (tb *tab) focusedID() string {
 // highlights the starter with no VIN that a partner can't take yet, its
 // count said once; Up and Down move among the results, and Enter opens
 // the part in the lanes. "What should I fix first" opens the page's Fix
-// first list, focused. axe audits the palette open, at a desktop's width
-// and a phone's.
+// first list, focused. A bare "1601" leads with the starter of
+// interchange DEMO-1601, "dodge ram" finds every Ram, and "api" opens
+// Developers, its Close focused (#499). axe audits the palette open, at
+// a desktop's width and a phone's, and Developers opened from it.
 func TestSearchPalette(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -162,6 +164,40 @@ func TestSearchPalette(t *testing.T) {
 	if at := tb.at(); at != "/?demo=demo-yard#fix-first" {
 		t.Errorf("what should I fix first: at %s; want the page's Fix first", at)
 	}
+
+	// A bare interchange number, and a Ram by its old name (#499).
+	tb.press("k", "KeyK", 75, "", ctrlModifier)
+	tb.wait(open)
+	tb.typeText("1601")
+	tb.waitText("#palette-status", "9 parts, 7 vehicles")
+	if first := eval[string](tb, `document.getElementById("po-0").textContent`); !strings.Contains(first, "DEMO-24083-01") {
+		t.Errorf("1601: the first result reads %q; want the starter of interchange DEMO-1601", first)
+	}
+	eval[bool](tb, `(document.getElementById("palette-q").value = "", true)`)
+	tb.typeText("dodge ram")
+	tb.waitText("#palette-status", "125 parts, 23 vehicles")
+	// A developer's word opens Developers, its Close focused.
+	eval[bool](tb, `(document.getElementById("palette-q").value = "", true)`)
+	tb.typeText("api")
+	tb.waitText("#palette-status", "Ask: How do I call the API?")
+	tb.press("Enter", "Enter", 13, "\r", noModifier)
+	tb.wait(`#api-dev:popover-open`)
+	if got := eval[string](tb, `new Promise(resolve => {
+		const start = Date.now();
+		(function poll() {
+			const el = document.activeElement;
+			const at = el && el.closest("#api-dev") ? el.textContent : "";
+			if (at || Date.now() - start > 10000) resolve(at); else setTimeout(poll, 50);
+		})();
+	})`); got != "Close" {
+		t.Errorf("api: the focus is on %q; want Developers' Close", got)
+	}
+	if at := tb.at(); at != "/?demo=demo-yard#api-dev" {
+		t.Errorf("api: at %s; want the page's Developers", at)
+	}
+	tb.audit("Developers opened from the palette")
+	tb.press("Escape", "Escape", 27, "", noModifier)
+	tb.wait(`#api-dev:not(:popover-open)`)
 	if refused := eval[[]string](tb, `window.refused`); len(refused) > 0 {
 		t.Errorf("CSP refused %q", refused)
 	}

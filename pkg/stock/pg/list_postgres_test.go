@@ -122,6 +122,20 @@ func TestListPostgres(t *testing.T) {
 		}
 	}
 	s := connector(t, "nvtest.listed", u.String(), "")
+	// A reading closed before its end says nothing of how old the rows
+	// are (#499).
+	early, err := s.List(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := early.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	settled(t, early) // the page read ahead holds rows: the reading has not ended
+	early.Close()
+	if h := s.Health(); h.AsOf != "" {
+		t.Errorf("as of %q after a reading closed before its end; want none", h.AsOf)
+	}
 	want := []string{
 		`L-1 north fitment [mirror] {"price": 129.5}`, `L-2 north vehicle [mirror] {}`,
 		`L-3 north fitment [mirror] {"n": 1}`, `L-3 south fitment [mirror] {"n": 2}`, `L-3 east fitment [mirror] {"n": 3}`,
@@ -145,6 +159,18 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 	}
 	if again, _ := read(t, s, nil); !slices.Equal(again, got) {
 		t.Errorf("a reading of unchanged rows %q\nwant the last reading's order %q", again, got)
+	}
+	// A reading of every row says how old they are in Health (#499): the
+	// oldest row time, the latest such reading's.
+	if h := s.Health(); h.AsOf != "2026-11-01T08:00:00Z" {
+		t.Errorf("as of %q after a reading of every row; want L-1's, the one row time", h.AsOf)
+	}
+	exec(t, conn, `CREATE TABLE nvtest.aged AS SELECT * FROM nvtest.listed`)
+	aged := connector(t, "nvtest.aged", u.String(), "")
+	read(t, aged, nil)
+	exec(t, conn, `UPDATE nvtest.aged SET as_of = '2026-12-01 08:00:00+00' WHERE id = 'L-1'`)
+	if read(t, aged, nil); aged.Health().AsOf != "2026-12-01T08:00:00Z" {
+		t.Errorf("as of %q after the next reading of every row, its one row newer; want that row's", aged.Health().AsOf)
 	}
 	p, err := s.List(ctx, 100)
 	if err != nil {

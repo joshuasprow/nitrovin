@@ -834,6 +834,9 @@ func stockStatus(info contract.Info) []string {
 			if v.Reason != "" {
 				s += " (" + v.Reason + ")"
 			}
+			if v.AsOf != "" {
+				s += " as of " + v.AsOf
+			}
 			out = append(out, s)
 		}
 	}
@@ -886,7 +889,8 @@ func (l *liveFake) Close()               { l.closed++ }
 // TestConnectorStatus: NewTranslatorWith hands each connector's file to
 // its Connect with the catalog its vehicles are of and that catalog's
 // vehicle vocabulary; Info reads each source's health on every call:
-// unchecked, available, then unavailable with its reason; and Close
+// unchecked, available, then unavailable with its reason, with the time
+// its latest reading of every row found once one has (#499); and Close
 // closes every connector's source, as often as it is called.
 func TestConnectorStatus(t *testing.T) {
 	var fakes []*liveFake
@@ -912,6 +916,7 @@ func TestConnectorStatus(t *testing.T) {
 		{stock.Health{}, "yard-stock postgres stock.yard_stock unchecked"},
 		{stock.Health{Checked: true}, "yard-stock postgres stock.yard_stock available"},
 		{stock.Health{Checked: true, Down: &stock.Unavailable{Reason: "the database is unreachable"}}, "yard-stock postgres stock.yard_stock unavailable (the database is unreachable)"},
+		{stock.Health{Checked: true, AsOf: "2026-12-18T19:28:00Z"}, "yard-stock postgres stock.yard_stock available as of 2026-12-18T19:28:00Z"},
 	} {
 		yard.health = tc.health
 		for _, info := range []contract.Info{tr.Info(), tr.LoadInfo()} {

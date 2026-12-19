@@ -199,8 +199,9 @@ func TestWorkerInventory(t *testing.T) {
 	if href := eval[string](tb, `document.querySelector('#api-dev a[download="request.json"]')?.getAttribute("href") ?? ""`); href != "/ui/landing/request.json?file=my-yard.csv" {
 		t.Errorf("Developers on the file: request.json at %q", href)
 	}
-	if rows := eval[int](tb, `fetch("/ui/landing/request.json?file=my-yard.csv").then(r => r.json()).then(b => b.rows.length)`); rows != 2000 {
-		t.Errorf("the file's request.json, built in the browser: %d rows; want 2000", rows)
+	// It answers the rows the cards count, a page of them (#499).
+	if got := eval[string](tb, `fetch("/ui/landing/request.json?file=my-yard.csv").then(r => r.json()).then(b => b.rows.length + " rows, limit " + b.limit)`); got != "2000 rows, limit 1000" {
+		t.Errorf("the file's request.json, built in the browser: %s; want 2000 rows, limit 1000", got)
 	}
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)
 	t.Logf("the Demo Yard scored in the browser: %s", timing)

@@ -91,8 +91,9 @@ type VocabularyFile struct {
 // catalog when a shelf, and the order its header declares of its rows'
 // fields; for a stock file, its time, how many rows it has and its latest
 // reload (ADR 0029); for a connector (ADR 0020), how it is read, its
-// relation and its status as its latest connection found it. Never a DSN,
-// host or user.
+// relation, its status as its latest connection found it and its rows'
+// time as its latest reading of them all found it. Never a DSN, host or
+// user.
 type StockCounts struct {
 	Source  string `json:"source"`
 	Catalog string `json:"catalog,omitempty"`
@@ -103,8 +104,11 @@ type StockCounts struct {
 	// the first held at a print's leading edge, the second at its
 	// trailing edge; absent when it pins none.
 	Pin []string `json:"pin,omitempty"`
-	// AsOf and Rows are a stock file's, absent for a connector, whose
-	// rows and their times are read at request time.
+	// AsOf is a stock file's time; for a connector, whose rows carry
+	// their own, the oldest of them its latest reading of every row found
+	// (stock.Health's AsOf: a scoreboard of the whole source), absent
+	// before one and when its rows carry none. Rows is a stock file's,
+	// absent for a connector, whose rows are read at request time.
 	AsOf string `json:"as_of,omitempty"`
 	Rows *int   `json:"rows,omitempty"`
 	// Connector is "postgres" and Relation the relation its rows are
