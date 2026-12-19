@@ -544,9 +544,11 @@ is the most for any one partner. Up to three of them follow the fix by
 name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
 the lanes in their current order: the first three of the whole
 inventory, kept as it is scored, so a fix whose parts all lie past its
-first 1,000 rows names them too. A part's vehicle is its own, else its
-VIN's decode, else its VIN; "no vehicle named" is for a part with
-neither. A fix's id names it, not its place: its field and a hash of its
+first 1,000 rows names them too. A part's vehicle is its own (a stock
+row's catalog vehicle and year among them), else its VIN's decode, else
+its VIN; "no vehicle named" is for a part with neither. The search's
+Parts and Vehicles name it the same way, its VINs decoded once as its
+index is built, never as a query is typed. A fix's id names it, not its place: its field and a hash of its
 rule's kind, field and partners. A link to one that no longer matches
 answers 404 and says so.
 
@@ -663,7 +665,10 @@ ready for every partner is one cell, a filled dot a partner and "Ready
 for all 3" (the partners named in hidden text), a `details` that opens
 to each partner's name for the part, each a button to its request. Any other cell is its
 state's mark, alone, a button that opens its request (its state in
-hidden text), with the part's names there when ready, or "Fix 2", a link
+hidden text), with the part's names there when ready, each after the
+label its lane gives it ("Part type Wheel", "Part terminology id
+DEMO-PT-0103", "Vehicle on vPIC Nissan Altima"), never a field's own
+key ("spine Wheel"); or "Fix 2", a link
 to that fix in the numbered list below (the fix's sentence in hidden
 text); the fixes and what a partner can't tell are numbered as one list.
 A column's header is the partner's name alone (what it calls the

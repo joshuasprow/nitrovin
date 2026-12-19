@@ -438,10 +438,12 @@ func (t *fixTable) verdictOf(c uint16) (verdict, fix string) {
 }
 
 // nameSet is a row's vehicle names (make and model): its own, the first
-// own of them, then each partner's.
+// own of them, then each partner's; and year, the model year its own
+// vehicle is named at, 0 for none.
 type nameSet struct {
 	pairs [][2]string
 	own   int
+	year  int32
 }
 
 // rowFacts is one row as an index reads it: its row, fields (a stock
@@ -458,12 +460,23 @@ type rowFacts struct {
 	set int32
 }
 
-// namesOf are r's vehicle names: the vehicle its fields name, its VIN's
-// decode, then each partner's.
+// namesOf are r's vehicle names: the vehicle its fields name, else a
+// stock row's catalog vehicle, as openFields opens it; its VIN's decode;
+// then each partner's.
 func namesOf(r contract.AcceptanceRowResult, fields map[string]string, dec *decodedName) nameSet {
 	var s nameSet
-	if v, err := url.ParseQuery(fields["vehicle"]); err == nil && (v.Get("make") != "" || v.Get("model") != "") {
-		s.pairs = append(s.pairs, [2]string{v.Get("make"), v.Get("model")})
+	mk, md := r.Vehicle["make"], r.Vehicle["model"]
+	if fields["vehicle"] != "" {
+		v, _ := url.ParseQuery(fields["vehicle"])
+		mk, md = v.Get("make"), v.Get("model")
+	}
+	if mk != "" || md != "" {
+		s.pairs = append(s.pairs, [2]string{mk, md})
+		if y, err := strconv.Atoi(fields["year"]); err == nil {
+			s.year = int32(y)
+		} else if fields["year"] == "" && r.Year != nil {
+			s.year = int32(*r.Year)
+		}
 	}
 	if dec != nil && dec.Model != "" {
 		s.pairs = append(s.pairs, [2]string{dec.Make, dec.Model})
@@ -526,11 +539,15 @@ func (ix *searchIndex) notReady(d *searchDoc) int {
 }
 
 // indexer builds a searchIndex row by row, naming each part's code once
-// (codeNamer).
+// (codeNamer). typed reports whether the inventory names a part
+// vocabulary for its part codes, the only one a part is named by its
+// type through (partWords); codes reads every one for the search's
+// words.
 type indexer struct {
 	h      *Handler
 	ix     *searchIndex
 	codes  *codeNamer
+	typed  bool
 	intern map[string]string
 	// lists and models are the one copy of each list of names or words,
 	// and of models, the index's parts share: many parts share a vehicle
@@ -557,7 +574,7 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &indexer{h: h, ix: ix, codes: codes, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
+	return &indexer{h: h, ix: ix, codes: codes, typed: vocabularies["part_code"] != "", intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
 		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}, nil
 }
 
@@ -686,6 +703,9 @@ func (b *indexer) addFacts(rf rowFacts) {
 	if y, err := strconv.Atoi(f("year")); err == nil {
 		d.year = int32(y)
 	}
+	if d.year == 0 {
+		d.year = rf.names.year
+	}
 	if d.year == 0 && dec != nil {
 		d.year = int32(dec.Year)
 	}
@@ -759,27 +779,12 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 			addName(n)
 		}
 	}
-	// Its label is its own vehicle, else the first partner's name for it
-	// as a yard writes one (not in capitals), else any.
-	labelled := -1
+	// Its label is the page's lists' name for it (vehicleOf): its own
+	// vehicle and year, a stock row's catalog vehicle among them, else its
+	// VIN's decode (nameVINs labels a stock row's or a file's once the
+	// index is built); with neither, the search says its VIN.
 	if rf.names.own > 0 {
-		labelled = 0
-	} else {
-		for i, e := range named {
-			if e[0] == "" || e[1] == "" {
-				continue
-			}
-			if s := e[0] + e[1]; s != strings.ToUpper(s) {
-				labelled = i
-				break
-			}
-			if labelled < 0 {
-				labelled = i
-			}
-		}
-	}
-	if labelled >= 0 {
-		label := strings.TrimSpace(named[labelled][0] + " " + named[labelled][1])
+		label := strings.TrimSpace(named[0][0] + " " + named[0][1])
 		if label != "" && d.year > 0 {
 			label = strconv.Itoa(int(d.year)) + " " + label
 		}
@@ -796,15 +801,42 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 	}
 }
 
+// nameVINs labels the docs no vehicle of their own names (vehicleOf) by
+// their VINs' decodes, each VIN decoded once, at the end of a build
+// (vinVehicles): never as a search is typed. A VIN no decode names stays
+// unlabelled.
+func (b *indexer) nameVINs() {
+	docs := b.ix.docs
+	var vins []string
+	seen := map[string]bool{}
+	for i := range docs {
+		if vin := docs[i].VIN; docs[i].label == "" && vin != "" && !seen[vin] {
+			seen[vin] = true
+			vins = append(vins, vin)
+		}
+	}
+	decoded := b.h.vinVehicles(vins)
+	for i := range docs {
+		if n, ok := decoded[docs[i].VIN]; ok && docs[i].label == "" {
+			docs[i].label = b.str(n)
+		}
+	}
+}
+
 // partOf sets d's part, its words and its whole names from rf.
 func (b *indexer) partOf(d *searchDoc, rf rowFacts) {
 	ix, f, part := b.ix, rf.field, rf.part
-	// Its part, in its own words and as its code's spine names it.
+	// Its part, in its own words and as its code's spine names it: its
+	// name is the one every list gives it (partWord), its code's type
+	// only through the inventory's own part vocabulary.
 	names := b.codes.names(f("part_code"))
 	if part != "" {
 		names = append([]string{part}, names...)
 	}
-	d.part = b.str(cmp.Or(part, b.codes.word(f("part_code")), f("part_code"), f("interchange"), "A part with no name"))
+	if part == "" && b.typed {
+		part = b.codes.word(f("part_code"))
+	}
+	d.part = b.str(cmp.Or(part, f("part_code"), f("interchange"), "A part with no name"))
 	var phrase []string
 	for _, n := range names {
 		phrase = append(phrase, compact(n))
@@ -2086,6 +2118,7 @@ func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies m
 		for i, row := range st.all {
 			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
 		}
+		b.nameVINs()
 		h.indexBuilds.Add(1)
 		return ix, nil
 	})
@@ -2123,6 +2156,7 @@ func (h *Handler) scanSource(ctx context.Context, input *landingInput) (*searchI
 	if _, err := h.p.Acceptance(ctx, req); err != nil && !errors.Is(err, errSampled) {
 		return nil, err
 	}
+	b.nameVINs()
 	return b.ix, nil
 }
 
@@ -2170,6 +2204,7 @@ func (h *Handler) fileSearch(r *http.Request, input *landingInput) (*searchIndex
 	if err != nil {
 		return nil, nil, err
 	}
+	b.nameVINs()
 	fi = fileIndex{ix: b.ix, profiles: a.Profiles}
 	h.files.mu.Lock()
 	defer h.files.mu.Unlock()

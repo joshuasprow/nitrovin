@@ -885,20 +885,26 @@ type vehicleRequest struct {
 	Curl, MCP string
 }
 
-// entriesKV are a verdict's names as fields, spine entries by name or id.
+// entriesKV are a verdict's names as the lanes label them: a vocabulary
+// entry's fields each by its label (vocabFieldLabel), a vehicle on vPIC
+// as its make and model, a part on a spine as its part type, by name or
+// id.
 func entriesKV(n contract.AcceptanceNames) []nameKV {
 	var out []nameKV
 	for _, e := range n.Entries {
 		for _, k := range slices.Sorted(maps.Keys(e)) {
-			out = append(out, nameKV{strings.ReplaceAll(k, "_", " "), e[k]})
+			out = append(out, nameKV{vocabFieldLabel(k), e[k]})
 		}
 	}
-	for _, s := range n.Spine {
-		v := cmp.Or(s.Name, s.ID)
-		if v == "" && s.Model != 0 {
-			v = "model " + strconv.Itoa(int(s.Model))
+	if slices.ContainsFunc(n.Spine, func(s contract.SpineEntry) bool { return s.Spine == "" }) {
+		v := vehicleName(n.Spine, contract.Null[int32]{}, nil)
+		if i := slices.IndexFunc(n.Spine, func(s contract.SpineEntry) bool { return s.Model != 0 }); v == "" && i >= 0 {
+			v = "model " + strconv.Itoa(int(n.Spine[i].Model))
 		}
-		out = append(out, nameKV{"spine", v})
+		return append(out, nameKV{"Vehicle on vPIC", v})
+	}
+	for _, s := range n.Spine {
+		out = append(out, nameKV{"Part type", cmp.Or(s.Name, s.ID)})
 	}
 	return out
 }
