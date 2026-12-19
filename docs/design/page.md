@@ -76,6 +76,11 @@ look, ADR 0027's, is described in
 - **One word a state.** Ready, After a fix, Can't tell yet, the same on
   the lanes, the cards, their legend and a vehicle's page; a reason code
   is in a request popover alone.
+- **A blank field gets one fix: give it.** "Add the VIN.", "Give it a
+  part code.", "Add its interchange number.", the same wherever the part's
+  fix is said, and never a second in other words. Sent back twice: "map
+  the part code… the part has no part code to check" and "check the
+  interchange number for a typo" on a part with none.
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   the figure's path in the answer (jq), and a vehicle's its request's
@@ -83,7 +88,10 @@ look, ADR 0027's, is described in
   (`.profiles[] | select(.name == "…")`), never by its place in
   `profiles`. A partner card's API call holds the landing's request as
   `/v1` and MCP commands whose jq prints the card's ready figure, one
-  press from the card; Developers holds the same request whole. A Demo
+  press from the card; Developers holds the same request whole. The
+  request answers the rows it counts too, each part's verdicts (`limit`
+  every row, up to a page of 1,000, the rest after its `next`), so the
+  request a visitor saves reproduces each part behind a figure. A Demo
   Yard vehicle's commands are on its page (`#dev`, linked from its
   figures; following a link to the page closes the popover). A stock
   source's vehicle has no page, so its card's figure holds its own
@@ -464,19 +472,46 @@ the inventory's size and its list price in all, once.
 **Fix first, across every partner** follows the lanes, one list
 for every partner that reads the inventory, drawn from the cards' own
 figures; under the cards, above the lanes, **Fix first** shows the
-first three of the yard's own fixes, each with its partners' counts,
-and **See all N fixes** links to the whole list (`#fix-first`), N
-counting the yard's and the partners'. A fix's side is its rule's kind
+first three of the yard's own fixes, each its count (a link to its
+parts' page), its dollars, its fix and whom it is for, and **See all N
+fixes** links to the whole list (`#fix-first`), N counting the yard's
+and the partners'. A fix's side is its rule's kind
 (`/v1`'s `reasons[].rule`):
 required, one-of and placeholder rules are fixes in the yard's own
 records, and come first; a fix the partners share is one by its rule's
 kind and field, said in the words most of them use. Its parts and its
 dollars are each the most it unlocks for any one partner, and it names
-each partner with that partner's own count, a link to its card's list.
-Then, under "Only the partner can fix these", the unmapped-vehicle and
-unmapped-part fixes, grouped by partner. Each list is sorted by the
-parts a fix unlocks, then its dollars, so a missing price (no dollars by
-definition) stands where its parts put it.
+each partner with that partner's own count, in words. Then, under "Only
+the partner can fix these", the unmapped-vehicle and unmapped-part
+fixes, grouped by partner. Each list is sorted by the dollars a fix
+unlocks, then its parts, so a missing price (no dollars by definition)
+stands after every fix with a price.
+
+The parts a partner can't tell yet are in it too, each under the one
+fix that would tell, counted as the card counts them (a part once,
+under its first undecided rule). **A field left empty is one fix, said
+plainly**: "Add the VIN." (no VIN, or a partner that tells its vehicles
+apart only by a decode), "Give it a part code.", "Add its interchange
+number.", else "Add its" and the field. It is the yard's, whatever rule
+waits on the field, and one with a required rule on the same field: the
+partner's words for an unmapped rule assume the field is there (map it,
+check it for a typo), and a blank field has nothing to map or check. The
+fix is marked "Can't tell yet" when all its parts are, with why when the
+decode is what is missing. The lanes, the cards, a vehicle's page and
+the search say the same fix for the same part, and a part never gets a
+second fix in other words for the field one already asks for.
+
+Each fix opens its parts. Its count is a link to the page of them all
+(`/?…&fix=ff-vin-1a2b3c4d`): each part by name, its vehicle and stock
+number, every partner's state and fix, a page of 100 at a time, a part
+held back for two partners listed once; the page says Fix first's figure
+is the most for any one partner. Up to three of them follow the fix by
+name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
+the lanes in their current order. A part's vehicle is its own, else its
+VIN's decode, else its VIN; "no vehicle named" is for a part with
+neither. A fix's id names it, not its place: its field and a hash of its
+rule's kind, field and partners. A link to one that no longer matches
+answers 404 and says so.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
@@ -500,7 +535,7 @@ three example parts that open in the lanes, in the lanes' current order.
 follow. The card's API call gives the acceptance request over the whole
 inventory as commands that print the card's ready figure, and each
 fix's reason code with its path in the answer, the partner selected by
-name.
+name, and each part's verdict for it (`.rows[]`).
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -538,6 +573,8 @@ button beside it. A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
 with its vehicles counted ("All makes (380)", "HONDA (68)"), and Show;
 pages of 12 follow, and the parts with no VIN are one link under them.
+Their parts list names each part's own vehicle, from its row, or "no
+vehicle named".
 Finding a vehicle by its VIN, year, make or model is the header's Search;
 a link to the section's own search before it (`q=`) moves there for good
 (`301`, `?find=`).
@@ -560,6 +597,15 @@ the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
 its fields (`f.`), at least 44 px high. Then the fixes that would make
 more of it ready, what a partner can't tell yet, and the page's request
 in full.
+
+The page of the parts with no VIN (`?vehicle=no-vin`) is no one vehicle:
+each part names its own under its name (its row's year, make and model,
+or "no vehicle named"), a partner's header says it "names each part's
+own vehicle", and a ready cell gives the partner's name for the part's
+vehicle before its name for the part. A search's "N parts found with no
+VIN" opens that page narrowed to those parts (`&find=`, the same words):
+its figures, fixes and request are theirs alone, with a link to all of
+them; one part found opens in the lanes instead.
 
 A dot is no control of its own. It is 10 px, and a vehicle may have
 dozens in a row: a link a dot would be far under 24 px or would make
@@ -589,12 +635,15 @@ results; a newer question drops an older answer. They are:
   nothing.
 - One `listbox`, its `option`s links in typed groups, each option at
   least 44 px: **Ask** (What should I fix first?, which opens Fix first,
-  scrolled to and focused), **Fixes** (Fix first's own, opening each in
+  scrolled to and focused; How do I call the API?, which opens
+  Developers, its Close focused), **Fixes** (Fix first's own, opening each in
   the list, focused), **Parts** (a part's name, vehicle, stock number and
   VIN, then each partner's state and its fix where it is not ready,
   opening the part in the lanes), **Vehicles** (opening the vehicle's
   page; on a stock source or a file, its first part in the lanes), the
-  parts found with **No VIN**, and, for an empty box, **Try** (examples,
+  parts found with **No VIN** (exactly those: one in the lanes, more on
+  the page of the parts with no VIN, narrowed to them), and, for an
+  empty box, **Try** (examples,
   which fill the box). A query that names a vehicle or a whole VIN and
   no part lists Vehicles before Parts.
 - A count, said once as each answer lands, in a polite live region
@@ -611,8 +660,14 @@ What it reads (search.go has the full list): a model year (four digits,
 through the loaded vehicle vocabularies of make and model, vPIC's names
 of the models they map to, and each part's own row, VIN decode and
 partners' lists ("2017 F-150", "F150 2017", "ford f150"); a short list
-of nicknames (chevy, vw); a stock, interchange or OE number, a part code
-or a VIN, whole or, from 5 characters with a digit, in part; a part word,
+of nicknames (chevy, vw), and a vPIC model named as a make that became
+its own brand as that make's models too ("dodge ram" is every Ram); a
+stock, interchange or OE number, a part code or a VIN, whole or in part:
+from 5 characters with a digit (a number's own run of digits ranking
+above one inside another), or 4 digits that are no model year and are a
+number's own run of digits ("1601" is DEMO-1601's; "chevy 2500" reads
+2500 as a word not read, since only VINs and longer runs hold it);
+a developer's word (api, curl, request.json) as the Ask for the API; a part word,
 its start, or a short list of synonyms (headlight is a headlamp); a
 word of 4 letters or more within 1 edit (2 from 6) of a name or part
 word. Results rank by how they matched (a whole number over a part of
@@ -724,14 +779,15 @@ The page reads, draws and takes the Tab key in one order at every width:
 2. The other inventories.
 3. Each partner card: its ready on reviewed mappings, What holds the
    rest back, its example parts, its API call; then the first fixes'
-   partner links and See all; then About these partners' license link.
+   counts (their parts' pages) and See all; then About these partners'
+   license link.
 4. Lane by lane, left to right (top to bottom when stacked): the yard's
    fields and API call, then in each partner's lane its link (from the
    third), its choices (the summary, then the filter, the options and Go
    on with this pick), How we made this connection, then its two move
    buttons, remove and API call.
-5. Another part, and the other part links; then Fix first, each
-   partner's link.
+5. Another part, and the other part links; then Fix first, each fix's
+   count (its parts' page), then its example parts.
 6. The vehicles: the make select and Show, each card's heading, each
    row's parts button and its `{ }`, the pages.
 7. Your own files: Load your own files, then once the worker runs the

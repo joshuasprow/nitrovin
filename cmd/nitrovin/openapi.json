@@ -2028,7 +2028,7 @@
                 "as_of": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "A stock file's time, as its header gives it; absent for a connector, whose rows carry their own, and for every other kind."
+                  "description": "A stock file's time, as its header gives it. A connector's rows carry their own: its as_of is the oldest of them that its latest reading of every row found (a scoreboard of the whole source, whose source block says the same), absent before one ends and when they carry none; Info reads no row for it. Absent for every other kind."
                 },
                 "rows": {
                   "type": "integer",
@@ -2264,11 +2264,6 @@
                       ],
                       "not": {
                         "anyOf": [
-                          {
-                            "required": [
-                              "as_of"
-                            ]
-                          },
                           {
                             "required": [
                               "rows"

@@ -22,11 +22,12 @@ import (
 // The search palette (#493, ADR 0031): one box over the inventory the
 // landing shows, opened by the header's Search, Ctrl or Cmd K, or "/".
 // It answers with typed results: Ask (what to fix first, the landing's
-// Fix first list), Fix (one of its fixes), Part (each partner's state
-// and fix, opening the part in the lanes) and Vehicle (its page, or its
-// first part in the lanes where it has none). Without a script, Search is
-// a link to the results page the server draws for GET /?find=; with one,
-// search.js draws the same results, from /ui/landing/search, in a dialog.
+// Fix first list; how to call the API, its Developers), Fix (one of its
+// fixes), Part (each partner's state and fix, opening the part in the
+// lanes) and Vehicle (its page, or its first part in the lanes where it
+// has none). Without a script, Search is a link to the results page the
+// server draws for GET /?find=; with one, search.js draws the same
+// results, from /ui/landing/search, in a dialog.
 //
 // What it reads, by inventory:
 //
@@ -52,13 +53,20 @@ import (
 //     vPIC (the models those vocabularies map to), or in a part's own
 //     row, its VIN's decode or a partner's list; so "F-150", "F150" and
 //     "ford f150" read alike, in any order. A small list of nicknames
-//     ("chevy", "vw") reads as the make or model it stands for;
+//     ("chevy", "vw") reads as the make or model it stands for, and a
+//     vPIC model named as a make that became its own brand reads as that
+//     make's models too ("Dodge Ram" is the make Ram's);
 //   - a number: a stock, interchange or OE number, a part code or a VIN,
-//     whole; or 5 characters or more with a digit inside one;
+//     whole; or inside one, 5 characters or more with a digit, a
+//     number's own run of digits first; or 4 digits that are no model
+//     year and are a part's number's own run of them ("1601" is
+//     DEMO-1601's), never only a VIN's or inside a longer run, so a
+//     truck's series ("chevy 2500") is a word not read;
 //   - a part word: a word, or the start of one, of a part's own name, or
 //     a synonym of one in a small list ("headlight" is a headlamp);
 //   - a fix's field ("price", "grade"), the words of "what should I fix
-//     first", of parts not ready ("not", "blocked"), or a partner's name;
+//     first", of the API ("api", "curl", "request.json"), of parts not
+//     ready ("not", "blocked"), or a partner's name;
 //   - a word of 4 letters or more that is none of these but within 1 edit
 //     of one (2 from 6 letters; a swap of two letters is one edit) reads
 //     as that one: "Toyta" is Toyota;
@@ -84,6 +92,9 @@ const (
 	searchScan = 1000
 	// maxSearch is the most bytes a query may hold.
 	maxSearch = 256
+	// searchDevID is the landing's Developers popover, which an Ask for
+	// the API opens.
+	searchDevID = "api-dev"
 )
 
 // compact is s upper-cased, every character but letters and digits
@@ -132,7 +143,9 @@ var (
 		"VIN": "vin", "VINS": "vin", "INTERCHANGE": "interchange", "SIDE": "side", "POSITION": "side",
 		"OE": "oe_number", "LOCATION": "location", "PARTCODE": "part_code", "CODE": "part_code",
 	}
-	searchFixWords      = []string{"FIX", "FIXES", "FIRST", "TODO"}
+	searchFixWords = []string{"FIX", "FIXES", "FIRST", "TODO"}
+	// searchAPIWords ask for the API: the page's request in code.
+	searchAPIWords      = []string{"API", "APIS", "CURL", "JQ", "JSON", "REQUESTJSON", "DEVELOPER", "DEVELOPERS", "MCP", "ENDPOINT", "ENDPOINTS", "HTTP", "SDK"}
 	searchNotReadyWords = []string{"NOT", "ISNT", "ARENT", "BLOCKED", "HELD", "NEED", "NEEDS", "MISSING", "UNREADY", "CANT", "WONT", "FAILING", "STUCK"}
 	searchStopWords     = []string{"A", "AN", "THE", "WHAT", "WHICH", "WHY", "SHOULD", "I", "IS", "ARE", "THAT", "THIS", "FOR", "TO", "MY", "ME", "OF",
 		"ONE", "ANY", "IN", "ON", "AND", "OR", "WITH", "PART", "PARTS", "PARTNER", "PARTNERS", "READY", "DO", "CAN", "FIND", "SHOW", "ALL",
@@ -260,7 +273,9 @@ func (v *searchVocab) addKey(name string, ids []int32, display string, isMake bo
 }
 
 // buildSearchVocab reads every loaded vehicle vocabulary of make and
-// model, then vPIC's name of each model they map to.
+// model, then vPIC's name of each model they map to. A vPIC model named
+// as another vPIC make, a make that became its own brand (Dodge's Ram,
+// the make Ram), names that make's models too: "Dodge Ram" is every Ram.
 func (h *Handler) buildSearchVocab() (*searchVocab, error) {
 	cat, err := h.catalog()
 	if err != nil {
@@ -316,6 +331,10 @@ func (h *Handler) buildSearchVocab() (*searchVocab, error) {
 			after = l.Next
 		}
 	}
+	// makes are vPIC's makes of the models read, compact, with their
+	// models; named, each make and the name of a model under it.
+	makes := map[string][]int32{}
+	var named [][2]string
 	for _, id := range slices.Sorted(maps.Keys(seen)) {
 		tr, err := h.p.Translate(contract.TranslateRequest{From: contract.TranslateFrom{SpineRef: contract.SpineRef{Model: id}}})
 		if err != nil {
@@ -335,8 +354,15 @@ func (h *Handler) buildSearchVocab() (*searchVocab, error) {
 			v.addKey(mk+s.Name, []int32{id}, display, false)
 			if mk != "" {
 				v.addKey(mk, []int32{id}, mk, true)
+				makes[compact(mk)] = append(makes[compact(mk)], id)
+				named = append(named, [2]string{mk, s.Name})
 			}
 			v.vpic[id] = append(v.vpic[id], compact(s.Name), compact(mk+s.Name), compact(mk))
+		}
+	}
+	for _, n := range named {
+		if brand := compact(n[1]); brand != compact(n[0]) && len(makes[brand]) > 0 {
+			v.addKey(n[0]+n[1], makes[brand], n[0]+" "+n[1], false)
 		}
 	}
 	v.sorted = slices.Sorted(maps.Keys(v.keys))
@@ -380,20 +406,12 @@ func newFixTable() *fixTable {
 	return &fixTable{words: []string{""}, at: map[string]uint16{"": 0}}
 }
 
-// code is v's code, its fix in t; vinless marks a part with no VIN.
-func (t *fixTable) code(v contract.AcceptanceVerdict, vinless bool) uint16 {
+// code is v's code, its first fix (firstWords) in t.
+func (t *fixTable) code(v contract.AcceptanceVerdict) uint16 {
 	if v.Verdict == contract.VerdictAccepted {
 		return codeAccepted
 	}
-	fix := ""
-	if w := verdictWords(v); len(w) > 0 {
-		fix = w[0].Fix
-	}
-	// A part with no VIN that a partner can't tell apart by trim or
-	// engine needs its VIN added: there is none to correct.
-	if vinless && len(v.Reasons) == 0 && slices.ContainsFunc(v.Undecided, func(h contract.AcceptanceRuleHit) bool { return h.Why == contract.UndecidedNoDecode }) {
-		fix = "Add the vehicle’s VIN: " + whyText(contract.UndecidedNoDecode, "vehicle") + "."
-	}
+	fix := firstWords(v)
 	i, ok := t.at[fix]
 	if !ok && len(t.words) < 1<<14 {
 		i = uint16(len(t.words))
@@ -476,11 +494,15 @@ type searchIndex struct {
 	vocab    *searchVocab
 	names    map[string]bool
 	ids      func() []string
+	runs     func() map[string]bool
 	words    map[string]bool
 	table    *fieldTable
 	rows     [][]string
 	scan     int
 	byLen    func() map[int][]typoName
+	// unknown are the parts each partner can't tell yet, by the fix that
+	// would tell, as Fix first counts them.
+	unknown unknownTally
 }
 
 // codesOf are d's verdicts' codes, a partner each.
@@ -530,9 +552,10 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}}
+	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}, unknown: unknownTally{}}
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
+	ix.runs = sync.OnceValue(ix.numberRuns)
 	b := &indexer{h: h, ix: ix, codes: map[string][]string{}, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
 		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}
 	cat, err := h.catalog()
@@ -600,9 +623,10 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 	}
 	codes := make([]uint16, len(r.Verdicts))
 	for i, v := range r.Verdicts {
-		codes[i] = ix.fixes.code(v, f["vin"] == "")
+		codes[i] = ix.fixes.code(v)
 	}
 	ix.codes = append(ix.codes, codes...)
+	ix.unknown.add(r)
 	row := r.Row
 	if stock {
 		row = -1
@@ -807,10 +831,13 @@ func (w wordTerm) said(text string) string {
 	return strings.ToLower(text)
 }
 
-// idTerm is a number: whole, or inside a part's number or VIN.
+// idTerm is a number: whole, or inside a part's number or VIN (partial);
+// digits when one inside is all digits, which rank higher where they
+// are a number's own run of them (digitRun); run when it matches only
+// there (four digits).
 type idTerm struct {
-	text    string
-	partial bool
+	text                 string
+	partial, digits, run bool
 }
 
 // searchQuery is a query as the matcher reads it.
@@ -819,6 +846,7 @@ type searchQuery struct {
 	Read     []searchToken
 	NotRead  []string
 	FixFirst bool
+	API      bool
 	NotReady bool
 	partner  int
 	years    [][2]int
@@ -948,12 +976,21 @@ func (ix *searchIndex) read(query string) *searchQuery {
 			break
 		}
 	}
+	// Inside one: 5 characters or more with a digit; or four digits, no
+	// model year (a year is read above), that are a part's number's own
+	// run of digits, never only inside a VIN or a longer run: "1601" is
+	// DEMO-1601's, and "2500" beside "chevy" stays a word not read.
 	for i, t := range toks {
 		if used[i] || len(t) < 4 {
 			continue
 		}
-		if len(t) >= 5 && strings.ContainsFunc(t, unicode.IsDigit) && ix.anyIDContains(t) {
-			q.ids = append(q.ids, idTerm{text: t, partial: true})
+		digits := !strings.ContainsFunc(t, func(r rune) bool { return r < '0' || r > '9' })
+		switch {
+		case len(t) == 4 && digits && ix.runs()[t]:
+			q.ids = append(q.ids, idTerm{text: t, partial: true, digits: true, run: true})
+			read(i, "Number", "part of a number")
+		case len(t) >= 5 && strings.ContainsFunc(t, unicode.IsDigit) && ix.anyIDContains(t):
+			q.ids = append(q.ids, idTerm{text: t, partial: true, digits: digits})
 			read(i, "Number", "part of a VIN or a number")
 		}
 	}
@@ -966,6 +1003,9 @@ func (ix *searchIndex) read(query string) *searchQuery {
 		case slices.Contains(searchFixWords, t):
 			q.FixFirst = true
 			read(i, "Ask", "what to fix first")
+		case slices.Contains(searchAPIWords, t):
+			q.API = true
+			read(i, "Ask", "the API")
 		case slices.Contains(searchNotReadyWords, t):
 			q.NotReady = true
 			read(i, "Ask", "parts not ready")
@@ -1189,6 +1229,32 @@ func (ix *searchIndex) vehiclePrefix(t string) (vehicleTerm, string, bool) {
 	return term, display, true
 }
 
+// numberRuns are the runs of exactly four digits, with no digit beside
+// them, in the parts' numbers (never a VIN): what four digits alone are
+// read as.
+func (ix *searchIndex) numberRuns() map[string]bool {
+	out := map[string]bool{}
+	for i := range ix.docs {
+		for _, s := range ix.docs[i].ids {
+			for j := 0; j < len(s); {
+				if s[j] < '0' || s[j] > '9' {
+					j++
+					continue
+				}
+				k := j
+				for k < len(s) && s[k] >= '0' && s[k] <= '9' {
+					k++
+				}
+				if k-j == 4 {
+					out[s[j:k]] = true
+				}
+				j = k
+			}
+		}
+	}
+	return out
+}
+
 // anyIDContains reports whether a part's number or VIN holds t.
 func (ix *searchIndex) anyIDContains(t string) bool {
 	for _, c := range ix.ids() {
@@ -1242,7 +1308,9 @@ func (q *searchQuery) match(d *searchDoc, codes []uint16) int {
 			switch {
 			case whole:
 				best = max(best, 100)
-			case t.partial && (strings.Contains(d.vin, t.text) || slices.ContainsFunc(d.ids, func(s string) bool { return strings.Contains(s, t.text) })):
+			case t.digits && slices.ContainsFunc(d.ids, func(s string) bool { return digitRun(s, t.text) }):
+				best = max(best, 70)
+			case t.partial && !t.run && (strings.Contains(d.vin, t.text) || slices.ContainsFunc(d.ids, func(s string) bool { return strings.Contains(s, t.text) })):
 				best = max(best, 40)
 			}
 		}
@@ -1286,6 +1354,24 @@ func (q *searchQuery) match(d *searchDoc, codes []uint16) int {
 		}
 	}
 	return score
+}
+
+// digitRun reports whether t, digits, is a run of digits of s, a number
+// compact, with no digit beside it: "1601" is DEMO-1601's own, not one
+// inside DEMO-24216-01's.
+func digitRun(s, t string) bool {
+	digit := func(i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9' }
+	for from := 0; ; {
+		at := strings.Index(s[from:], t)
+		if at < 0 {
+			return false
+		}
+		at += from
+		if !digit(at-1) && !digit(at+len(t)) {
+			return true
+		}
+		from = at + 1
+	}
 }
 
 // find is the index's parts q matches, by relevance, then those ready
@@ -1448,6 +1534,10 @@ func (sc *searchScope) search(query string) *searchView {
 	if q.FixFirst {
 		v.Asks = append(v.Asks, ask)
 	}
+	// Developers is on the landing wherever a partner scores the parts.
+	if q.API && len(ix.partners) > 0 {
+		v.Asks = append(v.Asks, searchOption{Type: "Ask", Main: "How do I call the API?", Sub: "Developers: this page’s request on /v1 and MCP, as curl and jq", Href: sc.input.href(-1) + "#" + searchDevID})
+	}
 	if (q.FixFirst || len(q.fields) > 0) && sc.first != nil {
 		v.Fixes = sc.fixes(q)
 	}
@@ -1460,9 +1550,11 @@ func (sc *searchScope) search(query string) *searchView {
 	seen := map[string]int{}
 	var vehicles []*searchDoc
 	var found []int
+	var noVIN *searchDoc
 	for _, d := range docs {
 		if d.vin == "" {
 			v.NoVIN++
+			noVIN = d
 			continue
 		}
 		if at, ok := seen[d.VIN]; ok {
@@ -1481,8 +1573,13 @@ func (sc *searchScope) search(query string) *searchView {
 		v.Vehicles = append(v.Vehicles, searchOption{Type: "Vehicle", Main: cmp.Or(d.label, d.VIN), Sub: sub, Href: sc.vehicleHref(d.VIN, d)})
 	}
 	v.VehiclesFirst = len(q.words) == 0 && (len(q.vehicles) > 0 || slices.ContainsFunc(q.ids, func(t idTerm) bool { return len(t.text) == 17 }))
-	if v.NoVIN > 0 && sc.noVIN != "" {
-		v.NoVINOpt = &searchOption{Type: "Go to", Main: plural(v.NoVIN, "part", "parts") + " found with no VIN", Sub: "Every part with no VIN, partner by partner", Href: sc.noVIN}
+	// The parts found with no VIN open alone: the one in the lanes, more
+	// on the page of the parts with no VIN, narrowed to this search.
+	switch {
+	case v.NoVIN == 1 && sc.noVIN != "":
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: "1 part found with no VIN", Sub: noVIN.part + " · " + cmp.Or(noVIN.label, noVehicle) + ", read lane by lane", Href: sc.partHref(noVIN)}
+	case v.NoVIN > 1 && sc.noVIN != "":
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: plural(v.NoVIN, "part", "parts") + " found with no VIN", Sub: "These " + count(v.NoVIN) + ", partner by partner", Href: sc.noVIN + "&" + url.Values{searchParam: {q.Query}}.Encode()}
 	}
 	// Option ids, in the order the palette lists them.
 	n := 0
@@ -1622,7 +1719,8 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 				return nil, err
 			}
 			sc.skip = unreadPartners(allSpecs, st.profiles)
-			sc.first = newFixFirst(readProfiles(st.profiles, sc.skip, ids))
+			read, readIDs := readProfiles(st.profiles, sc.skip, ids)
+			sc.first = newFixFirst(read, readIDs, st.unknown)
 			sc.fixHref = land("fix-first")
 		} else {
 			if sc.ix, err = h.scanned(r, input); err != nil {
@@ -1652,7 +1750,8 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		}
 		sc.ix = ix
 		sc.skip = unreadPartners(allSpecs, profiles)
-		sc.first = newFixFirst(readProfiles(profiles, sc.skip, cardIDs(profiles)))
+		read, ids := readProfiles(profiles, sc.skip, cardIDs(profiles))
+		sc.first = newFixFirst(read, ids, ix.unknown)
 		sc.fixHref = land("fix-first")
 		sc.partHref = func(d *searchDoc) string { return input.href(int(d.row)) + "#part" }
 		sc.vehicleHref = func(_ string, d *searchDoc) string { return sc.partHref(d) }
@@ -1739,7 +1838,8 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 		return nil, err
 	}
 	skip := unreadPartners(specs, ys.answer.Profiles)
-	return &demoSearch{ix: b.ix, first: newFixFirst(readProfiles(ys.answer.Profiles, skip, cardIDs(ys.answer.Profiles))), skip: skip}, nil
+	read, ids := readProfiles(ys.answer.Profiles, skip, cardIDs(ys.answer.Profiles))
+	return &demoSearch{ix: b.ix, first: newFixFirst(read, ids, ys.unknown), skip: skip}, nil
 }
 
 // indexCache holds built search indexes by key: at most max, the least
@@ -1935,7 +2035,7 @@ func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies m
 			return nil, err
 		}
 		ix := b.ix
-		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners = st.fields, st.all, st.codes, st.fixes, st.partners
+		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners, ix.unknown = st.fields, st.all, st.codes, st.fixes, st.partners, st.unknown
 		for i, row := range st.all {
 			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
 		}

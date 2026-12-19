@@ -132,8 +132,9 @@ func (h *Handler) readYard() (*yardData, error) {
 // the build's, and the profiles and vocabularies are loaded once (ADR
 // 0011).
 type yardScored struct {
-	answer contract.Acceptance
-	groups map[string]contract.Acceptance
+	answer  contract.Acceptance
+	groups  map[string]contract.Acceptance
+	unknown unknownTally
 }
 
 // theYardScore is the Demo Yard scored, on first need.
@@ -166,7 +167,10 @@ func (h *Handler) scoreYard() (*yardScored, error) {
 		a.Rows, next = append(a.Rows, b.Rows...), b.Next
 	}
 	a.Next = ""
-	s := &yardScored{answer: a, groups: make(map[string]contract.Acceptance, len(y.groups))}
+	s := &yardScored{answer: a, groups: make(map[string]contract.Acceptance, len(y.groups)), unknown: unknownTally{}}
+	for _, r := range a.Rows {
+		s.unknown.add(r)
+	}
 	for i := range y.groups {
 		g := &y.groups[i]
 		if s.groups[g.Key], err = h.p.Acceptance(ctx, y.request(g)); err != nil {
@@ -184,6 +188,32 @@ func (y *yardData) group(key string) *yardGroup {
 		}
 	}
 	return nil
+}
+
+// foundGroup is g narrowed to the parts a search of find finds, when g
+// is the parts with no VIN and find is not blank: what a search's "N
+// parts found with no VIN" opens. g itself otherwise.
+func (h *Handler) foundGroup(g *yardGroup, find string) (*yardGroup, error) {
+	if g.VIN != "" || strings.TrimSpace(find) == "" {
+		return g, nil
+	}
+	ds, err := h.theDemoSearch()
+	if err != nil {
+		return nil, err
+	}
+	found := map[int]bool{}
+	for _, d := range ds.ix.find(ds.ix.read(find)) {
+		if d.vin == "" {
+			found[int(d.row)] = true
+		}
+	}
+	out := &yardGroup{Key: g.Key}
+	for _, r := range g.Rows {
+		if found[r] {
+			out.Rows = append(out.Rows, r)
+		}
+	}
+	return out, nil
 }
 
 // request is the acceptance request of g's rows, every row answered.
@@ -212,15 +242,27 @@ type yardFig struct {
 }
 
 // yardFigs numbers a page's figures. here marks a vehicle's own page,
-// whose request's commands are its #dev section.
+// whose request's commands are its #dev section; find is the search
+// its parts are narrowed to (foundGroup), "" for none.
 type yardFigs struct {
 	origin string
 	n      int
 	here   bool
+	find   string
+}
+
+// yardRequestHref is the URL of the request body of vehicle key's
+// parts, those a search of find finds when it is not "".
+func yardRequestHref(key, find string) string {
+	q := url.Values{vehicleParam: {key}}
+	if find != "" {
+		q.Set(searchParam, find)
+	}
+	return yardRequestPath + "?" + q.Encode()
 }
 
 func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
-	fig := f.addAt(yardRequestPath+"?"+url.Values{vehicleParam: {key}}.Encode(), what, jq, value)
+	fig := f.addAt(yardRequestHref(key, f.find), what, jq, value)
 	fig.Run = vehicleHref(key) + "#dev"
 	if f.here {
 		fig.Run = "#dev"
@@ -583,7 +625,8 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	vv.Matched = len(matched)
 	at := 0
 	if p, err := strconv.Atoi(q.Get(vehiclePageParam)); err == nil && p > 1 {
-		at = (p - 1) * cardsPage
+		// Clamped before it is multiplied: no page overflows.
+		at = (min(p, len(matched)/cardsPage+2) - 1) * cardsPage
 	}
 	at = min(at, max(0, (len(matched)-1)/cardsPage*cardsPage))
 	shown := matched[at:min(at+cardsPage, len(matched))]
@@ -629,8 +672,13 @@ func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedNam
 	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(g.Key), Parts: len(g.Rows)}
 	for i, p := range a.Profiles {
 		cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
-		cp.Dots = newDots(a.Rows, i, func(ri int, _ contract.AcceptanceRowResult) string {
-			return cmp.Or(y.parts[g.Rows[ri]], "A part with no name")
+		cp.Dots = newDots(a.Rows, i, func(ri int, r contract.AcceptanceRowResult) string {
+			word := cmp.Or(y.parts[g.Rows[ri]], "A part with no name")
+			if g.VIN == "" {
+				// Parts with no VIN are each on a vehicle of their own.
+				return word + " · " + cmp.Or(rowVehicle(r.Fields), noVehicle)
+			}
+			return word
 		})
 		what := "Parts of this " + n.Label + " ready for " + p.Name
 		if g.VIN == "" {
@@ -661,6 +709,10 @@ type vehicleView struct {
 	ReadyAll      int
 	ReadyAllFig   *yardFig
 	Request       vehicleRequest
+	// Found is the search the parts with no VIN are narrowed to, "" for
+	// none; then All is the page of them all, and Of how many they are.
+	Found, All string
+	Of         int
 	footView
 }
 
@@ -696,10 +748,12 @@ type nameKV struct{ Key, Value string }
 // Partners.
 type partRow struct {
 	Word, Stock, Code, Interchange, Grade, Price, Side string
-	Href                                               string
-	Cells                                              []partCell
-	AllReady                                           bool
-	Partners                                           string
+	// Vehicle is a part with no VIN's own vehicle, in words.
+	Vehicle  string
+	Href     string
+	Cells    []partCell
+	AllReady bool
+	Partners string
 }
 
 // partCell is one part for one partner: ready with its name there, not
@@ -768,15 +822,31 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		return view{}, err
 	}
 	names := y.names
-	g := y.group(key)
-	if g == nil {
+	all := y.group(key)
+	if all == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "The Demo Yard holds no vehicle " + strconv.Quote(key) + "."}
 	}
-	figs := &yardFigs{origin: requestOrigin(r), here: true}
+	// The parts with no VIN a search found are those alone, scored as
+	// their own request.
+	find := strings.TrimSpace(r.URL.Query().Get(searchParam))
+	g, err := h.foundGroup(all, find)
+	if err != nil {
+		return view{}, err
+	}
+	if g == all {
+		find = ""
+	}
+	figs := &yardFigs{origin: requestOrigin(r), here: true, find: find}
 	req := y.request(g)
 	ys, err := h.theYardScore()
 	if err != nil {
 		return view{}, err
+	}
+	answer := ys.groups[key]
+	if find != "" {
+		if answer, err = h.p.Acceptance(r.Context(), req); err != nil {
+			return view{}, err
+		}
 	}
 	// A partner that cannot read the yard is in no count of its own.
 	demo, err := h.landingDemo(demoYard)
@@ -788,14 +858,18 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		return view{}, err
 	}
 	skip := unreadPartners(specs, ys.answer.Profiles)
-	a := withoutPartners(ys.groups[key], skip)
+	a := withoutPartners(answer, skip)
 	info := h.info()
-	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, g, skip)
+	card, err := h.card(r, y, names, &yardFigs{origin: figs.origin}, all, skip)
 	if err != nil {
 		return view{}, err
 	}
+	card.Parts = len(g.Rows)
 	n := names[key]
 	p := &vehicleView{Nav: h.navOf(&info, demo), Back: homePath + "#vehicles", Card: card, Decoded: n, footView: footOf(&info)}
+	if find != "" {
+		p.Found, p.All, p.Of = find, vehicleHref(key), len(all.Rows)
+	}
 	if g.VIN != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(g.VIN)
 	}
@@ -822,8 +896,11 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			profileJQ(pr.Name)+" | {parts: .parts.accepted, of: .parts.total, dollars: .dollars.accepted}",
 			map[string]any{"parts": pr.Parts.Accepted, "of": pr.Parts.Total, "dollars": dollars})
 		// The vehicle in the partner's language: the first row that
-		// reaches it.
+		// reaches it. Parts with no VIN are on many: each says its own.
 		for _, row := range a.Rows {
+			if g.VIN == "" {
+				break
+			}
 			if kv := entriesKV(row.Verdicts[i].Vehicle); len(kv) > 0 {
 				col.Vehicle = kv
 				break
@@ -838,10 +915,15 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	type fixKey struct{ fix, partner string }
 	fixes := map[fixKey]*fixPartner{}
 	undecided := map[fixKey]*fixPartner{}
+	// undPicks are, by undecided fix, the jq that picks its rules.
+	undPicks := map[fixKey][]string{}
 	var fixOrder, undOrder []fixKey
 	for ri, row := range a.Rows {
 		i := g.Rows[ri]
 		pr := partRow{Word: cmp.Or(y.parts[i], "A part with no name"), Stock: row.Fields["stock_number"], Code: row.Fields["part_code"], Interchange: row.Fields["interchange"], Grade: row.Fields["grade"], Side: row.Fields["side"], Href: yardInput.href(i) + "#part"}
+		if g.VIN == "" {
+			pr.Vehicle = cmp.Or(rowVehicle(row.Fields), noVehicle)
+		}
 		if v, ok := row.Fields["price"]; ok {
 			if d, err := contract.AcceptancePrice(v); err == nil {
 				pr.Price = money(d)
@@ -857,6 +939,10 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			switch v.Verdict {
 			case contract.VerdictAccepted:
 				cell.Names = entriesKV(v.Part)
+				if g.VIN == "" {
+					// Its own vehicle, in the partner's words.
+					cell.Names = append(entriesKV(v.Vehicle), cell.Names...)
+				}
 			case contract.VerdictDropped:
 				ready = false
 				cell.Fix, cell.More = v.Reasons[0].Fix, len(v.Reasons)-1
@@ -884,13 +970,19 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 				first := v.Undecided[0]
 				w := undecidedWords(first.Reason, first.Fix, first.Why, first.Field)
 				cell.Fix, cell.Why = w.Fix, w.Why
-				for _, hit := range v.Undecided {
-					k := fixKey{hit.Fix, v.Profile}
+				for _, hit := range undecidedShown(v) {
+					// A fix in the page's words, which the answer's
+					// rules say by reason and why.
+					k := fixKey{undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field).Fix, v.Profile}
 					fp := undecided[k]
 					if fp == nil {
 						fp = &fixPartner{Name: v.Profile}
 						undecided[k] = fp
 						undOrder = append(undOrder, k)
+					}
+					pick := "(.reason == " + strconv.Quote(hit.Reason) + " and (.why // \"\") == " + strconv.Quote(hit.Why) + ")"
+					if !slices.Contains(undPicks[k], pick) {
+						undPicks[k] = append(undPicks[k], pick)
 					}
 					fp.Ready++
 					fp.Parts = append(fp.Parts, pr.Word)
@@ -933,7 +1025,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			switch {
 			case und:
 				fp.Fig = figs.add("Parts of "+label+" "+k.partner+" cannot decide until this is done", key,
-					`[.rows[].verdicts[] | select(.profile == `+partner+` and .verdict == "unknown" and any(.undecided[]; .fix == `+fix+`))] | length`, fp.Ready)
+					`[.rows[].verdicts[] | select(.profile == `+partner+` and .verdict == "unknown" and any(.undecided[]; `+strings.Join(undPicks[k], " or ")+`))] | length`, fp.Ready)
 			default:
 				if fp.Ready > 0 {
 					fp.Fig = figs.add("Parts of "+label+" this fix alone would make ready for "+k.partner, key,
@@ -999,7 +1091,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	if p.Request.JSON, err = indentText(body); err != nil {
 		return view{}, err
 	}
-	p.Request.Body = yardRequestPath + "?" + url.Values{vehicleParam: {key}}.Encode()
+	p.Request.Body = yardRequestHref(key, find)
 	p.Request.Curl, p.Request.MCP = figs.commands(p.Request.Body, ".")
 	title := n.Label
 	if g.VIN == "" {
@@ -1057,6 +1149,9 @@ func (h *Handler) yardRequest(r *http.Request) (view, error) {
 	g := y.group(key)
 	if g == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("The Demo Yard holds no vehicle %q.", key)}
+	}
+	if g, err = h.foundGroup(g, r.URL.Query().Get(searchParam)); err != nil {
+		return view{}, err
 	}
 	body, err := acceptanceJSON(y.request(g))
 	if err != nil {

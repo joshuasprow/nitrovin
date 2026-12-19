@@ -146,7 +146,8 @@ func TestLanding(t *testing.T) {
 		}
 	}
 
-	// The inventory's request, the body to POST, answers the same.
+	// The inventory's request, the body to POST, answers the same, and
+	// the rows it counts, a page of them (#499).
 	status, hdr, rq := response(t, h, "GET", landingRequestPath+"?demo=demo-yard", nil)
 	if status != http.StatusOK || hdr.Get("Content-Type") != "application/json" {
 		t.Fatalf("GET %s: %d %s", landingRequestPath, status, hdr.Get("Content-Type"))
@@ -159,8 +160,8 @@ func TestLanding(t *testing.T) {
 	if err := json.Unmarshal([]byte(rq), &sent); err != nil {
 		t.Fatal(err)
 	}
-	if len(sent.Rows) != want.Total || sent.Limit == nil || *sent.Limit != 0 || sent.Vocabularies["vehicle"] != "demo-yard-vehicles" {
-		t.Errorf("the request: %d rows, limit %v, vocabularies %v; want the Demo Yard's %d, limit 0", len(sent.Rows), sent.Limit, sent.Vocabularies, want.Total)
+	if page := min(want.Total, contract.MaxAcceptanceLimit); len(sent.Rows) != want.Total || sent.Limit == nil || int(*sent.Limit) != page || sent.Vocabularies["vehicle"] != "demo-yard-vehicles" {
+		t.Errorf("the request: %d rows, limit %v, vocabularies %v; want the Demo Yard's %d, limit %d", len(sent.Rows), sent.Limit, sent.Vocabularies, want.Total, page)
 	}
 
 	// The worker sends the landing to the server.
