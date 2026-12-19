@@ -58,7 +58,7 @@
 const config = self.nitrovinConfig;
 const CACHE = 'nitrovin ' + config.release;
 // The assets a page or the module needs, kept per release.
-const ASSETS = ['landing.css', 'landing.js', 'files.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
+const ASSETS = ['landing.css', 'landing.js', 'files.js', 'search.js', 'disk.js', 'worker.js', 'compile.js', 'wasm_exec.js', 'sw.wasm', 'spine.json']
   .map((name) => config.assets + '/' + name);
 // The header the server names its release in (pkg/ui's ReleaseHeader).
 const RELEASE = 'Nitrovin-Release';
@@ -276,11 +276,13 @@ const KEPT = ['/ui/landing/files/remove', '/ui/landing/inventory/map', '/ui/land
 // links move to the landing on the same inventory.
 const OLD_INVENTORY = '/ui/inventory';
 // LANDING_KEYS and LANDING_PREFIXES are the query keys of the landing,
-// LANDING_PATHS its request's body, its lanes section and a vehicle's
-// request body (landing.go, lanes.go, vehicles.go).
-const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'pickup', 'link', 'linked', 'drop', 'dropped', 'add', 'added', 'vehicle', 'make', 'q', 'page', 'score'];
+// LANDING_PATHS its request's body, its lanes section, its search's
+// results and a vehicle's request body (landing.go, lanes.go, search.go,
+// vehicles.go). A search of a visitor's file names it, so it is the
+// module's: no request carries the query or a row.
+const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'pickup', 'link', 'linked', 'drop', 'dropped', 'add', 'added', 'vehicle', 'make', 'q', 'find', 'page', 'score'];
 const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
-const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/yard/request'];
+const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/landing/search', '/ui/yard/request'];
 const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));
 
 // heldInventories is how many inventory files this browser holds, and

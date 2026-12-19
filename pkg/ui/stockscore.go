@@ -51,6 +51,9 @@ type stockScore struct {
 	fields   *fieldTable
 	vehicles []stockVehicle
 	byVIN    map[string]int
+	// search is every row as the search reads it (search.go), its fields
+	// in fields; empty for a source that failed part way.
+	search *searchIndex
 }
 
 // stockVehicle is one VIN of a scored stock source: its rows' fields, as
@@ -135,17 +138,23 @@ func (k *keptScores) put(key string, s *stockScore) {
 // back each row's verdicts as it is scored (contract.AcceptanceRequest's
 // Each), and keeps the score: the first page of rows, which the fixes'
 // examples and the other parts come from, and each VIN's rows' fields,
-// which its card's request sends; never the whole answer. A source that
-// failed part way keeps no rows.
+// which its card's request sends, and every row as the search reads it;
+// never the whole answer. A source that failed part way keeps no rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
 	s := &stockScore{fields: newFieldTable(), byVIN: map[string]int{}}
+	b, err := h.newIndexer(input.req.Vocabularies)
+	if err != nil {
+		return nil, err
+	}
+	b.ix.table = s.fields
 	req := input.req
 	req.Limit = contract.Value(int32(0))
 	req.Each = func(row contract.AcceptanceRowResult) error {
 		if len(s.rows) < int(landingPage) {
 			s.rows = append(s.rows, row)
 		}
+		b.add(row, "", nil, s.fields.row(openFields(row)))
 		if vin := row.Fields["vin"]; vin != "" {
 			i, ok := s.byVIN[vin]
 			if !ok {
@@ -161,8 +170,10 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 	if err != nil {
 		return nil, err
 	}
+	s.search = b.ix
 	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
 		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
+		s.search.docs = nil
 	}
 	s.profiles, s.total, s.at, s.took = a.Profiles, a.Total, h.now(), h.now().Sub(start)
 	for _, src := range a.Sources {

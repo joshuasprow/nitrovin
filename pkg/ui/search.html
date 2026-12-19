@@ -1,0 +1,135 @@
+{{/* The search palette (search.go, search.js; #493): the header's Search,
+a link to the results page the server draws (GET /?find=), which
+search.js turns into a button that opens the palette, a dialog with one
+combobox and its listbox of typed results, fetched from
+/ui/landing/search. No inline script or style. */}}
+
+{{/* search-btn is the header's Search: a link to the results page;
+search.js makes it the palette's button, shows its shortcut and names
+it in aria-keyshortcuts. */}}
+{{define "search-btn" -}}
+<a class="search-btn" href="{{.Search}}" aria-describedby="search-of"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Search<kbd hidden>Ctrl K</kbd></a><span class="vh" id="search-of">{{.SearchOf}}</span>
+{{- end}}
+
+{{/* palette is the dialog search.js opens: one combobox, its results
+below it, a live region that says their count once. Its form is the
+results page's, for Enter with nothing highlighted. */}}
+{{define "palette" -}}
+<dialog class="palette" id="palette" aria-labelledby="palette-h" data-frag="{{.SearchFrag}}">
+<form class="palette-form" method="get" action="/" role="search" aria-labelledby="palette-h">
+{{range .SearchHidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<h2 class="palette-h" id="palette-h">Search {{.SearchOf}}</h2>
+<div class="palette-row">
+<svg class="palette-icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+<input id="palette-q" name="find" type="text" role="combobox" aria-labelledby="palette-h" aria-describedby="palette-help" aria-expanded="false" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="VIN, vehicle, part or number">
+<button type="button" class="palette-close">Close</button>
+</div>
+<p class="palette-help" id="palette-help">A VIN or part of one, a year, make and model in any order, a part, a stock or interchange number, or &#8220;what should I fix first&#8221;.</p>
+</form>
+<p class="vh" role="status" id="palette-status"></p>
+<div class="palette-results" id="palette-results"></div>
+<p class="palette-keys" aria-hidden="true"><kbd>&#8593;</kbd><kbd>&#8595;</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p>
+</dialog>
+{{- end}}
+
+{{/* search-read is what a query was read as, a chip a token, and the
+words not read. */}}
+{{define "search-read" -}}
+<span class="read">{{range .Read}}<span class="tok"><span class="k">{{.Kind}}</span> {{.As}}</span> {{end}}{{if .NotRead}}<span class="tok nr"><span class="k">Not read</span> {{range $i, $w := .NotRead}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}</span>
+{{- end}}
+
+{{/* po is one result of the palette: its type, what it is, and a line
+under it. */}}
+{{define "po" -}}
+<a role="option" id="{{.ID}}" class="po" href="{{.Href}}" tabindex="-1" aria-selected="false"{{with .Fill}} data-fill="{{.}}"{{end}}><span class="type">{{.Type}}</span><span class="main">{{.Main}}</span>{{with .Sub}}<span class="osub">{{.}}</span>{{end}}</a>
+{{- end}}
+
+{{/* po-part is a part found: its name and vehicle, its numbers, and each
+partner's state, with its fix where it is not ready. */}}
+{{define "po-part" -}}
+<a role="option" id="{{.ID}}" class="po po-part" href="{{.Href}}" tabindex="-1" aria-selected="false"><span class="type">Part</span><span class="main">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</span><span class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</span><span class="verdicts">{{range .Verdicts}}<span class="v"><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}}<span class="ofix"><span class="vh">: </span>{{.}}</span>{{end}}{{end}}<span class="vh">.</span></span>{{end}}</span></a>
+{{- end}}
+
+{{define "po-parts" -}}
+{{with .Parts}}<div role="group" class="pg" aria-labelledby="pg-parts"><div class="grp" id="pg-parts" role="presentation">Parts · {{$.PartsN}}{{if gt $.PartsN (len .)}}, the first {{len .}}{{end}}</div>
+{{range .}}{{template "po-part" .}}
+{{end}}</div>
+{{end}}
+{{- end}}
+
+{{define "po-vehicles" -}}
+{{with .Vehicles}}<div role="group" class="pg" aria-labelledby="pg-veh"><div class="grp" id="pg-veh" role="presentation">Vehicles · {{$.VehiclesN}}</div>
+{{range .}}{{template "po" .}}
+{{end}}</div>
+{{end}}
+{{- end}}
+
+{{/* palette-results is a query's results in the palette: what it was
+read as, then a listbox of typed results, grouped; its data-says is the
+count search.js announces once. */}}
+{{define "palette-results" -}}
+<div class="pr" data-says="{{.Says}}" data-options="{{.Options}}">
+{{if or .Read .NotRead}}<p class="pr-read">Read as {{template "search-read" .}}</p>
+{{end}}{{with .Note}}<p class="pr-note">{{.}}</p>
+{{end}}{{if .Options}}<div id="palette-list" role="listbox" aria-label="Results">
+{{with .Asks}}<div role="group" class="pg" aria-labelledby="pg-ask"><div class="grp" id="pg-ask" role="presentation">Ask</div>
+{{range .}}{{template "po" .}}
+{{end}}</div>
+{{end}}{{with .Fixes}}<div role="group" class="pg" aria-labelledby="pg-fix"><div class="grp" id="pg-fix" role="presentation">Fixes, biggest first</div>
+{{range .}}{{template "po" .}}
+{{end}}</div>
+{{end}}{{if .VehiclesFirst}}{{template "po-vehicles" .}}{{template "po-parts" .}}{{else}}{{template "po-parts" .}}{{template "po-vehicles" .}}{{end}}{{with .NoVINOpt}}<div role="group" class="pg" aria-labelledby="pg-nv"><div class="grp" id="pg-nv" role="presentation">No VIN</div>
+{{template "po" .}}
+</div>
+{{end}}{{with .Try}}<div role="group" class="pg" aria-labelledby="pg-try"><div class="grp" id="pg-try" role="presentation">Try</div>
+{{range .}}{{template "po" .}}
+{{end}}</div>
+{{end}}</div>
+{{end}}{{if and .Asked (not .PartsN)}}<p class="pr-empty">No part matches.</p>
+{{else if and .Query (not .Options)}}<p class="pr-empty">Nothing to find in that. Try a VIN, a year and model, a part, or a stock number.</p>
+{{end}}</div>
+{{- end}}
+
+{{/* search-page is the results page, GET /?find=…: the palette's
+results drawn by the server, each kind a section under its heading, for
+a page without a script. */}}
+{{define "search-page" -}}
+{{template "lp-top" .Nav}}
+<main id="main" class="spage">
+<p class="back"><a href="{{.Home}}">Back to {{.Label}}</a></p>
+<h1>Search {{.Label}}</h1>
+<form class="sform" method="get" action="/" role="search" aria-label="Search {{.Label}}">
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{end}}<label for="s-q">A part, a vehicle or a fix</label>
+<div class="srow"><input id="s-q" type="search" name="find" value="{{.Query}}" aria-describedby="s-help" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="VIN, vehicle, part or number">
+<button type="submit">Search</button></div>
+<p class="palette-help" id="s-help">A VIN or part of one, a year, make and model in any order, a part, a stock or interchange number, or &#8220;what should I fix first&#8221;.</p>
+</form>
+{{if or .Read .NotRead}}<p class="pr-read">Read as {{template "search-read" .}}</p>
+{{end}}{{with .Note}}<p class="pr-note">{{.}}</p>
+{{end}}{{with .Asks}}<section class="sres" aria-labelledby="sr-ask"><h2 id="sr-ask">Ask</h2>
+<ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a>{{with .Sub}} <span class="osub">{{.}}</span>{{end}}</li>
+{{end}}</ul></section>
+{{end}}{{with .Fixes}}<section class="sres" aria-labelledby="sr-fix"><h2 id="sr-fix">Fixes, biggest first</h2>
+<ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a> <span class="osub">{{.Sub}}</span></li>
+{{end}}</ul></section>
+{{end}}{{if .Asked}}<section class="sres" aria-labelledby="sr-parts"><h2 id="sr-parts">Parts <span class="count">{{.PartsN}}</span></h2>
+{{with .Parts}}<ol class="sr-list sr-parts">{{range .}}<li><a href="{{.Href}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}<span class="vh">: read it lane by lane</span></a>
+<p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</p>
+<ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}} <span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul></li>
+{{end}}</ol>{{if gt $.PartsN (len $.Parts)}}<p class="more">The first {{len $.Parts}} of {{$.PartsN}}, the best matches first, then those ready for the fewest partners; add a word to narrow.</p>{{end}}
+{{else}}<p class="pr-empty">No part matches.</p>
+{{end}}</section>
+{{end}}{{with .Vehicles}}<section class="sres" aria-labelledby="sr-veh"><h2 id="sr-veh">Vehicles <span class="count">{{$.VehiclesN}}</span></h2>
+<ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a> <span class="osub">{{.Sub}}</span></li>
+{{end}}</ul></section>
+{{end}}{{with .NoVINOpt}}<p class="sr-novin"><a href="{{.Href}}">{{.Main}}</a>: {{.Sub}}.</p>
+{{end}}{{with .Try}}<section class="sres" aria-labelledby="sr-try"><h2 id="sr-try">Try</h2>
+<ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a></li>
+{{end}}</ul></section>
+{{end}}{{if and .Query (not .Asked) (not .Asks) (not .Fixes)}}<p class="pr-empty">Nothing to find in that. Try a VIN, a year and model, a part, or a stock number.</p>
+{{end}}</main>
+<footer class="foot">
+{{template "version" .}}
+</footer>
+{{- end}}

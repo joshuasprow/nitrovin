@@ -36,7 +36,12 @@
 # commands run with curl and jq (TestCardCommands), a partner that reads
 # the inventory never set apart (TestUnreadPartnerAccepting), a stock
 # part opened with what it was judged by (TestStockPartOpens), and focus
-# moved to what a press opens (TestLandingFocus); and the
+# moved to what a press opens (TestLandingFocus); the search palette's
+# matcher (TestEditDistance, TestSearchMatcher), its results page without
+# a script (TestSearchPage), a stock source searched bounded in rows read
+# (TestSearchStockBounded), a visitor's file searched with no request
+# carrying the query (TestSearchOwnFile, TestSearchOwnFileInBrowser), and
+# the palette by key and button in Chrome (TestSearchPalette); and the
 # packages it runs built for js/wasm. The same decodes on the engine's
 # output, and the CLI's decodes of the answer key, need an artifact:
 # import.yml's artifact job runs them.
@@ -105,6 +110,7 @@ jobs:
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines} "cmd/nitrovin "{TestLanding,TestLandingLanesShown}
             "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
+            "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

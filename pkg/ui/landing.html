@@ -20,6 +20,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <link rel="stylesheet" href="{{.Assets}}/landing.css">
 <script src="{{.Assets}}/landing.js" defer></script>
 <script src="{{.Assets}}/files.js" defer></script>
+<script src="{{.Assets}}/search.js" defer></script>
 {{- end}}
 </head>
 <body class="lp">
@@ -34,13 +35,15 @@ it makes (#429). docs/design/page.md describes it. */}}
 <a class="brand" href="/">nitrovin</a>
 <nav aria-label="Tools">
 <ul>
-{{if .Files}}<li><a href="/#files">Your own files</a></li>
+{{with .Search}}<li class="search-li">{{template "search-btn" $}}</li>
+{{end}}{{if .Files}}<li><a href="/#files">Your own files</a></li>
 {{end}}<li><a href="{{.APIDocs}}">API</a></li>
 {{if .Files}}<li class="update"><button type="button" id="update-now">Update now</button></li>
 {{end}}
 </ul>
 </nav>
 </header>
+{{with .SearchFrag}}{{template "palette" $}}{{end}}
 {{- end}}
 
 {{define "landing" -}}
@@ -386,7 +389,7 @@ yard's own fixes, then those only a partner makes, grouped by partner;
 each fix counted once, naming the partners it unlocks parts for, each
 a link to that card's own list. */}}
 {{define "fix-first" -}}
-<div class="first" id="fix-first">
+<div class="first" id="fix-first" tabindex="-1">
 <h3>Fix first, across every partner</h3>
 {{with .Yard}}<p class="first-l">In your own records, biggest first:</p>
 <ol class="fixes first-yard">
@@ -403,7 +406,7 @@ a link to that card's own list. */}}
 {{/* first-fix is one fix of the fix-first list: the most parts it
 unlocks for any one partner, its fix, and each partner's own count. */}}
 {{define "first-fix" -}}
-<li class="fix">
+<li class="fix" id="{{.ID}}" tabindex="-1">
 <p class="vh">{{.Parts}} parts{{with .Dollars}}, {{.}}{{end}}: {{.Fix}}{{if gt (len .Partners) 1}} For {{len .Partners}} partners:{{end}}</p>
 <p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> parts{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do" aria-hidden="true">{{.Fix}}</p>
@@ -511,15 +514,13 @@ state and why: what its score and dots open. */}}
 <h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
 <p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
 </div>
-<form class="find" method="get" action="/#vehicles" role="search">
+<form class="find" method="get" action="/#vehicles" aria-label="Vehicles by make">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="field"><label for="find-make">Make</label>
 <select id="find-make" name="make"><option value=""{{if not .Make}} selected{{end}}>All makes ({{.Vehicles}})</option>
 {{range .Makes}}<option value="{{.Name}}"{{if .Current}} selected{{end}}>{{.Name}} ({{.Count}})</option>
 {{end}}</select></div>
-<div class="field find-q"><label for="find-q">Find a vehicle</label>
-<input type="search" id="find-q" name="q" value="{{.Find}}" placeholder="VIN, year, make or model" autocomplete="off" spellcheck="false"></div>
-<button type="submit">Find</button>
+<button type="submit">Show</button>
 </form>
 <p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span>{{range .Lanes}}<span class="key" data-partner="{{.Name}}"><span class="pos" aria-hidden="true">{{.Pos}}</span><span class="pname">{{.Name}}</span></span>{{end}}</p>
 {{if .Cards}}<ol class="vcards">
@@ -544,7 +545,7 @@ state and why: what its score and dots open. */}}
 {{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
 {{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}
 </nav>
-{{end}}{{if and .NoVINs (not .Make) (not .Find)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} parts carry no VIN</a>: see which partners can still take them.</p>
+{{end}}{{if and .NoVINs (not .Make)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} parts carry no VIN</a>: see which partners can still take them.</p>
 {{end}}</section>
 {{- end}}
 
