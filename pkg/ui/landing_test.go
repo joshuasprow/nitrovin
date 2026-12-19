@@ -97,6 +97,13 @@ func TestLanding(t *testing.T) {
 		`<li><a href="/#files">Your own files</a></li>`,
 		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
+		// What happens after Ready, and who the invented partners stand
+		// in for, by the lists their profiles speak (#500).
+		"it sends nothing. What is ready goes out through your own feed, or the partner&#8217;s API.",
+		`<h3 id="p0-h" class="code">demo-aces-shaped</h3>` + "\n" + `<p class="kind">Stands in for an ACES-style catalog</p>`,
+		`<h3 id="p1-h" class="code">demo-interchange</h3>` + "\n" + `<p class="kind">Stands in for an interchange-numbered network</p>`,
+		`<h3 id="p2-h" class="code">demo-ymm-marketplace</h3>` + "\n" + `<p class="kind">Stands in for a year/make/model marketplace</p>`,
+		"Every partner here is invented: each stands in for a kind of partner a yard sends parts to",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the landing lacks %s", want)
@@ -124,6 +131,9 @@ func TestLanding(t *testing.T) {
 			`<summary>What holds the rest back</summary>`,
 			`<p class="money">` + wholeMoney(p.Dollars.Accepted) + ` ready</p>`,
 			`<span class="list-price">` + wholeMoney(p.Dollars.Total) + `</span> at list price`,
+			`<p class="rev"><a href="#partners-about">` + count(p.Reviewed.Parts) + ` ready on reviewed mappings, ` + wholeMoney(*p.Reviewed.Dollars) + `</a></p>`,
+			// Its profile's note, the invented, not licensed data said on the page (#500).
+			`<li><span class="code">` + p.Name + `</span>: ` + html.EscapeString(noteWords(p.Note)) + `</li>`,
 		} {
 			if !strings.Contains(body, s) {
 				t.Errorf("%s's card lacks %s", p.Name, s)
@@ -1248,7 +1258,7 @@ func TestLandingConnection(t *testing.T) {
 		"In demo-aces-parts | Base vehicle id | Took its VIN from Your yard | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
 		"Written as | DEMO-BV-1049 | In demo-aces-vehicles",
 		"Where they meet | Checked against demo-aces-shaped’s rules | Ready | Sent without: Grade | Staff review | ",
-		"Not reviewed: 2 of 3 mappings were set by a person",
+		"Partly reviewed: 2 of 3 mappings were set by a person",
 		"Part code DEMO-TRN | maps to | Transmission | Set by a person",
 		"Transmission | maps to | DEMO-PT-0128 | Set by a person",
 		"Chevrolet Tahoe | maps to | DEMO-BV-1049 | Automatic: not reviewed",
@@ -1301,8 +1311,8 @@ func TestConnectionReview(t *testing.T) {
 		{"none", nil, false, "Nothing to review: no mapping made this connection"},
 		{"one by a person", [][]cxMapping{{person}}, true, "Reviewed: its one mapping was set by a person"},
 		{"one crossed twice", [][]cxMapping{{person}, {person}}, true, "Reviewed: its one mapping was set by a person"},
-		{"by a person and a rule", [][]cxMapping{{person}, {rule}}, false, "Not reviewed: 1 of 2 mappings were set by a person"},
-		{"by a rule", [][]cxMapping{{rule}}, false, "Not reviewed: no mapping here says a person set it"},
+		{"by a person and a rule", [][]cxMapping{{person}, {rule}}, false, "Partly reviewed: 1 of 2 mappings were set by a person"},
+		{"by a rule", [][]cxMapping{{rule}}, false, "Not reviewed: no mapping here was set by a person"},
 	} {
 		v := &laneView{DOMID: "lane1", Name: "p", State: "ok", StateText: "Ready"}
 		for _, m := range c.mapped {

@@ -281,6 +281,8 @@ type landingView struct {
 	// inventory, kept out of every count.
 	First  *fixFirstView
 	Unread []unreadCard
+	// About is what the page says of the partners beside their cards.
+	About *aboutView
 	// Score is a stock source's Score it, and Scored what its score
 	// found, nil for another inventory.
 	Score  *scoreAsk
@@ -295,6 +297,20 @@ type landingView struct {
 	Nav landingNav
 	footView
 }
+
+// aboutView is what the page says of the partners beside their cards:
+// that every one is invented (Invented), each one's profile note in its
+// own words, and where what nitrovin costs is answered: License, the
+// release's license; a deployer's service and a partner's fees are
+// theirs to say.
+type aboutView struct {
+	Invented bool
+	Notes    []partnerNote
+	License  string
+}
+
+// partnerNote is a partner's profile note, as the page says it.
+type partnerNote struct{ Name, Note string }
 
 // footView is what a page's foot says of the release answering: its
 // version, linked to its release when it is one, and its data month.
@@ -372,6 +388,11 @@ type partnerCard struct {
 	ID, Name, Kind string
 	Invented       bool
 	Placeholder    bool
+	// Note is the profile's note in words (noteWords), "" for none.
+	Note string
+	// Reviewed is the ready parts that rest on reviewed mappings alone,
+	// and their dollars, in words, said beside the ready figure.
+	Reviewed string
 	// Show is the lanes with this partner's added, its "Show in lanes",
 	// hidden while Shown, the partner having a lane.
 	Show             string
@@ -722,7 +743,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 					lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
 					continue
 				}
-				lv.Cards = append(lv.Cards, partnerCard{ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Placeholder: true})
+				lv.Cards = append(lv.Cards, partnerCard{ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Placeholder: true, Note: noteWords(p.Note)})
 			}
 		}
 	}
@@ -745,6 +766,22 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if d := s.profiles[0].Dollars; d != nil {
 			lv.ListPrice = wholeMoney(d.Total)
 		}
+	}
+	// An invented partner's card names the real-world kind it stands in
+	// for, which its lists make it (standIn); its profile's own words are
+	// in About.
+	for i := range lv.Cards {
+		j := slices.IndexFunc(specs, func(sp *laneSpec) bool { return sp.ID == lv.Cards[i].Name })
+		if j < 0 || !specs[j].Invented {
+			continue
+		}
+		if k := standIn(specs[j]); k != "" {
+			lv.Cards[i].Kind = "Stands in for " + k
+		}
+	}
+	if len(lv.Cards) > 0 {
+		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
+		lv.About = &aboutView{Invented: invented == len(s.profiles), License: repoURL + "/blob/" + ref + "/LICENSE"}
 	}
 	if !mixedPartners {
 		for i := range lv.Cards {
@@ -824,6 +861,9 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	for i := range lv.Cards {
 		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
 		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
+		if n := lv.Cards[i].Note; n != "" {
+			lv.About.Notes = append(lv.About.Notes, partnerNote{lv.Cards[i].Name, n})
+		}
 	}
 	// Each fix's example parts open in the lanes' order, as another part
 	// does; landing.js keeps them in step with a move.
@@ -1053,7 +1093,7 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
-		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented,
+		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note),
 		Ready: count(p.Parts.Accepted), Total: count(p.Parts.Total),
 		Held: count(p.Parts.Dropped), Unknown: count(p.Parts.Unknown),
 		UnknownN: p.Parts.Unknown,
@@ -1076,6 +1116,15 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 	if d := p.Dollars; d != nil {
 		c.Dollars = wholeMoney(d.Accepted) + " ready"
 		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
+	}
+	// Beside the ready figure, how much of it rests on reviewed mappings
+	// alone (#500).
+	rv := p.Reviewed
+	c.Reviewed = count(rv.Parts) + " ready on reviewed mappings"
+	c.API.Figures = append(c.API.Figures, figure{count(rv.Parts) + " on reviewed mappings", at + ".reviewed.parts"})
+	if rv.Dollars != nil {
+		c.Reviewed += ", " + wholeMoney(*rv.Dollars)
+		c.API.Figures = append(c.API.Figures, figure{wholeMoney(*rv.Dollars) + " on reviewed mappings", at + ".reviewed.dollars"})
 	}
 	examples := func(verdict, reason string, undecided bool) ([]exampleLink, string) {
 		var out []exampleLink
@@ -1206,6 +1255,22 @@ type unreadCard struct {
 type fixFirstView struct {
 	Yard    []firstFix
 	Partner []partnerFixes
+}
+
+// firstTop is how many of the yard's fixes the scoreboards show, above
+// the lanes; the whole list follows the lanes.
+const firstTop = 3
+
+// Top are the yard's first fixes, those the scoreboards show.
+func (v *fixFirstView) Top() []firstFix { return v.Yard[:min(len(v.Yard), firstTop)] }
+
+// N is how many fixes the whole list holds, the yard's and the partners'.
+func (v *fixFirstView) N() int {
+	n := len(v.Yard)
+	for _, p := range v.Partner {
+		n += len(p.Fixes)
+	}
+	return n
 }
 
 // firstFix is one fix and what it unlocks: for each partner it holds
@@ -1434,6 +1499,20 @@ cut:
 		return "", invented
 	}
 	return strings.ToUpper(s[:1]) + s[1:], invented
+}
+
+// noteWords is a profile's note as the page says it: without the seed's
+// "demo:" mark, its first letter a capital, ending in a full stop; "" for
+// none.
+func noteWords(note string) string {
+	s := strings.TrimSpace(strings.TrimPrefix(note, "demo:"))
+	if s == "" {
+		return ""
+	}
+	if s = upperFirst(s); !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 // whyText is why a rule on field could not be decided, in words.

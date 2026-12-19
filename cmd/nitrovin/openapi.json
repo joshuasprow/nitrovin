@@ -4833,6 +4833,9 @@
             "$ref": "#/components/schemas/AcceptanceDollars",
             "description": "The priced sources' rows' list prices; absent when no source is priced."
           },
+          "reviewed": {
+            "$ref": "#/components/schemas/AcceptanceReviewed"
+          },
           "reasons": {
             "type": "array",
             "items": {
@@ -4914,6 +4917,24 @@
           },
           "unknown": {
             "$ref": "#/components/schemas/Dollars"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptanceReviewed": {
+        "type": "object",
+        "description": "The accepted rows that rest on reviewed mappings alone: every mapping the profile's unmapped-vehicle and unmapped-part rules crossed for the row has origin curated, set by a person. A row that crossed no mapping counts.",
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dollars": {
+            "$ref": "#/components/schemas/Dollars",
+            "description": "Their list prices; absent when no source is priced."
           }
         },
         "additionalProperties": false

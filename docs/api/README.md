@@ -1604,6 +1604,17 @@ row scored, whatever the page:
 - `parts`: the rows, `total`, `accepted`, `dropped` and `unknown`;
   `dollars` the same over the priced sources' rows, absent when no source
   of the request is priced.
+- `reviewed`: the accepted rows that rest on reviewed mappings alone,
+  `parts`, and `dollars` when `dollars` is present (#500). A mapping is
+  reviewed when its `origin` is `curated`, set by a person (GLOSSARY
+  "Reviewer"); one `derived`, `seed` or with no origin is not. The
+  mappings a row rests on are those its `unmapped-vehicle` and
+  `unmapped-part` rules crossed to reach the profile's names: the row's
+  vehicle entry's onto vPIC, the row's part list entry's onto the spine,
+  and those of the profile's entries reached from there. A VIN's decode is
+  no mapping, and a value the profile's own list holds as it is crosses
+  none, so a row that crossed no mapping counts: it has nothing to
+  review.
 - `reasons`: each drop reason that dropped a row, with its `rule`, the
   rule's kind (`required`, `one-of`, `placeholder`, `unmapped-vehicle`,
   `unmapped-part`). A dropped row counts

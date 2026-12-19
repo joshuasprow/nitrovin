@@ -53,7 +53,11 @@ type acceptanceProfile struct {
 	Vocabularies struct {
 		Parts, Vehicles struct{ Name string }
 	}
-	Parts   struct{ Accepted int }
+	Parts    struct{ Accepted int }
+	Reviewed struct {
+		Parts   int
+		Dollars *json.Number
+	}
 	Reasons []struct {
 		Reason, Rule, Field, Fix string
 		Parts                    int
@@ -79,7 +83,9 @@ func demoAcceptance(t *testing.T, srvURL string) []acceptanceProfile {
 // kind and field however many partners share it, naming each partner
 // with its own count, then the fixes only a partner can make (unmapped-*),
 // grouped apart; each list sorted by the parts, then the dollars, it
-// unlocks for any one partner.
+// unlocks for any one partner. The scoreboards come first, above the
+// lanes, with the yard's first three fixes and a link to the whole list,
+// which follows the lanes (#500).
 func TestFixFirst(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
@@ -91,9 +97,10 @@ func TestFixFirst(t *testing.T) {
 		t.Fatal("the landing has no fix-first list")
 	}
 	first := page[at:]
-	first = first[:strings.Index(first, `<div class="cards">`)]
-	if cards := strings.Index(page, `<div class="cards">`); cards < at {
-		t.Error("the fix-first list is not above the partner cards")
+	first = first[:strings.Index(first, `</section>`)]
+	cards, top, lanes := strings.Index(page, `<div class="cards">`), strings.Index(page, `<section class="first first-top"`), strings.Index(page, `<section class="lanes"`)
+	if cards < 0 || top < cards || lanes < top || at < lanes {
+		t.Errorf("the cards at %d, the first fixes at %d, the lanes at %d, the whole list at %d; want them in that order", cards, top, lanes, at)
 	}
 	yardPart, partnerPart, _ := strings.Cut(first, "Only the partner can fix these")
 
@@ -194,10 +201,41 @@ func TestFixFirst(t *testing.T) {
 	if !slices.ContainsFunc(gotYard, func(e entry) bool { return len(e.partners) > 1 }) {
 		t.Error("no fix of the yard's is shared by several partners")
 	}
-	// The first card's own list is open.
-	if !regexp.MustCompile(`<details class="why-not" id="p\d+-fixes" open>`).MatchString(page) {
-		t.Error("the first card's What holds the rest back is not open")
+	// The first three of the yard's fixes sit under the cards, in the
+	// list's order, with a link to the whole list; no card's list is open.
+	topFixes := regexp.MustCompile(`<p class="fix-do" aria-hidden="true">([^<]*)</p>`).FindAllStringSubmatch(page[top:lanes], -1)
+	if len(topFixes) != min(3, len(gotYard)) {
+		t.Errorf("%d fixes above the lanes; want the yard's first 3", len(topFixes))
 	}
+	for i, m := range topFixes {
+		if i < len(gotYard) && html.UnescapeString(m[1]) != gotYard[i].fix {
+			t.Errorf("fix %d above the lanes: %q; want the list's %q", i+1, m[1], gotYard[i].fix)
+		}
+	}
+	if !strings.Contains(page[top:lanes], `<a href="#fix-first">See all `+strconv.Itoa(len(gotYard)+len(gotPartner))+` fixes`) {
+		t.Error("the first fixes have no link to the whole list, counting every fix")
+	}
+	if strings.Contains(page, `-fixes" open>`) {
+		t.Error("a card's What holds the rest back is open")
+	}
+	// Each card says, beside its ready figure, how many of those parts
+	// rest on reviewed mappings, as /v1/acceptance counts them.
+	for _, p := range profiles {
+		card := page[strings.Index(page, `class="code">`+p.Name+`</h3>`):]
+		want := `<p class="rev"><a href="#partners-about">` + humanInt(p.Reviewed.Parts) + ` ready on reviewed mappings`
+		if !strings.Contains(card[:strings.Index(card, "</article>")], want) {
+			t.Errorf("%s's card does not say %q", p.Name, want)
+		}
+	}
+}
+
+// humanInt is n with thousands commas, as the page writes a count.
+func humanInt(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // sameKeys reports whether a and b name the same partners.

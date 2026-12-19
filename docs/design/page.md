@@ -122,16 +122,18 @@ One column, at most 80 rem wide, in this order:
    **How nitrovin reads it** (`#columns`) follows: its column map, each
    column's guess a select, and Score with this map. A server with no
    inventory and a browser with none show **No inventory to read yet** in
-   place of sections 3 to 5: one card, Start the server with…, its two
+   place of sections 3 to 6: one card, Start the server with…, its two
    commands each labelled (the seed, or a stock source beside profiles);
    the visitor's own files are the section below it.
-3. **One part, in each partner's words** (`#part`): the lanes, then links
-   to another part, each led by its state's mark (Another part, ready
-   everywhere; One that needs a fix; One that needs its trim or engine,
-   which some partner can't tell yet).
-4. **Ready to send, partner by partner** (`#ready`): **Fix first, across
-   every partner** (`#fix-first`), then a card per partner, then the
-   partners that can't read this inventory.
+3. **Ready to send, partner by partner** (`#ready`), straight under the
+   intro, so the figures that answer "how much, where, and what first"
+   come before the lanes that show how (#500): its head says, after the
+   inventory's size, that nitrovin translates and checks each part and
+   sends nothing, what is ready going out through the yard's own feed or
+   the partner's API (ADR 0030's seam); then a card per partner; the
+   partners that can't read this inventory; **Fix first**, the yard's
+   first three fixes and **See all N fixes**, a link to the whole list;
+   and **About these partners** (`#partners-about`).
    For a stock source not scored yet, each card holds its place (a dash
    and a dashed empty bar, "Not scored yet" to a screen reader), and Score
    it, with the vocabularies its rows are read through, is in the
@@ -146,14 +148,20 @@ One column, at most 80 rem wide, in this order:
    source says what its rows are as of (a file's `as_of`, a connector's
    oldest row's), the line ends "the source's data as of 12 November
    2026".
-5. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
+4. **One part, in each partner's words** (`#part`): the lanes, then links
+   to another part, each led by its state's mark (Another part, ready
+   everywhere; One that needs a fix; One that needs its trim or engine,
+   which some partner can't tell yet).
+5. **Fix first, across every partner** (`#fix-first`), the whole list,
+   once scored.
+6. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
    stock source.
-6. **Your own files** (`#files`): what the browser holds and the inputs
+7. **Your own files** (`#files`): what the browser holds and the inputs
    to load more, drawn by `files.js` from `/ui/landing/files` once the
    worker runs; before that, Load your own files and what it costs (the
    module, about 12 MB, once). Without JavaScript it says the files need
    it.
-7. **The foot**: Developers, a popover titled so, which holds the whole
+8. **The foot**: Developers, a popover titled so, which holds the whole
    inventory's request and its commands, once, with a link to the API's
    documentation (and, once scored, where each figure is in the answer),
    and the release and data month. The error page's foot is the same
@@ -166,16 +174,18 @@ view below the lane's head, with a brief accent ring (2.4 s; a still
 ring under reduced motion). Part-number mode's number lands the same way
 in `#lane0-interchange`.
 
-From 64 rem the lanes sit in a row, each at least as wide as its foot on
+From 69 rem the lanes sit in a row, each at least as wide as its foot on
 one row (four 44 px controls, their gaps, the lane's padding: about 15
-rem); more than
+rem), so that the row holds the yard's lane and three partners' whole
+(1,032 px; at 64 rem, a tablet on its side, the fourth was cut off,
+#500); more than
 the row holds scroll sideways in a focusable region ("The lanes"), snapping
 to a lane's edge, the side with more faded (a mask, so nothing shifts). A
 control focused in it is scrolled clear of the 64 px faded band at either
 edge. With a script it is a region and a tab stop only while it scrolls;
 from 44 rem
-(a tablet upright, a phone on its side) in two columns, read across then
-down; under it they stack. A partner's lane from the third place on has
+(a tablet either way up, a phone on its side) in two columns, read
+across then down; under it they stack. A partner's lane from the third place on has
 its link in the gap before it: between it and the lane beside it in a
 row, where the gaps cross when it starts a row of two (the corner it
 shares with the lane before), above it when stacked. The partner cards are two columns from 44 rem
@@ -278,7 +288,7 @@ grip is not drawn, since it would do nothing. Which lane it reads is said
 in its head when picked up; "Reads Your yard" is a screen reader's. Its
 foot holds a partner's move and remove buttons, and its API call, which lists every
 request that gave its values, in order: a 44 px `{ }` mark alone, its
-words ("API call for <lane>") hidden text and its title. Below 64 rem the
+words ("API call for <lane>") hidden text and its title. Below 69 rem the
 foot may wrap.
 
 A drag carries the lane within the list's box; the others make room by
@@ -416,9 +426,13 @@ VIN's strand forks from it like the rest.
 - **Staff review** lists each mapping the strands crossed, "from → to",
   with how it was set, read from its origin alone: `curated` "Set by a
   person", `derived` "Automatic: not reviewed", `seed` "Imported", none
-  "Its list does not say"; and its note. It is reviewed when every mapping
-  was set by a person; with no mapping crossed there is nothing to
-  review. The seed's lists set origins so the Demo Yard shows each: the
+  "Its list does not say"; and its note. Only a mapping set by a person
+  counts as reviewed (GLOSSARY "Reviewer"): imported, automatic and
+  unsaid ones do not, and the dialog says so under the list. Its heading
+  is **Reviewed** when every mapping was set by a person, **Partly
+  reviewed: 2 of 3 mappings were set by a person** when some were, **Not
+  reviewed** when none was (#500); with no mapping crossed there is
+  nothing to review. The seed's lists set origins so the Demo Yard shows each: the
   yard's lists and the ACES-shaped part ids by a person, the interchange
   numbers imported, a partner's vehicles by a rule (a renamed model or an
   engine by a person), and the marketplace's categories none.
@@ -447,9 +461,13 @@ vehicles' key and a vehicle's page all use them, and a partner's lane
 says of a part what its card counts it as. The section's lede says
 the inventory's size and its list price in all, once.
 
-**Fix first, across every partner** stands above the cards, one list
+**Fix first, across every partner** follows the lanes, one list
 for every partner that reads the inventory, drawn from the cards' own
-figures. A fix's side is its rule's kind (`/v1`'s `reasons[].rule`):
+figures; under the cards, above the lanes, **Fix first** shows the
+first three of the yard's own fixes, each with its partners' counts,
+and **See all N fixes** links to the whole list (`#fix-first`), N
+counting the yard's and the partners'. A fix's side is its rule's kind
+(`/v1`'s `reasons[].rule`):
 required, one-of and placeholder rules are fixes in the yard's own
 records, and come first; a fix the partners share is one by its rule's
 kind and field, said in the words most of them use. Its parts and its
@@ -462,10 +480,20 @@ definition) stands where its parts put it.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
-a screen reader hears "1,309 of 2,000 parts ready to send"), a bar of
+a screen reader hears "1,309 of 2,000 parts ready to send"), under it
+how many of those rest on reviewed mappings alone and their dollars
+("370 ready on reviewed mappings, $67,920", `/v1`'s `reviewed`), a link
+to About these partners, which says what that counts; a bar of
 ready, after a fix and can't tell yet, a legend of the other two states,
-and the list-price dollars ready. "What holds the rest back" opens the
-fixes, biggest first (most parts, then dollars), open on the first card:
+and the list-price dollars ready. An invented partner's kind is the
+real-world kind it stands in for, told by the lists its profile speaks,
+never by its name (#500): parts by interchange number, "Stands in for
+an interchange-numbered network"; vehicles by an id of its own, "an
+ACES-style catalog"; vehicles by make and model, "a year/make/model
+marketplace"; a partner whose lists say none of these keeps its note's
+kind, as a real partner's card and every lane do. "What holds the rest
+back" opens the fixes, biggest first (most parts, then dollars), every
+card's closed, the fixes above the lanes saying what to do first:
 each its parts, the profile's fix, its field, its dollars, and up to
 three example parts that open in the lanes, in the lanes' current order.
 "Can't tell yet" (its counts grey) and "Ready, with one field left out"
@@ -483,6 +511,15 @@ reopens it only from the back/forward cache.
 
 The bar is decoration (`aria-hidden`): the figure and the legend say its
 numbers, so its fills are not held to 3:1.
+
+**About these partners**, after the cards and Fix first, says what
+`/v1/acceptance` alone said before (#500): that every partner is
+invented, when every one is, a stand-in with rules, lists and ids made
+up for the demo, not licensed data; each partner's profile note in its
+own words, its "demo:" mark dropped; what "ready on reviewed mappings"
+counts; and what it costs: nitrovin is free software, linked to its
+license, whoever runs it for a yard says what their service costs, and
+each partner what it charges to list a part. The page states no price.
 
 ## Vehicles
 
@@ -685,14 +722,16 @@ The page reads, draws and takes the Tab key in one order at every width:
 
 1. Skip to the page, the name, Search, the header's tools.
 2. The other inventories.
-3. Lane by lane, left to right (top to bottom when stacked): the yard's
+3. Each partner card: its ready on reviewed mappings, What holds the
+   rest back, its example parts, its API call; then the first fixes'
+   partner links and See all; then About these partners' license link.
+4. Lane by lane, left to right (top to bottom when stacked): the yard's
    fields and API call, then in each partner's lane its link (from the
    third), its choices (the summary, then the filter, the options and Go
    on with this pick), How we made this connection, then its two move
    buttons, remove and API call.
-4. Another part, and the other part links.
-5. Fix first, each partner's link; then each partner card: What holds
-   the rest back, its example parts, its API call.
+5. Another part, and the other part links; then Fix first, each
+   partner's link.
 6. The vehicles: the make select and Show, each card's heading, each
    row's parts button and its `{ }`, the pages.
 7. Your own files: Load your own files, then once the worker runs the

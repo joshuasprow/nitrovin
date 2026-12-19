@@ -56,7 +56,8 @@ func TestUnreadPartnerAccepting(t *testing.T) {
 	if !strings.Contains(body, `class="code">demo-aa-other-spine</h3>`) {
 		t.Error("the partner that accepts parts has no card")
 	}
-	first := body[strings.Index(body, `id="fix-first"`):strings.Index(body, `<div class="cards">`)]
+	first := body[strings.Index(body, `id="fix-first"`):]
+	first = first[:strings.Index(first, `</section>`)]
 	if !strings.Contains(first, `<span class="code">demo-aa-other-spine</span>`) {
 		t.Error("the partner that accepts parts is not in Fix first")
 	}

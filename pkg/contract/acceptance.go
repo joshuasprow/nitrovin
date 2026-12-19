@@ -447,6 +447,8 @@ type AcceptanceProfile struct {
 	// Dollars sums the priced sources' rows' list prices by verdict;
 	// absent when no source of the request is priced.
 	Dollars *AcceptanceDollars `json:"dollars,omitempty"`
+	// Reviewed are the accepted rows that rest on reviewed mappings alone.
+	Reviewed AcceptanceReviewed `json:"reviewed"`
 	// Reasons are the drop reasons that dropped a row, ranked by dollars,
 	// then parts, then the profile's order. A dropped row counts once,
 	// under its primary reason, the first of its rules in the profile's
@@ -511,6 +513,16 @@ func (d *Dollars) UnmarshalJSON(b []byte) error {
 	}
 	*d = Dollars(c.Num().Int64())
 	return nil
+}
+
+// AcceptanceReviewed are the accepted rows that rest on reviewed mappings
+// alone (#500): every mapping the profile's unmapped-vehicle and
+// unmapped-part rules crossed for the row has origin curated, set by a
+// person (GLOSSARY "Reviewer"). A row that crossed no mapping counts.
+// Dollars is absent when no source is priced.
+type AcceptanceReviewed struct {
+	Parts   int      `json:"parts"`
+	Dollars *Dollars `json:"dollars,omitempty"`
 }
 
 // AcceptanceReason is one rule of a profile, with the rows it counts for:
@@ -913,6 +925,7 @@ func (a *acceptor) addSource(s AcceptanceSource, yard bool) {
 			ps.Dollars = &AcceptanceDollars{}
 			if sp.out.Dollars == nil {
 				sp.out.Dollars = &AcceptanceDollars{}
+				sp.out.Reviewed.Dollars = new(Dollars(0))
 			}
 		} else {
 			ps.NotScored = sp.priceRules
@@ -1040,6 +1053,7 @@ type mark struct {
 type profileMark struct {
 	parts              AcceptanceCounts
 	dollars            AcceptanceDollars
+	reviewed           AcceptanceReviewed
 	reasons, undecided []tally
 	notCarried         []int
 }
@@ -1049,9 +1063,12 @@ type profileMark struct {
 func (a *acceptor) mark() mark {
 	m := mark{pos: a.pos, rows: len(a.out.Rows), profiles: make([]profileMark, len(a.profiles))}
 	for i, sp := range a.profiles {
-		pm := profileMark{parts: sp.out.Parts, reasons: slices.Clone(sp.reasons), undecided: slices.Clone(sp.undecided), notCarried: slices.Clone(sp.notCarried)}
+		pm := profileMark{parts: sp.out.Parts, reviewed: sp.out.Reviewed, reasons: slices.Clone(sp.reasons), undecided: slices.Clone(sp.undecided), notCarried: slices.Clone(sp.notCarried)}
 		if sp.out.Dollars != nil {
 			pm.dollars = *sp.out.Dollars
+		}
+		if d := sp.out.Reviewed.Dollars; d != nil {
+			pm.reviewed.Dollars = new(*d)
 		}
 		m.profiles[i] = pm
 	}
@@ -1070,6 +1087,13 @@ func (a *acceptor) undo(m mark) {
 		sp.out.Parts, sp.reasons, sp.undecided, sp.notCarried = pm.parts, pm.reasons, pm.undecided, pm.notCarried
 		if sp.out.Dollars != nil {
 			*sp.out.Dollars = pm.dollars
+		}
+		sp.out.Reviewed.Parts = pm.reviewed.Parts
+		if d := sp.out.Reviewed.Dollars; d != nil {
+			*d = 0
+			if pm.reviewed.Dollars != nil {
+				*d = *pm.reviewed.Dollars
+			}
 		}
 		ps := &sp.out.Sources[src]
 		ps.Parts = AcceptanceCounts{}
@@ -1120,11 +1144,13 @@ type scoringRow struct {
 }
 
 // reach is a row reached in one file: its names there, whether it is
-// mapped, and why, when it could not be decided.
+// mapped, and why, when it could not be decided; unreviewed when the
+// way there crossed a mapping no person set (crossesUnreviewed).
 type reach struct {
-	names  AcceptanceNames
-	mapped bool
-	why    string
+	names      AcceptanceNames
+	mapped     bool
+	unreviewed bool
+	why        string
 }
 
 // inlineRow is the request's row i.
@@ -1634,6 +1660,9 @@ type scoredVerdict struct {
 	drops, undecided, notCarried []int
 	cents                        Dollars
 	priced                       bool
+	// unreviewed marks a row an unmapped-* rule reached across a mapping
+	// no person set: it never counts in the profile's Reviewed.
+	unreviewed bool
 }
 
 // verdict scores row r against profile sp; names fills in the row's
@@ -1678,6 +1707,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 				return v, err
 			}
 			why, drops = got.why, got.why == "" && !got.mapped
+			v.unreviewed = v.unreviewed || got.unreviewed
 		}
 		if !drops && !carried && why == "" {
 			continue // decides nothing, in scope or out
@@ -1776,6 +1806,12 @@ func (sp *scoredProfile) count(v scoredVerdict, src int) {
 			c.Dropped++
 		default:
 			c.Unknown++
+		}
+	}
+	if v.Verdict == VerdictAccepted && !v.unreviewed {
+		sp.out.Reviewed.Parts++
+		if v.priced {
+			*sp.out.Reviewed.Dollars += v.cents
 		}
 	}
 	if v.priced {
@@ -1938,6 +1974,7 @@ func (a *acceptor) vehicle(r *scoringRow, sp *scoredProfile) (*reach, error) {
 			return nil, err
 		}
 		got.names, got.mapped = names(tr, sp.vehicles, "")
+		got.unreviewed = crossesUnreviewed(tr)
 		if shared != nil {
 			a.keep(shared, target, got)
 		}
@@ -1986,11 +2023,13 @@ func (a *acceptor) byEntry(r *scoringRow, sp *scoredProfile, got *reach) error {
 			n, mapped := names(tr, nil, "")
 			got.names.merge(n)
 			got.mapped = got.mapped || mapped
+			got.unreviewed = got.unreviewed || crossesUnreviewed(tr)
 			decided = decided || slices.ContainsFunc(tr.Spine, func(it vocab.Reached) bool { return it.Ref.Model != 0 && rowUnqualified(tr, it.Ref) })
 		default:
 			n, mapped := names(tr, sp.vehicles, "")
 			got.names.merge(n)
 			got.mapped = got.mapped || mapped
+			got.unreviewed = got.unreviewed || crossesUnreviewed(tr)
 			decided = decided || slices.ContainsFunc(tr.To[0].Matches, func(m vocab.Match) bool {
 				return slices.ContainsFunc(m.Via, func(via vocab.Via) bool { return len(via.Mapping.Qualifiers) == 0 && rowUnqualified(tr, via.Ref) })
 			})
@@ -2099,6 +2138,7 @@ func (a *acceptor) part(r *scoringRow, sp *scoredProfile, field string) (*reach,
 			n, mapped := names(tr, sp.parts, sp.spine)
 			got.names.merge(n)
 			got.mapped = got.mapped || mapped
+			got.unreviewed = got.unreviewed || crossesUnreviewed(tr)
 		}
 	case v == "":
 		got.why = UndecidedNoField
@@ -2114,6 +2154,7 @@ func (a *acceptor) part(r *scoringRow, sp *scoredProfile, field string) (*reach,
 			return nil, err
 		}
 		got.names, got.mapped = names(tr, sp.parts, sp.spine)
+		got.unreviewed = crossesUnreviewed(tr)
 	}
 	if shared != "" {
 		a.parts[shared] = got
@@ -2121,6 +2162,27 @@ func (a *acceptor) part(r *scoringRow, sp *scoredProfile, field string) (*reach,
 	}
 	r.remember(key, got)
 	return got, nil
+}
+
+// crossesUnreviewed reports whether translation tr crossed a mapping no
+// person set: one of its from entry's onto the spine, or one of a target
+// entry's from the spine, whose origin is not curated (GLOSSARY
+// "Reviewer"). A VIN's decode and a spine entry as the from cross none.
+func crossesUnreviewed(tr *vocab.Translation) bool {
+	notSet := func(via vocab.Via) bool { return via.Mapping.Origin != "curated" }
+	for _, it := range tr.Spine {
+		if slices.ContainsFunc(it.Via, notSet) {
+			return true
+		}
+	}
+	for _, t := range tr.To {
+		for _, m := range t.Matches {
+			if slices.ContainsFunc(m.Via, notSet) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (r *scoringRow) remember(key string, got *reach) {
