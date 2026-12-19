@@ -255,12 +255,16 @@ document.addEventListener("click", (e) => {
   // the stylesheet lays it out) holding more lanes than it shows. The
   // page as served keeps it a region, for a row without the script.
   const ROW = matchMedia("(min-width: 69rem)");
+  // SWIPE is a phone's layout (under 44 rem, as the stylesheet lays it
+  // out): the lanes side by side, one a screen, with dots under them.
+  const SWIPE = matchMedia("(max-width: 43.99rem)");
+  const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   function fades(sc) {
     if (!sc) return;
     const more = sc.scrollWidth - sc.clientWidth;
     sc.classList.toggle("more-l", more > 1 && sc.scrollLeft > 1);
     sc.classList.toggle("more-r", more > 1 && sc.scrollLeft < more - 1);
-    if (ROW.matches && more > 1) {
+    if ((ROW.matches || SWIPE.matches) && more > 1) {
       sc.setAttribute("role", "region");
       sc.setAttribute("aria-label", sc.dataset.label);
       sc.tabIndex = 0;
@@ -270,12 +274,105 @@ document.addEventListener("click", (e) => {
       sc.removeAttribute("tabindex");
     }
   }
+  // On a phone, where the lanes stand: the place a lane snaps to, "2 of
+  // 4" and the dot of the lane there. A swipe, the arrow keys or a dot
+  // said where they stopped, once, when the scroll settles; a scroll the
+  // page made itself (quiet: a move, the focus) says nothing, so a move's
+  // own words stay.
+  let quiet = false;
+  let settling = 0;
+  function spots(sc) {
+    return [...sc.querySelectorAll(":scope > ol > .lane, :scope > ol > .lane-add")];
+  }
+  // left is the scroll that brings place el to the snap edge of sc, or
+  // as near as the row goes: the last lanes stop at its end.
+  function left(sc, el) {
+    const pad = parseFloat(getComputedStyle(sc).scrollPaddingInlineStart) || 0;
+    const to = Math.round(sc.scrollLeft + el.getBoundingClientRect().left - sc.getBoundingClientRect().left - pad);
+    return Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, to));
+  }
+  // reveal brings place el into view: on a phone along the row alone, by
+  // the page (quiet), never the page up or down; else where it stands.
+  function reveal(el, behavior) {
+    const sc = el.closest("[data-scroll]");
+    if (SWIPE.matches && sc) {
+      const to = left(sc, el);
+      // Already there: no scroll, so nothing settles to be kept quiet.
+      if (Math.abs(to - sc.scrollLeft) < 1) return;
+      quiet = true;
+      sc.scrollTo({ left: to, behavior });
+      return;
+    }
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+  }
+  // sync marks where the lanes of sc stand, and says it when speak and
+  // it changed, or always.
+  function sync(sc, speak, always) {
+    const at = sc.closest("form").querySelector("[data-dots]");
+    if (!at || !SWIPE.matches) return;
+    const all = spots(sc);
+    const lanes = all.filter((l) => l.matches(".lane"));
+    let i = 0;
+    let best = Infinity;
+    all.forEach((l, j) => {
+      const d = Math.abs(left(sc, l) - sc.scrollLeft);
+      if (d < best) [best, i] = [d, j];
+    });
+    // At the row's end, the last place, however far it is from the edge.
+    if (sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1) i = all.length - 1;
+    const dots = [...at.querySelectorAll("a")];
+    if (!always && dots[i] && dots[i].hasAttribute("aria-current")) return;
+    dots.forEach((d, j) => (j === i ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current")));
+    const add = !all[i].matches(".lane");
+    at.querySelector("[data-at]").textContent = add ? "Add a lane" : i + 1 + " of " + lanes.length;
+    if (speak) say(add ? "Add a partner’s lane" : "Lane " + (i + 1) + " of " + lanes.length + ", " + all[i].querySelector(".name").textContent);
+  }
+  function settle(sc) {
+    clearTimeout(settling);
+    settling = 0;
+    const speak = !quiet;
+    quiet = false;
+    sync(sc, speak);
+  }
   section.addEventListener("scroll", (e) => {
-    if (e.target.matches && e.target.matches("[data-scroll]")) fades(e.target);
+    if (!e.target.matches || !e.target.matches("[data-scroll]")) return;
+    fades(e.target);
+    // scrollend where the browser has it; a pause in the scroll where not.
+    if (!("onscrollend" in window)) {
+      clearTimeout(settling);
+      settling = setTimeout(() => settle(e.target), 180);
+    }
   }, { capture: true, passive: true });
+  section.addEventListener("scrollend", (e) => {
+    if (e.target.matches && e.target.matches("[data-scroll]")) settle(e.target);
+  }, { capture: true, passive: true });
+  // A dot goes to its lane along the row, and the page stays where it is.
+  section.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-dots] a");
+    if (!a || !SWIPE.matches) return;
+    const to = document.getElementById(a.hash.slice(1));
+    const sc = to && to.closest("[data-scroll]");
+    if (!sc) return;
+    e.preventDefault();
+    quiet = false;
+    // Already there: no scroll to settle, so it is said here.
+    if (Math.abs(left(sc, to) - sc.scrollLeft) < 1) {
+      sync(sc, true, true);
+      return;
+    }
+    sc.scrollTo({ left: left(sc, to), behavior: smooth() });
+  });
   addEventListener("resize", () => fades(section.querySelector("[data-scroll]")), { passive: true });
   ROW.addEventListener("change", () => fades(section.querySelector("[data-scroll]")));
+  SWIPE.addEventListener("change", () => {
+    const sc = section.querySelector("[data-scroll]");
+    fades(sc);
+    sync(sc, false);
+  });
   fades(section.querySelector("[data-scroll]"));
+  // The page as served marks no dot: only the script knows where the row
+  // stands.
+  sync(section.querySelector("[data-scroll]"), false);
 
   // A control focused in the scroller is scrolled clear of the faded
   // band at either edge (BAND, the stylesheet's 4rem fade), which the
@@ -285,6 +382,18 @@ document.addEventListener("click", (e) => {
   section.addEventListener("focusin", (e) => {
     const sc = e.target.closest && e.target.closest("[data-scroll]");
     if (!sc || e.target === sc) return;
+    // On a phone the focus brings its whole lane to the snap edge.
+    if (SWIPE.matches) {
+      const place = e.target.closest(".lane, .lane-add");
+      if (place && Math.abs(left(sc, place) - sc.scrollLeft) > 1) {
+        requestAnimationFrame(() => {
+          if (document.activeElement !== e.target) return;
+          quiet = true;
+          sc.scrollTo({ left: left(sc, place), behavior: smooth() });
+        });
+      }
+      return;
+    }
     requestAnimationFrame(() => {
       if (document.activeElement !== e.target || sc.scrollWidth - sc.clientWidth <= 1) return;
       const b = sc.getBoundingClientRect();
@@ -319,7 +428,8 @@ document.addEventListener("click", (e) => {
     const next = doc.querySelector("form[data-lanes]");
     if (!next) return;
     const old = form();
-    const was = slide && !matchMedia("(prefers-reduced-motion: reduce)").matches ? places(old) : null;
+    // On a phone the lanes it would slide stand a screen apart: none does.
+    const was = slide && !SWIPE.matches && !matchMedia("(prefers-reduced-motion: reduce)").matches ? places(old) : null;
     const active = document.activeElement;
     const typing = active && old.contains(active) && active.matches('input[name^="f."]') ? active : null;
     const caret = typing ? [typing.value, typing.selectionStart, typing.selectionEnd] : null;
@@ -333,6 +443,7 @@ document.addEventListener("click", (e) => {
     const sc = f.querySelector("[data-scroll]");
     sc.scrollLeft = scrolled;
     fades(sc);
+    sync(sc, false);
     for (const id of kinds) {
       const b = f.querySelector('.lane[data-lane="' + CSS.escape(id) + '"] [data-kind-more]');
       if (b) b.click();
@@ -435,9 +546,14 @@ document.addEventListener("click", (e) => {
       const target = want && !want.disabled ? want : other;
       if (!target) return;
       // iOS Safari scrolls to no focused button: the moved lane is
-      // brought into view, then its button, which wins.
+      // brought into view, then its button, which wins. On a phone the
+      // row alone scrolls, to the moved lane.
       target.focus({ preventScroll: true });
-      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      const behavior = smooth();
+      if (SWIPE.matches) {
+        reveal(lane, behavior);
+        return;
+      }
       lane.scrollIntoView({ block: "nearest", behavior });
       target.scrollIntoView({ block: "nearest", behavior });
     };
@@ -582,7 +698,11 @@ document.addEventListener("click", (e) => {
       const target = (lane && lane.querySelector('button[name="drop"]')) || f.querySelector('button[name="add"]');
       if (!target) return;
       target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      if (SWIPE.matches) {
+        reveal(target.closest(".lane, .lane-add") || target, smooth());
+        return;
+      }
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: smooth() });
     };
   }
 
@@ -593,8 +713,7 @@ document.addEventListener("click", (e) => {
       const target = lane && lane.querySelector('button[name="drop"]');
       if (!target) return;
       target.focus({ preventScroll: true });
-      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      lane.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+      reveal(lane, smooth());
     };
   }
 

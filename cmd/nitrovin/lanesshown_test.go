@@ -21,8 +21,8 @@ const allLanes = "/?demo=demo-yard&lanes=yard,demo-interchange,demo-salvage-exch
 // row holds, in Chrome: the default shows the yard's lane and three
 // partners; a lane removed and one added, by their buttons without
 // JavaScript and in place with it, are each a step Back undoes; a card's
-// Show in lanes adds its lane; from 64 rem the lanes scroll sideways in a
-// region the keyboard reaches, and a lane dragged near the row's edge
+// Show in lanes adds its lane; from 64 rem, and on a phone, the lanes
+// scroll sideways in a region the keyboard reaches, and a lane dragged near the row's edge
 // scrolls the row. axe audits every width in both colour schemes. CI (CI
 // set) needs the browser.
 func TestLandingLanesShown(t *testing.T) {
@@ -199,9 +199,12 @@ func TestLandingLanesShown(t *testing.T) {
 		mouse(input.DispatchMouseEventTypeMouseReleased, edge, grip[1])
 		tb.until("the drag along the scrolled row", `!`+landingLanes+`.join().startsWith("yard,demo-interchange,")`)
 
-		// Stacked, the lanes do not scroll: no region, no tab stop.
+		// In two columns the lanes do not scroll: no region, no tab stop.
+		// On a phone they sit in a row again, a region.
+		tb.window(744, 1133)
+		tb.until("no region in two columns", `!`+sc+`.hasAttribute("tabindex") && !`+sc+`.hasAttribute("role")`)
 		tb.window(390, 844)
-		tb.until("no region when stacked", `!`+sc+`.hasAttribute("tabindex") && !`+sc+`.hasAttribute("role")`)
+		tb.until("a region on a phone", sc+`.tabIndex === 0 && `+sc+`.getAttribute("role") === "region"`)
 		tb.window(1280, 900)
 		tb.until("a region again in a row", sc+`.tabIndex === 0 && `+sc+`.getAttribute("role") === "region"`)
 

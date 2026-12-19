@@ -574,3 +574,42 @@ reviewed mappings ([#500](https://github.com/joshuasprow/nitrovin/issues/500)).
   - Hard-coding a real-world name per demo partner. It names no real partner and follows no
     deployer's profile.
   - Counting a row reviewed when any mapping, rather than every mapping, was set by a person.
+
+## Amendment (2026-12-18): a phone swipes between lanes, and a lane names what it drops
+
+On a 375 by 629 px phone the lanes stacked into a section 4.7 screens tall: the yard's lane
+alone was 965 px, each partner's about 500. In the second hallway round a catalog manager
+found a right fender whose position the marketplace dropped without a word, and a clerk
+who linked one lane to the one before it saw "Grade the part" on a part graded A, the flag
+that round one had removed. [docs/design/page.md](../design/page.md#lanes) describes it.
+
+- **A phone swipes between the lanes.** Under 44 rem the lanes sit side by side in a sideways
+  scroller, one a screen with a sliver of the next, snapping each to the gutter, each as tall
+  as it is. Dots above them, each a link to its lane, and "2 of 4" say where the row stands;
+  a swipe, the arrow keys or a dot says it once in the section's live region when the scroll
+  settles, and a dot or a move scrolls the row alone, never the page. A lane's link to the
+  one before it sits in its head there, since the lane before is a screen away. Without a
+  script the scroller still snaps and the dots are in-page links. Wider screens are as they
+  were.
+- **A phone's lanes are shorter.** A name and what it reads as share a line when they fit,
+  and a pass-through mark with nothing more to say ends its value's line.
+- **A lane names what it drops.** "Sent without" gives each field's value ("Position
+  (right)"), and the Demo Yard's marketplace says in its profile that it does not carry a
+  position, so its card says "Sends no position" with the ready parts that have one. No
+  partner's silence is read as a drop: a profile states it with a `not-carried` rule.
+- **A lane picked up says what was lost before it.** A rule on a field the lane before did
+  not carry says that lane sends none, and one on a name that waits on a pick there says so;
+  neither asks the yard to fix what it has. Its state is still the verdict's one word, and an
+  undecided rule is drawn as Can't tell yet beside a rule that drops the part.
+- **The yard's lane draws every part field.** A part code or interchange number the
+  inventory reads through no vocabulary, a stock source's numbers no loaded list holds, has
+  its field as written, so the lane shows it and its form carries it on.
+- **Removed:** the stacked phone layout, and its up and down move arrows.
+- **Considered:**
+  - One lane at a time with a tab strip, which hides that there are more and costs a tap to
+    see the next.
+  - Matching the lanes' heights, which makes every partner's lane as tall as the yard's.
+  - Inferring that a partner drops a field its profile names no rule on, which would put words
+    in a partner's mouth.
+  - Engine and drive type from the VIN's decode: no row field holds them, and a VIN rides to
+    every partner, so a drop cannot be stated as one.

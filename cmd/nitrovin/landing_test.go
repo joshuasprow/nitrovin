@@ -418,10 +418,11 @@ func TestLanding(t *testing.T) {
 		}
 		tb.history(1)
 		tb.until("Forward to the move", landingLanes+`.join() !== `+strconv.Quote(strings.Join(before, ",")))
-		// On a phone the lanes stack, each taller than the screen: a lane
-		// held at the screen's top edge scrolls the page, and moves two
-		// places up (#432).
-		tb.window(375, 667)
+		// In two columns on a short screen the lanes run past its foot: a
+		// lane held at the screen's top edge scrolls the page, and moves
+		// two places up (#432). A phone's lanes sit in a row, and
+		// TestLandingLaneSwipe runs them.
+		tb.window(744, 560)
 		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
 		tb.wait("html.js section.lanes")
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
@@ -454,16 +455,19 @@ func TestLanding(t *testing.T) {
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-interchange"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		grip = eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-interchange"] .grip').getBoundingClientRect())`)
 		end := eval[float64](tb, `document.querySelector("form[data-lanes] .lane-row").getBoundingClientRect().bottom + scrollY`)
+		// The last place is the next column's: the lane is carried across
+		// to it as it goes down.
+		last := eval[float64](tb, `(r => r.left + 24)(document.querySelector('.lane[data-lane="demo-aces-shaped"]').getBoundingClientRect())`)
 		mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1])
 		mouse(input.DispatchMouseEventTypeMousePressed, grip[0], grip[1])
 		for i := 1; i <= 5; i++ {
-			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0], grip[1]+(659-grip[1])*float64(i)/5)
+			mouse(input.DispatchMouseEventTypeMouseMoved, grip[0]+(last-grip[0])*float64(i)/5, grip[1]+(552-grip[1])*float64(i)/5)
 		}
 		eval[bool](tb, `new Promise(r => setTimeout(() => r(true), 2000))`)
 		if bottom := eval[float64](tb, `scrollY + innerHeight`); bottom > end+80 {
 			t.Errorf("held at the bottom edge for 2 s, the page scrolled to %.0f, past the lanes' end at %.0f", bottom, end)
 		}
-		mouse(input.DispatchMouseEventTypeMouseReleased, grip[0], 659)
+		mouse(input.DispatchMouseEventTypeMouseReleased, last, 552)
 		tb.until("the drag to the end", landingLanes+`.join() === "yard,demo-ymm-marketplace,demo-aces-shaped,demo-interchange"`)
 		tb.window(1280, 900)
 

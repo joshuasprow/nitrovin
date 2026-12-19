@@ -108,7 +108,7 @@ jobs:
             "pkg/ui "{TestInventoryInputs,TestInventoryDemoYard,TestLibraryInventory,TestLibraryInventoryFiles,TestBrowserPages} "cmd/nitrovin "{TestWorkerInventory,TestWorkerInventoryOutdated}
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
-            "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines} "cmd/nitrovin "{TestLanding,TestLandingLanesShown}
+            "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines,TestLandingSentWithout,TestLandingYardPartFields} "cmd/nitrovin "{TestLanding,TestLandingLanesShown,TestLandingLaneSwipe}
             "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}

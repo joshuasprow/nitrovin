@@ -119,7 +119,8 @@ func TestLanesPickUp(t *testing.T) {
 		`<li class="lane is-up st-wait" id="lane3" data-lane="demo-ymm-marketplace"`,
 		`aria-pressed="true"`,
 		`<span>Picked up: reads <strong>demo-aces-shaped</strong></span></p>`,
-		`<p class="need">Grade</p>`,
+		// The grade the yard has is lost on the way, no fix of the yard's.
+		`<li class="rule"><p class="need">Grade</p><p class="fix-do">demo-aces-shaped sends no grade, so the yard’s never reaches demo-ymm-marketplace.</p></li>`,
 	} {
 		if !strings.Contains(up, want) && !strings.Contains(lane, want) {
 			t.Errorf("the marketplace picked up lacks %s\n%s", want, lane)
@@ -127,6 +128,9 @@ func TestLanesPickUp(t *testing.T) {
 	}
 	if !strings.Contains(up, `data-live>demo-ymm-marketplace reads demo-aces-shaped.</p>`) || !strings.Contains(up, `<input type="hidden" name="pickup" value="demo-ymm-marketplace">`) {
 		t.Error("the pick-up is not said, or the form does not carry it")
+	}
+	if strings.Contains(lane, "Grade the part") {
+		t.Errorf("the marketplace picked up asks the yard to grade a graded part\n%s", lane)
 	}
 	// The lanes it does not touch still read the yard's.
 	if stateOf(up, "demo-aces-shaped") != "Ready" || stateOf(up, "demo-interchange") != "Ready" {
@@ -159,6 +163,33 @@ func TestLanesPickUp(t *testing.T) {
 	// So does one named there by a link.
 	if b := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace&pickup=demo-ymm-marketplace"); strings.Contains(b, "Picked up") {
 		t.Error("the first partner's lane is picked up from the yard's")
+	}
+}
+
+// TestLanesPickUpWaits (#503): in a lane picked up from one whose name
+// waits on a pick, only a rule on a name says it waits on that pick: a
+// part code or interchange number, a vehicle. A rule on a grade, a price
+// or a position keeps its own fix, the yard's to make.
+func TestLanesPickUpWaits(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	waits := regexp.MustCompile(`<p class="need">([^<]+)</p><p class="fix-do">Waits on a pick in `)
+	names := map[string]bool{"Vehicle": true, "Category": true, "Interchange number": true, "Part terminology id": true}
+	for _, row := range []string{"19", "20", "29"} {
+		body := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange,demo-ymm-marketplace")
+		for _, id := range []string{"demo-interchange", "demo-ymm-marketplace"} {
+			for _, m := range waits.FindAllStringSubmatch(laneOf(body, id), -1) {
+				if !names[m[1]] {
+					t.Errorf("row %s, %s: a rule on %s says it waits on a pick\n%s", row, id, m[1], laneOf(body, id))
+				}
+			}
+		}
+		// Row 19's mirror has no grade in the yard: grading it is the fix.
+		if row == "19" {
+			if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="need">Grade</p><p class="fix-do">Grade the part: A, B or C.</p>`) {
+				t.Errorf("row 19: the marketplace does not ask for the grade the yard lacks\n%s", l)
+			}
+		}
 	}
 }
 

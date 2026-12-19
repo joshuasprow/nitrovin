@@ -276,8 +276,8 @@ func TestLandingLanes(t *testing.T) {
 			t.Errorf("%s: the part opened is not ready to send, or the lane does not read the yard's\n%s", id, l)
 		}
 	}
-	if l := laneOf(body, "demo-aces-shaped"); !strings.Contains(l, `<p class="without">Sent without: Grade</p>`) {
-		t.Error("the ACES-shaped lane does not say it sends no grade")
+	if l := laneOf(body, "demo-aces-shaped"); !strings.Contains(l, `<p class="without">Sent without: Grade (B)</p>`) {
+		t.Error("the ACES-shaped lane does not say it sends no grade, and which")
 	}
 	// The yard's lane stays first: no grip, no move, no link.
 	if y := laneOf(body, "yard"); strings.Contains(y, `class="grip"`) || strings.Contains(y, `name="move"`) || strings.Contains(y, `name="link"`) {
@@ -412,7 +412,7 @@ func TestLandingLanes(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`,
-		`<li class="rule"><p class="need">VIN</p><p class="fix-do">`,
+		`<li class="rule is-maybe"><p class="need">VIN</p><p class="fix-do">`,
 		`<span class="vh">Base vehicle id: one of 2 base vehicle ids: pick one. Told apart by Displacement (L)</span>`,
 		`<span class="choice-by" aria-hidden="true">Told apart by Displacement (L)</span>`,
 		`aria-label="DEMO-BV-1062, 2017 Ford F-150 · Displacement (L) 3.5"`,
@@ -727,6 +727,65 @@ func TestLandingVehicles(t *testing.T) {
 	}
 }
 
+// TestLandingSentWithout: a partner that does not carry a field the
+// yard's row has says so in its lane, with the value it drops, and on its
+// card, with how many ready parts have one: the fender the yard says is
+// a right one reaches the marketplace without its position, and no
+// position the yard has is dropped silently.
+func TestLandingSentWithout(t *testing.T) {
+	d := embedded(t)
+	h, tr := seedServer(t, d, false)
+	body := get(t, h, "/?demo=demo-yard&row=4")
+	if !strings.Contains(laneOf(body, "yard"), "Stock number DEMO-24002-03") {
+		t.Fatal("row 4 is not the right fender")
+	}
+	if l := laneOf(body, "demo-ymm-marketplace"); !strings.Contains(l, `<p class="without">Sent without: Interchange number (DEMO-11050), Position (right)</p>`) {
+		t.Errorf("the marketplace's lane does not say it sends the fender without its position\n%s", l)
+	}
+	a, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range a.Profiles {
+		for _, nc := range p.NotCarried {
+			if nc.Field != "side" {
+				continue
+			}
+			if want := "Sends no position: " + count(nc.Parts) + " ready parts have one."; p.Name != "demo-ymm-marketplace" || nc.Parts == 0 || !strings.Contains(body, want) {
+				t.Errorf("%s: %d ready parts with a position not carried; want the marketplace's card to say %q", p.Name, nc.Parts, want)
+			}
+			return
+		}
+	}
+	t.Error("no partner says it does not carry a position")
+}
+
+// TestLandingYardPartFields: the yard's lane draws its part code and its
+// interchange number whether or not the inventory reads them through a
+// vocabulary. A source opened with no interchange vocabulary chosen holds
+// the number a part's link carries as written, in its own field, which
+// the lanes' form carries on; a partner lane says its part is in no
+// vocabulary.
+func TestLandingYardPartFields(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, true)
+	body := get(t, h, "/?source=demo-yard-stock&part_code=demo-yard-codes&f.interchange=73760&f.stock_number=HV416214")
+	yard := laneOf(body, "yard")
+	for _, want := range []string{
+		`<label for="lane0-interchange">Interchange number</label>`,
+		`<input id="lane0-interchange" name="f.interchange" value="73760"`,
+		`<p class="hint" id="lane0-interchange-hint">Read as written: no vocabulary is chosen for interchange numbers</p>`,
+		`<label for="lane0-part_code">Part code</label>`,
+	} {
+		if !strings.Contains(yard, want) {
+			t.Errorf("the yard's lane lacks %s\n%s", want, yard)
+		}
+	}
+	if l := laneOf(body, "demo-interchange"); !strings.Contains(l, "Your yard names its part in no vocabulary") {
+		t.Errorf("the interchange receiver does not say why no part reached it\n%s", l)
+	}
+}
+
 // TestLandingReasons (#432, #487): a lane that is not ready says why in
 // its partner's own words, the fix sentence its card says for the same
 // rule; an undecided rule says why it could not be decided, as the card
@@ -752,9 +811,8 @@ func TestLandingReasons(t *testing.T) {
 		t.Fatalf("%s has no rule on %s", profile, field)
 		return contract.AcceptanceReason{}
 	}
-	// The marketplace picked up from a lane that drops the grade needs
-	// it.
-	body := get(t, h, "/?demo=demo-yard&pickup=demo-ymm-marketplace")
+	// A mirror the yard has not graded, which the marketplace needs.
+	body := get(t, h, "/?demo=demo-yard&row=19")
 	grade := fixOf("demo-ymm-marketplace", "grade")
 	// The lane leads the rule with the field it needs; the card says the
 	// field after the fix.
@@ -1258,7 +1316,7 @@ func TestLandingConnection(t *testing.T) {
 		// The lane read is the yard's, so the VIN's way forks from its square.
 		"In demo-aces-parts | Base vehicle id | Took its VIN from Your yard | 1GNAC2AA8FR100003 | A VIN rides along every lane and wins | Decoded | 2015 Chevrolet Tahoe | On vPIC, data month ",
 		"Written as | DEMO-BV-1049 | In demo-aces-vehicles",
-		"Where they meet | Checked against demo-aces-shaped’s rules | Ready | Sent without: Grade | Staff review | ",
+		"Where they meet | Checked against demo-aces-shaped’s rules | Ready | Sent without: Grade (B) | Staff review | ",
 		"Partly reviewed: 2 of 3 mappings were set by a person",
 		"Part code DEMO-TRN | maps to | Transmission | Set by a person",
 		"Transmission | maps to | DEMO-PT-0128 | Set by a person",
