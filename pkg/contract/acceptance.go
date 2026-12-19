@@ -593,6 +593,20 @@ type AcceptanceRowResult struct {
 	Problems []AcceptanceProblem `json:"problems,omitempty"`
 	// Verdicts are in the answer's Profiles order.
 	Verdicts []AcceptanceVerdict `json:"verdicts"`
+	// Decoded is the vehicle the row's vehicle rules read by its decode,
+	// its VIN's or a yard row's own, which wins over its catalog vehicle
+	// and its vehicle field; nil for a row with neither, or a VIN that
+	// decodes to no make or model. Rows that decode alike share one. A Go
+	// caller's alone, as Each is: no surface carries it.
+	Decoded *AcceptanceDecoded `json:"-"`
+}
+
+// AcceptanceDecoded is a decoded vehicle in words: its vPIC make and
+// model by the data month's names ("" for none), and its model year (0
+// for none).
+type AcceptanceDecoded struct {
+	Make, Model string
+	Year        int
 }
 
 // AcceptanceVerdict is one row's verdict for one profile, the rules that
@@ -765,6 +779,9 @@ type acceptor struct {
 	memo      int
 	elements  []int32
 	noVehicle *sharedVehicle
+	// decodedNames are the decoded vehicles in words (decodedName), by
+	// make, model and model year: a few for a request, however many rows.
+	decodedNames map[[3]int32]*AcceptanceDecoded
 	// start and limit are the page's; pos counts the rows scored. each is
 	// the request's Each, nil for a page.
 	start, limit, pos int
@@ -1399,7 +1416,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		page := a.each != nil || a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
 		if page {
-			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles))}
+			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles)), Decoded: a.decodedName(r)}
 			if r.source != "" {
 				// A stock row's catalog vehicle and year, which no field
 				// of its own holds.
@@ -1444,6 +1461,9 @@ type sharedVehicle struct {
 	// set's qualifier elements; nil for a catalog vehicle and for
 	// noVehicle.
 	decoded *vocab.Decoded
+	// name is a VIN's decode in the decode's own words (decodeWords), nil
+	// for a catalog vehicle and for noVehicle.
+	name    *AcceptanceDecoded
 	reached map[string]*reach
 	// bytes is about how many the vehicle holds, what it reached included.
 	bytes int
@@ -1460,10 +1480,12 @@ const (
 	vehicleBytes = 128
 	decodeBytes  = 96
 	mapBytes     = 320
-	valueBytes   = 48
-	reachBytes   = 128
-	spineBytes   = 160
-	fieldBytes   = 32
+	// decodeNameBytes is a decode in words, its strings' bytes aside.
+	decodeNameBytes = 64
+	valueBytes      = 48
+	reachBytes      = 128
+	spineBytes      = 160
+	fieldBytes      = 32
 )
 
 // vinVehicle is the vehicle decode d is, shared with every VIN of the
@@ -1528,6 +1550,61 @@ func (a *acceptor) vinVehicle(d *vocab.Decoded) *sharedVehicle {
 	a.shared[v.key] = v
 	a.memo += v.bytes
 	return v
+}
+
+// decodeWords is a VIN's decode, its items, in words: its make, model
+// and model year as the decode gives them.
+func decodeWords(items []Item) *AcceptanceDecoded {
+	n := &AcceptanceDecoded{}
+	for _, it := range items {
+		switch it.ElementID {
+		case elementMake:
+			n.Make = strings.TrimSpace(it.Value.V)
+		case elementModel:
+			n.Model = strings.TrimSpace(it.Value.V)
+		case elementModelYear:
+			n.Year, _ = strconv.Atoi(it.Value.V)
+		}
+	}
+	return n
+}
+
+// decodedName is r's decode in words (AcceptanceRowResult.Decoded): its
+// VIN's, as the decode words it, shared by every VIN that decodes alike;
+// a yard row's own, by the data month's names, shared by every row of
+// the same make, model and model year. nil for none, or a decode that
+// names no make or model.
+func (a *acceptor) decodedName(r *scoringRow) *AcceptanceDecoded {
+	if r.vin != nil {
+		if n := r.vin.name; n != nil && (n.Make != "" || n.Model != "") {
+			return n
+		}
+		return nil
+	}
+	d := r.decoded
+	if d == nil {
+		return nil
+	}
+	key := [3]int32{d.Make, d.Model, 0}
+	if d.ModelYear != nil {
+		key[2] = int32(*d.ModelYear)
+	}
+	if n, ok := a.decodedNames[key]; ok {
+		return n
+	}
+	var n *AcceptanceDecoded
+	if m := a.f.Set.Month(); m != nil {
+		mk, _ := m.Make(d.Make)
+		_, md, _ := m.Model(d.Model)
+		if mk != "" || md != "" {
+			n = &AcceptanceDecoded{Make: mk, Model: md, Year: int(key[2])}
+		}
+	}
+	if a.decodedNames == nil {
+		a.decodedNames = map[[3]int32]*AcceptanceDecoded{}
+	}
+	a.decodedNames[key] = n
+	return n
 }
 
 // filedVehicle is catalog vehicle v in model year year (nil for none),
@@ -1615,7 +1692,14 @@ func (a *acceptor) decode(chunk []*scoringRow) error {
 	}
 	month := a.f.Set.Month()
 	put := func(vin string, d VINDecode) {
-		page[vin] = a.vinVehicle(vocab.NewDecoded(month, vocabItems(d.Items)))
+		v := a.vinVehicle(vocab.NewDecoded(month, vocabItems(d.Items)))
+		if v.decoded != nil && v.name == nil {
+			v.name = decodeWords(d.Items)
+			n := len(v.name.Make) + len(v.name.Model) + decodeNameBytes
+			v.bytes += n
+			a.memo += n
+		}
+		page[vin] = v
 	}
 	if a.f.DecodeBatch != nil && len(ask) > 0 {
 		ds, err := a.f.DecodeBatch(ask, a.now)

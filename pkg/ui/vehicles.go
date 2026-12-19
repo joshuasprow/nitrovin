@@ -887,8 +887,8 @@ type vehicleRequest struct {
 
 // entriesKV are a verdict's names as the lanes label them: a vocabulary
 // entry's fields each by its label (vocabFieldLabel), a vehicle on vPIC
-// as its make and model, a part on a spine as its part type, by name or
-// id.
+// as its make and model (an extension model's names as its lane says
+// them, namesText), a part on a spine as its part type, by name or id.
 func entriesKV(n contract.AcceptanceNames) []nameKV {
 	var out []nameKV
 	for _, e := range n.Entries {
@@ -897,7 +897,7 @@ func entriesKV(n contract.AcceptanceNames) []nameKV {
 		}
 	}
 	if slices.ContainsFunc(n.Spine, func(s contract.SpineEntry) bool { return s.Spine == "" }) {
-		v := vehicleName(n.Spine, contract.Null[int32]{}, nil)
+		v := cmp.Or(vehicleName(n.Spine, contract.Null[int32]{}, nil), namesText(contract.AcceptanceNames{Spine: n.Spine}))
 		if i := slices.IndexFunc(n.Spine, func(s contract.SpineEntry) bool { return s.Model != 0 }); v == "" && i >= 0 {
 			v = "model " + strconv.Itoa(int(n.Spine[i].Model))
 		}

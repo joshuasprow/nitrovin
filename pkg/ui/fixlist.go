@@ -84,17 +84,11 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 		at = (v.N - 1) / fixListPage * fixListPage
 		return h.fixList(r, withPage(q, at/fixListPage+1))
 	}
-	// A part with a VIN and no vehicle of its own is named by its decode.
-	var unnamed []map[string]string
-	for _, p := range v.Items {
-		if p.Vehicle == "" && p.VIN != "" {
-			unnamed = append(unnamed, map[string]string{"vin": p.VIN})
-		}
-	}
-	decoded := h.vinVehicles(unnamedVINs(unnamed))
+	// The index names a part's vehicle as the lists do (vehicleOf); one it
+	// names none is said by its VIN.
 	for i := range v.Items {
 		if p := &v.Items[i]; p.Vehicle == "" {
-			p.Vehicle = vehicleOf(map[string]string{"vin": p.VIN}, decoded)
+			p.Vehicle = unnamedVehicle(p.VIN)
 		}
 	}
 	v.First, v.Last = at+1, at+len(v.Items)

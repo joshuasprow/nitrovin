@@ -544,11 +544,12 @@ is the most for any one partner. Up to three of them follow the fix by
 name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
 the lanes in their current order: the first three of the whole
 inventory, kept as it is scored, so a fix whose parts all lie past its
-first 1,000 rows names them too. A part's vehicle is its own (a stock
-row's catalog vehicle and year among them), else its VIN's decode, else
-its VIN; "no vehicle named" is for a part with neither. The search's
-Parts and Vehicles name it the same way, its VINs decoded once as its
-index is built, never as a query is typed. A fix's id names it, not its place: its field and a hash of its
+first 1,000 rows names them too. A part's vehicle is the one it was
+scored as: its VIN's decode, as the score read it, the vehicle's card
+heading too; else its own (its vehicle field, else a stock row's catalog
+vehicle, and year); else its VIN; "no vehicle named" is for a part with
+neither. The search's Parts and Vehicles and a fix's page name it the
+same way, from the score, never decoding again. A fix's id names it, not its place: its field and a hash of its
 rule's kind, field and partners. A link to one that no longer matches
 answers 404 and says so.
 

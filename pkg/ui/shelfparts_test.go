@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -397,12 +398,21 @@ func TestShelfVerdictNames(t *testing.T) {
 // TestShelfSearchNames (#513): the search names a stock source's parts
 // and vehicles as the page's lists do (partName, vehicleOf): a part by
 // its type through the source's own part vocabulary, else its code; its
-// vehicle by its catalog vehicle and year, else its VIN's decode, else
-// its VIN. The shelf files every part under a 2016 Ford F150, which no
-// partner's list and no decode of its VINs says.
+// vehicle by the one it was scored as, its VIN's decode, else its catalog
+// vehicle and year, else its VIN. The shelf files every part under a
+// 2016 Ford F150, which none of its VINs decodes to: a name says which
+// it was read from, and the decode is the vehicle's card's heading too.
 func TestShelfSearchNames(t *testing.T) {
 	h, vins := shelfServer(t)
 	stock := shelfStock(vins[0], vins)
+	names, err := h.decodeNames([]yardGroup{{Key: vins[0], VIN: vins[0]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded := names[vins[0]].Label
+	if decoded == "" || strings.Contains(decoded, "Ford") {
+		t.Fatalf("%s decodes to %q", vins[0], decoded)
+	}
 	parts := regexp.MustCompile(`<li><a href="[^"]*">([^<]*)<span class="vh">: read it lane by lane</span></a>`)
 	vehicles := regexp.MustCompile(`<h2 id="sr-veh">Vehicles <span class="count">\d+</span></h2>\n<ul class="sr-list"><li><a href="[^"]*">([^<]*)</a>`)
 	for _, tc := range []struct {
@@ -420,12 +430,12 @@ func TestShelfSearchNames(t *testing.T) {
 		}
 		for _, n := range names {
 			word, vehicle, _ := strings.Cut(html.UnescapeString(n[1]), " · ")
-			if !slices.Contains(tc.words, word) || vehicle != "2016 Ford F150" {
-				t.Errorf("%s: a search of %s finds %q; want its type or code, then 2016 Ford F150", tc.query, stock, n[1])
+			if !slices.Contains(tc.words, word) || vehicle != decoded {
+				t.Errorf("%s: a search of %s finds %q; want its type or code, then %s", tc.query, stock, n[1], decoded)
 			}
 		}
-		if m := vehicles.FindStringSubmatch(found); m == nil || m[1] != "2016 Ford F150" {
-			t.Errorf("%s: a search of %s finds the vehicle %q; want 2016 Ford F150", tc.query, stock, m)
+		if m := vehicles.FindStringSubmatch(found); m == nil || m[1] != decoded {
+			t.Errorf("%s: a search of %s finds the vehicle %q; want %s", tc.query, stock, m, decoded)
 		}
 		// The page's own lists say the same.
 		_, examples := fixesOf(body)
@@ -434,8 +444,8 @@ func TestShelfSearchNames(t *testing.T) {
 			for _, e := range eg {
 				if f := strings.Split(e, " · "); len(f) == 3 && f[2] == stock {
 					listed = true
-					if f[1] != "2016 Ford F150" || !slices.Contains(tc.words, f[0]) {
-						t.Errorf("%s: a fix names %q; want its type or code, then 2016 Ford F150", tc.query, e)
+					if f[1] != decoded || !slices.Contains(tc.words, f[0]) {
+						t.Errorf("%s: a fix names %q; want its type or code, then %s", tc.query, e, decoded)
 					}
 				}
 			}
@@ -445,28 +455,26 @@ func TestShelfSearchNames(t *testing.T) {
 		}
 	}
 
-	// A row with no vehicle of its own is named by its VIN's decode, at
-	// the end of the build; one no decode names, by its VIN alone.
+	// A row its decode names is named by it; one with no decode, by its
+	// catalog vehicle and year; one with neither, by its VIN alone.
 	b, err := h.newIndexer(map[string]string{"part_code": "demo-part-codes"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.ix.table = newFieldTable()
 	year := 2016
-	bad := "00000000000000000"
+	catalog := map[string]string{"make": "Ford", "model": "F150"}
 	for _, r := range []contract.AcceptanceRowResult{
-		{Fields: map[string]string{"vin": vins[0], "part_code": "DEMO-ALT"}, Vehicle: map[string]string{"make": "Ford", "model": "F150"}, Year: &year},
-		{Fields: map[string]string{"vin": vins[0], "part_code": "DEMO-ALT"}},
-		{Fields: map[string]string{"vin": bad, "part_code": "DEMO-ALT"}},
+		{Fields: map[string]string{"vin": vins[0], "part_code": "DEMO-ALT"}, Vehicle: catalog, Year: &year, Decoded: &contract.AcceptanceDecoded{Make: "NISSAN", Model: "Altima", Year: 2013}},
+		{Fields: map[string]string{"vin": vins[1], "part_code": "DEMO-ALT"}, Vehicle: catalog, Year: &year},
+		{Fields: map[string]string{"vin": vins[2], "part_code": "DEMO-ALT"}},
 	} {
-		b.add(r, "", nil, true)
+		b.add(r, "", true)
+		if got, want := vehicleOf(r), cmp.Or(b.ix.docs[len(b.ix.docs)-1].label, "VIN "+r.Fields["vin"]); got != want {
+			t.Errorf("a list names %s's vehicle %q, the search %q", r.Fields["vin"], got, want)
+		}
 	}
-	b.nameVINs()
-	decoded := h.vinVehicles([]string{vins[0]})[vins[0]]
-	if decoded == "" || strings.Contains(decoded, "Ford") {
-		t.Fatalf("%s decodes to %q", vins[0], decoded)
-	}
-	for i, want := range []string{"2016 Ford F150", decoded, ""} {
+	for i, want := range []string{"2013 NISSAN Altima", "2016 Ford F150", ""} {
 		if got := b.ix.docs[i].label; got != want || b.ix.docs[i].part != "Alternator" {
 			t.Errorf("row %d is %q on %q; want Alternator on %q", i, b.ix.docs[i].part, got, want)
 		}

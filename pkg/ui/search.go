@@ -447,39 +447,41 @@ type nameSet struct {
 }
 
 // rowFacts is one row as an index reads it: its row, fields (a stock
-// row's as it opens in the lanes), its own word for its part, its VIN's
-// decode, its vehicle names, and its verdicts' codes.
+// row's as it opens in the lanes), its own word for its part, its
+// vehicle names, and its verdicts' codes.
 type rowFacts struct {
 	row   int
 	field func(string) string
 	part  string
-	dec   *decodedName
 	names nameSet
 	// set is names' place among the source's shared name sets, -1 for
 	// names of the row's own.
 	set int32
 }
 
-// namesOf are r's vehicle names: the vehicle its fields name, else a
-// stock row's catalog vehicle, as openFields opens it; its VIN's decode;
-// then each partner's.
-func namesOf(r contract.AcceptanceRowResult, fields map[string]string, dec *decodedName) nameSet {
+// namesOf are r's vehicle names, the first the one it was judged by, as
+// every list names it (vehicleOf): its decode, as the score read it; the
+// vehicle its fields name, else a stock row's catalog vehicle, as
+// openFields opens it; then each partner's. year is the first's.
+func namesOf(r contract.AcceptanceRowResult, fields map[string]string) nameSet {
 	var s nameSet
+	if d := r.Decoded; d != nil {
+		s.pairs, s.year = append(s.pairs, [2]string{d.Make, d.Model}), int32(d.Year)
+	}
 	mk, md := r.Vehicle["make"], r.Vehicle["model"]
 	if fields["vehicle"] != "" {
 		v, _ := url.ParseQuery(fields["vehicle"])
 		mk, md = v.Get("make"), v.Get("model")
 	}
-	if mk != "" || md != "" {
-		s.pairs = append(s.pairs, [2]string{mk, md})
-		if y, err := strconv.Atoi(fields["year"]); err == nil {
-			s.year = int32(y)
-		} else if fields["year"] == "" && r.Year != nil {
-			s.year = int32(*r.Year)
+	if p := [2]string{mk, md}; (mk != "" || md != "") && !slices.Contains(s.pairs, p) {
+		if len(s.pairs) == 0 {
+			if y, err := strconv.Atoi(fields["year"]); err == nil {
+				s.year = int32(y)
+			} else if fields["year"] == "" && r.Year != nil {
+				s.year = int32(*r.Year)
+			}
 		}
-	}
-	if dec != nil && dec.Model != "" {
-		s.pairs = append(s.pairs, [2]string{dec.Make, dec.Model})
+		s.pairs = append(s.pairs, p)
 	}
 	s.own = len(s.pairs)
 	for _, v := range r.Verdicts {
@@ -666,9 +668,9 @@ func (b *indexer) str(s string) string {
 }
 
 // add indexes r, a row's acceptance, with part, its own word for the
-// part ("" for none), and dec, its VIN's decode (nil for none); a stock
-// row (stock) opens by its fields, which the index's table keeps.
-func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedName, stock bool) {
+// part ("" for none); a stock row (stock) opens by its fields, which the
+// index's table keeps.
+func (b *indexer) add(r contract.AcceptanceRowResult, part string, stock bool) {
 	ix := b.ix
 	if ix.partners == nil {
 		for _, v := range r.Verdicts {
@@ -690,7 +692,7 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 	if stock {
 		row = -1
 	}
-	b.addFacts(rowFacts{row: row, field: func(k string) string { return f[k] }, part: part, dec: dec, names: namesOf(r, f, dec), set: -1})
+	b.addFacts(rowFacts{row: row, field: func(k string) string { return f[k] }, part: part, names: namesOf(r, f), set: -1})
 }
 
 // addFacts indexes one row's facts; its verdicts' codes are the index's
@@ -698,16 +700,9 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 func (b *indexer) addFacts(rf rowFacts) {
 	ix := b.ix
 	f := rf.field
-	dec := rf.dec
-	d := searchDoc{row: int32(rf.row), at: int32(len(ix.docs)), VIN: f("vin"), vin: compact(f("vin")), stock: f("stock_number")}
-	if y, err := strconv.Atoi(f("year")); err == nil {
+	d := searchDoc{row: int32(rf.row), at: int32(len(ix.docs)), VIN: f("vin"), vin: compact(f("vin")), stock: f("stock_number"), year: rf.names.year}
+	if y, err := strconv.Atoi(f("year")); err == nil && d.year == 0 {
 		d.year = int32(y)
-	}
-	if d.year == 0 {
-		d.year = rf.names.year
-	}
-	if d.year == 0 && dec != nil {
-		d.year = int32(dec.Year)
 	}
 	for _, k := range []string{"stock_number", "interchange", "oe_number", "part_code"} {
 		if c := compact(f(k)); c != "" {
@@ -779,10 +774,10 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 			addName(n)
 		}
 	}
-	// Its label is the page's lists' name for it (vehicleOf): its own
-	// vehicle and year, a stock row's catalog vehicle among them, else its
-	// VIN's decode (nameVINs labels a stock row's or a file's once the
-	// index is built); with neither, the search says its VIN.
+	// Its label is the page's lists' name for it (vehicleOf): the vehicle
+	// it was judged by, its decode as the score read it, else its own
+	// vehicle and year, a stock row's catalog vehicle among them; with
+	// neither, the search says its VIN.
 	if rf.names.own > 0 {
 		label := strings.TrimSpace(named[0][0] + " " + named[0][1])
 		if label != "" && d.year > 0 {
@@ -797,28 +792,6 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 			d.models = m
 		} else {
 			b.models[key] = slices.Clip(d.models)
-		}
-	}
-}
-
-// nameVINs labels the docs no vehicle of their own names (vehicleOf) by
-// their VINs' decodes, each VIN decoded once, at the end of a build
-// (vinVehicles): never as a search is typed. A VIN no decode names stays
-// unlabelled.
-func (b *indexer) nameVINs() {
-	docs := b.ix.docs
-	var vins []string
-	seen := map[string]bool{}
-	for i := range docs {
-		if vin := docs[i].VIN; docs[i].label == "" && vin != "" && !seen[vin] {
-			seen[vin] = true
-			vins = append(vins, vin)
-		}
-	}
-	decoded := b.h.vinVehicles(vins)
-	for i := range docs {
-		if n, ok := decoded[docs[i].VIN]; ok && docs[i].label == "" {
-			docs[i].label = b.str(n)
 		}
 	}
 }
@@ -1895,18 +1868,8 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 	if err != nil {
 		return nil, err
 	}
-	byRow := map[int]string{}
-	for _, g := range y.groups {
-		for _, ri := range g.Rows {
-			byRow[ri] = g.Key
-		}
-	}
 	for _, r := range ys.answer.Rows {
-		var dec *decodedName
-		if n, ok := y.names[byRow[r.Row]]; ok && r.Fields["vin"] != "" {
-			dec = &n
-		}
-		b.add(r, y.parts[r.Row], dec, false)
+		b.add(r, y.parts[r.Row], false)
 	}
 	demo, err := h.landingDemo(demoYard)
 	if err != nil {
@@ -2118,7 +2081,6 @@ func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies m
 		for i, row := range st.all {
 			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
 		}
-		b.nameVINs()
 		h.indexBuilds.Add(1)
 		return ix, nil
 	})
@@ -2147,7 +2109,7 @@ func (h *Handler) scanSource(ctx context.Context, input *landingInput) (*searchI
 	req.Limit = contract.Value(int32(0))
 	n := 0
 	req.Each = func(row contract.AcceptanceRowResult) error {
-		b.add(row, "", nil, true)
+		b.add(row, "", true)
 		if n++; n >= searchScan {
 			return errSampled
 		}
@@ -2156,7 +2118,6 @@ func (h *Handler) scanSource(ctx context.Context, input *landingInput) (*searchI
 	if _, err := h.p.Acceptance(ctx, req); err != nil && !errors.Is(err, errSampled) {
 		return nil, err
 	}
-	b.nameVINs()
 	return b.ix, nil
 }
 
@@ -2197,14 +2158,13 @@ func (h *Handler) fileSearch(r *http.Request, input *landingInput) (*searchIndex
 	req := input.req
 	req.Limit = contract.Value(int32(0))
 	req.Each = func(row contract.AcceptanceRowResult) error {
-		b.add(row, "", nil, false)
+		b.add(row, "", false)
 		return nil
 	}
 	a, err := h.p.Acceptance(r.Context(), req)
 	if err != nil {
 		return nil, nil, err
 	}
-	b.nameVINs()
 	fi = fileIndex{ix: b.ix, profiles: a.Profiles}
 	h.files.mu.Lock()
 	defer h.files.mu.Unlock()

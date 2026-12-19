@@ -791,7 +791,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if err != nil {
 			return view{}, err
 		}
-		name = s.examples.namer(word, h.vinVehicles)
+		name = s.examples.namer(word)
 		lv.Total = count(s.total)
 		var read []contract.AcceptanceProfile
 		var ids []string
