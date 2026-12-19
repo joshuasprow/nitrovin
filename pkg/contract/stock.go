@@ -227,10 +227,17 @@ func lookup(ctx context.Context, src stock.Source, p stock.Page, call stockCall)
 	go func() {
 		// A panic is the caller's while it waits; once ctx has ended and
 		// it no longer does, it is recovered and dropped with the answer.
+		// A call that exits its goroutine (runtime.Goexit) sends nothing:
+		// the caller waits for ctx, as for a source that never answers.
 		var a answer
-		defer func() { done <- a }()
+		defer func() {
+			if a.panic != nil {
+				done <- a
+			}
+		}()
 		defer Recover(&a.panic)
 		a.rs, a.meta, a.err = call(ctx, src, p)
+		done <- a
 	}()
 	select {
 	case a := <-done:
