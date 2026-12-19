@@ -553,7 +553,7 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
 	ix.runs = sync.OnceValue(ix.numberRuns)
-	codes, err := h.newCodeNamer(vocabularies)
+	codes, err := h.codeNamerOf(vocabularies, true)
 	if err != nil {
 		return nil, err
 	}
@@ -561,30 +561,43 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}, nil
 }
 
-// codeNamer names part codes by their part types, as the yard's lane
-// does: each code's entry translated onto its spine, read once a code.
-// It is one request's or one index build's, never shared between
-// goroutines.
+// codeNamer names part codes by their part types: each code's entry
+// translated onto its spine, read once a code. It is one request's or
+// one index build's, never shared between goroutines.
 type codeNamer struct {
 	h *Handler
-	// vocabs are the vocabularies a part code may be an entry of: the
-	// inventory's, else every part vocabulary of one field.
+	// vocabs are the vocabularies a part code may be an entry of.
 	vocabs []fieldVocabulary
 	memo   map[string][]string
 }
 
-// newCodeNamer is a codeNamer of an inventory read through
-// vocabularies.
+// newCodeNamer is the codeNamer a part is named by (partWords): through
+// the part vocabulary an inventory's vocabularies name for its part
+// codes alone, as the yard's lane reads them; through none when they
+// name none, so a code is never named through a list the yard does not
+// read it by.
 func (h *Handler) newCodeNamer(vocabularies map[string]string) (*codeNamer, error) {
+	return h.codeNamerOf(vocabularies, false)
+}
+
+// codeNamerOf is a codeNamer of an inventory read through vocabularies:
+// through its part vocabulary; with none, through every part
+// vocabulary of one field when wide (a search's words), else none.
+func (h *Handler) codeNamerOf(vocabularies map[string]string, wide bool) (*codeNamer, error) {
+	c := &codeNamer{h: h, memo: map[string][]string{}}
+	name := vocabularies["part_code"]
+	if name == "" && !wide {
+		return c, nil
+	}
 	cat, err := h.catalog()
 	if err != nil {
 		return nil, err
 	}
-	vocabs := fieldVocabularies(cat)
-	if name := vocabularies["part_code"]; name != "" {
-		vocabs = slices.DeleteFunc(vocabs, func(f fieldVocabulary) bool { return f.Name != name })
+	c.vocabs = fieldVocabularies(cat)
+	if name != "" {
+		c.vocabs = slices.DeleteFunc(c.vocabs, func(f fieldVocabulary) bool { return f.Name != name })
 	}
-	return &codeNamer{h: h, vocabs: vocabs, memo: map[string][]string{}}, nil
+	return c, nil
 }
 
 // names are the names part code code's entry maps to on its spine, in
@@ -616,9 +629,14 @@ func (c *codeNamer) names(code string) []string {
 }
 
 // word is a part's type in words, as a part with part code code is
-// named first (partName): its code's first part type, "" for none.
+// named first (partName): its code's one part type, "" for none, and
+// for a code of several (one code for every brake rotor), which names
+// none of them for certain.
 func (c *codeNamer) word(code string) string {
-	return firstOr(c.names(code), "")
+	if n := c.names(code); len(n) == 1 {
+		return n[0]
+	}
+	return ""
 }
 
 // str is s, the one copy the index holds of it.
@@ -786,7 +804,7 @@ func (b *indexer) partOf(d *searchDoc, rf rowFacts) {
 	if part != "" {
 		names = append([]string{part}, names...)
 	}
-	d.part = b.str(cmp.Or(part, firstOr(names, ""), f("part_code"), f("interchange"), "A part with no name"))
+	d.part = b.str(cmp.Or(part, b.codes.word(f("part_code")), f("part_code"), f("interchange"), "A part with no name"))
 	var phrase []string
 	for _, n := range names {
 		phrase = append(phrase, compact(n))

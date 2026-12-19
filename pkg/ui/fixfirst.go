@@ -571,8 +571,10 @@ func partWord(word string, fields map[string]string) string {
 
 // partWords is how input's parts are named first (partName): the Demo
 // Yard's own word for a row's part, its Part column, by its row; any
-// other inventory's, its part code's part type in input's part
-// vocabulary, as the yard's lane names it (codeNamer). "" for neither.
+// other inventory's, its part code's one part type in input's part
+// vocabulary, as the yard's lane names it (newCodeNamer). "" for a code
+// of no type or of several, and for every code when input names no part
+// vocabulary.
 func (h *Handler) partWords(input *landingInput) (func(contract.AcceptanceRowResult) string, error) {
 	if input.query.Get("demo") == demoYard {
 		y, err := h.theYard()

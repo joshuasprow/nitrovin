@@ -555,8 +555,11 @@ Fix first's and a card's examples, a fix's page, a vehicle's parts
 list, its dots' titles and the search. Its type first: the Demo Yard's
 own word for it, else its part code's part type through the yard's part
 vocabulary, as the yard's lane names it, else the part code or
-interchange number. Then its vehicle, where the list is of more than
-one vehicle's parts, then its stock number. A yard that numbers its
+interchange number. A code is named by a type only when it maps to one:
+a code filed under every brake rotor names neither rotor, and with no
+part vocabulary chosen no code is named through another list. Then its
+vehicle, where the list is of more than one vehicle's parts, then its
+stock number. A yard that numbers its
 stock by vehicle gives all of a vehicle's parts one stock number: a
 first user's vehicle listed 98 parts as that one number, the type
 nowhere.
