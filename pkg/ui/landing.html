@@ -548,21 +548,75 @@ button opens, not in the button's name. */}}
 <span class="dots" aria-hidden="true">{{range .}}<span class="dot {{.Verdict}}" title="{{.Part}}: {{.State}}"></span>{{end}}</span>
 {{- end}}
 
+{{/* part-bar is a vehicle's parts for one partner past dotsCap: a bar,
+ready, after a fix and can't tell yet in proportion, as a partner card's
+is; decoration, which the count beside it says in words. */}}
+{{define "part-bar" -}}
+<svg class="bar vbar" aria-hidden="true" viewBox="0 0 {{.Total}} 1" preserveAspectRatio="none" focusable="false">
+<rect class="b-ready" x="0" y="0" width="{{.Ready}}" height="1"/>
+<rect class="b-held" x="{{.HeldX}}" y="0" width="{{.Held}}" height="1"/>
+<rect class="b-unknown" x="{{.UnknownX}}" y="0" width="{{.Unknown}}" height="1"/>
+</svg>
+{{- end}}
+
+{{/* vpart is one part of a vehicle for one partner: its name, its
+state and why. */}}
+{{define "vpart"}}<li><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vp-name">{{.Part}}</span> <span class="vp-state">{{.State}}</span>{{with .Why}}<span class="vp-why">{{.}}</span>{{end}}</li>
+{{end}}
+
 {{/* vparts is one partner's parts of a vehicle, by name, each with its
-state and why: what its score and dots open. */}}
+state and why: what its score and dots open. Past dotsCap parts the
+list is not in the page: the popover holds where it is, a link to its
+page, and landing.js fetches a page of it into vp-list when it opens,
+saying which in vp-count. */}}
 {{define "vparts" -}}
-<div class="pop" id="{{.PartsID}}" popover role="dialog" aria-labelledby="{{.PartsID}}-h">
+<div class="pop" id="{{.PartsID}}" popover role="dialog" aria-labelledby="{{.PartsID}}-h"{{with .PartsFrag}} data-parts="{{.}}"{{end}}>
 <div class="pop-head"><h3 id="{{.PartsID}}-h">{{.Ready}} of {{.Total}} ready for <span class="code">{{.Name}}</span></h3><button type="button" class="close" popovertarget="{{.PartsID}}" popovertargetaction="hide" autofocus>Close</button></div>
-<ul class="vparts">{{range .Dots}}<li><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vp-name">{{.Part}}</span> <span class="vp-state">{{.State}}</span>{{with .Why}}<span class="vp-why">{{.}}</span>{{end}}</li>
-{{end}}</ul>
-</div>
+{{if .Bar}}<p class="vp-count" role="status"></p>
+<div class="vp-list"><p><a href="{{.PartsHref}}">Its {{.Total}} parts, {{.PerPage}} a page</a></p></div>
+{{else}}<ul class="vparts">{{range .Dots}}{{template "vpart" .}}{{end}}</ul>
+{{end}}</div>
+{{- end}}
+
+{{/* vparts-page is a page of one partner's parts of a vehicle
+(vehicles.go's vehicleParts): what /ui/vehicle/parts answers, which
+landing.js puts in a score's popover, and the body of their own page.
+Its pager's links are pages, and say where the list alone is
+(data-frag) for landing.js. */}}
+{{define "vparts-page" -}}
+<ol class="vparts" start="{{.First}}" data-count="Parts {{.First}}–{{.Last}} of {{.N}}">{{range .Items}}{{template "vpart" .}}{{end}}</ol>
+{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of its parts">
+<p>{{.First}}–{{.Last}} of {{.N}}</p>
+{{with .Prev}}<a href="{{.}}" data-frag="{{$.PrevFrag}}" rel="prev">Previous</a>{{end}}
+{{with .Next}}<a href="{{.}}" data-frag="{{$.NextFrag}}" rel="next">Next</a>{{end}}
+</nav>
+{{end}}
+{{- end}}
+
+{{/* vehicle-parts is one partner's parts of one vehicle as a page of its
+own: where a score past dotsCap links without a script. */}}
+{{define "vehicle-parts" -}}
+{{template "lp-top" .Nav}}
+<main id="main" class="spage vplist">
+<p class="back"><a href="{{.Back}}">All vehicles</a></p>
+<h1>{{.Label}}</h1>
+<p class="meta">{{with .VIN}}<span class="vin">{{.}}</span> · {{end}}{{.Ready}} of {{.Total}} ready for <span class="code">{{.Partner}}</span></p>
+<p class="vp-rq">Every figure and state here is one answer: <code>POST /v1/acceptance</code> with <a href="{{.Body}}">this vehicle&#8217;s request</a>, its figure picked by <code>{{.JQ}}</code>.</p>
+{{with .Others}}<p class="vp-others">The same parts for {{range $i, $o := .}}{{if $i}}, {{end}}<a href="{{$o.Href}}"><span class="code">{{$o.Name}}</span></a>{{end}}</p>
+{{end}}<section class="sres" aria-labelledby="vp-h">
+<h2 id="vp-h">Its parts for <span class="code">{{.Partner}}</span> <span class="count">{{.N}}</span></h2>
+{{template "vparts-page" .}}</section>
+</main>
+<footer class="foot">
+{{template "version" .}}
+</footer>
 {{- end}}
 
 {{define "vehicles" -}}
 <section class="vehicles" id="vehicles" aria-labelledby="veh-h">
 <div class="sec-head">
 <h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
-<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line.</p>
+<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line{{with .Barred}}; past {{.}} parts, a bar of them{{end}}.</p>
 </div>
 <form class="find" method="get" action="/#vehicles" aria-label="Vehicles by make">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -581,8 +635,9 @@ state and why: what its score and dots open. */}}
 <ul class="dotrows" aria-label="Ready, by partner">
 {{range .Partners}}<li data-partner="{{.Name}}">
 <span class="pos" aria-hidden="true">{{.Pos}}</span>
-<button type="button" class="vscore" popovertarget="{{.PartsID}}">{{template "part-dots" .Dots}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></button>
-<button type="button" class="api-btn icon" popovertarget="{{.Fig.ID}}" title="Request for {{.Name}}"><span class="vh">Request for {{.Name}}</span></button>
+{{if .Bar}}<a class="vscore" href="{{.PartsHref}}" data-pop="{{.PartsID}}">{{template "part-bar" .Bar}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of"> of {{.Total}} ready</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></a>
+{{else}}<button type="button" class="vscore" popovertarget="{{.PartsID}}">{{template "part-dots" .Dots}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></button>
+{{end}}<button type="button" class="api-btn icon" popovertarget="{{.Fig.ID}}" title="Request for {{.Name}}"><span class="vh">Request for {{.Name}}</span></button>
 {{template "vparts" .}}
 {{template "yard-fig" .Fig}}
 </li>
@@ -617,7 +672,7 @@ state and why: what its score and dots open. */}}
 </div>
 </header>
 
-<section aria-labelledby="parts-h">
+<section id="parts" aria-labelledby="parts-h">
 <h2 id="parts-h">Its parts, in each partner&#8217;s language</h2>
 <p class="sub">Your yard&#8217;s own words first, then each partner&#8217;s: how it names the vehicle and every part, or what would make the part ready for it.</p>
 <ul class="pcols" aria-label="The partners">
@@ -663,7 +718,12 @@ state and why: what its score and dots open. */}}
 {{end}}</tbody>
 </table>
 </div>
-</section>
+{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of its parts">
+<p>{{.First}}–{{.Last}} of {{.Card.Parts}}</p>
+{{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
+{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}
+</nav>
+{{end}}</section>
 
 {{if .Fixes}}<section aria-labelledby="fix-h">
 <h2 id="fix-h">What would make more of it ready</h2>

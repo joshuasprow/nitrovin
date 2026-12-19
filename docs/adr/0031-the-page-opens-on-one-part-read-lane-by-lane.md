@@ -613,3 +613,43 @@ that round one had removed. [docs/design/page.md](../design/page.md#lanes) descr
     in a partner's mouth.
   - Engine and drive type from the VIN's decode: no row field holds them, and a VIN rides to
     every partner, so a drop cannot be stated as one.
+
+## Amendment (2026-12-19): a vehicle past 20 parts is a bar, and its parts load a page at a time
+
+A first user's stock source of 166,872 parts drew a scored landing of 1.96 MB, 1.84 MB of it
+the vehicles: 12 vehicles of about 100 to 450 parts, 10,723 dots with 5,442 titles, and every
+part again in its score's list, 5,360 rows. The amendment of 2026-12-18 that made a vehicle's
+score open its parts by name added the titles and the list. Each list is one partner's verdicts
+on the vehicle's rows, which the server holds already. [docs/design/page.md](../design/page.md#vehicles)
+describes it.
+
+- **Past 20 parts a row is a bar.** Ready, after a fix and can't tell yet in proportion, as a
+  partner card's bar is, and the count in words ("412 of 450 ready"). The row's name stays
+  short. At 20 or fewer, the row draws its dots and its list as before, so the Demo Yard,
+  whose vehicles have at most 10 parts, is unchanged.
+- **Its parts are a page, then a fetch.** The row is a link to one partner's parts of the
+  vehicle as a page of its own (`/?…&vehicle=<VIN>&partner=<name>`), 100 at a time, as a fix's
+  parts are. With a script, the link is the button that opens the row's popover, which fetches
+  the same list, the list alone, from `/ui/vehicle/parts` once it opens, focuses its first
+  part and says which hundred it shows in a status line. A stock source's list is read from
+  its kept score, the vehicle's rows sent as its card sends them; the source is never read.
+  The browser's module holds no Demo Yard and scores no stock source, and a visitor's file
+  draws no vehicles, so it fetches none; a request that names a file stays in the browser.
+- **A vehicle's page draws its table 100 parts at a time.** Its fixes and request stay the
+  whole vehicle's.
+- **A budget holds it.** A stock source of 12 vehicles of 450 parts draws a vehicles section
+  under 150 KB, and no row draws more than 20 dots (`TestVehiclesCap`). On a synthetic source
+  shaped like the first user's (166,872 rows, 450 a VIN), the section went from 3.70 MB to
+  141 KB and the page from 3.78 MB to 218 KB; a re-served page from 60 to 27 ms.
+- **The score's time is not the page's.** The time a scored source says is the acceptance pass
+  alone. On that synthetic source it is about 0.58 s on v0.10.4, v0.10.5 and v0.10.6 alike, and
+  drawing the page adds about 60 ms, so a score that took 12 to 19 s spent them reading and
+  judging the source, not drawing the page.
+- **Removed:** the dots, their titles and the list in the page for a vehicle past 20 parts.
+- **Considered:**
+  - A cap with no list, the parts only on a vehicle's page. A stock vehicle had no page, and
+    the popover is where a row's parts open.
+  - A smaller cap on the cards shown (fewer than 12). It thins the section without bounding a
+    card.
+  - Fetching JSON and drawing the list in the browser. The server draws the list once, for its
+    page and its popover alike, and the script stays small.

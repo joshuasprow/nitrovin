@@ -51,6 +51,7 @@ func (h *Handler) pageRoutes() {
 	h.routes[searchPath] = h.searchFragment
 	h.routes[yardRequestPath] = h.yardRequest
 	h.routes[stockRequestPath] = h.stockRequest
+	h.routes[vehiclePartsPath] = func(r *http.Request) (view, error) { return h.vehicleParts(r, r.URL.Query(), true) }
 	h.routes[ownFilesPath] = h.ownFiles
 	h.posts[ownFilesRemovePath] = h.removeFiles
 	h.posts[inventoryMapPath] = h.inventoryMap
