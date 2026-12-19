@@ -664,10 +664,11 @@ describes the result.
 
 - **What a row is, decided once per inventory.** A stock source's header says it first, through
   the word it already has: `source` (ADR 0019), `shelf` parts and `yard` whole vehicles, unless
-  the `fields` it declares name a part (`part_code`, `interchange`, `oe_number`). A yard source
-  that declares none is read by its first rows' fields, once, and a score of the whole source
-  by every row's. A visitor's file holds vehicles when its column map maps no part field. Rows
-  that mix the two count as parts. No header field is added.
+  the `fields` it declares name a part (`part_code`, `interchange`, `oe_number`, `grade`,
+  `side`). A yard source that declares none is read by its first 50 rows' fields, once, and the
+  answer holds while nitrovin runs, scored or not, so the page never turns from vehicles to
+  parts when Score it reads past them. A visitor's file holds vehicles when its column map maps
+  no part field. Rows that mix the two count as parts. No header field is added.
 - **One noun.** Every count the page says goes through one noun for the inventory's rows: the
   cards, Ready to send, Fix first and a fix's page, the Developers figures, a search, and the
   lanes' heading and source note. A row of vehicles is named by its vehicle and stock number.
@@ -675,14 +676,24 @@ describes the result.
   partner's state as one word, Ready, After a fix or Can't tell yet, with the fix, in place of
   a vehicle's dots and its "0 of 1"; the vehicles stand by make, model and year, partial VINs and
   VINs that name no vehicle last, 12 a page as before. The states are the verdicts the score
-  kept, so a partner's Ready vehicles are its card's ready count. A vehicle's rows sent again
-  as a request's rows were scored by every rule, a yard source's by the vehicle rules alone
-  (ADR 0019), so the two disagreed; a vehicle's row of an inventory of vehicles therefore has
-  no request of its own, and the page's request answers every row's verdict.
+  kept, so a partner's Ready vehicles are its card's ready count.
+- **A stock source's rows sent again score as the source's.** A vehicle's request and page, its
+  parts list and the lanes on a stock row sent the rows as a request's own, judged by every
+  rule, while the source judged a yard's by the vehicle rules alone (ADR 0019) and an unpriced
+  source's by no rule on price: on main a card disagreed with its own rows' verdicts on most
+  rows of a yard, of vehicles or of parts. An acceptance request now says what its rows hold
+  (`holds`, `shelf` or `yard`, beside `unpriced`), and every request the page builds from a
+  stock source's rows sends the source's, so the card, the vehicle's page, the lane and
+  `/v1/acceptance` over the source agree, row by row.
 - **Parts are unchanged.** The Demo Yard's landing is byte for byte the same, and a shelf's
   differs only where the page already varied between loads.
 - **Considered:**
   - A new header field (`holds`). `source` already says what a stock source holds, and the
     page has a file's column map; a second word could disagree with the first.
+  - Reading the vehicle's rows from the source for its page (a request naming the source and
+    its rows' ids). It reads a connector's relation whole for one vehicle, and a lane's typed
+    row is no row of the source.
+  - Drawing a vehicle's page from the verdicts the score kept. They hold each row's verdict and
+    first fix, not the names and every rule the page shows.
   - Least-ready-first ordering for vehicles. It put the rows no partner could read, partial
     VINs, at the top of the section.

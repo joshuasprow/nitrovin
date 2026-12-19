@@ -650,7 +650,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
 		if set.noun.Vehicles() {
-			return keptCard(st, set.base, set.names[g.Key], g, set.skip), nil
+			return keptCard(st, set.base, set.names[g.Key], figs, g, set.skip), nil
 		}
 		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
 		if err != nil {
@@ -685,11 +685,11 @@ func boolInt(b bool) int {
 }
 
 // keptCard draws the card of g, a vehicle of an inventory of vehicles
-// named n, from the verdicts st kept of its rows, never scored again: a
-// stock source's score reads a yard's rows as vehicles (ADR 0019), which
-// the rows of a request do not. Each partner's row is its state in a word
-// (keptState); the page's request (Developers) holds every row's verdicts.
-func keptCard(st *stockScore, base url.Values, n decodedName, g *yardGroup, skip map[string]string) vehicleCard {
+// named n, from the verdicts st kept of its rows, never scored again.
+// Each partner's row is its state in a word (keptState), and its request
+// the vehicle's rows sent as the source's (vehicleRequest), whose answer
+// is the same verdicts.
+func keptCard(st *stockScore, base url.Values, n decodedName, figs *yardFigs, g *yardGroup, skip map[string]string) vehicleCard {
 	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(base, g.Key), Parts: len(g.Rows)}
 	rows := st.vehicles[st.byVIN[g.Key]].rows
 	for j, name := range st.partners {
@@ -698,6 +698,13 @@ func keptCard(st *stockScore, base url.Values, n decodedName, g *yardGroup, skip
 		}
 		cp := cardPartner{Name: name}
 		cp.keptState(st, rows, j)
+		for _, at := range rows {
+			if v, _ := st.fixes.verdictOf(st.codes[int(at)*len(st.partners)+j]); v == contract.VerdictAccepted {
+				cp.Ready++
+			}
+		}
+		cp.Total = len(rows)
+		cp.Fig = figs.add("This "+n.Label+", ready for "+name, g.Key, profileJQ(name)+" | .parts | {accepted, total}", map[string]int{"accepted": cp.Ready, "total": cp.Total})
 		c.Partners = append(c.Partners, cp)
 	}
 	return c
@@ -858,6 +865,8 @@ func (y *yardData) partName(g *yardGroup) func(ri int, r contract.AcceptanceRowR
 
 // vehicleView is one vehicle's page.
 type vehicleView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun       rowNoun
 	Nav        landingNav
 	Back       string
 	Card       vehicleCard
@@ -1121,7 +1130,7 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	n, v := names[key], st.vehicles[i]
 	g := &yardGroup{Key: key, VIN: key, Rows: make([]int, len(v.rows))}
 	info := h.info()
-	p := &vehicleView{Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query}, g, codes), Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query}, g, codes), Decoded: n, footView: footOf(&info)}
 	// Each part opens in the lanes by its fields, as the source's parts
 	// do: a row of a source is never read again.
 	parts := make([]vehiclePart, len(v.rows))
@@ -1167,6 +1176,12 @@ type vehiclePart struct{ word, href string }
 // figure answers, which figs serve. a holds no partner skip names, whose
 // verdicts req's answer still holds.
 func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[string]string, key, vin, label string, parts []vehiclePart, figs *yardFigs, req contract.AcceptanceRequest) error {
+	// of is what the figures are of: the vehicle's parts, or the rows of
+	// a vehicle of an inventory of vehicles.
+	of, priced := "Parts of "+label, ", and their list price"
+	if p.Noun.Vehicles() {
+		of, priced = "Rows of "+label, ""
+	}
 	if vin != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(vin)
 	}
@@ -1177,7 +1192,7 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 			col.Dollars = wholeMoney(pr.Dollars.Accepted) + " of " + wholeMoney(pr.Dollars.Total) + " list"
 			dollars = &pr.Dollars.Accepted
 		}
-		col.Fig = figs.add("Parts of "+label+" ready for "+pr.Name+", and their list price", key,
+		col.Fig = figs.add(of+" ready for "+pr.Name+priced, key,
 			profileJQ(pr.Name)+" | {parts: .parts.accepted, of: .parts.total, dollars: .dollars.accepted}",
 			map[string]any{"parts": pr.Parts.Accepted, "of": pr.Parts.Total, "dollars": dollars})
 		// The vehicle in the partner's language: the first row that
@@ -1294,7 +1309,7 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 		}
 		every = `.verdicts[] | select(.profile | IN(` + strings.Join(quoted, ", ") + `))`
 	}
-	p.ReadyAllFig = figs.add("Parts of "+label+" ready for every partner", key,
+	p.ReadyAllFig = figs.add(of+" ready for every partner", key,
 		`[.rows[] | select(all(`+every+`; .verdict == "accepted"))] | length`, p.ReadyAll)
 
 	group := func(m map[fixKey]*fixPartner, order []fixKey, und bool) []fixItem {
@@ -1305,19 +1320,19 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 			partner, fix := strconv.Quote(k.partner), strconv.Quote(k.fix)
 			switch {
 			case und:
-				fp.Fig = figs.add("Parts of "+label+" "+k.partner+" cannot decide until this is done", key,
+				fp.Fig = figs.add(of+" "+k.partner+" cannot decide until this is done", key,
 					`[.rows[].verdicts[] | select(.profile == `+partner+` and .verdict == "unknown" and any(.undecided[]; `+strings.Join(undPicks[k], " or ")+`))] | length`, fp.Ready)
 			default:
 				if fp.Ready > 0 {
-					fp.Fig = figs.add("Parts of "+label+" this fix alone would make ready for "+k.partner, key,
+					fp.Fig = figs.add(of+" this fix alone would make ready for "+k.partner, key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and (.reasons | map(.fix)) == [`+fix+`] and .undecided == [])] | length`, fp.Ready)
 				}
 				if fp.Maybe > 0 {
-					fp.MaybeFig = figs.add("Parts of "+label+" "+k.partner+" decides again once this alone is done: a rule it could not decide is left", key,
+					fp.MaybeFig = figs.add(of+" "+k.partner+" decides again once this alone is done: a rule it could not decide is left", key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and (.reasons | map(.fix)) == [`+fix+`] and .undecided != [])] | length`, fp.Maybe)
 				}
 				if fp.Behind > 0 {
-					fp.BehindFig = figs.add("Parts of "+label+" that need this fix and another for "+k.partner, key,
+					fp.BehindFig = figs.add(of+" that need this fix and another for "+k.partner, key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and any(.reasons[]; .fix == `+fix+`) and (.reasons | length) > 1)] | length`, fp.Behind)
 				}
 			}

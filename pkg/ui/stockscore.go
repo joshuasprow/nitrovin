@@ -81,15 +81,6 @@ type stockVehicle struct {
 	rows []int32
 }
 
-// noun is what s's rows are, given w, what its header or first rows
-// say: parts once any row of them all names a part (rowNounOf).
-func (s *stockScore) noun(w rowNoun) rowNoun {
-	if w.Vehicles() && rowNounOf("", s.fields.keys).Vehicles() {
-		return w
-	}
-	return partRows
-}
-
 // fieldTable holds rows' fields compactly: each row a slice of values in
 // the order of keys, the field names as first seen, every value interned,
 // so that the many rows sharing a make, a location or a code share it.
@@ -256,7 +247,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 // fields, through input's vocabularies.
 func (s *stockScore) vehicleRequest(input *landingInput, i int) contract.AcceptanceRequest {
 	v := s.vehicles[i]
-	req := contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(v.rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(v.rows)))}
+	req := input.asRows(contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(v.rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(v.rows)))})
 	for j, at := range v.rows {
 		req.Rows[j] = contract.AcceptanceRow{Fields: s.fields.fields(s.all[at])}
 	}

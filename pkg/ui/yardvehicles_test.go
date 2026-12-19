@@ -85,6 +85,8 @@ func TestRowNoun(t *testing.T) {
 		{"yard", []string{"stock_number", "vin", "part_code"}, partRows},
 		{"yard", []string{"vin", "interchange"}, partRows},
 		{"", []string{"vin", "oe_number"}, partRows},
+		{"", []string{"stock_number", "vin", "grade", "price"}, partRows},
+		{"", []string{"stock_number", "vin", "side"}, partRows},
 		{"shelf", []string{"stock_number"}, partRows},
 	} {
 		if got := rowNounOf(c.source, c.fields); got != c.want {
@@ -219,6 +221,24 @@ func TestLotVehicles(t *testing.T) {
 		if i := slices.Index(labels, p); i < n-len(lotPartials) {
 			t.Errorf("partial VIN %s is vehicle %d of %d; want it among the last", p, i+1, n)
 		}
+	}
+
+	// A vehicle's page says what its card says, of a vehicle, and keeps
+	// its { } requests.
+	if n := strings.Count(sec, `class="api-btn icon"`); n != strings.Count(sec, `<li data-partner="`) {
+		t.Errorf("%d of the vehicles' partner rows have a request", n)
+	}
+	body0 := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindStringSubmatch(sec)
+	if body0 == nil {
+		t.Fatal("a vehicle's { } serves no request")
+	}
+	if rq := get(t, h, html.UnescapeString(body0[1])); !strings.Contains(rq, `"unpriced":true,"holds":"yard"`) {
+		t.Errorf("a vehicle's request does not send its rows as the yard's: %s", rq)
+	}
+	first := regexp.MustCompile(`<h3><a href="([^"]*)">`).FindStringSubmatch(sec)
+	vpage := get(t, h, html.UnescapeString(first[1]))
+	if !strings.Contains(vpage, "This vehicle, in each partner&#8217;s language") || strings.Contains(vpage, "list price") || strings.Contains(vpage, "Parts of ") || strings.Contains(vpage, " parts ready") {
+		t.Errorf("a vehicle's page reads as parts, or asks for a price:\n%s", vpage)
 	}
 
 	// A fix's page lists its vehicles.

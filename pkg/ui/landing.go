@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/stock"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
@@ -80,12 +81,25 @@ type landingInput struct {
 	Label    string
 	Invented bool
 	// Rows is what one of its rows is, in words (rowNounOf).
-	Rows  rowNoun
-	local bool
-	score bool
-	query url.Values
-	req   contract.AcceptanceRequest
-	Map   *mapView
+	Rows rowNoun
+	// holds and unpriced are how a stock source scores its rows, as its
+	// header says (ADR 0019): a request that sends them again as rows
+	// sends both (asRows), so they score as the source scored them.
+	holds    stock.Holds
+	unpriced bool
+	local    bool
+	score    bool
+	query    url.Values
+	req      contract.AcceptanceRequest
+	Map      *mapView
+}
+
+// asRows is req, whose rows are the inventory's, scored as the
+// inventory scores its own: a stock source's with its holds and
+// unpriced, a visitor's file's with its column map's unpriced.
+func (in *landingInput) asRows(req contract.AcceptanceRequest) contract.AcceptanceRequest {
+	req.Holds, req.Unpriced = in.holds, in.req.Unpriced || in.unpriced
+	return req
 }
 
 // rowNoun is what one row of an inventory is, in the words every count
@@ -130,7 +144,7 @@ func (w rowNoun) Vehicles() bool { return w.vehicles }
 
 // partFields are the row fields that name a part (vocab.RowFields): a
 // row with any of them is a part.
-var partFields = []string{"part_code", "interchange", "oe_number"}
+var partFields = []string{"part_code", "interchange", "oe_number", "grade", "side"}
 
 // rowNounOf is what the rows of an inventory with fields are: vehicles
 // when none of fields names a part, else parts. A stock source's header
@@ -147,8 +161,8 @@ func rowNounOf(source string, fields []string) rowNoun {
 
 // sourceRows is what f's rows are, a stock source's: as its header says
 // (rowNounOf), else, for a yard source that declares no fields, as its
-// first rows' fields say, read once. A score of the whole source says it
-// of every row (landingWith).
+// first guessSample rows' fields say, read once and kept: the page says
+// the same of the source scored or not, for as long as nitrovin runs.
 func (h *Handler) sourceRows(f contract.VocabularyFile) (rowNoun, error) {
 	sc := f.StockCounts
 	if sc == nil || sc.Source != "yard" || len(sc.Fields) > 0 {
@@ -678,9 +692,16 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 	if at < 0 {
 		return nil, &pageError{Status: http.StatusNotFound, Message: "This nitrovin has no stock source named " + strconv.Quote(name) + "."}
 	}
-	rows, err := h.sourceRows(in.Sources[at])
+	src := in.Sources[at]
+	rows, err := h.sourceRows(src)
 	if err != nil {
 		return nil, err
+	}
+	var holds stock.Holds
+	unpriced := false
+	if sc := src.StockCounts; sc != nil {
+		// As stock.FileSource and the connector read their headers.
+		holds, unpriced = stock.Holds(sc.Source), len(sc.Fields) > 0 && !slices.Contains(sc.Fields, "price")
 	}
 	choice := vocabChoice{PartCode: q.Get("part_code"), Interchange: q.Get("interchange"), Vehicle: q.Get("vehicle_vocabulary")}
 	if !q.Has("part_code") && !q.Has("interchange") && !q.Has("vehicle_vocabulary") {
@@ -697,11 +718,8 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 			query.Set(k, v)
 		}
 	}
-	if st := h.kept.get(query.Encode()); st != nil {
-		rows = st.noun(rows)
-	}
 	return &landingInput{
-		Label: "stock source " + name, Rows: rows,
+		Label: "stock source " + name, Rows: rows, holds: holds, unpriced: unpriced,
 		score: q.Get(scoreParam) != "",
 		query: query,
 		req:   contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))},
@@ -811,9 +829,6 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		lv.Error = words
 		return v, nil
-	}
-	if s.stock != nil {
-		input.Rows = s.stock.noun(input.Rows)
 	}
 	// "Invented" is said once: of the inventory, its partners, or both;
 	// a lane and a card say it only when invented and real partners mix.
@@ -1520,10 +1535,11 @@ func acceptanceJSON(req contract.AcceptanceRequest) ([]byte, error) {
 		Stock        []string            `json:"stock,omitempty"`
 		Vocabularies map[string]string   `json:"vocabularies,omitempty"`
 		Unpriced     bool                `json:"unpriced,omitempty"`
+		Holds        string              `json:"holds,omitempty"`
 		Limit        *int32              `json:"limit,omitempty"`
 		After        string              `json:"after,omitempty"`
 	}
-	b := body{Stock: req.Stock, Vocabularies: req.Vocabularies, Unpriced: req.Unpriced, After: req.After}
+	b := body{Stock: req.Stock, Vocabularies: req.Vocabularies, Unpriced: req.Unpriced, Holds: string(req.Holds), After: req.After}
 	if req.Rows != nil {
 		b.Rows = make([]map[string]string, len(req.Rows))
 		for i, r := range req.Rows {

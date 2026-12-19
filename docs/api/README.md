@@ -457,6 +457,7 @@ no argument: one is a usage error, exit 2, as is a malformed flag.
 | `--profile <name>` | `profiles`, repeatable |
 | `--part-code-vocabulary <name>`, `--interchange-vocabulary <name>`, `--vehicle-vocabulary <name>` | `vocabularies` |
 | `--unpriced` | `unpriced` |
+| `--holds shelf\|yard` | `holds` |
 | `--limit N` | `limit`, 0 to 1,000 |
 | `--after <cursor>` | `after` |
 | `--now <instant>` | `now` |
@@ -1410,6 +1411,7 @@ it, and in a browser for a visitor's own file, whose rows never leave it
 | `profiles` | string[] | every loaded profile, by name | The profiles to score against; distinct |
 | `vocabularies` | object | none | `part_code` and `interchange`, each the loaded part vocabulary of one field whose entries the rows' values of that field are; `vehicle`, the loaded vehicle vocabulary whose entries the rows' `vehicle` values are |
 | `unpriced` | bool | `false` | `rows` carry no price (below) |
+| `holds` | string | `shelf` | What `rows` are: `shelf` parts or `yard` vehicles, as a stock source's header says (below) |
 | `limit` | int | 100 | 0 to 1,000 rows of the answer; 0 answers the scoreboards alone |
 | `after` | string | none | The previous page's `next` |
 | `now` | string | wall clock | The clock the rows' VINs are decoded at, as a decode's |
@@ -1600,7 +1602,10 @@ alone, `unmapped-vehicle` and any rule whose `field` and `fields` are all
 `vin`, `vehicle`, `year`, `stock_number` or `location`, none of them
 scoped by `part_types`; `not_scored` lists every other rule's reason, in
 the profile's order, price rules included. A shelf source, and the
-request's own rows, are judged by every rule.
+request's own rows, are judged by every rule; rows with `holds` `yard`
+are judged as a yard's, so a stock source's rows sent again as `rows`,
+with its `holds` and `unpriced`, score as the source scored them. Any
+other `holds` is `#invalid-request` at `/holds`.
 
 **The scoreboard**, one per profile in `profiles`, is always over every
 row scored, whatever the page:

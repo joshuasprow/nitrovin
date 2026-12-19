@@ -705,11 +705,13 @@ An inventory's rows are parts, or whole vehicles on a lot, and the page
 decides which once per inventory, from what it already has. A stock
 source's header says it first: a `shelf` source holds parts; a `yard`
 source holds vehicles unless the `fields` its header declares name a
-part (`part_code`, `interchange` or `oe_number`). A yard source that
-declares no fields is read by its first 50 rows' fields, once, and a
-score of the whole source by every row's. A visitor's file holds
-vehicles when its column map maps no column to a part field. Rows that
-mix the two count as parts.
+part (`part_code`, `interchange`, `oe_number`, `grade` or `side`). A
+yard source that declares no fields is read by its first 50 rows'
+fields, once, and the page keeps that answer while nitrovin runs,
+scored or not: a part field only past those rows does not turn the
+page from vehicles to parts once Score it reads them. A visitor's file
+holds vehicles when its column map maps no column to a part field.
+Rows that mix the two count as parts.
 
 In an inventory of vehicles every count the page gives says
 "vehicles", through one noun (`rowNoun`): the cards ("11,639 of 11,745
@@ -726,16 +728,31 @@ for a partner is its state in one word, Ready, After a fix or Can't
 tell yet, its dot beside it and its fix under it (the first after a
 fix, else the first it can't tell yet), and the card says no part
 count. The states are the score's own verdicts, kept with it, so each
-partner's Ready vehicles are exactly its card's ready count: a stock
-source scores a yard's rows by the vehicle rules alone (ADR 0019),
-which a vehicle's rows sent again as a request's would not. So a
-vehicle's row has no request of its own; the page's request
-(Developers) answers every row's verdicts, and the vehicle's page,
-its heading's link, keeps its own. The vehicles stand by make, model and year as their VINs
+partner's Ready vehicles are exactly its card's ready count, and its
+`{ }` request answers the same. The vehicle's page, its heading's
+link, says "This vehicle, in each partner's language" and counts its
+rows as vehicles. The vehicles stand by make, model and year as their VINs
 decode, then VIN; a partial VIN, or a VIN that decodes no make, after
 every vehicle named. Pages of 12 and the make select are as above, so
 11,745 vehicles are 979 pages, each of 12 cards. An inventory of parts
 draws as before: the Demo Yard's landing is byte for byte the same.
+
+### A stock source's rows, sent again
+
+Every request the page builds from a stock source's rows scores them as
+the source scored them: a vehicle's `{ }` and its page, a vehicle's
+parts list, and the lanes on a stock row (and whatever is typed into
+them). Each carries the source's `holds` and `unpriced`
+([docs/api](../api/README.md#acceptance-acceptance)): a yard's rows are
+judged by the rules about the vehicle alone and carry no price, as the
+score judged them, and a stock file whose header declares fields
+without `price` is unpriced. So a row's card, its vehicle's page, its
+lane and `/v1/acceptance` over the source say the same verdict and the
+same first fix (`TestStockRowsAgree`, over a lot of vehicles, a yard
+that declares a part field, the seed's yard and a shelf that reads its
+vehicles by catalog). Before, a yard's rows sent again were judged by
+every rule: a vehicle its card counted ready said "Give the part a
+list price" on its own page.
 
 A dot is no control of its own. It is 10 px, and a vehicle may have up
 to 20 in a row: a link a dot would be far under 24 px or would make

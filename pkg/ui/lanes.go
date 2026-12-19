@@ -332,8 +332,9 @@ type laneChain struct {
 	// interchange is the vocabulary whose entries are interchange numbers:
 	// the yard's; "" when it names none.
 	interchange string
-	unpriced    bool
-	origin      string
+	// as scores the lane's row as the inventory's rows are (asRows).
+	as     func(contract.AcceptanceRequest) contract.AcceptanceRequest
+	origin string
 	// waiting marks a chain whose source holds nothing yet: its lanes
 	// judge nothing.
 	waiting bool
@@ -1114,7 +1115,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	if err != nil {
 		return nil, "", err
 	}
-	c := &laneChain{specs: map[string]*laneSpec{}, picks: url.Values{}, filters: url.Values{}, interchange: input.req.Vocabularies["interchange"], unpriced: input.req.Unpriced, origin: requestOrigin(r)}
+	c := &laneChain{specs: map[string]*laneSpec{}, picks: url.Values{}, filters: url.Values{}, interchange: input.req.Vocabularies["interchange"], as: input.asRows, origin: requestOrigin(r)}
 	for _, s := range list {
 		c.specs[s.ID] = s
 	}
@@ -1662,7 +1663,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	// Its readiness: the row it reads, judged against its profile.
 	row, vocabs := left.row, left.vocabs
 	v.OnPick = left.picked
-	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Unpriced: c.unpriced, Limit: contract.Value(int32(1))}
+	req := c.as(contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Limit: contract.Value(int32(1))})
 	if len(vocabs) == 0 {
 		req.Vocabularies = nil
 	}
@@ -1875,7 +1876,7 @@ func (h *Handler) choiceNote(ctx context.Context, c *laneChain, s *laneSpec, slo
 			with[slot.field] = o.rowValue()
 			rows[i] = contract.AcceptanceRow{Fields: with}
 		}
-		a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: rows, Profiles: []string{s.ID}, Vocabularies: vs, Unpriced: c.unpriced, Limit: contract.Value(int32(len(rows)))})
+		a, err := h.p.Acceptance(ctx, c.as(contract.AcceptanceRequest{Rows: rows, Profiles: []string{s.ID}, Vocabularies: vs, Limit: contract.Value(int32(len(rows)))}))
 		if err != nil {
 			_, _, fault := refusal(err)
 			return fault

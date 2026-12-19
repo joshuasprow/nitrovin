@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/stock"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
@@ -66,6 +67,14 @@ func acceptanceSetup(fs *flag.FlagSet) func(*env, []string) error {
 		req.Unpriced = b
 		flags++
 		return err
+	})
+	fs.Func("holds", "the CSV's rows are `shelf` parts (the default) or yard vehicles, judged by the rules about the vehicle alone", func(s string) error {
+		if s != string(stock.Shelf) && s != string(stock.Yard) {
+			return fmt.Errorf("must be shelf or yard")
+		}
+		req.Holds = stock.Holds(s)
+		flags++
+		return nil
 	})
 	fs.Func("limit", fmt.Sprintf("answer `N` rows, 0 to %d (default %d; 0 answers the scoreboards alone)", contract.MaxAcceptanceLimit, contract.DefaultAcceptanceLimit), func(s string) error {
 		n, err := strconv.Atoi(s)

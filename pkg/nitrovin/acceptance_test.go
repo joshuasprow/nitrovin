@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -476,6 +479,37 @@ func TestAcceptance(t *testing.T) {
 		}
 		if r.Source == "shelf-stock" && r.ID == "S-1" && (r.Fields["side"] != "left" || r.Fields["price"] != "129.5" || r.Fields["stock_number"] != "A100") {
 			t.Errorf("shelf row S-1's fields %v; want its side, price and stock number", r.Fields)
+		}
+	}
+
+	// The yard's rows sent again as rows that hold a yard, each its
+	// catalog vehicle as an entry of the catalog's vehicle vocabulary,
+	// score as the yard scored them: unpriced, by the rules about the
+	// vehicle alone.
+	var yardRows []contract.AcceptanceRow
+	var yardVerdicts []contract.AcceptanceVerdict
+	for _, r := range s.Rows {
+		if r.Source == "yard-order" {
+			f := maps.Clone(r.Fields)
+			f["vehicle"] = url.Values{"make": {r.Vehicle["make"]}, "model": {r.Vehicle["model"]}}.Encode()
+			f["year"] = strconv.Itoa(*r.Year)
+			f["price"] = "12.00"
+			yardRows = append(yardRows, contract.AcceptanceRow{Fields: f})
+			yardVerdicts = append(yardVerdicts, r.Verdicts[0])
+		}
+	}
+	vs := maps.Clone(req.Vocabularies)
+	vs["vehicle"] = "catalog-models"
+	again, err := tr.Acceptance(ctx, contract.AcceptanceRequest{Rows: yardRows, Holds: stock.Yard, Profiles: []string{"marketplace"}, Vocabularies: vs, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := again.Profiles[0].Sources[0]; again.Sources[0].Priced || src.Dollars != nil || !slices.Equal(src.NotScored, yard.NotScored) {
+		t.Errorf("rows that hold a yard: %+v, %+v; want unpriced, the yard's rules not scored", again.Sources[0], src)
+	}
+	for i, r := range again.Rows {
+		if got, want := r.Verdicts[0], yardVerdicts[i]; got.Verdict != want.Verdict || hits(got.Reasons) != hits(want.Reasons) || hits(got.Undecided) != hits(want.Undecided) {
+			t.Errorf("yard row %d sent again as a yard's: %+v; the yard scored %+v", i, got, want)
 		}
 	}
 
