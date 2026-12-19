@@ -630,6 +630,9 @@ func (h *Handler) landingSent(r *http.Request, name string, sent *mapView) (view
 
 func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (view, error) {
 	if q.Has(vehicleParam) {
+		if q.Has("file") {
+			return view{}, errFileVehicles
+		}
 		if q.Has(partnerParam) {
 			return h.vehicleParts(r, q, false)
 		}

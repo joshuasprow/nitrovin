@@ -101,9 +101,11 @@ document.addEventListener("click", (e) => {
 // within the cap is. The popover holds no list: once open, it fetches a
 // page of the parts (/ui/vehicle/parts, the page's own query), takes the
 // focus to the first, and says which it shows (vp-count, a status); its
-// Previous and Next fetch theirs in place. Escape or Close closes it,
-// and the browser gives the focus back to the score. A page that fails
-// to load leaves the link to the parts' page.
+// Previous and Next fetch theirs in place, a modified or middle click
+// opening their page as a link does. Escape or Close closes it, and the
+// browser gives the focus back to the score. A page that fails to load
+// says to score the source again: the score it read may be gone, and
+// with it the parts' page.
 (() => {
   for (const a of document.querySelectorAll("a.vscore[data-pop]")) {
     const b = document.createElement("button");
@@ -131,13 +133,15 @@ document.addEventListener("click", (e) => {
     let html;
     try {
       const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "text/html" } });
+      // A score no longer kept has no parts' page either: its link goes.
+      if (res.status === 404 && !pop.dataset.loaded) list.replaceChildren();
       if (!res.ok) throw new Error(res.status + " " + res.statusText);
       html = await res.text();
     } catch (err) {
       if (err.name === "AbortError") return;
       busy.delete(pop);
       pop.removeAttribute("aria-busy");
-      count.textContent = "Its parts did not load here: their page lists them.";
+      count.textContent = "Its parts did not load: the score they come from may be gone. Score the source again to list them.";
       return;
     }
     busy.delete(pop);
@@ -156,7 +160,7 @@ document.addEventListener("click", (e) => {
   }, true);
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest(".pop[data-parts] .pager a[data-frag]");
-    if (!a) return;
+    if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     load(a.closest(".pop"), a.dataset.frag);
   });

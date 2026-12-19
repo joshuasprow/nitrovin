@@ -1240,6 +1240,11 @@ func (h *Handler) yardRequest(r *http.Request) (view, error) {
 	return view{raw: body, rawType: "application/json"}, nil
 }
 
+// errFileVehicles answers a vehicle's page or parts asked of a visitor's
+// file (file=): its landing draws no vehicles, and the Demo Yard's are
+// no answer for it.
+var errFileVehicles = &pageError{Status: http.StatusNotFound, Message: "A file of your own has no vehicles' pages: its parts are on its landing."}
+
 // vehiclePartsView is one partner's parts of one vehicle, a page of
 // them (vehicleParts): the vehicle, the partner's figure, the page's
 // parts, where the pages before and after it are, as a page (Prev,
@@ -1274,6 +1279,9 @@ type partnerLink struct{ Name, Href string }
 // vehicle's rows sent as its card sends them, never the source read; a
 // source with no score kept has none.
 func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, error) {
+	if q.Has("file") {
+		return view{}, errFileVehicles
+	}
 	key, partner := q.Get(vehicleParam), q.Get(partnerParam)
 	info := h.info()
 	v := &vehiclePartsView{Partner: partner, footView: footOf(&info)}

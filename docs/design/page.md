@@ -623,7 +623,10 @@ opens the row's popover, which fetches the first 100 from
 opens, takes the focus to the first part and says "Parts 1–100 of 450"
 in a status line; Previous and Next fetch their 100 in place. A stock
 source's list is its kept score's, the vehicle's rows sent as its card
-sends them: no source is read, and with no score kept there is none. A
+sends them: no source is read, and with no score kept there is none, so
+a list that fails to load says to score the source again. A visitor's
+file draws no vehicles: a vehicle's page or list asked with `file=`
+answers 404, never the Demo Yard's. A
 vehicle of 450 parts was 10,723 dots with 5,442 titles and 5,360 list
 rows on a first user's landing, 1.84 MB of its 1.96 MB; a landing of 12
 such vehicles is now under 150 KB.

@@ -296,4 +296,15 @@ func TestVehiclePagePaged(t *testing.T) {
 	if !strings.Contains(list, fmt.Sprintf(`data-count="Parts 1–100 of %d"`, n)) {
 		t.Errorf("the Demo Yard vehicle's list:\n%s", list[:min(len(list), 500)])
 	}
+	// A visitor's file draws no vehicles: a vehicle asked of one is no
+	// Demo Yard vehicle.
+	for _, target := range []string{
+		vehiclePartsPath + "?file=mine.csv&vehicle=" + vin + "&partner=demo-interchange",
+		"/?file=mine.csv&vehicle=" + vin + "&partner=demo-interchange",
+		"/?file=mine.csv&vehicle=" + vin,
+	} {
+		if status, _, _ := response(t, h, http.MethodGet, target, nil); status != http.StatusNotFound {
+			t.Errorf("%s: %d; want 404", target, status)
+		}
+	}
 }
