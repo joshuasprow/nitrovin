@@ -452,8 +452,15 @@ func TestSearchBuildPanic(t *testing.T) {
 	var on atomic.Bool
 	on.Store(true)
 	h.p = panickyScan{h.p, &on}
+	var logged strings.Builder
+	h.log = log.New(&logged, "", 0)
 	if status, _, body := response(t, h, "GET", searchPath+"?source=demo-yard-stock&find=DEMO-Y-03", nil); status != http.StatusInternalServerError || !strings.Contains(body, "injected fault") {
 		t.Errorf("a build that panics: %d; want 500 saying why\n%.400s", status, body)
+	}
+	// The log has the stack the panic happened on, the build's, not the
+	// request's that panicked again.
+	if l := logged.String(); !strings.Contains(l, "panic serving GET "+searchPath) || !strings.Contains(l, "panickyScan.Acceptance") || !strings.Contains(l, "indexCache).build") {
+		t.Errorf("the log lacks the panic's own stack:\n%s", l)
 	}
 	on.Store(false)
 	if frag := get(t, h, searchPath+"?source=demo-yard-stock&find=DEMO-Y-03"); !strings.Contains(frag, `class="code">DEMO-Y-03</span>`) {

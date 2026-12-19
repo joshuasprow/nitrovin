@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -1765,10 +1764,12 @@ type indexCache struct {
 // waiting how many requests wait on it, and started and gone whether it
 // began, or was given up before it began (gone closed).
 type indexBuild struct {
-	done    chan struct{}
-	gone    chan struct{}
-	ix      *searchIndex
-	err     error
+	done chan struct{}
+	gone chan struct{}
+	ix   *searchIndex
+	err  error
+	// panic is the build's panic, carried to its waiters; nil for none.
+	panic   *contract.Panic
 	used    uint64
 	at      time.Time
 	waiting int
@@ -1799,6 +1800,7 @@ func (c *indexCache) get(ctx context.Context, h *Handler, key string, build func
 	c.mu.Unlock()
 	select {
 	case <-b.done:
+		b.panic.Repanic()
 		return b.ix, b.err
 	case <-ctx.Done():
 		c.mu.Lock()
@@ -1836,8 +1838,9 @@ func (b *indexBuild) isDone() bool {
 
 // run builds b, one of the cache's builds at a time, unless its waiters
 // all leave before it begins, and keeps it while it is still key's: a key
-// forgotten meanwhile keeps nothing. A failed build, a panic in it among
-// them, is kept by no one, and its waiters hear why.
+// forgotten meanwhile keeps nothing. A failed build is kept by no one,
+// and its waiters hear why; one that panicked panics each of them with
+// it (contract.Panic), on their own requests' goroutines.
 func (c *indexCache) run(ctx context.Context, h *Handler, key string, b *indexBuild, build func(context.Context) (*searchIndex, error)) {
 	select {
 	case c.slot <- struct{}{}:
@@ -1856,24 +1859,13 @@ func (c *indexCache) run(ctx context.Context, h *Handler, key string, b *indexBu
 	}
 	b.started = true
 	c.mu.Unlock()
-	func() {
-		defer func() {
-			<-c.slot
-			if v := recover(); v != nil {
-				h.log.Printf("panic building a search index for %s: %v\n%s", key, v, debug.Stack())
-				b.ix, b.err = nil, fmt.Errorf("building the search's index failed: %v", v)
-			}
-		}()
-		b.ix, b.err = build(ctx)
-	}()
-	b.at = h.now()
-	close(b.done)
+	c.build(ctx, h, b, build)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.by[key] != b {
 		return
 	}
-	if b.err != nil {
+	if b.err != nil || b.panic != nil {
 		delete(c.by, key)
 		return
 	}
@@ -1889,6 +1881,16 @@ func (c *indexCache) run(ctx context.Context, h *Handler, key string, b *indexBu
 		}
 		delete(c.by, oldest)
 	}
+}
+
+// build runs build for b, holding the cache's slot: a panic is carried
+// in b.panic, then the slot is freed, then b is done.
+func (c *indexCache) build(ctx context.Context, h *Handler, b *indexBuild, build func(context.Context) (*searchIndex, error)) {
+	defer close(b.done)
+	defer func() { <-c.slot }()
+	defer contract.Recover(&b.panic)
+	b.ix, b.err = build(ctx)
+	b.at = h.now()
 }
 
 // forget drops key's index, built or building.
