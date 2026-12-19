@@ -129,7 +129,7 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 - [docs/api/README.md](docs/api/README.md) and its schemas: the `/v1` contract, additive only. Edit it **first**, in the same PR. `cmd/nitrovin/openapi.json` and `cmd/nitrovin/mcp-tools.json` are generated copies of it, and tests fail when they drift.
 - [docs/parity.md](docs/parity.md), [docs/deviations/README.md](docs/deviations/README.md): the parity gate, and how to register a deviation class.
 - [docs/vocabularies.md](docs/vocabularies.md): the vocabulary, catalog and stock formats.
-- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys. Their failures open issues ([Landing a PR: Queue It, Then Stop](#landing-a-pr-queue-it-then-stop)).
+- [.github/workflows/release.yml](.github/workflows/release.yml), [.goreleaser.yaml](.goreleaser.yaml), [deploy.yml](.github/workflows/deploy.yml): releases and deploys. Their failures open issues ([Landing a PR: Green, Then the Maintainer Merges](#landing-a-pr-green-then-the-maintainer-merges)).
   - **Merging to `main` deploys nothing.** A pushed `v*` tag runs `Release`, and a green `Release` runs `Deploy` (nitrovin.app). `Deploy` also runs by hand from `main`, given an existing tag.
   - **Cutting a release:**
     1. Wait for `Tests` to pass on `main`'s head.
@@ -138,20 +138,23 @@ uvx openapi-spec-validator docs/api/openapi.yaml
     `Release` takes about 18 minutes. Tags are never moved or reused, and every v0 tag is a prerelease (ADR 0007). The monthly refresh cuts its own patch tags. If a release goes red, follow CONTRIBUTING's "When a release is red".
   - **Downstream contract:** deployers run `cosign verify` against `release.yml@refs/tags/vX`, and require `/v1/info`'s `decoder_version` to equal the tag exactly. The version comes from Go's VCS stamp, so a dirty tree reports `+dirty`. Each of these breaks every pinned deploy: renaming `release.yml`, changing the signing identity or the tag format, or shipping a `+dirty` or `+meta` version.
 
-## Landing a PR: Queue It, Then Stop
+## Landing a PR: Green, Then the Maintainer Merges
 
-Agents don't watch CI, releases or deploys. `main` requires one check, `gate` ([gate.yml](.github/workflows/gate.yml)), which runs on every pull request and passes once every workflow the change touches passes. Auto-merge is on.
+`main` requires one check, `gate` ([gate.yml](.github/workflows/gate.yml)), which runs on every pull request and passes once every workflow the change touches passes. Auto-merge is off, in the repository's settings too: a PR merges only when the maintainer merges it.
 
-**Into `main`:** open the PR, queue it, and stop. Merging deploys nothing, so no yes is needed:
+**Into `main`:** open the PR, wait for `gate`, and report the PR with its head sha and the checks' result. Never arm auto-merge (`gh pr merge --auto`), and never merge.
 
 ```sh
 gh pr create --base main --title "<area>: <summary> (#issue)" --body-file <file>
-gh pr merge <n> --auto --squash
+gh pr checks <n> --watch   # as a background job; carry on with other work meanwhile
 ```
 
-GitHub squash-merges once `gate` passes. Report the PR as *queued*, not merged. Don't run `gh run watch`, `gh pr checks --watch` or a poll loop on `gh run list`, and don't `wait` on one. If the rest of the task doesn't depend on the merge, carry on with it.
+The maintainer merges a green PR after review. Some PRs also wait for more:
 
-**Red PRs.** A failed check leaves the PR open with auto-merge still armed, and a push that fixes it merges on its own. `main` doesn't require branches to be up to date, so a PR whose base moved still merges; only a conflict blocks it.
+- **A design change** (the page's layout, wording or flows): the maintainer's sign-off.
+- **A change under `pkg/ui/demo`:** the private deny check ([The seed](docs/vocabularies.md#the-seed)), which only the maintainer can run. Say in the PR that it touches the demo set.
+
+**Red PRs.** A failed check leaves the PR open. Fix it with a new commit on the same branch, wait for `gate` again, and report the new sha. `main` doesn't require branches to be up to date, so a PR whose base moved still merges; only a conflict blocks it.
 
 **Releases and deploys report their own failures.** A failure opens an issue, or comments on the open one, and mentions whoever started the run:
 
