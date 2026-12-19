@@ -598,6 +598,9 @@ type fieldVocabulary struct {
 	Name, Field, Version string
 }
 
+// FieldText is its field, as the choice names it: "Part terminology id".
+func (v fieldVocabulary) FieldText() string { return vocabFieldLabel(v.Field) }
+
 // fieldVocabularies are the loaded part vocabularies of one field, by name.
 func fieldVocabularies(cat []contract.CatalogEntry) []fieldVocabulary {
 	var out []fieldVocabulary
@@ -618,8 +621,14 @@ type vehicleVocabulary struct {
 	Version string
 }
 
-// FieldsText is its fields, as the choice names them: "make, model".
-func (v vehicleVocabulary) FieldsText() string { return strings.Join(v.Fields, ", ") }
+// FieldsText is its fields, as the choice names them: "Make, Model".
+func (v vehicleVocabulary) FieldsText() string {
+	labels := make([]string, len(v.Fields))
+	for i, f := range v.Fields {
+		labels[i] = vocabFieldLabel(f)
+	}
+	return strings.Join(labels, ", ")
+}
 
 // vehicleChoices are the loaded vehicle vocabularies, by name, as the
 // choice of the vocabulary a row's vehicle is an entry of offers them.

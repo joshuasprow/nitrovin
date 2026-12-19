@@ -204,7 +204,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		for _, v := range row.Verdicts {
 			s.codes = append(s.codes, s.fixes.code(v))
 		}
-		ns := namesOf(row, f, nil)
+		ns := namesOf(row, f)
 		key := fmt.Sprint(ns)
 		id, ok := sets[key]
 		if !ok {

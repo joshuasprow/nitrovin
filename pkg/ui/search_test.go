@@ -354,7 +354,7 @@ func TestSearchPage(t *testing.T) {
 		`<h2 id="sr-parts">Parts <span class="count">2</span></h2>`,
 		`<li><a href="/?demo=demo-yard&amp;row=423#part">Starter Motor · 2017 Ford F-150<span class="vh">: read it lane by lane</span></a>`,
 		`<h2 id="sr-veh">Vehicles <span class="count">1</span></h2>`,
-		`<a href="/?vehicle=1FTEW1EG9HF101477">2017 Ford F-150</a>`,
+		`<a href="/?vehicle=1FTEW1EG9HF101477">2017 FORD F-150</a>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the results page lacks %s", want)
@@ -593,7 +593,7 @@ func TestSearchOwnFile(t *testing.T) {
 		get(t, h, searchPath+"?file=my-yard.csv&find="+url.QueryEscape(q))
 	}
 	page := get(t, h, "/?file=my-yard.csv&find=chevy+tahoe")
-	if !strings.Contains(page, `<h1>Search my-yard.csv</h1>`) || !strings.Contains(page, ` · 2013 Chevrolet Tahoe<span class="vh">: read it lane by lane</span>`) {
+	if !strings.Contains(page, `<h1>Search my-yard.csv</h1>`) || !strings.Contains(page, ` · 2013 CHEVROLET Tahoe<span class="vh">: read it lane by lane</span>`) {
 		t.Error("the file's results page misses the Tahoe's parts")
 	}
 	if n := len(s.posts) - posts; n != first {

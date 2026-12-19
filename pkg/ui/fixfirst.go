@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
@@ -308,17 +307,10 @@ func (e *exampleRows) of(keys ...firstKey) []contract.AcceptanceRowResult {
 
 // namer names e's parts as every list of parts names them (partName):
 // each by word, its type, then its vehicle (vehicleOf) and its stock
-// number. The VINs of the parts kept that name no vehicle of their own
-// are decoded at once, by decode (vinVehicles).
-func (e *exampleRows) namer(word func(contract.AcceptanceRowResult) string, decode func([]string) map[string]string) func(contract.AcceptanceRowResult) string {
-	fields := make([]map[string]string, len(e.rows))
-	for i, r := range e.rows {
-		fields[i] = openFields(r)
-	}
-	decoded := decode(unnamedVINs(fields))
+// number.
+func (e *exampleRows) namer(word func(contract.AcceptanceRowResult) string) func(contract.AcceptanceRowResult) string {
 	return func(r contract.AcceptanceRowResult) string {
-		fs := openFields(r)
-		return partName(word(r), vehicleOf(fs, decoded), fs)
+		return partName(word(r), vehicleOf(r), openFields(r))
 	}
 }
 
@@ -532,16 +524,27 @@ func rowVehicle(fields map[string]string) string {
 // said to be on.
 const noVehicle = "no vehicle named"
 
-// vehicleOf is the vehicle a part whose fields are fields is on, in
-// words: its own (rowVehicle), else its VIN's decode (decoded, by VIN),
-// else its VIN, which names one no decode here could read; noVehicle
-// for a part with neither.
-func vehicleOf(fields map[string]string, decoded map[string]string) string {
-	if v := rowVehicle(fields); v != "" {
-		return v
+// vehicleOf is the vehicle part r is on, in words, the one it was judged
+// by: its decode, as the score read it ("2013 NISSAN Altima"), else its
+// own (rowVehicle of openFields: its vehicle field, else its catalog
+// vehicle, and year), else unnamedVehicle.
+func vehicleOf(r contract.AcceptanceRowResult) string {
+	if d := r.Decoded; d != nil {
+		year := ""
+		if d.Year > 0 {
+			year = strconv.Itoa(d.Year)
+		}
+		return strings.Join(strings.Fields(year+" "+d.Make+" "+d.Model), " ")
 	}
-	if vin := fields["vin"]; vin != "" {
-		return cmp.Or(decoded[vin], "VIN "+vin)
+	fs := openFields(r)
+	return cmp.Or(rowVehicle(fs), unnamedVehicle(fs["vin"]))
+}
+
+// unnamedVehicle is what a part that names no vehicle is on: its VIN,
+// which names one no decode here could read; noVehicle for none.
+func unnamedVehicle(vin string) string {
+	if vin != "" {
+		return "VIN " + vin
 	}
 	return noVehicle
 }
@@ -588,81 +591,4 @@ func (h *Handler) partWords(input *landingInput) (func(contract.AcceptanceRowRes
 		return nil, err
 	}
 	return func(r contract.AcceptanceRowResult) string { return c.word(r.Fields["part_code"]) }, nil
-}
-
-// vinVehicles are vins' vehicles in words, by VIN: each decode's model
-// year, make and model. The server decodes them itself; the browser in
-// one request to the server's /v1/decode, as its acceptance does. A VIN
-// whose decode names no make or model is absent, and so is every VIN
-// when none can be decoded (the server out of reach): the part then says
-// its VIN.
-func (h *Handler) vinVehicles(vins []string) map[string]string {
-	out := map[string]string{}
-	if len(vins) == 0 {
-		return out
-	}
-	name := func(year, mk, md string) string {
-		if strings.TrimSpace(mk+md) == "" {
-			return ""
-		}
-		return strings.Join(strings.Fields(year+" "+mk+" "+md), " ")
-	}
-	switch {
-	case h.b != nil:
-		info := h.info()
-		for _, vin := range vins {
-			req, err := contract.ParseQuery(vin, nil)
-			if err != nil {
-				continue
-			}
-			dec, err := h.b.Decode(req)
-			if err != nil {
-				continue
-			}
-			year := ""
-			if dec.ModelYear.Valid {
-				year = strconv.Itoa(int(dec.ModelYear.V))
-			}
-			if n := name(year, attribute(dec, info.Elements, elementMake), attribute(dec, info.Elements, elementModel)); n != "" {
-				out[vin] = n
-			}
-		}
-	case h.lib != nil:
-		for at := 0; at < len(vins); at += contract.MaxBatch {
-			chunk := vins[at:min(at+contract.MaxBatch, len(vins))]
-			decs, err := h.lib.decodeBatch("the parts named", chunk, time.Time{})
-			if err != nil {
-				return out
-			}
-			for i, d := range decs {
-				var year, mk, md string
-				for _, it := range d.Items {
-					switch it.ElementID {
-					case elementModelYear:
-						year = it.Value.V
-					case elementMake:
-						mk = it.Value.V
-					case elementModel:
-						md = it.Value.V
-					}
-				}
-				if n := name(year, mk, md); n != "" {
-					out[chunk[i]] = n
-				}
-			}
-		}
-	}
-	return out
-}
-
-// unnamedVINs are the VINs of rows that name no vehicle of their own,
-// each once: those whose vehicle a decode names (vinVehicles).
-func unnamedVINs(fields []map[string]string) []string {
-	var out []string
-	for _, f := range fields {
-		if vin := f["vin"]; vin != "" && rowVehicle(f) == "" && !slices.Contains(out, vin) {
-			out = append(out, vin)
-		}
-	}
-	return out
 }

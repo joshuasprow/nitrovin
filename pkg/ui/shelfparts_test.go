@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
@@ -37,8 +39,12 @@ const shelfVINs = 6
 // position) and parts of a code no vocabulary places (its unmapped
 // part), so no fix of theirs has an example among the first rows; then
 // a front and a rear brake rotor of the first vehicle, filed under
-// DEMO-ROT, which demo-part-codes maps to both. It is served with its
-// VINs.
+// DEMO-ROT, which demo-part-codes maps to both. Every part is filed under
+// a 2016 Ford F150, which none of its VINs decodes to, so a name says
+// which it was read from. Beside the seed's partners is demo-typed, which
+// names a part by its part type on the spine itself and a vehicle on
+// vPIC, so what it calls them is spine entries, not a vocabulary's. It is
+// served with its VINs.
 func shelfServer(t *testing.T) (*Handler, []string) {
 	t.Helper()
 	d := embedded(t)
@@ -91,6 +97,11 @@ func shelfServer(t *testing.T) (*Handler, []string) {
 	}
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "shelf.jsonl"), b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	typed := `{"format":1,"kind":"profile","name":"demo-typed","version":"1","note":"demo: an invented receiver that names a part by its part type; no real partner's rules","vehicles":{"name":"vpic"},"parts":{"name":"demo-part-types"}}` + "\n" +
+		`{"rule":"unmapped-part","field":"part_code","reason":"unmapped-part","fix":"Map the part code to a part type."}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "demo-typed.jsonl"), []byte(typed), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	files, err := vocab.Open(demoDir, seedDir, dir)
@@ -338,4 +349,134 @@ func mustInputs(t *testing.T, h *Handler) inventoryInputs {
 		t.Fatal(err)
 	}
 	return in
+}
+
+// TestShelfVerdictNames (#513): what a partner calls a part or a vehicle
+// reads as its lane labels it, never by a field's internal name.
+// demo-typed, whose parts are the spine itself, calls a ready part by its
+// part type ("Ready: spine Wheel" before) and the vehicle by its make
+// and model on vPIC; a vocabulary's entry reads by its fields' labels;
+// and the choice of vocabularies names each by its fields' labels.
+func TestShelfVerdictNames(t *testing.T) {
+	h, vins := shelfServer(t)
+	body := get(t, h, "/?source=shelf&score=1")
+	for _, want := range []string{"demo-aces-parts (Part terminology id)", "demo-aces-vehicles (Base vehicle id)", "demo-ymm-vehicles (Make, Model)"} {
+		if !strings.Contains(body, want+"</option>") {
+			t.Errorf("the choice of vocabularies offers no %q", want)
+		}
+	}
+	if m := regexp.MustCompile(`<option value="[^"]*"[^>]*>[^<]*\([^)]*_[^)]*\)</option>`).FindString(body); m != "" {
+		t.Errorf("the choice of vocabularies names a field by its key: %s", m)
+	}
+
+	pg := get(t, h, "/?source=shelf&vehicle="+vins[0])
+	typed := regexp.MustCompile(`<span class="plabel">demo-typed:</span>\n<button type="button" class="verdict" popovertarget="[^"]*"><span class="st"><span class="vh">Ready:</span></span> <span class="kv"><span class="kk">([^<]*)</span> ([^<]*)</span> <span class="vh">its request</span>`).FindAllStringSubmatch(pg, -1)
+	if len(typed) == 0 {
+		t.Fatalf("no part of %s is ready for demo-typed", vins[0])
+	}
+	for _, c := range typed {
+		if c[1] != "Part type" || !slices.Contains([]string{"Alternator", "Radiator", "Door Mirror"}, c[2]) {
+			t.Errorf("demo-typed's ready cell reads %q %q; want Part type, then the part's type", c[1], c[2])
+		}
+	}
+	if m := regexp.MustCompile(`<span class="k">calls it</span> <span class="kv"><span class="kk">Vehicle on vPIC</span> ([^<]*)</span>`).FindStringSubmatch(pg); m == nil || !strings.Contains(strings.ToLower(m[1]), "altima") {
+		t.Errorf("demo-typed calls %s %q; want its make and model on vPIC", vins[0], m)
+	}
+	keys := regexp.MustCompile(`<span class="kk">([^<]*)</span>`).FindAllStringSubmatch(pg, -1)
+	for _, k := range keys {
+		if k[1] == "" || k[1] == "spine" || strings.Contains(k[1], "_") || strings.ToUpper(k[1][:1]) != k[1][:1] {
+			t.Errorf("%s labels a partner's name %q; want its lane's label", vins[0], k[1])
+		}
+	}
+	for _, want := range []string{"Part terminology id", "Category", "Make"} {
+		if !slices.ContainsFunc(keys, func(k []string) bool { return k[1] == want }) {
+			t.Errorf("%s labels no partner's name %q", vins[0], want)
+		}
+	}
+}
+
+// TestShelfSearchNames (#513): the search names a stock source's parts
+// and vehicles as the page's lists do (partName, vehicleOf): a part by
+// its type through the source's own part vocabulary, else its code; its
+// vehicle by the one it was scored as, its VIN's decode, else its catalog
+// vehicle and year, else its VIN. The shelf files every part under a
+// 2016 Ford F150, which none of its VINs decodes to: a name says which
+// it was read from, and the decode is the vehicle's card's heading too.
+func TestShelfSearchNames(t *testing.T) {
+	h, vins := shelfServer(t)
+	stock := shelfStock(vins[0], vins)
+	names, err := h.decodeNames([]yardGroup{{Key: vins[0], VIN: vins[0]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded := names[vins[0]].Label
+	if decoded == "" || strings.Contains(decoded, "Ford") {
+		t.Fatalf("%s decodes to %q", vins[0], decoded)
+	}
+	parts := regexp.MustCompile(`<li><a href="[^"]*">([^<]*)<span class="vh">: read it lane by lane</span></a>`)
+	vehicles := regexp.MustCompile(`<h2 id="sr-veh">Vehicles <span class="count">\d+</span></h2>\n<ul class="sr-list"><li><a href="[^"]*">([^<]*)</a>`)
+	for _, tc := range []struct {
+		query string
+		words []string
+	}{
+		{"source=shelf", []string{"Alternator", "Radiator", "Door Mirror", "DEMO-SEAT", "DEMO-ROT"}},
+		{"part_code=&source=shelf", []string{"DEMO-ALT", "DEMO-RAD", "DEMO-MIR", "DEMO-SEAT", "DEMO-ROT"}},
+	} {
+		body := get(t, h, "/?"+tc.query+"&score=1")
+		found := get(t, h, "/?"+tc.query+"&find="+stock)
+		names := parts.FindAllStringSubmatch(found, -1)
+		if len(names) == 0 {
+			t.Fatalf("%s: a search of %s finds no part:\n%.2000s", tc.query, stock, found)
+		}
+		for _, n := range names {
+			word, vehicle, _ := strings.Cut(html.UnescapeString(n[1]), " · ")
+			if !slices.Contains(tc.words, word) || vehicle != decoded {
+				t.Errorf("%s: a search of %s finds %q; want its type or code, then %s", tc.query, stock, n[1], decoded)
+			}
+		}
+		if m := vehicles.FindStringSubmatch(found); m == nil || m[1] != decoded {
+			t.Errorf("%s: a search of %s finds the vehicle %q; want %s", tc.query, stock, m, decoded)
+		}
+		// The page's own lists say the same.
+		_, examples := fixesOf(body)
+		listed := false
+		for _, eg := range examples {
+			for _, e := range eg {
+				if f := strings.Split(e, " · "); len(f) == 3 && f[2] == stock {
+					listed = true
+					if f[1] != decoded || !slices.Contains(tc.words, f[0]) {
+						t.Errorf("%s: a fix names %q; want its type or code, then %s", tc.query, e, decoded)
+					}
+				}
+			}
+		}
+		if !listed {
+			t.Errorf("%s: no fix names a part of %s", tc.query, stock)
+		}
+	}
+
+	// A row its decode names is named by it; one with no decode, by its
+	// catalog vehicle and year; one with neither, by its VIN alone.
+	b, err := h.newIndexer(map[string]string{"part_code": "demo-part-codes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.ix.table = newFieldTable()
+	year := 2016
+	catalog := map[string]string{"make": "Ford", "model": "F150"}
+	for _, r := range []contract.AcceptanceRowResult{
+		{Fields: map[string]string{"vin": vins[0], "part_code": "DEMO-ALT"}, Vehicle: catalog, Year: &year, Decoded: &contract.AcceptanceDecoded{Make: "NISSAN", Model: "Altima", Year: 2013}},
+		{Fields: map[string]string{"vin": vins[1], "part_code": "DEMO-ALT"}, Vehicle: catalog, Year: &year},
+		{Fields: map[string]string{"vin": vins[2], "part_code": "DEMO-ALT"}},
+	} {
+		b.add(r, "", true)
+		if got, want := vehicleOf(r), cmp.Or(b.ix.docs[len(b.ix.docs)-1].label, "VIN "+r.Fields["vin"]); got != want {
+			t.Errorf("a list names %s's vehicle %q, the search %q", r.Fields["vin"], got, want)
+		}
+	}
+	for i, want := range []string{"2013 NISSAN Altima", "2016 Ford F150", ""} {
+		if got := b.ix.docs[i].label; got != want || b.ix.docs[i].part != "Alternator" {
+			t.Errorf("row %d is %q on %q; want Alternator on %q", i, b.ix.docs[i].part, got, want)
+		}
+	}
 }

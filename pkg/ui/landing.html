@@ -819,11 +819,11 @@ vehicles are. */}}
 {{define "vocab-choice" -}}
 {{$c := .}}<div class="field"><label for="vocab-part-code">Part codes are entries of</label>
 <select id="vocab-part-code" name="part_code"><option value="">No vocabulary</option>
-{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.PartCode}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.PartCode}} selected{{end}}>{{.Name}} ({{.FieldText}})</option>
 {{end}}</select></div>
 <div class="field"><label for="vocab-interchange">Interchange numbers are entries of</label>
 <select id="vocab-interchange" name="interchange"><option value="">No vocabulary</option>
-{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.Field}})</option>
+{{range .Offered}}<option value="{{.Name}}"{{if eq .Name $c.Interchange}} selected{{end}}>{{.Name}} ({{.FieldText}})</option>
 {{end}}</select></div>
 <div class="field"><label for="vocab-vehicle">Vehicles are entries of</label>
 <select id="vocab-vehicle" name="{{if .Source}}vehicle_vocabulary{{else}}vehicle{{end}}"><option value="">No vocabulary</option>
