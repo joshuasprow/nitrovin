@@ -109,7 +109,7 @@ func TestSearchPalette(t *testing.T) {
 		t.Errorf("Maria's query: the highlighted result is %q; want the first", got)
 	}
 	first := eval[string](tb, `document.getElementById("po-0").textContent`)
-	if !strings.Contains(first, "Starter Motor · 2017 Ford F-150") || !strings.Contains(first, "DEMO-24083-01") || !strings.Contains(first, "Not ready for demo-aces-shaped") || !strings.Contains(first, "Add the vehicle’s VIN") {
+	if !strings.Contains(first, "Starter Motor · 2017 Ford F-150") || !strings.Contains(first, "DEMO-24083-01") || !strings.Contains(first, "Not ready for demo-aces-shaped") || !strings.Contains(first, "Add the VIN.") {
 		t.Errorf("Maria's query: the first result reads %q", first)
 	}
 	if got := eval[string](tb, `document.getElementById("palette-q").getAttribute("aria-expanded")`); got != "true" {

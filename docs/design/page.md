@@ -76,6 +76,11 @@ look, ADR 0027's, is described in
 - **One word a state.** Ready, After a fix, Can't tell yet, the same on
   the lanes, the cards, their legend and a vehicle's page; a reason code
   is in a request popover alone.
+- **A blank field gets one fix: give it.** "Add the VIN.", "Give it a
+  part code.", "Add its interchange number.", the same wherever the part's
+  fix is said, and never a second in other words. Sent back twice: "map
+  the part code… the part has no part code to check" and "check the
+  interchange number for a typo" on a part with none.
 - **Every figure shows its request.** A figure is an acceptance or
   translate answer, and the page sums nothing. Each opens a popover with
   the figure's path in the answer (jq), and a vehicle's its request's
@@ -454,11 +459,32 @@ required, one-of and placeholder rules are fixes in the yard's own
 records, and come first; a fix the partners share is one by its rule's
 kind and field, said in the words most of them use. Its parts and its
 dollars are each the most it unlocks for any one partner, and it names
-each partner with that partner's own count, a link to its card's list.
-Then, under "Only the partner can fix these", the unmapped-vehicle and
-unmapped-part fixes, grouped by partner. Each list is sorted by the
-parts a fix unlocks, then its dollars, so a missing price (no dollars by
-definition) stands where its parts put it.
+each partner with that partner's own count, in words. Then, under "Only
+the partner can fix these", the unmapped-vehicle and unmapped-part
+fixes, grouped by partner. Each list is sorted by the dollars a fix
+unlocks, then its parts, so a missing price (no dollars by definition)
+stands after every fix with a price.
+
+The parts a partner can't tell yet are in it too, each under the one
+fix that would tell, counted as the card counts them (a part once,
+under its first undecided rule). **A field left empty is one fix, said
+plainly**: "Add the VIN." (no VIN, or a partner that tells its vehicles
+apart only by a decode), "Give it a part code.", "Add its interchange
+number.", else "Add its" and the field. It is the yard's, whatever rule
+waits on the field, and one with a required rule on the same field: the
+partner's words for an unmapped rule assume the field is there (map it,
+check it for a typo), and a blank field has nothing to map or check. The
+fix is marked "Can't tell yet" when all its parts are, with why when the
+decode is what is missing. The lanes, the cards, a vehicle's page and
+the search say the same fix for the same part, and a part never gets a
+second fix in other words for the field one already asks for.
+
+Each fix opens its parts. Its count is a link to the page of them all
+(`/?…&fix=ff-1`): each part by name, its vehicle (its own, or "no
+vehicle named") and stock number, every partner's state and fix, a page
+of 100 at a time, a part held back for two partners listed once. Up to
+three of them follow the fix by name ("Starter Motor · 2017 Ford F-150 ·
+DEMO-24083-01"), each opening in the lanes in their current order.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
@@ -501,6 +527,8 @@ button beside it. A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
 with its vehicles counted ("All makes (380)", "HONDA (68)"), and Show;
 pages of 12 follow, and the parts with no VIN are one link under them.
+Their parts list names each part's own vehicle, from its row, or "no
+vehicle named".
 Finding a vehicle by its VIN, year, make or model is the header's Search;
 a link to the section's own search before it (`q=`) moves there for good
 (`301`, `?find=`).
@@ -523,6 +551,15 @@ the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
 its fields (`f.`), at least 44 px high. Then the fixes that would make
 more of it ready, what a partner can't tell yet, and the page's request
 in full.
+
+The page of the parts with no VIN (`?vehicle=no-vin`) is no one vehicle:
+each part names its own under its name (its row's year, make and model,
+or "no vehicle named"), a partner's header says it "names each part's
+own vehicle", and a ready cell gives the partner's name for the part's
+vehicle before its name for the part. A search's "N parts found with no
+VIN" opens that page narrowed to those parts (`&find=`, the same words):
+its figures, fixes and request are theirs alone, with a link to all of
+them; one part found opens in the lanes instead.
 
 A dot is no control of its own. It is 10 px, and a vehicle may have
 dozens in a row: a link a dot would be far under 24 px or would make
@@ -557,7 +594,9 @@ results; a newer question drops an older answer. They are:
   VIN, then each partner's state and its fix where it is not ready,
   opening the part in the lanes), **Vehicles** (opening the vehicle's
   page; on a stock source or a file, its first part in the lanes), the
-  parts found with **No VIN**, and, for an empty box, **Try** (examples,
+  parts found with **No VIN** (exactly those: one in the lanes, more on
+  the page of the parts with no VIN, narrowed to them), and, for an
+  empty box, **Try** (examples,
   which fill the box). A query that names a vehicle or a whole VIN and
   no part lists Vehicles before Parts.
 - A count, said once as each answer lands, in a polite live region
@@ -691,8 +730,9 @@ The page reads, draws and takes the Tab key in one order at every width:
    on with this pick), How we made this connection, then its two move
    buttons, remove and API call.
 4. Another part, and the other part links.
-5. Fix first, each partner's link; then each partner card: What holds
-   the rest back, its example parts, its API call.
+5. Fix first, each fix's count (its parts' page), then its example
+   parts; then each partner card: What holds the rest back, its example
+   parts, its API call.
 6. The vehicles: the make select and Show, each card's heading, each
    row's parts button and its `{ }`, the pages.
 7. Your own files: Load your own files, then once the worker runs the

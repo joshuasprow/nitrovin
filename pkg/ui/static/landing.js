@@ -395,7 +395,7 @@ document.addEventListener("click", (e) => {
         for (const r of rows) r.querySelector(".pos").textContent = at.indexOf(r.dataset.partner) + 1;
       }
     }
-    for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a")) {
+    for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a, .first .eg a")) {
       const u = new URL(a.href);
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;

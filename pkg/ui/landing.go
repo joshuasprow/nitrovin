@@ -50,7 +50,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam, fixParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -137,6 +137,9 @@ type landingScored struct {
 	total    int
 	rows     []contract.AcceptanceRowResult
 	row      *contract.AcceptanceRowResult
+	// unknown are the parts each partner can't tell yet, over every row,
+	// by the fix that would tell: Fix first's.
+	unknown unknownTally
 	// stock is a stock source's score, fresh or kept; nil for any other
 	// inventory, and for a stock source not scored.
 	stock *stockScore
@@ -163,7 +166,7 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 		if err != nil {
 			return landingScored{}, err
 		}
-		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows}
+		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows, unknown: ys.unknown}
 		if want >= 0 {
 			if want >= len(s.rows) {
 				return landingScored{}, notFound(s.total)
@@ -186,20 +189,30 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 			a, err := h.p.Acceptance(r.Context(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
 			return landingScored{profiles: a.Profiles}, err
 		}
-		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, stock: st}, nil
+		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, unknown: st.unknown, stock: st}, nil
 	}
+	// Every row is read, for the parts a partner can't tell yet; the
+	// first page is kept.
+	s := landingScored{scored: true, unknown: unknownTally{}}
 	page := input.req
-	page.Limit = contract.Value(landingPage)
+	page.Limit = contract.Value(int32(0))
+	page.Each = func(r contract.AcceptanceRowResult) error {
+		s.unknown.add(r)
+		if len(s.rows) < int(landingPage) {
+			s.rows = append(s.rows, r)
+		}
+		return nil
+	}
 	a, err := h.p.Acceptance(ctx, page)
 	if err != nil {
 		return landingScored{}, err
 	}
-	s := landingScored{profiles: a.Profiles, scored: true, total: a.Total, rows: a.Rows}
+	s.profiles, s.total = a.Profiles, a.Total
 	switch {
 	case want < 0:
 	case want >= len(input.req.Rows):
 		return landingScored{}, notFound(a.Total)
-	case want < len(a.Rows):
+	case want < len(s.rows):
 		s.row = &s.rows[want]
 	default:
 		one := input.req
@@ -429,19 +442,29 @@ func dropWords(reason, field, fix string) ruleWords {
 }
 
 // undecidedWords is a rule that could not be decided, in words: why is
-// the hit's (contract.Undecided*), on field.
+// the hit's (contract.Undecided*), on field. A rule that waits on an
+// empty field says the one fix, giving it (emptyFix), never the
+// partner's words for a field that is there; a field missing needs no
+// why, and a VIN missing says what only its decode tells.
 func undecidedWords(reason, fix, why, field string) ruleWords {
+	if f, ok := emptyField(contract.AcceptanceRuleHit{Field: field, Why: why}); ok {
+		w := ruleWords{Fix: emptyFix(f), Reason: reason}
+		if why == contract.UndecidedNoDecode {
+			w.Why = whyText(why, field)
+		}
+		return w
+	}
 	return ruleWords{Fix: fix, Reason: reason, Why: whyText(why, field)}
 }
 
 // verdictWords are a verdict's rules in words: those that drop it, then
-// those undecided.
+// those undecided, one fix for each empty field (undecidedShown).
 func verdictWords(v contract.AcceptanceVerdict) []ruleWords {
 	out := make([]ruleWords, 0, len(v.Reasons)+len(v.Undecided))
 	for _, hit := range v.Reasons {
 		out = append(out, dropWords(hit.Reason, hit.Field, hit.Fix))
 	}
-	for _, hit := range v.Undecided {
+	for _, hit := range undecidedShown(v) {
 		out = append(out, undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field))
 	}
 	return out
@@ -594,6 +617,9 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if q.Has(searchParam) {
 		return h.searchPage(r, q)
 	}
+	if q.Has(fixParam) {
+		return h.fixList(r, q)
+	}
 	info := h.info()
 	// What the query asks is checked before anything is scored.
 	want, err := landingRow(q)
@@ -736,11 +762,11 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 				lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
 				continue
 			}
-			c := newPartnerCard(i, p, s.rows, partHref, rq)
+			c := newPartnerCard(i, p, s.rows, s.unknown[p.Name], partHref, rq)
 			lv.Cards = append(lv.Cards, c)
 			read, ids = append(read, p), append(ids, c.ID)
 		}
-		lv.First = newFixFirst(read, ids)
+		lv.First = newFixFirst(read, ids, s.unknown)
 		// Every partner's list price in all is the inventory's.
 		if d := s.profiles[0].Dollars; d != nil {
 			lv.ListPrice = wholeMoney(d.Total)
@@ -824,6 +850,23 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	for i := range lv.Cards {
 		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
 		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
+	}
+	// Fix first's fixes open their parts: a few by name, in the lanes'
+	// order, and the page of them all.
+	if lv.First != nil {
+		word := func(contract.AcceptanceRowResult) string { return "" }
+		if input.query.Get("demo") == demoYard {
+			y, err := h.theYard()
+			if err != nil {
+				return view{}, err
+			}
+			word = func(r contract.AcceptanceRowResult) string { return y.parts[r.Row] }
+		}
+		lv.First.withParts(input, s.rows, func(r contract.AcceptanceRowResult) string {
+			return partName(word(r), openFields(r))
+		}, func(r contract.AcceptanceRowResult) string {
+			return partHref(r) + "&" + order.Encode() + "#part"
+		})
 	}
 	// Each fix's example parts open in the lanes' order, as another part
 	// does; landing.js keeps them in step with a move.
@@ -1050,7 +1093,7 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 // API call is the page's request (rq) as commands whose jq prints the
 // card's figure, and each figure's path in the answer, the partner
 // selected by name, never by its place in profiles.
-func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
+func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, unknown map[string]*unknownFix, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
 		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented,
@@ -1077,28 +1120,19 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		c.Dollars = wholeMoney(d.Accepted) + " ready"
 		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
 	}
-	examples := func(verdict, reason string, undecided bool) ([]exampleLink, string) {
+	// examples are the first parts whose verdict here is verdict, first
+	// fixed by words (firstWords).
+	examples := func(verdict, words string) []exampleLink {
 		var out []exampleLink
-		why := ""
 		for _, r := range rows {
 			if len(out) == landingExamples || i >= len(r.Verdicts) {
 				break
 			}
-			v := r.Verdicts[i]
-			hits := v.Reasons
-			if undecided {
-				hits = v.Undecided
+			if v := r.Verdicts[i]; v.Verdict == verdict && firstWords(v) == words {
+				out = append(out, exampleLink{cmp.Or(r.Fields["stock_number"], "row "+strconv.Itoa(r.Row)), partHref(r) + "#part"})
 			}
-			if v.Verdict != verdict || len(hits) == 0 || hits[0].Reason != reason {
-				continue
-			}
-			if why == "" {
-				why = undecidedWords(hits[0].Reason, hits[0].Fix, hits[0].Why, hits[0].Field).Why
-			}
-			label := cmp.Or(r.Fields["stock_number"], "row "+strconv.Itoa(r.Row))
-			out = append(out, exampleLink{label, partHref(r) + "#part"})
 		}
-		return out, why
+		return out
 	}
 	for _, rs := range p.Reasons {
 		if rs.Parts == 0 {
@@ -1112,15 +1146,15 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		if rs.Also.Parts > 0 {
 			f.Also = "It also holds back " + count(rs.Also.Parts) + " more, once their first fix is made."
 		}
-		f.Examples, _ = examples(contract.VerdictDropped, rs.Reason, false)
+		f.Examples = examples(contract.VerdictDropped, rs.Fix)
 		c.Fixes = append(c.Fixes, f)
 	}
-	for _, rs := range p.Undecided {
-		if rs.Parts == 0 {
-			continue
-		}
-		f := fixView{Parts: count(rs.Parts), ruleWords: ruleWords{Fix: rs.Fix, Reason: rs.Reason}, parts: rs.Parts}
-		f.Examples, f.Why = examples(contract.VerdictUnknown, rs.Reason, true)
+	// What it can't tell yet, by the fix that would tell (firstWords):
+	// a field left empty is one fix, whichever rule waits on it.
+	for _, words := range slices.Sorted(maps.Keys(unknown)) {
+		u := unknown[words]
+		f := fixView{Parts: count(u.parts), ruleWords: ruleWords{Fix: words, Reason: u.reason, Why: u.why}, parts: u.parts, dollars: u.dollars}
+		f.Examples = examples(contract.VerdictUnknown, words)
 		c.Undecided = append(c.Undecided, f)
 	}
 	// Biggest first: the most parts a fix is the first thing holding
@@ -1136,8 +1170,10 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 	for _, f := range c.Fixes {
 		c.API.Figures = append(c.API.Figures, figure{f.Parts + " after a fix: " + f.Reason, at + ".reasons[] | select(.reason == " + strconv.Quote(f.Reason) + ") | .parts"})
 	}
-	for _, f := range c.Undecided {
-		c.API.Figures = append(c.API.Figures, figure{f.Parts + " can't tell yet: " + f.Reason, at + ".undecided[] | select(.reason == " + strconv.Quote(f.Reason) + ") | .parts"})
+	for _, rs := range p.Undecided {
+		if rs.Parts > 0 {
+			c.API.Figures = append(c.API.Figures, figure{count(rs.Parts) + " can't tell yet: " + rs.Reason, at + ".undecided[] | select(.reason == " + strconv.Quote(rs.Reason) + ") | .parts"})
+		}
 	}
 	for _, nc := range p.NotCarried {
 		if nc.Parts == 0 {
@@ -1198,125 +1234,6 @@ func readsNone(p contract.AcceptanceProfile) bool {
 // it is, and why, in one line.
 type unreadCard struct {
 	Name, Kind, Why string
-}
-
-// fixFirstView is the one fix-first list across the partners that read
-// the inventory: the fixes the yard makes in its own records, then those
-// only a partner can make, grouped by partner.
-type fixFirstView struct {
-	Yard    []firstFix
-	Partner []partnerFixes
-}
-
-// firstFix is one fix and what it unlocks: for each partner it holds
-// back, the parts it is the first thing holding back there and their
-// list price, as that partner's card counts them; Parts and Dollars are
-// each the most for any one partner, the fix counted once however many
-// partners share it. Its words are the fix the most partners say for
-// it.
-type firstFix struct {
-	ruleWords
-	// ID is its item's id in the list, which a search's Fix opens.
-	ID       string
-	Parts    string
-	Partners []firstPartner
-	parts    int
-	dollars  contract.Dollars
-	said     map[string]int
-}
-
-// firstPartner is one partner a fix unlocks parts for, and its card's
-// fix list (ID).
-type firstPartner struct {
-	Name, ID, Parts, Dollars string
-}
-
-// partnerFixes are the fixes only partner Name can make, in its card ID.
-type partnerFixes struct {
-	Name, ID string
-	Fixes    []firstFix
-}
-
-// partnerSide reports whether a rule of kind rule is the partner's to
-// fix: an unmapped-* rule wants an entry in a list the partner keeps;
-// every other kind (required, one-of, placeholder) a field of the yard's.
-func partnerSide(rule string) bool {
-	return rule == string(vocab.RuleUnmappedPart) || rule == string(vocab.RuleUnmappedVehicle)
-}
-
-// newFixFirst is the fix-first list of profiles, whose cards are ids:
-// each drop reason by its rule's kind and field, the yard's shared across
-// partners, sorted by the parts it unlocks, then the dollars.
-func newFixFirst(profiles []contract.AcceptanceProfile, ids []string) *fixFirstView {
-	biggest := func(a, b firstFix) int {
-		return cmp.Or(cmp.Compare(b.parts, a.parts), cmp.Compare(b.dollars, a.dollars))
-	}
-	add := func(f *firstFix, p contract.AcceptanceProfile, id string, rs contract.AcceptanceReason) {
-		fp := firstPartner{Name: p.Name, ID: id, Parts: count(rs.Parts)}
-		if rs.Dollars != nil && *rs.Dollars > 0 {
-			fp.Dollars = wholeMoney(*rs.Dollars)
-			if *rs.Dollars > f.dollars {
-				f.dollars = *rs.Dollars
-				f.ruleWords.Dollars = fp.Dollars
-			}
-		}
-		f.Partners = append(f.Partners, fp)
-		if rs.Parts > f.parts {
-			f.parts, f.Parts = rs.Parts, count(rs.Parts)
-		}
-		if f.said == nil {
-			f.said = map[string]int{}
-		}
-		// The most partners' words, the first said on a tie.
-		f.said[rs.Fix]++
-		if n := f.said[rs.Fix]; n > f.said[f.Fix] || f.Fix == "" {
-			f.ruleWords.Fix, f.ruleWords.Reason = rs.Fix, rs.Reason
-		}
-	}
-	v := &fixFirstView{}
-	type kind struct{ rule, field string }
-	yard := map[kind]int{}
-	for i, p := range profiles {
-		var mine partnerFixes
-		for _, rs := range p.Reasons {
-			if rs.Parts == 0 {
-				continue
-			}
-			if partnerSide(rs.Rule) {
-				f := firstFix{ruleWords: ruleWords{Field: fieldLabel(rs.Field)}}
-				add(&f, p, ids[i], rs)
-				mine.Fixes = append(mine.Fixes, f)
-				continue
-			}
-			k := kind{rs.Rule, rs.Field}
-			j, ok := yard[k]
-			if !ok {
-				j = len(v.Yard)
-				yard[k] = j
-				v.Yard = append(v.Yard, firstFix{ruleWords: ruleWords{Field: fieldLabel(rs.Field)}})
-			}
-			add(&v.Yard[j], p, ids[i], rs)
-		}
-		if len(mine.Fixes) > 0 {
-			mine.Name, mine.ID = p.Name, ids[i]
-			slices.SortStableFunc(mine.Fixes, biggest)
-			v.Partner = append(v.Partner, mine)
-		}
-	}
-	if len(v.Yard) == 0 && len(v.Partner) == 0 {
-		return nil
-	}
-	slices.SortStableFunc(v.Yard, biggest)
-	slices.SortStableFunc(v.Partner, func(a, b partnerFixes) int { return biggest(a.Fixes[0], b.Fixes[0]) })
-	for i := range v.Yard {
-		v.Yard[i].ID = "ff-" + strconv.Itoa(i+1)
-	}
-	for _, p := range v.Partner {
-		for i := range p.Fixes {
-			p.Fixes[i].ID = "ff-" + p.ID + "-" + strconv.Itoa(i+1)
-		}
-	}
-	return v
 }
 
 // scoreRequest is the page's one acceptance request, as its commands

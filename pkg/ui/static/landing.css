@@ -372,6 +372,10 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .first h5 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
 .first-l { margin: .3rem 0 .4rem; font-size: var(--t-small); color: var(--muted); }
 @media (min-width: 60rem) { .first .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A fix's count opens the page of its parts; one no partner can tell
+   yet counts in grey, as a card's Can't tell yet does. */
+.first .fix-n a { display: inline-block; min-height: 24px; color: inherit; }
+.first .unk .fix-n strong { color: var(--unknown); }
 .unread { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .unread h3 { font-size: var(--t-h4); font-weight: 700; }
 .unread p { margin: .2rem 0 .5rem; font-size: var(--t-small); color: var(--muted); }
@@ -447,6 +451,7 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .vhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem 2rem; padding: .75rem 0 1.5rem; border-bottom: 1px solid var(--line); }
 .vhead h1 { font-size: var(--t-h1); font-weight: 760; letter-spacing: -.025em; }
 .vhead .meta { margin: .5rem 0 0; color: var(--muted); }
+.vhead .found { margin: .35rem 0 0; font-size: var(--t-small); color: var(--muted); }
 .vhead .vin { color: var(--ink); font-family: var(--mono); }
 .vhead-side { display: flex; flex-direction: column; align-items: end; gap: .4rem; text-align: right; }
 .vhead-side p { margin: 0; }
@@ -473,6 +478,8 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .matrix tbody th { font-weight: 400; }
 .matrix a.word { display: flex; align-items: center; min-height: 44px; margin-block: -.6rem -.2rem; font-weight: 650; overflow-wrap: anywhere; }
 .matrix .facts { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
+/* A part with no VIN's own vehicle, above its facts. */
+.matrix .pveh { display: block; margin-top: .2rem; font-size: var(--t-small); font-weight: 600; }
 .plabel { display: none; }
 .pcols { display: none; }
 .lp button.verdict { font: inherit; color: var(--ink); text-align: left; cursor: pointer; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: .35rem .5rem; margin: -.35rem -.5rem; display: block; min-height: 44px; }
@@ -863,6 +870,9 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .sr-list .osub { margin: 0; color: var(--muted); font-size: var(--t-small); }
 .sr-verdicts { margin: .4rem 0 0; padding: 0; list-style: none; display: grid; gap: .25rem; font-size: var(--t-small); }
 .sr-novin { margin-top: 1.5rem; }
+/* The page of a fix's parts: the fix, then each partner's count. */
+.flist-sum { margin: .5rem 0 0; max-width: 56rem; color: var(--muted); }
+.flist-for { margin: .5rem 0 0; padding-left: 1.1rem; font-size: var(--t-small); }
 .more { color: var(--muted); font-size: var(--t-small); }
 /* Fix first and its fixes, opened by the palette: focused, ringed. */
 #fix-first { scroll-margin-top: 1rem; }
