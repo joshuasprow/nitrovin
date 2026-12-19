@@ -418,6 +418,75 @@ searches were prototyped on the real page, and the owner picked the command pale
   - Scoring a stock source at each keystroke, which reads a live connector whole per letter.
   - Searching a visitor's file on the server, which would send its rows.
 
+## Amendment (2026-12-18): a blank field gets one plain fix, and Fix first ranks by dollars and opens its parts
+
+A second hallway test found that a blank field got fixes that argued with each other. A part
+with no interchange number was told to add it and also to check it for a typo. A part with
+no part code was told to map the part code. A part with no VIN was told to add or correct the
+VIN, or the make, model and year, or to map them. Fix first left out the parts a partner
+can't tell yet, and it ranked 106 parts worth $9,050 above 84 parts worth $12,705. Its rows
+led only back to the partner card's sentence. The 69 parts with no VIN read as one Honda
+Odyssey ([#502](https://github.com/joshuasprow/nitrovin/issues/502)).
+[docs/design/page.md](../design/page.md) describes each change.
+
+- **A blank field gets one fix, said plainly.**
+  - A rule undecided because the field it reads is empty (`no-field`), or because only a
+    VIN's decode tells the vehicle (`no-decode`), says the one fix: give the field. The
+    fixes are "Add the VIN.", "Give it a part code." and "Add its interchange number.".
+  - The fix is chosen for each part, by the field that is empty. The lanes, the cards, a
+    vehicle's page, the search and Fix first all say it.
+  - A part never gets a second fix, in other words, for a field another rule already asks
+    for.
+  - The partner's own words stay for a field that is there. The Demo Yard's ACES-shaped
+    profile's unmapped-vehicle fix is now "Correct the VIN, or map the vehicle's model and
+    years in demo-aces-vehicles.". That rule also drops a part whose VIN decodes to no
+    vehicle (the seed's partial VINs) and one whose vehicle the yard's own list does not
+    hold. So the yard's correction stays in the sentence, and only the "add" for a VIN that
+    is not there goes.
+- **Fix first counts what a partner can't tell yet.**
+  - Each part is counted once, under its first undecided rule, and listed under the fix
+    that would tell.
+  - A scoreboard counts these parts by rule, not by the field that is empty, so these
+    counts come from the answer's rows: `.rows[].verdicts[]`, its first `undecided` entry's
+    `why`. They are counts of the same answer. This bends "the page sums nothing", which
+    holds for every other figure.
+  - A field left empty is the yard's fix, together with a required rule on the same field.
+  - Other undecided rules go where their kind puts a drop.
+- **Fix first ranks by the dollars a fix unlocks, then by its parts.** This reverses the
+  parts-first order of the amendment above, at the owner's call. A fix with no price, which
+  has no dollars by definition, now stands after every fix with a price.
+- **A fix opens its parts.**
+  - Up to three of its parts follow it by name (part, vehicle, stock number), and each
+    opens in the lanes.
+  - Its count links to the page of all its parts (`?fix=`). That page is read from the
+    search index, which knows each part's first fix, and it lists each part once, a page of
+    100 at a time. It says that Fix first's figure is the most for any one partner, which
+    is why its own count can be higher.
+  - A fix's id names the fix, not its place in the ranking: its field and a hash of its
+    rule's kind, its field and its partners. A saved link holds while those do, and one
+    that no longer matches says so.
+  - A partner's count in a row is words now, not a link to its card's sentence.
+- **The parts with no VIN are many vehicles.**
+  - Each part names its own vehicle. A part with a VIN and no make or model of its own
+    (a stock source read by VIN, a file with a VIN column alone) is named by the VIN's
+    decode, or by its VIN when no decode names one. "No vehicle named" is for a part with
+    neither. A partner's header says it names each part's own vehicle, and its ready cell
+    gives that name.
+  - Search's "N parts found with no VIN" opens exactly those parts: one part opens in the
+    lanes, and more open on the no-VIN page narrowed to the search (`&find=`), with their
+    own figures and request.
+- **Removed:**
+  - The per-partner links from a Fix first row to its card's fix list.
+  - The no-VIN page's "calls it", which named the first part's vehicle.
+  - Search's special "Add the vehicle’s VIN: …" sentence, which the plain fix replaces.
+- **Considered:**
+  - Re-sorting "Only the partner can fix these" by who acts. The owner declined it, so a
+    drop's side is still its rule's kind.
+  - Counting the parts a partner can't tell yet by rule alone, as the scoreboard does. That
+    puts a blank part code and a part code that no list reaches under one fix.
+  - Listing every part of a fix in a popover on the landing. The page would carry thousands
+    of links, and a stock source keeps only its first page of rows.
+
 ## Amendment (2026-12-18): search reads a brand's old name, a bare number and the API, and the page's request answers its rows
 
 The second hallway round on v0.10.5 found three searches that came back empty and a saved

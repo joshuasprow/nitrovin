@@ -111,7 +111,7 @@ func TestSearchMatcher(t *testing.T) {
 	if got := stocks(maria); len(got) != 2 || got[0] != "DEMO-24083-01" {
 		t.Fatalf("2017 F-150 starter: %q; want the starter with no VIN, not ready for one partner, first of 2", got)
 	}
-	if p := maria.Parts[0]; p.Summary != "Not ready for demo-aces-shaped" || !strings.HasPrefix(p.Verdicts[0].Fix, "Add the vehicle’s VIN") || p.Href != "/?demo=demo-yard&row="+strconv.Itoa(row("DEMO-24083-01").Row)+"#part" {
+	if p := maria.Parts[0]; p.Summary != "Not ready for demo-aces-shaped" || p.Verdicts[0].Fix != "Add the VIN." || p.Href != "/?demo=demo-yard&row="+strconv.Itoa(row("DEMO-24083-01").Row)+"#part" {
 		t.Errorf("Maria's part: %+v; want not ready for demo-aces-shaped, its fix to add the VIN, opening in the lanes", p)
 	}
 	// The same, in any order and spelling.
@@ -261,7 +261,8 @@ func TestSearchMatcher(t *testing.T) {
 	if len(first.Asks) != 1 || first.Asks[0].Href != "/?demo=demo-yard#fix-first" || len(first.Fixes) == 0 || first.PartsN != 0 {
 		t.Fatalf("what should I fix first: %+v; want its Ask opening #fix-first, and its fixes", first)
 	}
-	ff := newFixFirst(readProfiles(ys.answer.Profiles, sc.skip, cardIDs(ys.answer.Profiles)))
+	read, ids := readProfiles(ys.answer.Profiles, sc.skip, cardIDs(ys.answer.Profiles))
+	ff := newFixFirst(read, ids, ys.unknown)
 	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/?demo=demo-yard#"+ff.Yard[0].ID {
 		t.Errorf("the first fix: %+v; want Fix first's first, %q at #%s", f, ff.Yard[0].Fix, ff.Yard[0].ID)
 	}
