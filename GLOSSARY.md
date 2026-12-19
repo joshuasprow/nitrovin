@@ -279,7 +279,9 @@ _Avoid_: importer (that builds the artifact), generator
 **Reviewer**:
 A person, on the side of whoever authors a vocabulary, who sets or confirms
 its mappings. nitrovin knows a review only by a mapping's origin: `curated`,
-set by a person, counts as reviewed; `derived` and `seed` do not.
+set by a person, counts as reviewed; `derived`, `seed` and a mapping with no
+origin do not. An acceptance's `reviewed` counts the accepted rows whose
+every mapping crossed was set by a person.
 _Avoid_: curator (`curated` says how a mapping was set, not who set it),
 approver, checker
 

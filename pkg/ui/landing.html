@@ -63,18 +63,16 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
 {{with .Input}}{{with .Map}}{{template "column-map" .}}{{end}}{{end}}
 
-{{with .Lanes}}{{template "lanes" .}}{{end}}
-
 {{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
 {{with $.Score}}{{template "score-ask" .}}
 {{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}{{template "score-again" .}}{{end}}
-{{end}}</div>
-{{with $.First}}{{template "fix-first" .}}{{end}}
+{{end}}<p class="sends">nitrovin sends nothing itself: it translates each part and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
+</div>
 <div class="cards">
-{{range $i, $_ := .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
+{{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
 <header class="card-head">
 <h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
@@ -90,6 +88,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
 </header>
 <p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} parts ready to send</span></p>
+<p class="rev"><a href="#partners-about">{{.Reviewed}}</a></p>
 <svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
 <rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
 <rect class="b-held" x="{{.Bar.HeldX}}" y="0" width="{{.Bar.Held}}" height="1"/>
@@ -100,7 +99,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span>{{.Unknown}} can&#8217;t tell yet</li>{{end}}
 </ul>
 {{with .Dollars}}<p class="money">{{.}}</p>{{end}}
-{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes"{{if not $i}} open{{end}}>
+{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
 <summary>What holds the rest back</summary>
 {{with .Fixes}}<ol class="fixes">
 {{range .}}{{template "card-fix" .}}
@@ -122,6 +121,14 @@ it makes (#429). docs/design/page.md describes it. */}}
 <ul>{{range .}}<li data-partner="{{.Name}}"><span class="code">{{.Name}}</span>{{with .Kind}} <span class="kind">{{.}}</span>{{end}}: {{.Why}}</li>
 {{end}}</ul>
 </div>{{end}}
+{{with $.First}}{{template "fix-top" .}}{{end}}
+{{with $.About}}{{template "about-partners" .}}{{end}}
+</section>{{end}}
+
+{{with .Lanes}}{{template "lanes" .}}{{end}}
+
+{{with .First}}<section class="first-all" aria-labelledby="fix-first-h">
+{{template "fix-first" .}}
 </section>{{end}}
 
 {{with .Vehicles}}{{template "vehicles" .}}{{end}}
@@ -300,7 +307,7 @@ the words say the same to a screen reader. */}}
 {{end}}{{with .Review}}<li class="tl-step review{{if .Done}} is-done{{end}}"><p class="tl-what">Staff review</p><p class="tl-v">{{.Text}}</p>
 {{with .Mappings}}<ul class="how-maps" aria-label="The mappings it crossed">
 {{range .}}<li><span class="how-map"><span>{{.From}}</span><svg class="arrow" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true" focusable="false"><path d="M0 5h13M9 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="vh"> maps to </span><span>{{.To}}</span></span><span class="how-set">{{.How}}{{with .Note}} · {{.}}{{end}}</span></li>
-{{end}}</ul>{{end}}<p class="tl-d">A mapping counts as reviewed when its list says a person set it (its origin, <code>curated</code>).</p></li>
+{{end}}</ul>{{end}}<p class="tl-d">Only a mapping its list says a person set (its origin, <code>curated</code>) counts as reviewed. One imported, made by a rule (automatic), or whose list does not say, does not.</p></li>
 {{end}}</ol>
 </section>
 <p class="flow-node"><span class="vh">Into </span><span class="code">{{.To}}</span></p>
@@ -390,16 +397,51 @@ each fix counted once, the most dollars first, naming the partners it
 unlocks parts for. */}}
 {{define "fix-first" -}}
 <div class="first" id="fix-first" tabindex="-1">
-<h3>Fix first, across every partner</h3>
+<h2 id="fix-first-h">Fix first, across every partner</h2>
 {{with .Yard}}<p class="first-l">In your own records, the most dollars first:</p>
 <ol class="fixes first-yard">
 {{range .}}{{template "first-fix" .}}{{end}}</ol>{{end}}
-{{with .Partner}}<h4>Only the partner can fix these</h4>
+{{with .Partner}}<h3>Only the partner can fix these</h3>
 <p class="first-l">Each is a list the partner keeps: ask them to add your numbers.</p>
-{{range .}}<h5 class="code">{{.Name}}</h5>
+{{range .}}<h4 class="code">{{.Name}}</h4>
 <ul class="fixes first-partner">
 {{range .Fixes}}{{template "first-fix" .}}{{end}}</ul>
 {{end}}{{end}}
+</div>
+{{- end}}
+
+{{/* fix-top is the yard's first fixes of the fix-first list, under the
+scoreboards and above the lanes (#500), and a link to the whole list,
+which follows the lanes. */}}
+{{define "fix-top" -}}
+<section class="first first-top" aria-labelledby="fix-top-h">
+<h3 id="fix-top-h">Fix first</h3>
+{{with .Top}}<p class="first-l">{{if (index . 0).Owner}}Every fix is a partner&#8217;s: the most dollars first{{else}}In your own records, the most dollars first{{end}}:</p>
+<ol class="fixes first-yard">
+{{range .}}<li class="fix{{if .Unknown}} unk{{end}}">
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> parts<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-do">{{.Fix}}</p>
+{{with .Owner}}<p class="fix-meta fix-for">Only <span class="code">{{.}}</span> can fix this</p>
+{{else}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
+{{end}}{{end}}</li>
+{{end}}</ol>{{end}}
+<p class="see-all"><a href="#fix-first">See all {{.N}} fixes<span class="vh">, the yard&#8217;s and the partners&#8217;</span></a></p>
+</section>
+{{- end}}
+
+{{/* about-partners is what the page says of the partners beside their
+cards (#500): that every one is invented, each one's profile note in its
+own words, what "ready on reviewed mappings" counts, and who says what
+it costs. */}}
+{{define "about-partners" -}}
+<div class="about" id="partners-about">
+<h3>About these partners</h3>
+{{if .Invented}}<p>Every partner here is invented: each stands in for a kind of partner a yard sends parts to, with rules, lists and ids made up for the demo, not licensed data.</p>
+{{end}}{{with .Notes}}<p>In their profiles&#8217; own words:</p>
+<ul class="notes">{{range .}}<li><span class="code">{{.Name}}</span>: {{.Note}}</li>
+{{end}}</ul>{{end}}
+<p><strong>Ready on reviewed mappings</strong> counts the ready parts whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count. A partner whose rules read no list of its own has no mapping to review.</p>
+<p><strong>What it costs:</strong> nitrovin is free software (<a href="{{.License}}">MIT license</a>). Whoever runs it for your yard says what their service costs, and each partner says what it charges to list a part.</p>
 </div>
 {{- end}}
 

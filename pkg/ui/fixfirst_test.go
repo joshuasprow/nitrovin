@@ -61,7 +61,7 @@ func TestUnreadPartnerAccepting(t *testing.T) {
 	if !strings.Contains(body, `class="code">demo-aa-other-spine</h3>`) {
 		t.Error("the partner that accepts parts has no card")
 	}
-	first := body[strings.Index(body, `id="fix-first"`):strings.Index(body, `<div class="cards">`)]
+	first := fixFirstOf(body)
 	if !strings.Contains(first, `demo-aa-other-spine `) {
 		t.Error("the partner that accepts parts is not in Fix first")
 	}
@@ -188,7 +188,7 @@ func TestFixFirstPlain(t *testing.T) {
 	}
 
 	body := get(t, h, "/?demo=demo-yard")
-	first := body[strings.Index(body, `id="fix-first"`):strings.Index(body, `<div class="cards">`)]
+	first := fixFirstOf(body)
 	for _, s := range []string{"to check", "typo", "Add or correct"} {
 		if strings.Contains(first[:strings.Index(first, "Only the partner")], s) {
 			t.Errorf("the yard's own fixes say %q", s)
@@ -236,7 +236,7 @@ func TestFixFirstPlain(t *testing.T) {
 	// A part with no interchange number gets one fix for it, in its lane
 	// and its search result alike.
 	lane := get(t, h, "/?demo=demo-yard&row=5")
-	lane = lane[:strings.Index(lane, `id="fix-first"`)]
+	lane = lane[strings.Index(lane, `<section class="lanes"`):strings.Index(lane, `id="fix-first"`)]
 	if n := strings.Count(lane, "interchange number"); strings.Contains(lane, "typo") || strings.Contains(lane, "to check") || !strings.Contains(lane, "Look up the part&#39;s interchange number and add it.") {
 		t.Errorf("DEMO-24002-04's lanes: a blank interchange number got another fix (%d mentions)", n)
 	}
@@ -314,7 +314,7 @@ func TestFixFirstVINOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := get(t, h, "/?file=vins.csv")
-	first := body[strings.Index(body, `id="fix-first"`):strings.Index(body, `<div class="cards">`)]
+	first := fixFirstOf(body)
 	if !strings.Contains(first, ">DEMO-TRN · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
 		t.Errorf("Fix first names no part with a VIN by its decode\n%.2000s", first)
 	}
@@ -330,4 +330,11 @@ func TestFixFirstVINOnly(t *testing.T) {
 			}
 		}
 	}
+}
+
+// fixFirstOf is the landing body's whole fix-first list, which follows
+// the lanes (#500).
+func fixFirstOf(body string) string {
+	first := body[strings.Index(body, `id="fix-first"`):]
+	return first[:strings.Index(first, `</section>`)]
 }
