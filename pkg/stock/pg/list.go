@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -152,7 +151,7 @@ type pages struct {
 type page struct {
 	rows  []stock.Row
 	err   error
-	panic *contract.LookupPanic
+	panic *contract.Panic
 }
 
 // Next answers the next page: the one read ahead, when there is one,
@@ -192,9 +191,7 @@ func (p *pages) Next(ctx context.Context) ([]stock.Row, stock.Meta, error) {
 		}
 		return nil, stock.Meta{}, p.err
 	}
-	if got.panic != nil {
-		panic(got.panic)
-	}
+	got.panic.Repanic()
 	if got.err != nil {
 		return nil, stock.Meta{}, got.err
 	}
@@ -217,14 +214,6 @@ func (p *pages) start() {
 	go func() {
 		got := page{err: &stock.Unavailable{Reason: reasonBroken}}
 		defer func() {
-			if v := recover(); v != nil {
-				// The stack is the read's, here, still unwound to the frame that
-				// panicked: the Next that panics again with it runs elsewhere.
-				var ok bool
-				if got.panic, ok = v.(*contract.LookupPanic); !ok {
-					got.panic = &contract.LookupPanic{Value: v, Stack: debug.Stack()}
-				}
-			}
 			p.mu.Lock()
 			p.reading = false
 			switch {
@@ -241,6 +230,10 @@ func (p *pages) start() {
 			p.mu.Unlock()
 			next <- got
 		}()
+		// Deferred last, it runs first: the stack is the read's, still
+		// unwound to the frame that panicked, for the Next that panics
+		// again with it elsewhere.
+		defer contract.Recover(&got.panic)
 		got.rows, got.err = p.read()
 	}()
 }
