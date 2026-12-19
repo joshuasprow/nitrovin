@@ -65,6 +65,10 @@ func TestLanding(t *testing.T) {
 		}
 	}
 	// open opens the choice in the lane picked up from the marketplace.
+	// With a script the choice is open once the focus is on an option:
+	// the page moves it there on the choice's toggle event, which comes
+	// after the open attribute, and takes it from whatever a step focused
+	// before then.
 	open := func(tb *tab) string {
 		t.Helper()
 		lane := `.lane[data-lane="demo-interchange"]`
@@ -72,6 +76,9 @@ func TestLanding(t *testing.T) {
 		tb.wait(lane + " details.choice")
 		tb.do(chromedp.Click(chromedp.CSS(lane + " details.choice > summary")))
 		tb.wait(lane + " details.choice[open] input[data-filter]")
+		if tb.js {
+			tb.until("the choice opened", `document.activeElement.matches('`+lane+` .opt input[type=radio]')`)
+		}
 		return lane
 	}
 
@@ -170,7 +177,7 @@ func TestLanding(t *testing.T) {
 		}
 		tb.do(chromedp.Click(chromedp.CSS(`button[name="move"][value="demo-interchange:right"]`)))
 		tb.until("Move later", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace"`)
-		eval[bool](tb, `new Promise(r => setTimeout(() => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); }, 400))`)
+		tb.still()
 		got := eval[[]float64](tb, `(b => (r => [r.top, r.bottom, innerHeight])(b.getBoundingClientRect()))(document.activeElement)`)
 		if v := eval[string](tb, `document.activeElement.value || ""`); v != "demo-interchange:right" || got[0] < 0 || got[1] > got[2] {
 			t.Errorf("after a move at 390×800 the focus is on %q at %v..%v; want its button within the %v px screen", v, got[0], got[1], got[2])
@@ -240,7 +247,10 @@ func TestLanding(t *testing.T) {
 		}
 
 		// A lane's link picks it up in place, keeps the focus, says so,
-		// and is a step Back undoes.
+		// and is a step Back undoes. The move's slide and its smooth
+		// scroll to the focus end first: a click aimed while the page
+		// moves lands beside the small link.
+		tb.still()
 		link := `.lane[data-lane="demo-ymm-marketplace"] button[name="link"]`
 		tb.do(chromedp.Click(chromedp.CSS(link)))
 		tb.until("the link", `!!document.querySelector('.lane.is-up[data-lane="demo-ymm-marketplace"]')`)
@@ -255,7 +265,7 @@ func TestLanding(t *testing.T) {
 		// middle passes the first reading lane's. The focus left the
 		// page scrolled to the lanes' foot, smoothly: once it is still, the
 		// grips are scrolled back.
-		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		tb.still()
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		from := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)
 		dx := eval[float64](tb, `(c => c('demo-aces-shaped') - c('demo-ymm-marketplace') - 10)(id => (r => r.left + r.width / 2)(document.querySelector('.lane[data-lane="' + id + '"]').getBoundingClientRect()))`)
@@ -369,7 +379,7 @@ func TestLanding(t *testing.T) {
 		// A move redraws the lanes and keeps the open list's fragment.
 		eval[bool](tb, `(document.querySelector('button[name="move"][value="demo-interchange:right"]').click(), true)`)
 		tb.until("the move with the list open", landingLanes+`.join() === "yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace" && location.hash === "#p2-fixes"`)
-		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		tb.still()
 		y := eval[float64](tb, `(document.querySelector("#p2-fixes .eg a").scrollIntoView({block: "center", behavior: "instant"}), scrollY)`)
 		if y == 0 {
 			t.Fatal("the fix list's example is in view unscrolled: Back's scroll is not tested")
@@ -440,7 +450,7 @@ func TestLanding(t *testing.T) {
 
 		// Held at the bottom edge, the page scrolls only until the list's
 		// end is on screen.
-		eval[bool](tb, `new Promise(r => { let y = -1; const t = setInterval(() => { if (scrollY === y) { clearInterval(t); r(true); } y = scrollY; }, 150); })`)
+		tb.still()
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-interchange"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		grip = eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-interchange"] .grip').getBoundingClientRect())`)
 		end := eval[float64](tb, `document.querySelector("form[data-lanes] .lane-row").getBoundingClientRect().bottom + scrollY`)
