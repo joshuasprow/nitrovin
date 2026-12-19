@@ -140,6 +140,8 @@ type landingScored struct {
 	// unknown are the parts each partner can't tell yet, over every row,
 	// by the fix that would tell: Fix first's.
 	unknown unknownTally
+	// examples are the parts each fix names, over every row.
+	examples *exampleRows
 	// stock is a stock source's score, fresh or kept; nil for any other
 	// inventory, and for a stock source not scored.
 	stock *stockScore
@@ -166,7 +168,7 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 		if err != nil {
 			return landingScored{}, err
 		}
-		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows, unknown: ys.unknown}
+		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows, unknown: ys.unknown, examples: ys.examples}
 		if want >= 0 {
 			if want >= len(s.rows) {
 				return landingScored{}, notFound(s.total)
@@ -189,15 +191,16 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 			a, err := h.p.Acceptance(r.Context(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
 			return landingScored{profiles: a.Profiles}, err
 		}
-		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, unknown: st.unknown, stock: st}, nil
+		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, unknown: st.unknown, examples: st.examples, stock: st}, nil
 	}
-	// Every row is read, for the parts a partner can't tell yet; the
-	// first page is kept.
-	s := landingScored{scored: true, unknown: unknownTally{}}
+	// Every row is read, for the parts a partner can't tell yet and the
+	// parts each fix names; the first page is kept.
+	s := landingScored{scored: true, unknown: unknownTally{}, examples: &exampleRows{}}
 	page := input.req
 	page.Limit = contract.Value(int32(0))
 	page.Each = func(r contract.AcceptanceRowResult) error {
 		s.unknown.add(r)
+		s.examples.add(r)
 		if len(s.rows) < int(landingPage) {
 			s.rows = append(s.rows, r)
 		}
@@ -636,7 +639,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		if q.Has(partnerParam) {
 			return h.vehicleParts(r, q, false)
 		}
-		return h.vehicle(r, q.Get(vehicleParam))
+		return h.vehicle(r, q)
 	}
 	if q.Has(vehicleFindParam) {
 		return view{location: vehicleFindMoved(q), status: http.StatusMovedPermanently}, nil
@@ -780,7 +783,15 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			}
 		}
 	}
+	// Every list of parts names a part the same way (partName); the
+	// parts the fixes name are named at once.
+	var name func(contract.AcceptanceRowResult) string
 	if s.scored {
+		word, err := h.partWords(input)
+		if err != nil {
+			return view{}, err
+		}
+		name = s.examples.namer(word, h.vinVehicles)
 		lv.Total = count(s.total)
 		var read []contract.AcceptanceProfile
 		var ids []string
@@ -790,7 +801,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 				lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
 				continue
 			}
-			c := newPartnerCard(i, p, s.rows, s.unknown[p.Name], partHref, rq)
+			c := newPartnerCard(i, p, s.examples, s.unknown[p.Name], name, partHref, rq)
 			lv.Cards = append(lv.Cards, c)
 			read, ids = append(read, p), append(ids, c.ID)
 		}
@@ -852,7 +863,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			return view{}, err
 		}
 	case input.stock() && s.stock != nil && h.b != nil:
-		set, err := h.stockVehicles(r, input, s.stock, specs, unread)
+		set, err := h.stockVehicles(r, input, s.stock, unread)
 		if err != nil {
 			return view{}, err
 		}
@@ -906,15 +917,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	// Fix first's fixes open their parts: a few by name, in the lanes'
 	// order, and the page of them all.
 	if lv.First != nil {
-		word := func(contract.AcceptanceRowResult) string { return "" }
-		if input.query.Get("demo") == demoYard {
-			y, err := h.theYard()
-			if err != nil {
-				return view{}, err
-			}
-			word = func(r contract.AcceptanceRowResult) string { return y.parts[r.Row] }
-		}
-		lv.First.withParts(input, s.rows, word, h.vinVehicles, func(r contract.AcceptanceRowResult) string {
+		lv.First.withParts(input, s.examples, name, func(r contract.AcceptanceRowResult) string {
 			return partHref(r) + "&" + order.Encode() + "#part"
 		})
 	}
@@ -1139,11 +1142,12 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 }
 
 // newPartnerCard is profile i's readiness, its fixes' examples from
-// rows, the page's verdicts, each opening in the lanes at partHref. Its
-// API call is the page's request (rq) as commands whose jq prints the
-// card's figure, and each figure's path in the answer, the partner
-// selected by name, never by its place in profiles.
-func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.AcceptanceRowResult, unknown map[string]*unknownFix, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
+// examples, the inventory's, each named by name and opening in the
+// lanes at partHref. Its API call is the page's request (rq) as
+// commands whose jq prints the card's figure, and each figure's path in
+// the answer, the partner selected by name, never by its place in
+// profiles.
+func newPartnerCard(i int, p contract.AcceptanceProfile, examples *exampleRows, unknown map[string]*unknownFix, name, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
 	kind, invented := partnerKind(p.Note)
 	c := partnerCard{
 		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note),
@@ -1185,17 +1189,12 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		}
 	}
 	c.API.Figures = append(c.API.Figures, figure{"Each part's verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
-	// examples are the first parts whose verdict here is verdict, first
-	// fixed by words (firstWords).
-	examples := func(verdict, words string) []exampleLink {
+	// eg are the first parts whose verdict here is verdict, first fixed
+	// by words (firstWords).
+	eg := func(verdict, words string) []exampleLink {
 		var out []exampleLink
-		for _, r := range rows {
-			if len(out) == landingExamples || i >= len(r.Verdicts) {
-				break
-			}
-			if v := r.Verdicts[i]; v.Verdict == verdict && firstWords(v) == words {
-				out = append(out, exampleLink{cmp.Or(r.Fields["stock_number"], "row "+strconv.Itoa(r.Row)), partHref(r) + "#part"})
-			}
+		for _, r := range examples.of(firstKey{p.Name, verdict, words}) {
+			out = append(out, exampleLink{name(r), partHref(r) + "#part"})
 		}
 		return out
 	}
@@ -1211,7 +1210,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		if rs.Also.Parts > 0 {
 			f.Also = "It also holds back " + count(rs.Also.Parts) + " more, once their first fix is made."
 		}
-		f.Examples = examples(contract.VerdictDropped, rs.Fix)
+		f.Examples = eg(contract.VerdictDropped, rs.Fix)
 		c.Fixes = append(c.Fixes, f)
 	}
 	// What it can't tell yet, by the fix that would tell (firstWords):
@@ -1219,7 +1218,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 	for _, words := range slices.Sorted(maps.Keys(unknown)) {
 		u := unknown[words]
 		f := fixView{Parts: count(u.parts), ruleWords: ruleWords{Fix: words, Reason: u.reason, Why: u.why}, parts: u.parts, dollars: u.dollars}
-		f.Examples = examples(contract.VerdictUnknown, words)
+		f.Examples = eg(contract.VerdictUnknown, words)
 		c.Undecided = append(c.Undecided, f)
 	}
 	// Biggest first: the most parts a fix is the first thing holding

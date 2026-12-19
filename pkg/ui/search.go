@@ -526,15 +526,12 @@ func (ix *searchIndex) notReady(d *searchDoc) int {
 }
 
 // indexer builds a searchIndex row by row, naming each part's code once
-// (codeNames).
+// (codeNamer).
 type indexer struct {
-	h     *Handler
-	ix    *searchIndex
-	codes map[string][]string
-	// codeVocabs are the vocabularies a part code may be an entry of:
-	// the inventory's, else every part vocabulary of one field.
-	codeVocabs []fieldVocabulary
-	intern     map[string]string
+	h      *Handler
+	ix     *searchIndex
+	codes  *codeNamer
+	intern map[string]string
 	// lists and models are the one copy of each list of names or words,
 	// and of models, the index's parts share: many parts share a vehicle
 	// or a part.
@@ -556,31 +553,65 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
 	ix.runs = sync.OnceValue(ix.numberRuns)
-	b := &indexer{h: h, ix: ix, codes: map[string][]string{}, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
-		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}
+	codes, err := h.codeNamerOf(vocabularies, true)
+	if err != nil {
+		return nil, err
+	}
+	return &indexer{h: h, ix: ix, codes: codes, intern: map[string]string{}, lists: map[string][]string{}, models: map[string][]int32{},
+		vehicles: map[vehicleMemoKey]vehicleMemo{}, parts: map[string]partMemo{}}, nil
+}
+
+// codeNamer names part codes by their part types: each code's entry
+// translated onto its spine, read once a code. It is one request's or
+// one index build's, never shared between goroutines.
+type codeNamer struct {
+	h *Handler
+	// vocabs are the vocabularies a part code may be an entry of.
+	vocabs []fieldVocabulary
+	memo   map[string][]string
+}
+
+// newCodeNamer is the codeNamer a part is named by (partWords): through
+// the part vocabulary an inventory's vocabularies name for its part
+// codes alone, as the yard's lane reads them; through none when they
+// name none, so a code is never named through a list the yard does not
+// read it by.
+func (h *Handler) newCodeNamer(vocabularies map[string]string) (*codeNamer, error) {
+	return h.codeNamerOf(vocabularies, false)
+}
+
+// codeNamerOf is a codeNamer of an inventory read through vocabularies:
+// through its part vocabulary; with none, through every part
+// vocabulary of one field when wide (a search's words), else none.
+func (h *Handler) codeNamerOf(vocabularies map[string]string, wide bool) (*codeNamer, error) {
+	c := &codeNamer{h: h, memo: map[string][]string{}}
+	name := vocabularies["part_code"]
+	if name == "" && !wide {
+		return c, nil
+	}
 	cat, err := h.catalog()
 	if err != nil {
 		return nil, err
 	}
-	b.codeVocabs = fieldVocabularies(cat)
-	if name := vocabularies["part_code"]; name != "" {
-		b.codeVocabs = slices.DeleteFunc(b.codeVocabs, func(f fieldVocabulary) bool { return f.Name != name })
+	c.vocabs = fieldVocabularies(cat)
+	if name != "" {
+		c.vocabs = slices.DeleteFunc(c.vocabs, func(f fieldVocabulary) bool { return f.Name != name })
 	}
-	return b, nil
+	return c, nil
 }
 
-// codeNames are the names part code code's entry maps to on its spine,
-// in the first of the code vocabularies that maps it, read once a code.
-func (b *indexer) codeNames(code string) []string {
+// names are the names part code code's entry maps to on its spine, in
+// the first of the code vocabularies that maps it.
+func (c *codeNamer) names(code string) []string {
 	if code == "" {
 		return nil
 	}
-	if n, ok := b.codes[code]; ok {
+	if n, ok := c.memo[code]; ok {
 		return n
 	}
 	var out []string
-	for _, f := range b.codeVocabs {
-		tr, err := b.h.p.Translate(contract.TranslateRequest{From: contract.TranslateFrom{Vocabulary: f.Name, Entry: map[string]string{f.Field: code}}})
+	for _, f := range c.vocabs {
+		tr, err := c.h.p.Translate(contract.TranslateRequest{From: contract.TranslateFrom{Vocabulary: f.Name, Entry: map[string]string{f.Field: code}}})
 		if err != nil {
 			continue
 		}
@@ -593,8 +624,19 @@ func (b *indexer) codeNames(code string) []string {
 			break
 		}
 	}
-	b.codes[code] = out
+	c.memo[code] = out
 	return out
+}
+
+// word is a part's type in words, as a part with part code code is
+// named first (partName): its code's one part type, "" for none, and
+// for a code of several (one code for every brake rotor), which names
+// none of them for certain.
+func (c *codeNamer) word(code string) string {
+	if n := c.names(code); len(n) == 1 {
+		return n[0]
+	}
+	return ""
 }
 
 // str is s, the one copy the index holds of it.
@@ -758,11 +800,11 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 func (b *indexer) partOf(d *searchDoc, rf rowFacts) {
 	ix, f, part := b.ix, rf.field, rf.part
 	// Its part, in its own words and as its code's spine names it.
-	names := b.codeNames(f("part_code"))
+	names := b.codes.names(f("part_code"))
 	if part != "" {
 		names = append([]string{part}, names...)
 	}
-	d.part = b.str(cmp.Or(part, firstOr(names, ""), f("part_code"), f("interchange"), "A part with no name"))
+	d.part = b.str(cmp.Or(part, b.codes.word(f("part_code")), f("part_code"), f("interchange"), "A part with no name"))
 	var phrase []string
 	for _, n := range names {
 		phrase = append(phrase, compact(n))
@@ -1703,8 +1745,8 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		}
 		sc.ix, sc.first, sc.skip = ds.ix, ds.first, ds.skip
 		sc.partHref = func(d *searchDoc) string { return input.href(int(d.row)) + "#part" }
-		sc.vehicleHref = func(vin string, _ *searchDoc) string { return vehicleHref(vin) }
-		sc.noVIN = vehicleHref(noVIN)
+		sc.vehicleHref = func(vin string, _ *searchDoc) string { return vehicleHref(nil, vin) }
+		sc.noVIN = vehicleHref(nil, noVIN)
 		sc.fixHref = land("fix-first")
 		sc.examples = []string{"2017 F-150 starter", "chevy tahoe", "DEMO-1601", "what should I fix first"}
 	case input.stock():
@@ -1738,7 +1780,12 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		sc.partHref = func(d *searchDoc) string {
 			return input.fieldsHref(sc.ix.table.fields(sc.ix.rows[d.at]), specs) + "#part"
 		}
+		// A vehicle of the kept score has its page; one read with no
+		// score opens its first part in the lanes.
 		sc.vehicleHref = func(_ string, d *searchDoc) string { return sc.partHref(d) }
+		if st != nil && h.b != nil {
+			sc.vehicleHref = func(vin string, _ *searchDoc) string { return vehicleHref(input.query, vin) }
+		}
 	default:
 		ix, profiles, err := h.fileSearch(r, input)
 		if err != nil {

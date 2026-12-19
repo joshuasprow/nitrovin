@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"sync"
 	"time"
@@ -71,6 +70,8 @@ type stockScore struct {
 	// unknown are the parts each partner can't tell yet, by the fix that
 	// would tell: Fix first's.
 	unknown unknownTally
+	// examples are the parts each fix names, from every row.
+	examples *exampleRows
 }
 
 // stockVehicle is one VIN of a scored stock source: its rows, by their
@@ -171,14 +172,14 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 
 // scoreStock reads input's stock source whole, in one pass that hands
 // back each row's verdicts as it is scored (contract.AcceptanceRequest's
-// Each), and keeps the score: the first page of rows, which the fixes'
-// examples and the other parts come from, and each VIN's rows' fields,
-// which its card's request sends, and what the search reads of every
-// row; never the whole answer. A source that failed part way keeps no
-// rows.
+// Each), and keeps the score: the first page of rows, which the other
+// parts the lanes offer come from; the first few parts of every fix,
+// which the fixes name; each VIN's rows' fields, which its card's
+// request sends; and what the search reads of every row; never the
+// whole answer. A source that failed part way keeps no rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}}
+	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, examples: &exampleRows{}}
 	sets := map[string]uint32{}
 	req := input.req
 	req.Limit = contract.Value(int32(0))
@@ -187,6 +188,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 			s.rows = append(s.rows, row)
 		}
 		s.unknown.add(row)
+		s.examples.add(row)
 		if s.partners == nil {
 			for _, v := range row.Verdicts {
 				s.partners = append(s.partners, v.Profile)
@@ -227,7 +229,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		return nil, err
 	}
 	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
-		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
+		s.rows, s.vehicles, s.byVIN, s.examples = nil, nil, map[string]int{}, &exampleRows{}
 		s.all, s.codes, s.names = nil, nil, nil
 	}
 	s.profiles, s.total, s.at, s.took = a.Profiles, a.Total, h.now(), h.now().Sub(start)
@@ -269,29 +271,15 @@ func (h *Handler) stockRequest(r *http.Request) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
-	s := h.kept.get(input.query.Encode())
-	if s == nil {
-		return view{}, &pageError{Status: http.StatusNotFound, Message: "No score of " + input.Label + " is kept: score it on the page first."}
-	}
-	i, ok := s.byVIN[vin]
-	if !ok {
-		return view{}, &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("The score of %s holds no vehicle %q.", input.Label, vin)}
+	s, i, err := h.keptVehicle(input, vin)
+	if err != nil {
+		return view{}, err
 	}
 	body, err := acceptanceJSON(s.vehicleRequest(input, i))
 	if err != nil {
 		return view{}, err
 	}
 	return view{raw: body, rawType: "application/json"}, nil
-}
-
-// stockRequestHref is the URL of vehicle vin's request body in input's
-// kept score.
-func stockRequestHref(input *landingInput, vin string) string {
-	q := url.Values{vehicleParam: {vin}}
-	for k, v := range input.query {
-		q[k] = v
-	}
-	return stockRequestPath + "?" + q.Encode()
 }
 
 // errSampled stops a source's sample (sourceChoice) once it has enough
