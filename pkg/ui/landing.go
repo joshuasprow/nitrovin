@@ -50,7 +50,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam, fixParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, partnerParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam, fixParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -630,6 +630,9 @@ func (h *Handler) landingSent(r *http.Request, name string, sent *mapView) (view
 
 func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (view, error) {
 	if q.Has(vehicleParam) {
+		if q.Has(partnerParam) {
+			return h.vehicleParts(r, q, false)
+		}
 		return h.vehicle(r, q.Get(vehicleParam))
 	}
 	if q.Has(vehicleFindParam) {

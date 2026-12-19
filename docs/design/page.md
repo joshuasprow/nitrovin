@@ -107,8 +107,10 @@ look, ADR 0027's, is described in
   such rule reads the inventory like any other.
 - **What a press opens takes the focus.** Opening a card's What holds
   the rest back focuses its first fix; every request popover and a
-  vehicle's parts list open on their Close (`autofocus`). A fix is one
-  run of words for a screen reader, its example parts a list of links.
+  vehicle's parts list open on their Close (`autofocus`), and a parts
+  list fetched past 20 parts moves on to its first part once it loads.
+  A fix is one run of words for a screen reader, its example parts a
+  list of links.
 
 ## Composition
 
@@ -605,7 +607,28 @@ The dots and the count are one 44 px button that opens the partner's
 parts by name, each with its state and its fix or why; its name is
 short ("9 of 10 ready for demo-interchange; list parts"), and a dot's
 part and state are its title. The request is behind a `{ }`
-button beside it. A move in the lanes reorders and
+button beside it.
+
+Past 20 parts (`dotsCap`) a row draws no dots: a 10 px bar of the
+partner's parts, ready, after a fix and can't tell yet in proportion, as
+a partner card's bar is, and its count in words ("412 of 450 ready"),
+the button's name as short as before; the section's lede adds "past 20
+parts, a bar of them". Its parts list is not in the page. Without a
+script the row is a link to the list as a page of its own
+(`/?…&vehicle=<VIN>&partner=<name>`): the vehicle, the partner's figure,
+the same list for each other partner, and the parts 100 at a time, as a
+fix's parts page pages them. landing.js makes the link the button that
+opens the row's popover, which fetches the first 100 from
+`/ui/vehicle/parts` (the page's own query, the list alone) once it
+opens, takes the focus to the first part and says "Parts 1–100 of 450"
+in a status line; Previous and Next fetch their 100 in place. A stock
+source's list is its kept score's, the vehicle's rows sent as its card
+sends them: no source is read, and with no score kept there is none. A
+vehicle of 450 parts was 10,723 dots with 5,442 titles and 5,360 list
+rows on a first user's landing, 1.84 MB of its 1.96 MB; a landing of 12
+such vehicles is now under 150 KB.
+
+A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
 with its vehicles counted ("All makes (380)", "HONDA (68)"), and Show;
 pages of 12 follow, and the parts with no VIN are one link under them.
@@ -630,9 +653,10 @@ run of words. Under 48 rem each part is a card: the header is gone for
 the eye and a screen reader alike, and each cell starts with its
 partner's name. Each part's name links to its row in
 the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
-its fields (`f.`), at least 44 px high. Then the fixes that would make
-more of it ready, what a partner can't tell yet, and the page's request
-in full.
+its fields (`f.`), at least 44 px high. Past 100 parts the table draws
+100 at a time, Previous and Next under it (`page=`, to `#parts`). Then
+the fixes that would make more of it ready, what a partner can't tell
+yet, and the page's request in full: the whole vehicle's, on every page.
 
 The page of the parts with no VIN (`?vehicle=no-vin`) is no one vehicle:
 each part names its own under its name (its row's year, make and model,
@@ -643,8 +667,8 @@ VIN" opens that page narrowed to those parts (`&find=`, the same words):
 its figures, fixes and request are theirs alone, with a link to all of
 them; one part found opens in the lanes instead.
 
-A dot is no control of its own. It is 10 px, and a vehicle may have
-dozens in a row: a link a dot would be far under 24 px or would make
+A dot is no control of its own. It is 10 px, and a vehicle may have up
+to 20 in a row: a link a dot would be far under 24 px or would make
 the row several times as tall. The row's one button opens the parts
 list instead, and the card's heading opens the vehicle's page, where
 each part is a 44 px link to its lanes.
@@ -825,7 +849,9 @@ The page reads, draws and takes the Tab key in one order at every width:
 5. Another part, and the other part links; then Fix first, each fix's
    count (its parts' page), then its example parts.
 6. The vehicles: the make select and Show, each card's heading, each
-   row's parts button and its `{ }`, the pages.
+   row's parts button and its `{ }`, the pages. A parts list fetched
+   into its popover takes the focus on its first part, then its Previous
+   and Next; Escape or Close gives it back to the row's button.
 7. Your own files: Load your own files, then once the worker runs the
    inputs, EPA's vocabulary, each file's Refresh and Remove.
 8. Developers and the release.
@@ -877,7 +903,8 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
   leaves out hidden.
 - Details and popovers open natively; every link is a full page.
 - Search is a link to the results page, a GET form.
-- The vehicles' make is one GET form; their pages are links.
+- The vehicles' make is one GET form; their pages are links. A row past
+  20 parts is a link to its parts' page.
 - Score it is a GET form; a score's time is the server's, in UTC.
 - Only a visitor's own file needs a script: the browser holds it. Your
   own files says so in a `noscript` note and offers no input.

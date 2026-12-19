@@ -95,6 +95,73 @@ document.addEventListener("click", (e) => {
   if (a) a.closest("[popover]").hidePopover();
 });
 
+// A vehicle's score past 20 parts (pkg/ui's vehicles.go, dotsCap): the
+// server draws it as a link to the partner's parts' page, which this
+// makes the button that opens its popover (popovertarget), as a score
+// within the cap is. The popover holds no list: once open, it fetches a
+// page of the parts (/ui/vehicle/parts, the page's own query), takes the
+// focus to the first, and says which it shows (vp-count, a status); its
+// Previous and Next fetch theirs in place. Escape or Close closes it,
+// and the browser gives the focus back to the score. A page that fails
+// to load leaves the link to the parts' page.
+(() => {
+  for (const a of document.querySelectorAll("a.vscore[data-pop]")) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = a.className;
+    b.setAttribute("popovertarget", a.dataset.pop);
+    b.append(...a.childNodes);
+    a.replaceWith(b);
+  }
+  const busy = new WeakMap();
+  const first = (pop) => {
+    const li = pop.querySelector(".vp-list ol.vparts > li");
+    if (!li) return;
+    li.tabIndex = -1;
+    li.focus();
+  };
+  async function load(pop, url) {
+    const count = pop.querySelector(".vp-count");
+    const list = pop.querySelector(".vp-list");
+    if (busy.has(pop)) busy.get(pop).abort();
+    const ctrl = new AbortController();
+    busy.set(pop, ctrl);
+    pop.setAttribute("aria-busy", "true");
+    count.textContent = "Loading its parts…";
+    let html;
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "text/html" } });
+      if (!res.ok) throw new Error(res.status + " " + res.statusText);
+      html = await res.text();
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      busy.delete(pop);
+      pop.removeAttribute("aria-busy");
+      count.textContent = "Its parts did not load here: their page lists them.";
+      return;
+    }
+    busy.delete(pop);
+    pop.removeAttribute("aria-busy");
+    list.innerHTML = html;
+    pop.dataset.loaded = "1";
+    const ol = list.querySelector("ol.vparts");
+    count.textContent = ol ? ol.dataset.count : "";
+    if (pop.matches(":popover-open")) first(pop);
+  }
+  document.addEventListener("toggle", (e) => {
+    const pop = e.target;
+    if (e.newState !== "open" || !pop.matches || !pop.matches(".pop[data-parts]")) return;
+    if (pop.dataset.loaded) first(pop);
+    else if (!busy.has(pop)) load(pop, pop.dataset.parts);
+  }, true);
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest(".pop[data-parts] .pager a[data-frag]");
+    if (!a) return;
+    e.preventDefault();
+    load(a.closest(".pop"), a.dataset.frag);
+  });
+})();
+
 // A stock source's score: how long ago it was taken, as the server says
 // it (pkg/ui's agoText), counted up from the age the server measured
 // (data-age-ms), never from this browser's clock, each half minute, and

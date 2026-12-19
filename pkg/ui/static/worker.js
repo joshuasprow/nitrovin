@@ -277,12 +277,12 @@ const KEPT = ['/ui/landing/files/remove', '/ui/landing/inventory/map', '/ui/land
 const OLD_INVENTORY = '/ui/inventory';
 // LANDING_KEYS and LANDING_PREFIXES are the query keys of the landing,
 // LANDING_PATHS its request's body, its lanes section, its search's
-// results and a vehicle's request body (landing.go, lanes.go, search.go,
-// vehicles.go). A search of a visitor's file names it, so it is the
-// module's: no request carries the query or a row.
-const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'pickup', 'link', 'linked', 'drop', 'dropped', 'add', 'added', 'vehicle', 'make', 'q', 'find', 'page', 'score', 'fix'];
+// results, a vehicle's request body and a page of its parts (landing.go,
+// lanes.go, search.go, vehicles.go). A search of a visitor's file names
+// it, so it is the module's: no request carries the query or a row.
+const LANDING_KEYS = ['demo', 'source', 'file', 'part_code', 'interchange', 'row', 'vehicle_vocabulary', 'lanes', 'move', 'moved', 'pickup', 'link', 'linked', 'drop', 'dropped', 'add', 'added', 'vehicle', 'partner', 'make', 'q', 'find', 'page', 'score', 'fix'];
 const LANDING_PREFIXES = ['f.', 'pick.', 'filter.'];
-const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/landing/search', '/ui/yard/request'];
+const LANDING_PATHS = ['/ui/landing/request.json', '/ui/landing/lanes', '/ui/landing/search', '/ui/yard/request', '/ui/vehicle/parts'];
 const landingKey = (k) => LANDING_KEYS.includes(k) || LANDING_PREFIXES.some((p) => k.startsWith(p));
 
 // heldInventories is how many inventory files this browser holds, and
