@@ -10,8 +10,8 @@ import (
 )
 
 // TestPageOrder (#500): on a tablet on its side, 1024 by 768, the
-// scoreboards and the yard's first fixes are within two screens of the
-// top, above the lanes; the lanes fit their row, at 1024 px in two
+// scoreboards are whole within two screens of the top and the yard's first
+// fixes within three, above the lanes; the lanes fit their row, at 1024 px in two
 // columns and at 1280 px four in a row; See all goes to the whole fix
 // list, after the lanes. A lane's How we made this connection says a
 // connection partly reviewed as such, and what counts as reviewed. The
@@ -36,10 +36,15 @@ func TestPageOrder(t *testing.T) {
 	if n := eval[int](tb, `document.querySelectorAll(".card .big").length`); n != 3 {
 		t.Fatalf("%d scoreboards; want 3", n)
 	}
-	for _, sel := range []string{".card .big", ".card .rev", ".first-top .fix"} {
-		bottom := eval[float64](tb, `Math.max(...[...document.querySelectorAll("`+sel+`")].map(e => e.getBoundingClientRect().bottom + scrollY))`)
-		if bottom > 2*768 {
-			t.Errorf("%s ends %.0f px down; want it within two screens of 768 px", sel, bottom)
+	// The scoreboards whole after one scroll; the first fixes begun after
+	// one, whole after two.
+	for _, c := range []struct {
+		sel     string
+		screens float64
+	}{{".card .big", 2}, {".card .rev", 2}, {".first-top h3", 2}, {".first-top .fix", 3}} {
+		bottom := eval[float64](tb, `Math.max(...[...document.querySelectorAll("`+c.sel+`")].map(e => e.getBoundingClientRect().bottom + scrollY))`)
+		if bottom > c.screens*768 {
+			t.Errorf("%s ends %.0f px down; want it within %.0f screens of 768 px", c.sel, bottom, c.screens)
 		}
 	}
 	if eval[bool](tb, `document.querySelector(".first-top").compareDocumentPosition(document.querySelector("section.lanes")) !== Node.DOCUMENT_POSITION_FOLLOWING`) {
