@@ -175,10 +175,22 @@ control focused in it is scrolled clear of the 64 px faded band at either
 edge. With a script it is a region and a tab stop only while it scrolls;
 from 44 rem
 (a tablet upright, a phone on its side) in two columns, read across then
-down; under it they stack. A partner's lane from the third place on has
+down. Under 44 rem (a phone) they sit side by side in a sideways scroller
+that runs to the screen's edges, one lane a screen with a sliver of the
+next showing, snapping each lane to the gutter (`scroll-snap-type: x
+mandatory`); each lane is as tall as it is, and the page, never the
+scroller, scrolls it down. Above them, "Go to a lane": a dot a lane (the
+current one filled, `aria-current`), each a 44 px link to its lane, then
+"2 of 4". A swipe, the arrow keys in the region or a dot says where it
+stopped once it settles, in the section's one live region ("Lane 3 of 4,
+demo-aces-shaped"); a dot scrolls the row alone, never the page. Focus
+moving into a lane brings that lane to the gutter, and says nothing more.
+Without a script the dots are in-page links and "2 of 4" is not drawn,
+since nothing could keep it true. A partner's lane from the third place on has
 its link in the gap before it: between it and the lane beside it in a
 row, where the gaps cross when it starts a row of two (the corner it
-shares with the lane before), above it when stacked. The partner cards are two columns from 44 rem
+shares with the lane before); on a phone, where the lane before is a
+screen away, in its own head, beside its place. The partner cards are two columns from 44 rem
 and three from 60 rem, in the lanes' order; from 60 rem a card whose fixes
 are open takes the whole row, its figures beside its fixes. Under 30 rem a
 fix's count sits above its words. Vehicle cards fill columns of at least
@@ -210,8 +222,13 @@ The lanes' order is display only.
   reads demo-aces-shaped", with the link glyph) and is edged in ink; its
   names are translated from that lane's and its readiness is what reached
   it, which its card does not count, so a fact the lane before does not
-  carry (a grade, an interchange number) is gone. Moved to the first
-  partner's place, after the yard's, it reads the yard's again.
+  carry (a grade, an interchange number) is gone. A rule that holds it
+  back for a field the lane before dropped says so, in one line, never the
+  yard's fix for a field the yard has ("demo-aces-shaped sends no grade,
+  so the yard's never reaches demo-ymm-marketplace"), and one on a name
+  that waits on a pick there says "Waits on a pick in demo-aces-shaped.".
+  Moved to the first partner's place, after the yard's, it reads the
+  yard's again.
 - **What a lane hands on** to a lane picked up from it: its part names,
   its vehicle entry with the vocabulary it is in, the facts it carries,
   and the model year when known (from the VIN's decode, the yard's year,
@@ -228,10 +245,11 @@ The lanes' order is display only.
   (`move=<lane>:left|right`, answered by a redirect to the moved chain),
   named by the order, which reads along a row or down a column: "Move
   demo-aces-shaped before demo-interchange", "… after …"; the first
-  partner's moves only later. Under 44 rem their arrows point up and
-  down. After a move the moved lane and its button are scrolled into view
-  (smoothly, unless reduced motion is asked for), since iOS Safari does
-  not scroll to a focused button. With a script, a partner's lane also
+  partner's moves only later. After a move the moved lane and its button
+  are scrolled into view (smoothly, unless reduced motion is asked for),
+  since iOS Safari does not scroll to a focused button; on a phone the
+  row alone scrolls, to the moved lane, and the live region keeps the
+  move's words. With a script, a partner's lane also
   drags by its grip, among the partners. The order names the lanes
   shown; a partner it leaves out has no lane. With none named, the yard's
   lane and three partners show, taken from the default order: the yard,
@@ -254,7 +272,12 @@ The lanes' order is display only.
   its slot says "Not reached: <lane> writes it on <spine>; <list> maps
   onto <spine>, and no list bridges them". A lane whose parts are on a
   spine itself says "Not reached" with why when nothing reached it.
-- **The yard's fields** are `f.<field>`; a pick in a choice is
+- **The yard's fields** are `f.<field>`. Its part code and its
+  interchange number always have a field: read through the vocabulary the
+  inventory chose for it, with what it reads as, or, with none chosen (a
+  stock source whose numbers no loaded list holds), as written, "Read as
+  written: no vocabulary is chosen for interchange numbers", and a lane
+  no part reached says the yard names its part in no vocabulary. A pick in a choice is
   `pick.<lane>.<vocabulary>`; a long choice's filter is
   `filter.<lane>.<vocabulary>`. A part to open is `row=<n>`.
 - **Live:** typing into the yard's lane redraws every lane after it,
@@ -294,7 +317,8 @@ drag.
 
 A move, by a move button, a drag or Back, slides each lane from its old
 place to its new one (FLIP: the lane is put back with a transform, then
-let go over 0.32 s, ease-out); under reduced motion the lanes jump.
+let go over 0.32 s, ease-out); under reduced motion, and on a phone,
+whose lanes stand a screen apart, the lanes jump.
 
 ### Slots
 
@@ -304,7 +328,10 @@ Each of a reading lane's names is a slot:
   and where it came from ("From interchange number DEMO-12186"). A name
   carried as it was is a pass-through mark, "=", in `--muted`, its words
   ("As it was") hidden for a screen reader, with what more there is to
-  say ("the same list, demo-interchange-parts").
+  say ("the same list, demo-interchange-parts"). On a phone the name and
+  what it reads as share a line when they fit, and a mark with nothing
+  more to say ends the value's line ("2015 =") rather than take one of
+  its own.
 - **A gap**: a dashed box, "Not reached", "Not listed" or "Not read", and
   why ("Waits on a pick in demo-aces-shaped").
 - **No lane is blank.** A partner whose part or vehicle file no lane
@@ -363,11 +390,15 @@ rule's fix sentence and, for an undecided rule, why it could not be
 decided. The card says the field after the fix, since it has no chip. A
 reason code is the request popover's alone: the lane's API call lists
 each one with its path in the answer, as a card's does. **Sent without**
-names the fields the partner does not carry, which a lane picked up from
-it loses.
+names each field of the row the partner does not carry with the value it
+drops ("Sent without: Interchange number (DEMO-11050), Position
+(right)"), which a lane picked up from it loses; its card says the same
+over the inventory, "Sends no position: 544 ready parts have one.", so
+no fitment the yard has is dropped silently.
 Each rule is a box on `--sunk` with a full 1 px edge in `--held`, dashed
-and in `--unknown` when the lane can't tell yet; never a bar down one
-side.
+and in `--unknown` when the lane can't tell yet, and so is an undecided
+rule beside a rule that drops the part (a lane picked up whose vehicle
+waits on a pick before it); never a bar down one side.
 
 An ACES-shaped partner says **position**, the row field `side` (left or
 right; "Position" wherever the page names the field). Its profile's note,

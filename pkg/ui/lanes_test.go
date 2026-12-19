@@ -119,7 +119,8 @@ func TestLanesPickUp(t *testing.T) {
 		`<li class="lane is-up st-wait" id="lane3" data-lane="demo-ymm-marketplace"`,
 		`aria-pressed="true"`,
 		`<span>Picked up: reads <strong>demo-aces-shaped</strong></span></p>`,
-		`<p class="need">Grade</p>`,
+		// The grade the yard has is lost on the way, no fix of the yard's.
+		`<li class="rule"><p class="need">Grade</p><p class="fix-do">demo-aces-shaped sends no grade, so the yard’s never reaches demo-ymm-marketplace.</p></li>`,
 	} {
 		if !strings.Contains(up, want) && !strings.Contains(lane, want) {
 			t.Errorf("the marketplace picked up lacks %s\n%s", want, lane)
@@ -127,6 +128,9 @@ func TestLanesPickUp(t *testing.T) {
 	}
 	if !strings.Contains(up, `data-live>demo-ymm-marketplace reads demo-aces-shaped.</p>`) || !strings.Contains(up, `<input type="hidden" name="pickup" value="demo-ymm-marketplace">`) {
 		t.Error("the pick-up is not said, or the form does not carry it")
+	}
+	if strings.Contains(lane, "Grade the part") {
+		t.Errorf("the marketplace picked up asks the yard to grade a graded part\n%s", lane)
 	}
 	// The lanes it does not touch still read the yard's.
 	if stateOf(up, "demo-aces-shaped") != "Ready" || stateOf(up, "demo-interchange") != "Ready" {

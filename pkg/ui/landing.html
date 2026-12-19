@@ -215,7 +215,11 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes-form" -}}
 <form class="chain" method="get" action="{{.Action}}" data-lanes data-href="{{.Href}}" data-all="{{.All}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
-{{end}}<div class="lane-scroll" role="region" aria-label="The lanes" data-label="The lanes" tabindex="0" data-scroll>
+{{end}}<nav class="lane-dots" aria-label="Go to a lane" data-dots>
+<ol>{{range .Lanes}}<li><a href="#{{.DOMID}}"{{if .First}} aria-current="true"{{end}}><span class="vh">Lane {{.Index}}, {{.Name}}</span></a></li>{{end}}{{with .Add}}<li><a href="#lanes-add"><span class="vh">Add a partner&#8217;s lane</span></a></li>{{end}}</ol>
+<p class="lane-at" data-at>1 of {{len .Lanes}}</p>
+</nav>
+<div class="lane-scroll" role="region" aria-label="The lanes" data-label="The lanes" tabindex="0" data-scroll>
 <ol class="lane-row" aria-label="Lanes: your yard, then each partner">
 {{range .Lanes}}{{template "lane" .}}{{end}}{{with .Add}}{{template "lane-add" .}}{{end}}</ol>
 </div>
@@ -254,7 +258,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{with .Problem}}<p class="refusal">{{.}}</p>{{end}}
 {{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{end}}
 {{if .OnPick}}<p class="picked">Judged on a pick, not confirmed</p>{{end}}
-{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p>{{with .Why}}<p class="fix-meta">{{.}}</p>{{end}}</li>{{end}}</ul>{{end}}
+{{with .Rules}}<ul class="rules" aria-label="Why, in {{$.Name}}&#8217;s words">{{range .}}<li class="rule{{if .Unknown}} is-maybe{{end}}">{{with .Need}}<p class="need">{{.}}</p>{{end}}<p class="fix-do">{{.Fix}}</p>{{with .Why}}<p class="fix-meta">{{.}}</p>{{end}}</li>{{end}}</ul>{{end}}
 {{with .Without}}<p class="without">Sent without: {{.}}</p>{{end}}
 {{with .How}}<button type="button" class="how-btn" popovertarget="{{.ID}}">How we made this connection<span class="vh">, from {{.From}} to {{.To}}</span></button>
 {{template "how-pop" .}}{{end}}
@@ -327,7 +331,7 @@ lane, which adds its lane last. */}}
 {{else if .Gap}}<p class="slot-gap"><span class="gap-t">{{.Gap}}</span>{{with .Why}}<span class="gap-why">{{.}}</span>{{end}}</p>
 {{else}}<p class="slot-v">{{.Value}}</p>{{with .Name}}<p class="slot-n">{{.}}</p>{{end}}
 {{end}}{{if .Picked}}<p class="picked">Picked, not confirmed</p>
-{{end}}{{if .Same}}<p class="slot-from"><svg class="same" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5.5h10M3 10.5h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="vh">As it was{{if .From}}:{{end}}</span> {{.From}}</p>{{else}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}{{end}}
+{{end}}{{if .Same}}<p class="slot-from{{if not .From}} is-mark{{end}}"><svg class="same" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5.5h10M3 10.5h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="vh">As it was{{if .From}}:{{end}}</span> {{.From}}</p>{{else}}{{with .From}}<p class="slot-from">{{.}}</p>{{end}}{{end}}
 {{with .Choice}}{{with .Note}}<p class="choice-note"><strong>{{.}}</strong> {{$.Choice.NoteWhy}}</p>
 {{end}}{{end}}</div>
 {{end}}

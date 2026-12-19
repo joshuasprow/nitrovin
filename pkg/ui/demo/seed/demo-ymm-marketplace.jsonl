@@ -6,3 +6,4 @@
 {"rule":"required","field":"stock_number","reason":"no-stock-number","fix":"Give the part its stock number."}
 {"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part: A, B or C."}
 {"rule":"not-carried","field":"interchange","reason":"interchange-dropped","fix":"Name the vehicle by its year, make and model: the marketplace drops interchange numbers."}
+{"rule":"not-carried","field":"side","reason":"position-dropped","fix":"Put the part's position in its description: the marketplace drops positions."}

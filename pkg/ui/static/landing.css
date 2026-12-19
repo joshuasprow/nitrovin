@@ -256,8 +256,8 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .rule { padding: .5rem .65rem; border-radius: 10px; background: var(--sunk); border: 1px solid var(--held); }
 .rule .need { display: inline-block; margin: 0 0 .3rem; font-size: var(--t-small); font-weight: 600; padding: .1rem .55rem; border-radius: 999px; border: 1.5px dashed var(--held); color: var(--held); background: var(--surface); }
-.st-maybe .rule .need { border-color: var(--unknown); color: var(--unknown); }
-.st-maybe .rule { border-style: dashed; border-color: var(--unknown); }
+.st-maybe .rule .need, .rule.is-maybe .need { border-color: var(--unknown); color: var(--unknown); }
+.st-maybe .rule, .rule.is-maybe { border-style: dashed; border-color: var(--unknown); }
 .rule p { margin: 0; overflow-wrap: anywhere; }
 .rule .fix-do { font-size: var(--t-small); font-weight: 600; }
 .rule .fix-meta { margin-top: .15rem; }
@@ -269,10 +269,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lp button.mv:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .lp button.mv:disabled { opacity: .45; cursor: not-allowed; }
 .lp button.rm { margin-left: .5rem; }
-@media (max-width: 43.99rem) { .mv svg { transform: rotate(90deg); } }
 /* The last place in the row: each partner with no lane, a button that
    adds it. */
-.lane-add { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.05rem; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); }
+.lane-add { position: relative; display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.05rem; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); }
 .add-h { display: flex; align-items: center; gap: .45rem; font-size: var(--t-body); font-weight: 700; }
 .add-h svg { flex: none; color: var(--muted); }
 .add-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
@@ -284,6 +283,42 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .lanes .more a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-weight: 600; }
 .lanes[aria-busy="true"] .lane:not(.is-source) { opacity: .72; transition: opacity .2s .15s; }
 
+/* Where the lanes stand, and a way to each: on a phone alone. */
+.lane-dots { display: none; }
+@media (max-width: 43.99rem) {
+  /* A phone: the lanes side by side, one a screen, a sliver of the next
+     showing; a swipe snaps a lane to the start. The scroller runs to the
+     screen's edges, its lane at the gutter. Each lane is as tall as it
+     is, and the page scrolls it: the scroller scrolls sideways alone. */
+  .lane-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(-1 * var(--gutter)); padding: .25rem var(--gutter) .75rem; scroll-padding-inline: var(--gutter); }
+  .lane-scroll:has(.sorting) { scroll-snap-type: none; }
+  .lane-scroll:focus-visible { outline-offset: -3px; }
+  .lane-row { grid-auto-flow: column; grid-auto-columns: calc(100% - 1.75rem); gap: .75rem; align-items: start; }
+  .lane, .lane-add { scroll-snap-align: start; }
+  /* A lane's link to the one before it sits in its head, by its place:
+     the lane before is a screen away. */
+  .lp .lane > button.link { top: .6rem; left: auto; right: 1.05rem; transform: none; }
+  .lane:has(> button.link) .lane-head { padding-inline-end: calc(44px + .4rem); }
+  /* What a name is and what it reads as share a line when they fit, and
+     a name carried as it was ends its line with its mark. */
+  .slot:has(> .slot-v) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; }
+  .slot:has(> .slot-v) > :is(.slot-k, .slot-from:not(.is-mark), .choice-note) { flex-basis: 100%; }
+  .slot > .slot-from.is-mark { margin-top: 0 !important; }
+  /* Above the lanes, so it stands by every lane's head: a dot a lane,
+     each a way to it, then "2 of 4". */
+  .lane-dots { display: flex; align-items: center; gap: .25rem; margin: 0 0 .25rem -.6rem; }
+  .lane-at { margin: 0 0 0 .25rem; font-size: var(--t-small); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .lane-dots ol { display: flex; margin: 0; padding: 0; list-style: none; }
+  .lane-dots a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+  .lane-dots a::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; border: 2px solid var(--muted); }
+  .lane-dots a[aria-current]::before { background: var(--ink); border-color: var(--ink); }
+  .lane-dots a:hover::before { border-color: var(--accent); }
+}
+@media (max-width: 43.99rem) and (scripting: none) {
+  /* Without the script nothing says where a swipe stopped: the dots
+     alone, each a link to its lane. */
+  .lane-at { display: none; }
+}
 @media (min-width: 44rem) and (max-width: 63.99rem) {
   /* Two columns, read left to right, then on down: a tablet's portrait,
      a phone on its side. A lane beside the one before it has its link in

@@ -352,6 +352,11 @@ type laneRun struct {
 	// a row with a name that rests on a pick.
 	row, vocabs map[string]string
 	picked      bool
+	// lost are the row fields a lane picked up from this one never
+	// receives, each with the lane that dropped it: this lane's
+	// not-carried fields, and for a lane picked up itself, those lost
+	// before it.
+	lost map[string]string
 }
 
 // laneView is one lane as the template draws it.
@@ -634,6 +639,9 @@ func spineWhere(tr contract.Translation) string {
 type laneRule struct {
 	ruleWords
 	Need string
+	// Unknown marks an undecided rule, drawn as Can't tell yet whatever
+	// the lane's state.
+	Unknown bool
 }
 
 // laneInput is one of the source lane's fields. Mode is its inputmode,
@@ -998,7 +1006,8 @@ func sourceOf(q url.Values, s *laneSpec) laneHeld {
 			hd.parts = append(hd.parts, heldEntry{Vocab: v.Name, Entry: map[string]string{v.Fields[0]: x}})
 		}
 	}
-	// A part code or interchange number in no vocabulary is a fact.
+	// A part code or interchange number in no vocabulary is a fact, which
+	// the lane draws in its own input.
 	for _, row := range laneParts {
 		if x := get(row); x != "" && !slices.ContainsFunc(s.Parts, func(v laneVocab) bool { return v.Row == row }) {
 			hd.facts[row] = x
@@ -1423,7 +1432,19 @@ func (h *Handler) sourceLane(c *laneChain, s *laneSpec, src laneHeld) (laneRun, 
 		}
 		v.API.Steps = append(v.API.Steps, translateStep(c.origin, "What its "+what+" reads as: GET /v1/translate", q, ".spine[] | {name, id, model, make}"))
 	}
-	for _, voc := range s.Parts {
+	// Every part field has its input: one the inventory reads through no
+	// vocabulary is held as it was typed, a fact, so the lane still shows
+	// it and its form still carries it.
+	for _, row := range laneParts {
+		i := slices.IndexFunc(s.Parts, func(v laneVocab) bool { return v.Row == row })
+		if i < 0 {
+			in := input(row, fieldLabel(row), src.facts[row])
+			if in.Value != "" {
+				in.Hint = "Read as written: no vocabulary is chosen for " + strings.ToLower(fieldLabel(row)) + "s"
+			}
+			continue
+		}
+		voc := s.Parts[i]
 		e := src.part(voc.Name)
 		val := ""
 		if e != nil {
@@ -1681,14 +1702,35 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		}
 		return fieldLabel(field)
 	}
+	// In a lane picked up, a field the lane before never handed on, or a
+	// name that waits on its pick, is no fix of the yard's: the rule says
+	// what stopped it there, never the fix for a yard that has it.
+	upstream := func(r *laneRule, field string) {
+		if yard {
+			return
+		}
+		subject := "part"
+		if field == "vehicle" || field == "vin" || field == "year" {
+			subject = "vehicle"
+		}
+		switch by, lost := left.lost[field]; {
+		case lost:
+			r.ruleWords = ruleWords{Fix: by + " sends no " + strings.ToLower(fieldLabel(field)) + ", so the yard’s never reaches " + s.Name + "."}
+		case row[field] == "" && left.waits[subject]:
+			r.ruleWords = ruleWords{Fix: "Waits on a pick in " + left.spec.Name + "."}
+		}
+	}
 	for _, hit := range verdict.Reasons {
-		v.Rules = append(v.Rules, laneRule{dropWords(hit.Reason, hit.Field, hit.Fix), need(hit.Field)})
+		r := laneRule{ruleWords: dropWords(hit.Reason, hit.Field, hit.Fix), Need: need(hit.Field)}
+		upstream(&r, hit.Field)
+		v.Rules = append(v.Rules, r)
 	}
 	for _, hit := range verdict.Undecided {
-		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field), Need: need(hit.Field)}
+		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field), Need: need(hit.Field), Unknown: true}
 		if hit.Why == contract.UndecidedNoDecode {
 			r.Need = fieldLabel("vin")
 		}
+		upstream(&r, hit.Field)
 		v.Rules = append(v.Rules, r)
 	}
 	v.State, v.StateText = verdictState(verdict.Verdict)
@@ -1707,8 +1749,21 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 			run.out.facts[k] = x
 		}
 	}
+	run.lost = map[string]string{}
+	if !yard {
+		maps.Copy(run.lost, left.lost)
+	}
 	for _, f := range verdict.NotCarried {
-		without = append(without, fieldLabel(f))
+		run.lost[f] = s.Name
+	}
+	// Each field it drops says what it drops: the value the row it reads
+	// holds, "Position (right)", so no fitment the yard has goes silently.
+	for _, f := range verdict.NotCarried {
+		x := row[f]
+		if d, err := contract.AcceptancePrice(x); f == "price" && err == nil {
+			x = wholeMoney(d)
+		}
+		without = append(without, fieldLabel(f)+" ("+x+")")
 	}
 	v.Without = strings.Join(without, ", ")
 	return run, nil
@@ -2066,6 +2121,8 @@ func whyGap(left *laneRun, subject string) string {
 		return "Waits on a pick in " + left.spec.Name
 	case left.gaps[subject]:
 		return "No " + subject + " reached " + left.spec.Name
+	case subject == "part" && len(left.out.parts) == 0 && (left.out.facts["part_code"] != "" || left.out.facts["interchange"] != ""):
+		return left.spec.Name + " names its part in no vocabulary"
 	}
 	u := left.spec.UnreadParts
 	if subject == "vehicle" {
