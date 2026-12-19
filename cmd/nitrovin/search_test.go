@@ -100,6 +100,7 @@ func TestSearchPalette(t *testing.T) {
 	tb.wait(`.choices a[aria-current]:focus`)
 
 	// Search opens it; Maria's query highlights her starter, said once.
+	tb.still()
 	tb.do(chromedp.Click(chromedp.CSS("a.search-btn")))
 	tb.wait(open)
 	tb.typeText("2017 F-150 starter")
@@ -193,8 +194,10 @@ func TestSearchOwnFileInBrowser(t *testing.T) {
 	tb := newTab(t, path, srv.URL, true)
 	tb.do(chromedp.Navigate(srv.URL + "/"))
 	tb.wait("section.lanes")
+	tb.still()
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="#files"]`)))
 	tb.ownFiles()
+	tb.still()
 	tb.left()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{mine}))
 	tb.wait(`html:not([data-left]) #columns`)

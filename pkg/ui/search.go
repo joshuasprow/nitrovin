@@ -531,8 +531,24 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 			addName(n)
 		}
 	}
-	if len(own) > 0 {
-		mk, md := own[0]["make"], own[0]["model"]
+	// Its label is its own vehicle, else the first partner's name for it
+	// as a yard writes one (not in capitals), else any.
+	labelled := own
+	if len(labelled) == 0 {
+		for _, e := range named {
+			if e["make"] != "" && e["model"] != "" {
+				if s := e["make"] + e["model"]; s != strings.ToUpper(s) {
+					labelled = []map[string]string{e}
+					break
+				}
+				if labelled == nil {
+					labelled = []map[string]string{e}
+				}
+			}
+		}
+	}
+	if len(labelled) > 0 {
+		mk, md := labelled[0]["make"], labelled[0]["model"]
 		label := strings.TrimSpace(mk + " " + md)
 		if label != "" && d.year > 0 {
 			label = strconv.Itoa(d.year) + " " + label
@@ -1197,7 +1213,11 @@ func (sc *searchScope) search(query string) *searchView {
 	}
 	v.VehiclesN = len(vehicles)
 	for i, d := range vehicles[:min(len(vehicles), searchVehicles)] {
-		v.Vehicles = append(v.Vehicles, searchOption{Type: "Vehicle", Main: cmp.Or(d.label, d.VIN), Sub: d.VIN + " · " + plural(found[i], "part", "parts") + " found", Href: sc.vehicleHref(d.VIN, d)})
+		sub := plural(found[i], "part", "parts") + " found"
+		if d.label != "" {
+			sub = d.VIN + " · " + sub
+		}
+		v.Vehicles = append(v.Vehicles, searchOption{Type: "Vehicle", Main: cmp.Or(d.label, d.VIN), Sub: sub, Href: sc.vehicleHref(d.VIN, d)})
 	}
 	v.VehiclesFirst = len(q.words) == 0 && (len(q.vehicles) > 0 || slices.ContainsFunc(q.ids, func(t idTerm) bool { return len(t.text) == 17 }))
 	if v.NoVIN > 0 && sc.noVIN != "" {
