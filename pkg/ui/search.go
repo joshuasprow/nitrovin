@@ -406,20 +406,12 @@ func newFixTable() *fixTable {
 	return &fixTable{words: []string{""}, at: map[string]uint16{"": 0}}
 }
 
-// code is v's code, its fix in t; vinless marks a part with no VIN.
-func (t *fixTable) code(v contract.AcceptanceVerdict, vinless bool) uint16 {
+// code is v's code, its first fix (firstWords) in t.
+func (t *fixTable) code(v contract.AcceptanceVerdict) uint16 {
 	if v.Verdict == contract.VerdictAccepted {
 		return codeAccepted
 	}
-	fix := ""
-	if w := verdictWords(v); len(w) > 0 {
-		fix = w[0].Fix
-	}
-	// A part with no VIN that a partner can't tell apart by trim or
-	// engine needs its VIN added: there is none to correct.
-	if vinless && len(v.Reasons) == 0 && slices.ContainsFunc(v.Undecided, func(h contract.AcceptanceRuleHit) bool { return h.Why == contract.UndecidedNoDecode }) {
-		fix = "Add the vehicle’s VIN: " + whyText(contract.UndecidedNoDecode, "vehicle") + "."
-	}
+	fix := firstWords(v)
 	i, ok := t.at[fix]
 	if !ok && len(t.words) < 1<<14 {
 		i = uint16(len(t.words))
@@ -508,6 +500,9 @@ type searchIndex struct {
 	rows     [][]string
 	scan     int
 	byLen    func() map[int][]typoName
+	// unknown are the parts each partner can't tell yet, by the fix that
+	// would tell, as Fix first counts them.
+	unknown unknownTally
 }
 
 // codesOf are d's verdicts' codes, a partner each.
@@ -557,7 +552,7 @@ func (h *Handler) newIndexer(vocabularies map[string]string) (*indexer, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}}
+	ix := &searchIndex{vocab: v, fixes: newFixTable(), names: map[string]bool{}, words: map[string]bool{}, unknown: unknownTally{}}
 	ix.byLen = sync.OnceValue(ix.typoNames)
 	ix.ids = sync.OnceValue(ix.idList)
 	ix.runs = sync.OnceValue(ix.numberRuns)
@@ -628,9 +623,10 @@ func (b *indexer) add(r contract.AcceptanceRowResult, part string, dec *decodedN
 	}
 	codes := make([]uint16, len(r.Verdicts))
 	for i, v := range r.Verdicts {
-		codes[i] = ix.fixes.code(v, f["vin"] == "")
+		codes[i] = ix.fixes.code(v)
 	}
 	ix.codes = append(ix.codes, codes...)
+	ix.unknown.add(r)
 	row := r.Row
 	if stock {
 		row = -1
@@ -1554,9 +1550,11 @@ func (sc *searchScope) search(query string) *searchView {
 	seen := map[string]int{}
 	var vehicles []*searchDoc
 	var found []int
+	var noVIN *searchDoc
 	for _, d := range docs {
 		if d.vin == "" {
 			v.NoVIN++
+			noVIN = d
 			continue
 		}
 		if at, ok := seen[d.VIN]; ok {
@@ -1575,8 +1573,13 @@ func (sc *searchScope) search(query string) *searchView {
 		v.Vehicles = append(v.Vehicles, searchOption{Type: "Vehicle", Main: cmp.Or(d.label, d.VIN), Sub: sub, Href: sc.vehicleHref(d.VIN, d)})
 	}
 	v.VehiclesFirst = len(q.words) == 0 && (len(q.vehicles) > 0 || slices.ContainsFunc(q.ids, func(t idTerm) bool { return len(t.text) == 17 }))
-	if v.NoVIN > 0 && sc.noVIN != "" {
-		v.NoVINOpt = &searchOption{Type: "Go to", Main: plural(v.NoVIN, "part", "parts") + " found with no VIN", Sub: "Every part with no VIN, partner by partner", Href: sc.noVIN}
+	// The parts found with no VIN open alone: the one in the lanes, more
+	// on the page of the parts with no VIN, narrowed to this search.
+	switch {
+	case v.NoVIN == 1 && sc.noVIN != "":
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: "1 part found with no VIN", Sub: noVIN.part + " · " + cmp.Or(noVIN.label, noVehicle) + ", read lane by lane", Href: sc.partHref(noVIN)}
+	case v.NoVIN > 1 && sc.noVIN != "":
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: plural(v.NoVIN, "part", "parts") + " found with no VIN", Sub: "These " + count(v.NoVIN) + ", partner by partner", Href: sc.noVIN + "&" + url.Values{searchParam: {q.Query}}.Encode()}
 	}
 	// Option ids, in the order the palette lists them.
 	n := 0
@@ -1716,7 +1719,8 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 				return nil, err
 			}
 			sc.skip = unreadPartners(allSpecs, st.profiles)
-			sc.first = newFixFirst(readProfiles(st.profiles, sc.skip, ids))
+			read, readIDs := readProfiles(st.profiles, sc.skip, ids)
+			sc.first = newFixFirst(read, readIDs, st.unknown)
 			sc.fixHref = land("fix-first")
 		} else {
 			if sc.ix, err = h.scanned(r, input); err != nil {
@@ -1746,7 +1750,8 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		}
 		sc.ix = ix
 		sc.skip = unreadPartners(allSpecs, profiles)
-		sc.first = newFixFirst(readProfiles(profiles, sc.skip, cardIDs(profiles)))
+		read, ids := readProfiles(profiles, sc.skip, cardIDs(profiles))
+		sc.first = newFixFirst(read, ids, ix.unknown)
 		sc.fixHref = land("fix-first")
 		sc.partHref = func(d *searchDoc) string { return input.href(int(d.row)) + "#part" }
 		sc.vehicleHref = func(_ string, d *searchDoc) string { return sc.partHref(d) }
@@ -1833,7 +1838,8 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 		return nil, err
 	}
 	skip := unreadPartners(specs, ys.answer.Profiles)
-	return &demoSearch{ix: b.ix, first: newFixFirst(readProfiles(ys.answer.Profiles, skip, cardIDs(ys.answer.Profiles))), skip: skip}, nil
+	read, ids := readProfiles(ys.answer.Profiles, skip, cardIDs(ys.answer.Profiles))
+	return &demoSearch{ix: b.ix, first: newFixFirst(read, ids, ys.unknown), skip: skip}, nil
 }
 
 // indexCache holds built search indexes by key: at most max, the least
@@ -2029,7 +2035,7 @@ func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies m
 			return nil, err
 		}
 		ix := b.ix
-		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners = st.fields, st.all, st.codes, st.fixes, st.partners
+		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners, ix.unknown = st.fields, st.all, st.codes, st.fixes, st.partners, st.unknown
 		for i, row := range st.all {
 			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
 		}

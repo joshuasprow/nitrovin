@@ -1730,9 +1730,9 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		upstream(&r, hit.Field)
 		v.Rules = append(v.Rules, r)
 	}
-	for _, hit := range verdict.Undecided {
+	for _, hit := range undecidedShown(verdict) {
 		r := laneRule{ruleWords: undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field), Need: need(hit.Field), Unknown: true}
-		if hit.Why == contract.UndecidedNoDecode {
+		if f, _ := emptyField(hit); f == "vin" {
 			r.Need = fieldLabel("vin")
 		}
 		upstream(&r, hit.Field)

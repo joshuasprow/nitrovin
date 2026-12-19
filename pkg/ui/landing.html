@@ -390,12 +390,12 @@ values, in order. */}}
 
 {{/* fix-first is the one fix-first list across the partners: the
 yard's own fixes, then those only a partner makes, grouped by partner;
-each fix counted once, naming the partners it unlocks parts for, each
-a link to that card's own list. */}}
+each fix counted once, the most dollars first, naming the partners it
+unlocks parts for. */}}
 {{define "fix-first" -}}
 <div class="first" id="fix-first" tabindex="-1">
 <h3>Fix first, across every partner</h3>
-{{with .Yard}}<p class="first-l">In your own records, biggest first:</p>
+{{with .Yard}}<p class="first-l">In your own records, the most dollars first:</p>
 <ol class="fixes first-yard">
 {{range .}}{{template "first-fix" .}}{{end}}</ol>{{end}}
 {{with .Partner}}<h4>Only the partner can fix these</h4>
@@ -408,14 +408,18 @@ a link to that card's own list. */}}
 {{- end}}
 
 {{/* first-fix is one fix of the fix-first list: the most parts it
-unlocks for any one partner, its fix, and each partner's own count. */}}
+unlocks for any one partner, a link to the page of them all, and their
+dollars; its fix, whether no partner can tell those parts yet, and why;
+each partner's own count; and a few of its parts by name, each opening
+in the lanes. */}}
 {{define "first-fix" -}}
-<li class="fix" id="{{.ID}}" tabindex="-1">
-<p class="vh">{{.Parts}} parts{{with .Dollars}}, {{.}}{{end}}: {{.Fix}}{{if gt (len .Partners) 1}} For {{len .Partners}} partners:{{end}}</p>
-<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> parts{{with .Dollars}} · {{.}}{{end}}</p>
-<p class="fix-do" aria-hidden="true">{{.Fix}}</p>
-{{if gt (len .Partners) 1}}<p class="fix-meta" aria-hidden="true">For {{len .Partners}} partners:</p>
-{{end}}<ul class="by-partner">{{range .Partners}}<li><a href="#{{.ID}}-fixes" data-card="{{.ID}}"><span class="code">{{.Name}}</span> {{.Parts}}{{with .Dollars}}, {{.}}{{end}}</a></li>{{end}}</ul>
+<li class="fix{{if .Unknown}} unk{{end}}" id="{{.ID}}" tabindex="-1">
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> parts<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-do">{{.Fix}}</p>
+{{if .Unknown}}<p class="fix-meta">Can&#8217;t tell yet{{with .Why}}: {{.}}{{end}}</p>
+{{else}}{{with .Why}}<p class="fix-meta">{{.}}</p>
+{{end}}{{end}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
+{{end}}{{with .Examples}}<ul class="eg" aria-label="See one">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
 </li>
 {{- end}}
 
@@ -561,7 +565,9 @@ state and why: what its score and dots open. */}}
 <div>
 <h1>{{if .Card.VIN}}{{.Card.Label}}{{else}}Parts with no VIN{{end}}</h1>
 <p class="meta">{{with .Card.VIN}}<span class="vin">{{.}}</span> · {{end}}{{with .Decoded.Body}}{{.}} · {{end}}{{.Card.Parts}} part{{if ne .Card.Parts 1}}s{{end}} in stock{{with .Locations}} at {{.}}{{end}}</p>
-</div>
+{{with .Found}}<p class="found">The {{$.Card.Parts}} of {{$.Of}} your search &#8220;{{.}}&#8221; found. <a href="{{$.All}}">See all {{$.Of}}</a></p>
+{{end}}{{if not .Card.VIN}}<p class="found">Each part is on a vehicle of its own, as its row names it; a row that names none says &#8220;no vehicle named&#8221;.</p>
+{{end}}</div>
 <div class="vhead-side">
 <p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> parts ready for every partner: its request</span></button> <span>ready for every partner</span></p>
 {{template "yard-fig" .ReadyAllFig}}
@@ -575,7 +581,7 @@ state and why: what its score and dots open. */}}
 <ul class="pcols" aria-label="The partners">
 {{range .Partners}}<li>
 <span class="pname">{{.Name}}</span>
-<span class="calls">{{if .Vehicle}}<span class="k">calls it</span> {{range .Vehicle}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}{{else}}<span class="k">doesn&#8217;t know this vehicle yet</span>{{end}}</span>
+<span class="calls">{{if not $.Card.VIN}}<span class="k">names each part&#8217;s own vehicle</span>{{else if .Vehicle}}<span class="k">calls it</span> {{range .Vehicle}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}{{else}}<span class="k">doesn&#8217;t know this vehicle yet</span>{{end}}</span>
 <span class="pready"><button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="n">{{.Ready}}</span> <span class="of">of {{.Total}} ready</span><span class="vh"> for {{.Name}}: its request</span></button>{{with .Dollars}} <span class="usd">{{.}}</span>{{end}}</span>
 {{template "yard-fig" .Fig}}
 </li>
@@ -587,7 +593,7 @@ state and why: what its score and dots open. */}}
 <th scope="col" class="c-part">In your yard</th>
 {{range .Partners}}<th scope="col" class="c-p">
 <span class="pname">{{.Name}}</span>
-<span class="calls" aria-hidden="true">{{if .Vehicle}}<span class="k">calls it</span> {{range .Vehicle}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}{{else}}<span class="k">doesn&#8217;t know this vehicle yet</span>{{end}}</span>
+<span class="calls" aria-hidden="true">{{if not $.Card.VIN}}<span class="k">names each part&#8217;s own vehicle</span>{{else if .Vehicle}}<span class="k">calls it</span> {{range .Vehicle}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}{{else}}<span class="k">doesn&#8217;t know this vehicle yet</span>{{end}}</span>
 </th>
 {{end}}</tr>
 </thead>
@@ -595,7 +601,8 @@ state and why: what its score and dots open. */}}
 {{range .Parts}}<tr>
 <th scope="row" class="c-part">
 <a class="word" href="{{.Href}}">{{.Word}}<span class="vh">: read lane by lane</span></a>
-<span class="facts">{{.Facts}}</span>
+{{with .Vehicle}}<span class="pveh">{{.}}</span>
+{{end}}<span class="facts">{{.Facts}}</span>
 </th>
 {{if .AllReady}}<td class="cell accepted all" colspan="{{len .Cells}}"><details class="names"><summary><span class="dots" aria-hidden="true">{{range .Cells}}<span class="dot accepted"></span>{{end}}</span> Ready for all {{len .Cells}}<span class="vh">: {{.Partners}}</span></summary>
 <ul class="all-names">

@@ -68,6 +68,9 @@ type stockScore struct {
 	fixes    *fixTable
 	names    []uint32
 	nameSets []nameSet
+	// unknown are the parts each partner can't tell yet, by the fix that
+	// would tell: Fix first's.
+	unknown unknownTally
 }
 
 // stockVehicle is one VIN of a scored stock source: its rows, by their
@@ -175,7 +178,7 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 // rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable()}
+	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}}
 	sets := map[string]uint32{}
 	req := input.req
 	req.Limit = contract.Value(int32(0))
@@ -183,6 +186,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		if len(s.rows) < int(landingPage) {
 			s.rows = append(s.rows, row)
 		}
+		s.unknown.add(row)
 		if s.partners == nil {
 			for _, v := range row.Verdicts {
 				s.partners = append(s.partners, v.Profile)
@@ -196,7 +200,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		at := int32(len(s.all))
 		s.all = append(s.all, s.fields.row(f))
 		for _, v := range row.Verdicts {
-			s.codes = append(s.codes, s.fixes.code(v, vin == ""))
+			s.codes = append(s.codes, s.fixes.code(v))
 		}
 		ns := namesOf(row, f, nil)
 		key := fmt.Sprint(ns)

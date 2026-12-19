@@ -78,8 +78,9 @@ func demoAcceptance(t *testing.T, srvURL string) []acceptanceProfile {
 // own fixes (a rule of kind required, one-of or placeholder), one a rule
 // kind and field however many partners share it, naming each partner
 // with its own count, then the fixes only a partner can make (unmapped-*),
-// grouped apart; each list sorted by the parts, then the dollars, it
-// unlocks for any one partner.
+// grouped apart; each list sorted by the dollars, then the parts, it
+// unlocks for any one partner (#502). The fixes for parts a partner can't
+// tell yet are TestFixFirstPlain's (pkg/ui).
 func TestFixFirst(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
@@ -104,13 +105,39 @@ func TestFixFirst(t *testing.T) {
 		parts    int
 		dollars  float64
 	}
+	number := func(s string) int {
+		n, _ := strconv.Atoi(strings.ReplaceAll(s, ",", ""))
+		return n
+	}
+	// parse reads a list's fixes, but those for parts no partner can
+	// tell yet: each one's words, and each partner's count, said after
+	// the fix ("For demo-x", "For 2 partners: demo-x 67, $10,295 · …"),
+	// or the fix's own under the partner's name.
 	parse := func(s string) []entry {
 		var out []entry
-		for _, li := range regexp.MustCompile(`(?s)<li class="fix" id="ff-[^"]+" tabindex="-1">(.*?)</ul>\n</li>`).FindAllStringSubmatch(s, -1) {
-			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do" aria-hidden="true">([^<]*)</p>`).FindStringSubmatch(li[1])[1]), partners: map[string]int{}}
-			for _, m := range regexp.MustCompile(`<span class="code">([^<]+)</span> ([\d,]+)`).FindAllStringSubmatch(li[1], -1) {
-				n, _ := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
-				e.partners[m[1]] = n
+		partner := ""
+		for _, m := range regexp.MustCompile(`(?s)<h5 class="code">([^<]+)</h5>|<li class="fix( unk)?" id="ff-[^"]+" tabindex="-1">(.*?)</li>`).FindAllStringSubmatch(s, -1) {
+			if m[1] != "" {
+				partner = m[1]
+				continue
+			}
+			if m[2] != "" {
+				continue
+			}
+			li := m[3]
+			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do">([^<]*)</p>`).FindStringSubmatch(li)[1]), partners: map[string]int{}}
+			parts := number(regexp.MustCompile(`<strong>([\d,]+)</strong>`).FindStringSubmatch(li)[1])
+			switch f := regexp.MustCompile(`<p class="fix-meta fix-for">([^<]*)</p>`).FindStringSubmatch(li); {
+			case f == nil:
+				e.partners[partner] = parts
+			case strings.Contains(f[1], " partners: "):
+				_, each, _ := strings.Cut(f[1], " partners: ")
+				for _, p := range strings.Split(each, " · ") {
+					m := regexp.MustCompile(`^(\S+) ([\d,]+)`).FindStringSubmatch(p)
+					e.partners[m[1]] = number(m[2])
+				}
+			default:
+				e.partners[strings.TrimPrefix(f[1], "For ")] = parts
 			}
 			out = append(out, e)
 		}
@@ -181,8 +208,8 @@ func TestFixFirst(t *testing.T) {
 			}
 			// Ordered within a group: the yard's, or one partner's.
 			if prev != nil && (!byPartner || len(g.partners) == 1 && prevGot.partners != nil && sameKeys(prevGot.partners, g.partners)) {
-				if cmp.Or(cmp.Compare(prev.parts, w.parts), cmp.Compare(prev.dollars, w.dollars)) < 0 {
-					t.Errorf("%s: %q before %q; want by parts, then dollars", what, prevGot.fix, g.fix)
+				if cmp.Or(cmp.Compare(prev.dollars, w.dollars), cmp.Compare(prev.parts, w.parts)) < 0 {
+					t.Errorf("%s: %q before %q; want by dollars, then parts", what, prevGot.fix, g.fix)
 				}
 			}
 			prev, prevGot = w, g
