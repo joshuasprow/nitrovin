@@ -83,7 +83,10 @@ look, ADR 0027's, is described in
   (`.profiles[] | select(.name == "…")`), never by its place in
   `profiles`. A partner card's API call holds the landing's request as
   `/v1` and MCP commands whose jq prints the card's ready figure, one
-  press from the card; Developers holds the same request whole. A Demo
+  press from the card; Developers holds the same request whole. The
+  request answers the rows it counts too, each part's verdicts (`limit`
+  every row, up to a page of 1,000, the rest after its `next`), so the
+  request a visitor saves reproduces each part behind a figure. A Demo
   Yard vehicle's commands are on its page (`#dev`, linked from its
   figures; following a link to the page closes the popover). A stock
   source's vehicle has no page, so its card's figure holds its own
@@ -472,7 +475,7 @@ three example parts that open in the lanes, in the lanes' current order.
 follow. The card's API call gives the acceptance request over the whole
 inventory as commands that print the card's ready figure, and each
 fix's reason code with its path in the answer, the partner selected by
-name.
+name, and each part's verdict for it (`.rows[]`).
 
 The cards stand in the lanes' order, following a move, so a partner sits
 in the same place in both. A card's open fix list is in the address's
@@ -552,7 +555,8 @@ results; a newer question drops an older answer. They are:
   nothing.
 - One `listbox`, its `option`s links in typed groups, each option at
   least 44 px: **Ask** (What should I fix first?, which opens Fix first,
-  scrolled to and focused), **Fixes** (Fix first's own, opening each in
+  scrolled to and focused; How do I call the API?, which opens
+  Developers, its Close focused), **Fixes** (Fix first's own, opening each in
   the list, focused), **Parts** (a part's name, vehicle, stock number and
   VIN, then each partner's state and its fix where it is not ready,
   opening the part in the lanes), **Vehicles** (opening the vehicle's
@@ -574,8 +578,14 @@ What it reads (search.go has the full list): a model year (four digits,
 through the loaded vehicle vocabularies of make and model, vPIC's names
 of the models they map to, and each part's own row, VIN decode and
 partners' lists ("2017 F-150", "F150 2017", "ford f150"); a short list
-of nicknames (chevy, vw); a stock, interchange or OE number, a part code
-or a VIN, whole or, from 5 characters with a digit, in part; a part word,
+of nicknames (chevy, vw), and a vPIC model named as a make that became
+its own brand as that make's models too ("dodge ram" is every Ram); a
+stock, interchange or OE number, a part code or a VIN, whole or in part:
+from 5 characters with a digit (a number's own run of digits ranking
+above one inside another), or 4 digits that are no model year and are a
+number's own run of digits ("1601" is DEMO-1601's; "chevy 2500" reads
+2500 as a word not read, since only VINs and longer runs hold it);
+a developer's word (api, curl, request.json) as the Ask for the API; a part word,
 its start, or a short list of synonyms (headlight is a headlamp); a
 word of 4 letters or more within 1 edit (2 from 6) of a name or part
 word. Results rank by how they matched (a whole number over a part of

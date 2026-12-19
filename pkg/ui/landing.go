@@ -668,7 +668,8 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		return v, nil
 	}
 	origin := requestOrigin(r)
-	body, err := acceptanceJSON(input.req)
+	saved := savedRequest(input.req)
+	body, err := acceptanceJSON(saved)
 	if err != nil {
 		return view{}, err
 	}
@@ -760,10 +761,15 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if input.local {
 		lede += " This inventory is your file, scored in this browser: its rows and its name never reach the server. Its request.json is built here too, from your rows: save it, and the commands below send it when you run them."
 	}
-	lv.Dev = scoreAPI("api-dev", "Developers", lede, rq, ".total")
+	lv.Dev = scoreAPI(searchDevID, "Developers", lede, rq, ".total")
 	lv.Dev.Docs = apiDocs(&info)
 	if s.scored {
-		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"The files every figure was computed from", ".vocabularies"}}
+		lv.Dev.Figures = []figure{{"Parts scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"Each part's verdicts", ".rows[]"}}
+		if page := int(saved.Limit.V); s.total > page {
+			lv.Dev.Figures[2].What += ", the first " + count(page)
+			lv.Dev.Figures = append(lv.Dev.Figures, figure{"Where the other " + count(s.total-page) + " start, sent back as after", ".next"})
+		}
+		lv.Dev.Figures = append(lv.Dev.Figures, figure{"The files every figure was computed from", ".vocabularies"})
 	}
 
 	switch {
@@ -1077,6 +1083,7 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		c.Dollars = wholeMoney(d.Accepted) + " ready"
 		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
 	}
+	c.API.Figures = append(c.API.Figures, figure{"Each part's verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
 	examples := func(verdict, reason string, undecided bool) ([]exampleLink, string) {
 		var out []exampleLink
 		why := ""
@@ -1361,6 +1368,20 @@ func scoreAPI(id, title, lede string, rq scoreRequest, path string) apiView {
 // shellQuoted is s for inside single quotes.
 func shellQuoted(s string) string { return strings.ReplaceAll(s, "'", `'\''`) }
 
+// savedRequest is req, the inventory's, as the page's commands send it
+// and its request.json holds it: answering the scoreboards and the rows
+// they count, each with its verdicts, every row up to a page
+// (MaxAcceptanceLimit; a stock source's first page), the rest after the
+// answer's next.
+func savedRequest(req contract.AcceptanceRequest) contract.AcceptanceRequest {
+	n := contract.MaxAcceptanceLimit
+	if len(req.Stock) == 0 {
+		n = min(n, len(req.Rows))
+	}
+	req.Limit = contract.Value(int32(n))
+	return req
+}
+
 // acceptanceJSON is req as the JSON body /v1/acceptance takes.
 func acceptanceJSON(req contract.AcceptanceRequest) ([]byte, error) {
 	type body struct {
@@ -1398,7 +1419,7 @@ func (h *Handler) landingRequest(r *http.Request) (view, error) {
 	if input == nil {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin offers no inventory to score."}
 	}
-	body, err := acceptanceJSON(input.req)
+	body, err := acceptanceJSON(savedRequest(input.req))
 	if err != nil {
 		return view{}, err
 	}

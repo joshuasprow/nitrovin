@@ -264,6 +264,12 @@ type Health struct {
 	Checked bool
 	// Down says why the source is unavailable; nil when it answered.
 	Down *Unavailable
+	// AsOf is the oldest of the rows' own times (Row.AsOf) that the
+	// source's latest reading of every row found (a Lister's, its caller
+	// asking past its last page, so done with every page before it): what
+	// a scoreboard of the whole source says it is as of. "" before one
+	// ends, and when its rows carry none.
+	AsOf string
 }
 
 // Live is a Source read at request time, whose availability changes while
