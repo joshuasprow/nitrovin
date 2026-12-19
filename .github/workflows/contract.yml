@@ -110,7 +110,7 @@ jobs:
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines} "cmd/nitrovin "{TestLanding,TestLandingLanesShown}
             "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
-            "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}
+            "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}
           )
           status=0

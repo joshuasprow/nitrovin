@@ -426,6 +426,41 @@ func TestSearchStockBounded(t *testing.T) {
 	}
 }
 
+// panickyScan is a Pages whose acceptance of a source, read row by row,
+// panics while on is set.
+type panickyScan struct {
+	Pages
+	on *atomic.Bool
+}
+
+func (p panickyScan) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
+	if req.Each != nil && p.on.Load() {
+		panic("injected fault")
+	}
+	return p.Pages.Acceptance(ctx, req)
+}
+
+// TestSearchBuildPanic (#493): a build that panics fails the search that
+// asked for it, a 500 in words, and leaves the server up: the next
+// search builds again and answers.
+func TestSearchBuildPanic(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, true)
+	// A plain visit reads a sample of the source once, to guess its
+	// vocabularies, before the fault.
+	get(t, h, "/?source=demo-yard-stock")
+	var on atomic.Bool
+	on.Store(true)
+	h.p = panickyScan{h.p, &on}
+	if status, _, body := response(t, h, "GET", searchPath+"?source=demo-yard-stock&find=DEMO-Y-03", nil); status != http.StatusInternalServerError || !strings.Contains(body, "injected fault") {
+		t.Errorf("a build that panics: %d; want 500 saying why\n%.400s", status, body)
+	}
+	on.Store(false)
+	if frag := get(t, h, searchPath+"?source=demo-yard-stock&find=DEMO-Y-03"); !strings.Contains(frag, `class="code">DEMO-Y-03</span>`) {
+		t.Errorf("the search after the panic misses DEMO-Y-03\n%s", frag)
+	}
+}
+
 // TestSearchStockIndexes (#493): searches alternating between two kept
 // scores build each one's index once, and hold both; a score scored
 // again leaves its index, which the next search builds anew; and a

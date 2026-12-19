@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -1745,25 +1746,33 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 // indexCache holds built search indexes by key: at most max, the least
 // recently used dropped first, each kept at most ttl (0: while it is
 // among them). One build a key runs at a time, its waiters sharing it;
-// a waiter whose request ends leaves, and the build goes on to be kept.
-// Builds run one at a time in the process (Handler.building), so the
-// memory they take at once stays one index's.
+// a waiter whose request ends leaves, and a build begun goes on to be
+// kept, while one whose waiters all left before it began never begins.
+// The cache's builds run one at a time (slot), so the memory they take
+// at once stays one index's; each cache has its own, so a slow read of a
+// source never holds up an index's build.
 type indexCache struct {
 	mu    sync.Mutex
 	max   int
 	ttl   time.Duration
 	by    map[string]*indexBuild
 	clock uint64
+	slot  chan struct{}
 }
 
 // indexBuild is one key's index: done once built, then its index or
-// why not; used is when it was last asked for, at when it was built.
+// why not; used is when it was last asked for, at when it was built;
+// waiting how many requests wait on it, and started and gone whether it
+// began, or was given up before it began (gone closed).
 type indexBuild struct {
-	done chan struct{}
-	ix   *searchIndex
-	err  error
-	used uint64
-	at   time.Time
+	done    chan struct{}
+	gone    chan struct{}
+	ix      *searchIndex
+	err     error
+	used    uint64
+	at      time.Time
+	waiting int
+	started bool
 }
 
 // get is key's index: kept, or being built, else built now by build,
@@ -1781,17 +1790,37 @@ func (c *indexCache) get(ctx context.Context, h *Handler, key string, build func
 		ok = false
 	}
 	if !ok {
-		b = &indexBuild{done: make(chan struct{})}
+		b = &indexBuild{done: make(chan struct{}), gone: make(chan struct{})}
 		c.by[key] = b
 		go c.run(context.WithoutCancel(ctx), h, key, b, build)
 	}
 	b.used = c.clock
+	b.waiting++
 	c.mu.Unlock()
 	select {
 	case <-b.done:
 		return b.ix, b.err
 	case <-ctx.Done():
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		// The last to leave a build not begun gives it up.
+		if b.waiting--; b.waiting == 0 && !b.started && !b.isDone() {
+			close(b.gone)
+			if c.by[key] == b {
+				delete(c.by, key)
+			}
+		}
 		return nil, ctx.Err()
+	}
+}
+
+// isGone reports whether b was given up before it began.
+func (b *indexBuild) isGone() bool {
+	select {
+	case <-b.gone:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -1805,13 +1834,38 @@ func (b *indexBuild) isDone() bool {
 	}
 }
 
-// run builds b, one build in the process at a time, and keeps it while
-// it is still key's: a key forgotten meanwhile keeps nothing. A failed
-// build is kept by no one.
+// run builds b, one of the cache's builds at a time, unless its waiters
+// all leave before it begins, and keeps it while it is still key's: a key
+// forgotten meanwhile keeps nothing. A failed build, a panic in it among
+// them, is kept by no one, and its waiters hear why.
 func (c *indexCache) run(ctx context.Context, h *Handler, key string, b *indexBuild, build func(context.Context) (*searchIndex, error)) {
-	h.building <- struct{}{}
-	b.ix, b.err = build(ctx)
-	<-h.building
+	select {
+	case c.slot <- struct{}{}:
+	case <-b.gone:
+		b.err = context.Canceled
+		close(b.done)
+		return
+	}
+	c.mu.Lock()
+	if b.isGone() {
+		c.mu.Unlock()
+		<-c.slot
+		b.err = context.Canceled
+		close(b.done)
+		return
+	}
+	b.started = true
+	c.mu.Unlock()
+	func() {
+		defer func() {
+			<-c.slot
+			if v := recover(); v != nil {
+				h.log.Printf("panic building a search index for %s: %v\n%s", key, v, debug.Stack())
+				b.ix, b.err = nil, fmt.Errorf("building the search's index failed: %v", v)
+			}
+		}()
+		b.ix, b.err = build(ctx)
+	}()
 	b.at = h.now()
 	close(b.done)
 	c.mu.Lock()
@@ -1859,15 +1913,14 @@ const (
 // initSearch readies the handler's search caches: a score's index goes
 // when the score leaves the kept ones.
 func (h *Handler) initSearch() {
-	h.building = make(chan struct{}, 1)
-	h.stockIx.max = maxStockIndexes
-	h.scans.max, h.scans.ttl = maxScans, scanTTL
+	h.stockIx.max, h.stockIx.slot = maxStockIndexes, make(chan struct{}, 1)
+	h.scans.max, h.scans.ttl, h.scans.slot = maxScans, scanTTL, make(chan struct{}, 1)
 	h.kept.drop = func(st *stockScore) { h.stockIx.forget(stockIndexKey(st)) }
 }
 
-// stockIndexKey is st's key among the indexes: the score itself, which a
-// score again replaces.
-func stockIndexKey(st *stockScore) string { return fmt.Sprintf("%p", st) }
+// stockIndexKey is st's key among the indexes: its id, which no other
+// score of the handler's has.
+func stockIndexKey(st *stockScore) string { return strconv.FormatUint(st.id, 10) }
 
 // stockIndex is st's search index, a kept score's, built from its rows
 // on the first search of it; the two last searched are held, and a

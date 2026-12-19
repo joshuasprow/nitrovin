@@ -244,16 +244,16 @@ type Handler struct {
 	// vehicles, read once; demoSearch the Demo Yard's search index, nil
 	// in the browser; files the visitor's files' indexes, the browser's;
 	// stockIx the last searched kept stock scores' indexes, scans the
-	// bounded reads of stock sources not scored, building one token a
-	// build of either running, and indexBuilds how many kept scores'
-	// indexes were built (search.go).
+	// bounded reads of stock sources not scored, and indexBuilds how
+	// many kept scores' indexes were built (search.go); scoreIDs numbers
+	// the stock scores.
 	searchVocab func() (*searchVocab, error)
 	demoSearch  func() (*demoSearch, error)
 	files       fileSearches
 	stockIx     indexCache
 	scans       indexCache
-	building    chan struct{}
 	indexBuilds atomic.Int64
+	scoreIDs    atomic.Uint64
 }
 
 // route answers one page: the view, or the error the page shows instead.

@@ -41,6 +41,8 @@ type keptScores struct {
 // long it took, the profiles' scoreboards, the first page of its rows,
 // and its rows with a VIN by vehicle, compactly.
 type stockScore struct {
+	// id is the score's own among the handler's (Handler.scoreIDs).
+	id   uint64
 	at   time.Time
 	took time.Duration
 	// asOf is the time the source says its rows are as of (a file's own,
@@ -173,7 +175,7 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 // rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable()}
+	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable()}
 	sets := map[string]uint32{}
 	req := input.req
 	req.Limit = contract.Value(int32(0))
