@@ -347,12 +347,12 @@ UPDATE nvtest.listed SET fields = '{"price": 1}' WHERE id = 'L-4'`)
 				switch v := recover().(type) {
 				case nil:
 					t.Error("the page with no queries did not panic")
-				case *contract.LookupPanic:
+				case *contract.Panic:
 					if !strings.Contains(string(v.Stack), "pkg/stock/pg.scan(") {
 						t.Errorf("the panic's stack names no pg.scan, the frame that panicked:\n%s", v.Stack)
 					}
 				default:
-					t.Errorf("the page panicked with %T %v; want a *contract.LookupPanic with the read's stack", v, v)
+					t.Errorf("the page panicked with %T %v; want a *contract.Panic with the read's stack", v, v)
 				}
 			}()
 			_, _, _ = p.Next(ctx)
