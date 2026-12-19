@@ -99,7 +99,7 @@ func TestLanding(t *testing.T) {
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
 		// What happens after Ready, and who the invented partners stand
 		// in for, by the lists their profiles speak (#500).
-		"it sends nothing. What is ready goes out through your own feed, or the partner&#8217;s API.",
+		"nitrovin sends nothing itself: it translates each part and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.",
 		`<h3 id="p0-h" class="code">demo-aces-shaped</h3>` + "\n" + `<p class="kind">Stands in for an ACES-style catalog</p>`,
 		`<h3 id="p1-h" class="code">demo-interchange</h3>` + "\n" + `<p class="kind">Stands in for an interchange-numbered network</p>`,
 		`<h3 id="p2-h" class="code">demo-ymm-marketplace</h3>` + "\n" + `<p class="kind">Stands in for a year/make/model marketplace</p>`,
@@ -1353,5 +1353,49 @@ func TestConnectionReview(t *testing.T) {
 		if got := originWords(origin); got != want {
 			t.Errorf("origin %q reads %q; want %q", origin, got, want)
 		}
+	}
+}
+
+// TestFixTop (#500): the fixes above the lanes are the yard's first three;
+// when every fix is a partner's, the first three of the partners' by
+// dollars, then parts, each naming the partner that alone can make it.
+func TestFixTop(t *testing.T) {
+	fix := func(words string, dollars, parts int) firstFix {
+		return firstFix{ruleWords: ruleWords{Fix: words}, dollars: contract.Dollars(dollars), parts: parts}
+	}
+	said := func(top []topFix) string {
+		var out []string
+		for _, f := range top {
+			out = append(out, f.Fix+"/"+f.Owner)
+		}
+		return strings.Join(out, " ")
+	}
+	yard := &fixFirstView{
+		Yard:    []firstFix{fix("a", 9, 1), fix("b", 8, 1), fix("c", 7, 1), fix("d", 6, 1)},
+		Partner: []partnerFixes{{Name: "p1", Fixes: []firstFix{fix("x", 100, 1)}}},
+	}
+	if got := said(yard.Top()); got != "a/ b/ c/" || yard.N() != 5 {
+		t.Errorf("with the yard's fixes: %q of %d; want a/ b/ c/ of 5", got, yard.N())
+	}
+	partners := &fixFirstView{Partner: []partnerFixes{
+		{Name: "p1", Fixes: []firstFix{fix("x", 100, 1), fix("y", 5, 9)}},
+		{Name: "p2", Fixes: []firstFix{fix("z", 50, 1), fix("w", 5, 10)}},
+	}}
+	if got := said(partners.Top()); got != "x/p1 z/p2 w/p2" {
+		t.Errorf("every fix a partner's: %q; want x/p1 z/p2 w/p2", got)
+	}
+}
+
+// TestCardNothingToReview (#500): a partner whose rules read no list has no
+// reviewed figure, and its card says there is no mapping to review rather
+// than repeat its ready figure.
+func TestCardNothingToReview(t *testing.T) {
+	p := contract.AcceptanceProfile{Name: "plain", Parts: contract.AcceptanceCounts{Total: 2, Accepted: 2}}
+	if c := newPartnerCard(0, p, nil, nil, func(contract.AcceptanceRowResult) string { return "" }, scoreRequest{}); c.Reviewed != "No mapping to review" {
+		t.Errorf("no reviewed: %q; want No mapping to review", c.Reviewed)
+	}
+	p.Reviewed = &contract.AcceptanceReviewed{Parts: 1, Dollars: new(contract.Dollars(1250))}
+	if c := newPartnerCard(0, p, nil, nil, func(contract.AcceptanceRowResult) string { return "" }, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
+		t.Errorf("reviewed: %q", c.Reviewed)
 	}
 }

@@ -54,7 +54,7 @@ type acceptanceProfile struct {
 		Parts, Vehicles struct{ Name string }
 	}
 	Parts    struct{ Accepted int }
-	Reviewed struct {
+	Reviewed *struct {
 		Parts   int
 		Dollars *json.Number
 	}
@@ -252,7 +252,10 @@ func TestFixFirst(t *testing.T) {
 	// rest on reviewed mappings, as /v1/acceptance counts them.
 	for _, p := range profiles {
 		card := page[strings.Index(page, `class="code">`+p.Name+`</h3>`):]
-		want := `<p class="rev"><a href="#partners-about">` + humanInt(p.Reviewed.Parts) + ` ready on reviewed mappings`
+		want := `<p class="rev"><a href="#partners-about">No mapping to review`
+		if p.Reviewed != nil {
+			want = `<p class="rev"><a href="#partners-about">` + humanInt(p.Reviewed.Parts) + ` ready on reviewed mappings`
+		}
 		if !strings.Contains(card[:strings.Index(card, "</article>")], want) {
 			t.Errorf("%s's card does not say %q", p.Name, want)
 		}

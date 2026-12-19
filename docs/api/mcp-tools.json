@@ -4296,7 +4296,7 @@
           },
           "AcceptanceReviewed": {
             "type": "object",
-            "description": "The accepted rows that rest on reviewed mappings alone: every mapping the profile's unmapped-vehicle and unmapped-part rules crossed for the row has origin curated, set by a person. A row that crossed no mapping counts.",
+            "description": "The accepted rows that rest on reviewed mappings alone: every mapping the profile's unmapped-vehicle and unmapped-part rules crossed for the row has origin curated, set by a person. A row that crossed no mapping counts. Absent for a profile with no unmapped-vehicle or unmapped-part rule, whose rows cross no mapping.",
             "required": [
               "parts"
             ],

@@ -1613,12 +1613,14 @@ row scored, whatever the page:
   reviewed when its `origin` is `curated`, set by a person (GLOSSARY
   "Reviewer"); one `derived`, `seed` or with no origin is not. The
   mappings a row rests on are those its `unmapped-vehicle` and
-  `unmapped-part` rules crossed to reach the profile's names: the row's
-  vehicle entry's onto vPIC, the row's part list entry's onto the spine,
-  and those of the profile's entries reached from there. A VIN's decode is
+  `unmapped-part` rules crossed to reach the profile's names, each rule
+  for a row in its scope (`part_types`): the row's vehicle entry's onto
+  vPIC, the row's part list entry's onto the spine, and those of the
+  profile's entries reached from there. A VIN's decode is
   no mapping, and a value the profile's own list holds as it is crosses
   none, so a row that crossed no mapping counts: it has nothing to
-  review.
+  review. A profile with no `unmapped-vehicle` or `unmapped-part` rule
+  crosses no mapping for any row, and has no `reviewed`.
 - `reasons`: each drop reason that dropped a row, with its `rule`, the
   rule's kind (`required`, `one-of`, `placeholder`, `unmapped-vehicle`,
   `unmapped-part`). A dropped row counts

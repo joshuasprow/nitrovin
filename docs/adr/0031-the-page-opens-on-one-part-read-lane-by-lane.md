@@ -537,13 +537,15 @@ reviewed mappings ([#500](https://github.com/joshuasprow/nitrovin/issues/500)).
 
 - **The readiness comes before the lanes.** Ready to send, partner by partner follows the
   intro. It holds the cards, every card's fix list closed, then the yard's first three fixes
-  of Fix first and **See all N fixes**, a link to the whole list, which now follows the lanes.
-  The lanes are the "how" for whoever scrolls on. This reverses this ADR's "under the lanes".
+  of Fix first (the partners' first three when every fix is a partner's, each saying whose)
+  and **See all N fixes**, a link to the whole list, which now follows the lanes. The lanes
+  are the "how" for whoever scrolls on. This reverses this ADR's "under the lanes".
 - **The lanes fit a tablet on its side.** Up to 69 rem the lanes are two columns. From 69 rem
   they are one row, which holds the yard's lane and three partners' whole.
-- **What happens after Ready is said once.** nitrovin translates and checks each part and
-  sends nothing. What is ready goes out through the yard's own feed or the partner's API, the
-  seam ADR 0030 draws with a commerce caller.
+- **What happens after Ready is said once.** "nitrovin sends nothing itself": it translates
+  and checks each part. What is ready goes out through the yard's own feed or the partner's
+  API, the seam ADR 0030 draws with a commerce caller. "Itself" keeps it apart from a lane's
+  "Sent without", a field a partner drops.
 - **An invented partner names what it stands in for.** Its card's kind is a real-world kind,
   told by the lists its profile speaks and never by its name. Parts named by interchange number
   make it an interchange-numbered network, vehicles named by an id of its own an ACES-style
@@ -558,8 +560,10 @@ reviewed mappings ([#500](https://github.com/joshuasprow/nitrovin/issues/500)).
   not, and says that imported, automatic and unsaid mappings do not count.
 - **A ready figure says how much rests on reviewed mappings.** `/v1/acceptance` adds, per
   profile, `reviewed` (additive): the accepted rows, and their dollars, whose every mapping the
-  unmapped-* rules crossed was set by a person. A VIN's decode crosses no mapping, and neither
-  does a value the profile's own list holds as it is. Each card says it under its ready figure.
+  unmapped-* rules crossed, each for a row in its scope, was set by a person. A VIN's decode
+  crosses no mapping, and neither does a value the profile's own list holds as it is. A
+  profile with no unmapped-* rule has no `reviewed`, and its card says "No mapping to review"
+  rather than repeat its ready figure. Each card says it under its ready figure.
 - **Considered:**
   - Keeping the lanes first and adding a link down to the scoreboards. The director never
     pressed it.

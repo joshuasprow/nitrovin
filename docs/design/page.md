@@ -136,12 +136,13 @@ One column, at most 80 rem wide, in this order:
 3. **Ready to send, partner by partner** (`#ready`), straight under the
    intro, so the figures that answer "how much, where, and what first"
    come before the lanes that show how (#500): its head says, after the
-   inventory's size, that nitrovin translates and checks each part and
-   sends nothing, what is ready going out through the yard's own feed or
-   the partner's API (ADR 0030's seam); then a card per partner; the
-   partners that can't read this inventory; **Fix first**, the yard's
-   first three fixes and **See all N fixes**, a link to the whole list;
-   and **About these partners** (`#partners-about`).
+   inventory's size, "nitrovin sends nothing itself" (kept apart from a
+   lane's "Sent without", a field a partner drops): it translates and
+   checks each part, what is ready going out through the yard's own feed
+   or the partner's API (ADR 0030's seam); then a card per partner; the
+   partners that can't read this inventory; **Fix first**, the first
+   three fixes and **See all N fixes**, a link to the whole list; and
+   **About these partners** (`#partners-about`).
    For a stock source not scored yet, each card holds its place (a dash
    and a dashed empty bar, "Not scored yet" to a screen reader), and Score
    it, with the vocabularies its rows are read through, is in the
@@ -475,7 +476,9 @@ figures; under the cards, above the lanes, **Fix first** shows the
 first three of the yard's own fixes, each its count (a link to its
 parts' page), its dollars, its fix and whom it is for, and **See all N
 fixes** links to the whole list (`#fix-first`), N counting the yard's
-and the partners'. A fix's side is its rule's kind
+and the partners'. When every fix is a partner's, it shows the first
+three of those, by dollars then parts, each saying "Only <partner> can
+fix this"; with no fix at all it is not drawn. A fix's side is its rule's kind
 (`/v1`'s `reasons[].rule`):
 required, one-of and placeholder rules are fixes in the yard's own
 records, and come first; a fix the partners share is one by its rule's
@@ -517,8 +520,10 @@ A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
 a screen reader hears "1,309 of 2,000 parts ready to send"), under it
 how many of those rest on reviewed mappings alone and their dollars
-("370 ready on reviewed mappings, $67,920", `/v1`'s `reviewed`), a link
-to About these partners, which says what that counts; a bar of
+("370 ready on reviewed mappings, $67,920", `/v1`'s `reviewed`), or, for
+a partner whose rules read no list (no unmapped-* rule, so no
+`reviewed`), "No mapping to review" rather than its ready figure again;
+a link to About these partners, which says what that counts; a bar of
 ready, after a fix and can't tell yet, a legend of the other two states,
 and the list-price dollars ready. An invented partner's kind is the
 real-world kind it stands in for, told by the lists its profile speaks,

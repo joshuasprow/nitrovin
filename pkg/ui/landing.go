@@ -1165,13 +1165,18 @@ func newPartnerCard(i int, p contract.AcceptanceProfile, rows []contract.Accepta
 		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
 	}
 	// Beside the ready figure, how much of it rests on reviewed mappings
-	// alone (#500).
-	rv := p.Reviewed
-	c.Reviewed = count(rv.Parts) + " ready on reviewed mappings"
-	c.API.Figures = append(c.API.Figures, figure{count(rv.Parts) + " on reviewed mappings", at + ".reviewed.parts"})
-	if rv.Dollars != nil {
-		c.Reviewed += ", " + wholeMoney(*rv.Dollars)
-		c.API.Figures = append(c.API.Figures, figure{wholeMoney(*rv.Dollars) + " on reviewed mappings", at + ".reviewed.dollars"})
+	// alone (#500); a partner whose rules read no list has none to review,
+	// and says so rather than repeat its ready figure.
+	switch rv := p.Reviewed; {
+	case rv == nil:
+		c.Reviewed = "No mapping to review"
+	default:
+		c.Reviewed = count(rv.Parts) + " ready on reviewed mappings"
+		c.API.Figures = append(c.API.Figures, figure{count(rv.Parts) + " on reviewed mappings", at + ".reviewed.parts"})
+		if rv.Dollars != nil {
+			c.Reviewed += ", " + wholeMoney(*rv.Dollars)
+			c.API.Figures = append(c.API.Figures, figure{wholeMoney(*rv.Dollars) + " on reviewed mappings", at + ".reviewed.dollars"})
+		}
 	}
 	c.API.Figures = append(c.API.Figures, figure{"Each part's verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
 	// examples are the first parts whose verdict here is verdict, first
@@ -1294,8 +1299,34 @@ type unreadCard struct {
 // the lanes; the whole list follows the lanes.
 const firstTop = 3
 
-// Top are the yard's first fixes, those the scoreboards show.
-func (v *fixFirstView) Top() []firstFix { return v.Yard[:min(len(v.Yard), firstTop)] }
+// topFix is a fix the scoreboards show, and Owner, the partner that alone
+// can make it; "" for the yard's own.
+type topFix struct {
+	firstFix
+	Owner string
+}
+
+// Top are the fixes the scoreboards show: the yard's first, else, when
+// every fix is a partner's, the first of the partners' by the dollars,
+// then the parts, they unlock, each saying whose it is.
+func (v *fixFirstView) Top() []topFix {
+	var out []topFix
+	for _, f := range v.Yard[:min(len(v.Yard), firstTop)] {
+		out = append(out, topFix{firstFix: f})
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, p := range v.Partner {
+		for _, f := range p.Fixes {
+			out = append(out, topFix{firstFix: f, Owner: p.Name})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b topFix) int {
+		return cmp.Or(cmp.Compare(b.dollars, a.dollars), cmp.Compare(b.parts, a.parts))
+	})
+	return out[:min(len(out), firstTop)]
+}
 
 // N is how many fixes the whole list holds, the yard's and the partners'.
 func (v *fixFirstView) N() int {

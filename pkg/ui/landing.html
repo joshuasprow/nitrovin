@@ -69,7 +69,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 {{with $.Score}}{{template "score-ask" .}}
 {{else}}<p>All {{$.Total}} parts of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}{{template "score-again" .}}{{end}}
-{{end}}<p class="sends">nitrovin translates each part and checks it against each partner&#8217;s rules; it sends nothing. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
+{{end}}<p class="sends">nitrovin sends nothing itself: it translates each part and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
 </div>
 <div class="cards">
 {{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
@@ -416,13 +416,14 @@ which follows the lanes. */}}
 {{define "fix-top" -}}
 <section class="first first-top" aria-labelledby="fix-top-h">
 <h3 id="fix-top-h">Fix first</h3>
-{{with .Top}}<p class="first-l">In your own records, the most dollars first:</p>
+{{with .Top}}<p class="first-l">{{if (index . 0).Owner}}Every fix is a partner&#8217;s: the most dollars first{{else}}In your own records, the most dollars first{{end}}:</p>
 <ol class="fixes first-yard">
 {{range .}}<li class="fix{{if .Unknown}} unk{{end}}">
 <p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> parts<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do">{{.Fix}}</p>
-{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
-{{end}}</li>
+{{with .Owner}}<p class="fix-meta fix-for">Only <span class="code">{{.}}</span> can fix this</p>
+{{else}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
+{{end}}{{end}}</li>
 {{end}}</ol>{{end}}
 <p class="see-all"><a href="#fix-first">See all {{.N}} fixes<span class="vh">, the yard&#8217;s and the partners&#8217;</span></a></p>
 </section>
@@ -439,7 +440,7 @@ it costs. */}}
 {{end}}{{with .Notes}}<p>In their profiles&#8217; own words:</p>
 <ul class="notes">{{range .}}<li><span class="code">{{.Name}}</span>: {{.Note}}</li>
 {{end}}</ul>{{end}}
-<p><strong>Ready on reviewed mappings</strong> counts the ready parts whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count.</p>
+<p><strong>Ready on reviewed mappings</strong> counts the ready parts whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count. A partner whose rules read no list of its own has no mapping to review.</p>
 <p><strong>What it costs:</strong> nitrovin is free software (<a href="{{.License}}">MIT license</a>). Whoever runs it for your yard says what their service costs, and each partner says what it charges to list a part.</p>
 </div>
 {{- end}}

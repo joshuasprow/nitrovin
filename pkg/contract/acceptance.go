@@ -447,8 +447,10 @@ type AcceptanceProfile struct {
 	// Dollars sums the priced sources' rows' list prices by verdict;
 	// absent when no source of the request is priced.
 	Dollars *AcceptanceDollars `json:"dollars,omitempty"`
-	// Reviewed are the accepted rows that rest on reviewed mappings alone.
-	Reviewed AcceptanceReviewed `json:"reviewed"`
+	// Reviewed are the accepted rows that rest on reviewed mappings alone;
+	// nil for a profile with no unmapped-* rule, whose rows cross no
+	// mapping, so there is nothing to review.
+	Reviewed *AcceptanceReviewed `json:"reviewed,omitempty"`
 	// Reasons are the drop reasons that dropped a row, ranked by dollars,
 	// then parts, then the profile's order. A dropped row counts once,
 	// under its primary reason, the first of its rules in the profile's
@@ -519,7 +521,8 @@ func (d *Dollars) UnmarshalJSON(b []byte) error {
 // alone (#500): every mapping the profile's unmapped-vehicle and
 // unmapped-part rules crossed for the row has origin curated, set by a
 // person (GLOSSARY "Reviewer"). A row that crossed no mapping counts.
-// Dollars is absent when no source is priced.
+// Dollars is absent when no source is priced. A profile with no
+// unmapped-* rule has none: its rows cross no mapping.
 type AcceptanceReviewed struct {
 	Parts   int      `json:"parts"`
 	Dollars *Dollars `json:"dollars,omitempty"`
@@ -837,12 +840,13 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 			used[sp.vehicles] = true
 			speaks.Vehicles = FileVersion{Name: sp.vehicles.Name, Version: sp.vehicles.Version}
 		}
-		routed := false
+		routed, mapping := false, false
 		for i := range sp.p.Rules {
 			r := &sp.p.Rules[i]
 			if r.Kind == vocab.RuleUnmappedPart && !routed {
 				sp.partRoute, routed = r.Field, true
 			}
+			mapping = mapping || r.Kind == vocab.RuleUnmappedPart || r.Kind == vocab.RuleUnmappedVehicle
 			if namesPrice(r) {
 				sp.priceRules = append(sp.priceRules, r.Reason)
 			}
@@ -861,6 +865,9 @@ func (a *acceptor) resolve(req AcceptanceRequest, used map[*vocab.File]bool) *Pr
 		n := len(sp.p.Rules)
 		sp.reasons, sp.undecided, sp.notCarried = make([]tally, n), make([]tally, n), make([]int, n)
 		sp.out = AcceptanceProfile{Name: f.Name, Version: f.Version, Note: f.Profile.Note, Vocabularies: speaks, Reasons: []AcceptanceReason{}, Undecided: []AcceptanceReason{}, NotCarried: []AcceptanceNotCarried{}, Sources: []AcceptanceProfileSource{}}
+		if mapping {
+			sp.out.Reviewed = &AcceptanceReviewed{}
+		}
 		a.profiles = append(a.profiles, sp)
 	}
 	for _, field := range slices.Sorted(maps.Keys(req.Vocabularies)) {
@@ -925,7 +932,9 @@ func (a *acceptor) addSource(s AcceptanceSource, yard bool) {
 			ps.Dollars = &AcceptanceDollars{}
 			if sp.out.Dollars == nil {
 				sp.out.Dollars = &AcceptanceDollars{}
-				sp.out.Reviewed.Dollars = new(Dollars(0))
+				if sp.out.Reviewed != nil {
+					sp.out.Reviewed.Dollars = new(Dollars(0))
+				}
 			}
 		} else {
 			ps.NotScored = sp.priceRules
@@ -1053,7 +1062,7 @@ type mark struct {
 type profileMark struct {
 	parts              AcceptanceCounts
 	dollars            AcceptanceDollars
-	reviewed           AcceptanceReviewed
+	reviewed           *AcceptanceReviewed
 	reasons, undecided []tally
 	notCarried         []int
 }
@@ -1063,12 +1072,15 @@ type profileMark struct {
 func (a *acceptor) mark() mark {
 	m := mark{pos: a.pos, rows: len(a.out.Rows), profiles: make([]profileMark, len(a.profiles))}
 	for i, sp := range a.profiles {
-		pm := profileMark{parts: sp.out.Parts, reviewed: sp.out.Reviewed, reasons: slices.Clone(sp.reasons), undecided: slices.Clone(sp.undecided), notCarried: slices.Clone(sp.notCarried)}
+		pm := profileMark{parts: sp.out.Parts, reasons: slices.Clone(sp.reasons), undecided: slices.Clone(sp.undecided), notCarried: slices.Clone(sp.notCarried)}
 		if sp.out.Dollars != nil {
 			pm.dollars = *sp.out.Dollars
 		}
-		if d := sp.out.Reviewed.Dollars; d != nil {
-			pm.reviewed.Dollars = new(*d)
+		if rv := sp.out.Reviewed; rv != nil {
+			pm.reviewed = &AcceptanceReviewed{Parts: rv.Parts}
+			if rv.Dollars != nil {
+				pm.reviewed.Dollars = new(*rv.Dollars)
+			}
 		}
 		m.profiles[i] = pm
 	}
@@ -1088,11 +1100,13 @@ func (a *acceptor) undo(m mark) {
 		if sp.out.Dollars != nil {
 			*sp.out.Dollars = pm.dollars
 		}
-		sp.out.Reviewed.Parts = pm.reviewed.Parts
-		if d := sp.out.Reviewed.Dollars; d != nil {
-			*d = 0
-			if pm.reviewed.Dollars != nil {
-				*d = *pm.reviewed.Dollars
+		if rv := sp.out.Reviewed; rv != nil {
+			rv.Parts = pm.reviewed.Parts
+			if rv.Dollars != nil {
+				*rv.Dollars = 0
+				if pm.reviewed.Dollars != nil {
+					*rv.Dollars = *pm.reviewed.Dollars
+				}
 			}
 		}
 		ps := &sp.out.Sources[src]
@@ -1678,7 +1692,7 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 		hit := AcceptanceRuleHit{Reason: rule.Reason, Field: rule.Field, Fix: rule.Fix}
 		// What the rule finds of the row, were the row in its scope: it
 		// drops the row, drops a field (not-carried), or cannot tell (why).
-		drops, carried := false, false
+		drops, carried, unreviewed := false, false, false
 		var why string
 		switch rule.Kind {
 		case vocab.RuleRequired:
@@ -1706,11 +1720,20 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 			if err != nil {
 				return v, err
 			}
-			why, drops = got.why, got.why == "" && !got.mapped
-			v.unreviewed = v.unreviewed || got.unreviewed
+			why, drops, unreviewed = got.why, got.why == "" && !got.mapped, got.unreviewed
 		}
 		if !drops && !carried && why == "" {
-			continue // decides nothing, in scope or out
+			// It decides nothing, in scope or out. A mapping no person set
+			// that it crossed keeps the row out of Reviewed only in its
+			// scope: a row it does not hold for rests on none of it.
+			if unreviewed {
+				in, err := a.inScope(r, sp, rule)
+				if err != nil {
+					return v, err
+				}
+				v.unreviewed = v.unreviewed || in
+			}
+			continue
 		}
 		// A placeholder price it matches counts $0, whether the rule drops
 		// the row or is undecided for it: never the placeholder's value.
@@ -1771,6 +1794,20 @@ func (a *acceptor) verdict(r *scoringRow, sp *scoredProfile, priced, names bool)
 	return v, nil
 }
 
+// inScope reports whether rule holds for row r: a rule with no part types
+// holds for every row, a scoped one for a row whose part types it names,
+// or whose part types are not known, since nothing rules it out.
+func (a *acceptor) inScope(r *scoringRow, sp *scoredProfile, rule *vocab.Rule) (bool, error) {
+	if rule.PartTypes == nil {
+		return true, nil
+	}
+	ids, err := a.partTypes(r, sp.spine)
+	if err != nil {
+		return false, err
+	}
+	return len(ids) == 0 || slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(rule.PartTypes, id) }), nil
+}
+
 // vehicleFields are the row fields a yard's vehicle has: what names it,
 // and its stock number and location.
 var vehicleFields = []string{"vin", "vehicle", "year", "stock_number", "location"}
@@ -1808,10 +1845,10 @@ func (sp *scoredProfile) count(v scoredVerdict, src int) {
 			c.Unknown++
 		}
 	}
-	if v.Verdict == VerdictAccepted && !v.unreviewed {
-		sp.out.Reviewed.Parts++
+	if rv := sp.out.Reviewed; rv != nil && v.Verdict == VerdictAccepted && !v.unreviewed {
+		rv.Parts++
 		if v.priced {
-			*sp.out.Reviewed.Dollars += v.cents
+			*rv.Dollars += v.cents
 		}
 	}
 	if v.priced {
