@@ -1709,14 +1709,19 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		if yard {
 			return
 		}
-		subject := "part"
-		if field == "vehicle" || field == "vin" || field == "year" {
+		// Only a name waits on a pick: a part's part code or interchange
+		// number, a vehicle's entry; a grade, a price or a position never.
+		subject := ""
+		switch field {
+		case "part_code", "interchange":
+			subject = "part"
+		case "vehicle":
 			subject = "vehicle"
 		}
 		switch by, lost := left.lost[field]; {
 		case lost:
 			r.ruleWords = ruleWords{Fix: by + " sends no " + strings.ToLower(fieldLabel(field)) + ", so the yard’s never reaches " + s.Name + "."}
-		case row[field] == "" && left.waits[subject]:
+		case subject != "" && row[field] == "" && left.waits[subject]:
 			r.ruleWords = ruleWords{Fix: "Waits on a pick in " + left.spec.Name + "."}
 		}
 	}

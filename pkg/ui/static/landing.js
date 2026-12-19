@@ -284,10 +284,12 @@ document.addEventListener("click", (e) => {
   function spots(sc) {
     return [...sc.querySelectorAll(":scope > ol > .lane, :scope > ol > .lane-add")];
   }
-  // left is the scroll that brings place el to the snap edge of sc.
+  // left is the scroll that brings place el to the snap edge of sc, or
+  // as near as the row goes: the last lanes stop at its end.
   function left(sc, el) {
     const pad = parseFloat(getComputedStyle(sc).scrollPaddingInlineStart) || 0;
-    return Math.round(sc.scrollLeft + el.getBoundingClientRect().left - sc.getBoundingClientRect().left - pad);
+    const to = Math.round(sc.scrollLeft + el.getBoundingClientRect().left - sc.getBoundingClientRect().left - pad);
+    return Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, to));
   }
   // reveal brings place el into view: on a phone along the row alone, by
   // the page (quiet), never the page up or down; else where it stands.
@@ -336,8 +338,10 @@ document.addEventListener("click", (e) => {
     if (!e.target.matches || !e.target.matches("[data-scroll]")) return;
     fades(e.target);
     // scrollend where the browser has it; a pause in the scroll where not.
-    clearTimeout(settling);
-    settling = setTimeout(() => settle(e.target), 180);
+    if (!("onscrollend" in window)) {
+      clearTimeout(settling);
+      settling = setTimeout(() => settle(e.target), 180);
+    }
   }, { capture: true, passive: true });
   section.addEventListener("scrollend", (e) => {
     if (e.target.matches && e.target.matches("[data-scroll]")) settle(e.target);
@@ -360,8 +364,15 @@ document.addEventListener("click", (e) => {
   });
   addEventListener("resize", () => fades(section.querySelector("[data-scroll]")), { passive: true });
   ROW.addEventListener("change", () => fades(section.querySelector("[data-scroll]")));
-  SWIPE.addEventListener("change", () => fades(section.querySelector("[data-scroll]")));
+  SWIPE.addEventListener("change", () => {
+    const sc = section.querySelector("[data-scroll]");
+    fades(sc);
+    sync(sc, false);
+  });
   fades(section.querySelector("[data-scroll]"));
+  // The page as served marks no dot: only the script knows where the row
+  // stands.
+  sync(section.querySelector("[data-scroll]"), false);
 
   // A control focused in the scroller is scrolled clear of the faded
   // band at either edge (BAND, the stylesheet's 4rem fade), which the

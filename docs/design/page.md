@@ -185,8 +185,8 @@ current one filled, `aria-current`), each a 44 px link to its lane, then
 stopped once it settles, in the section's one live region ("Lane 3 of 4,
 demo-aces-shaped"); a dot scrolls the row alone, never the page. Focus
 moving into a lane brings that lane to the gutter, and says nothing more.
-Without a script the dots are in-page links and "2 of 4" is not drawn,
-since nothing could keep it true. A partner's lane from the third place on has
+Without a script the dots are in-page links, none marked current, and
+"2 of 4" is not drawn, since nothing could keep either true. A partner's lane from the third place on has
 its link in the gap before it: between it and the lane beside it in a
 row, where the gaps cross when it starts a row of two (the corner it
 shares with the lane before); on a phone, where the lane before is a

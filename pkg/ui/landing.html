@@ -216,7 +216,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 <form class="chain" method="get" action="{{.Action}}" data-lanes data-href="{{.Href}}" data-all="{{.All}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<nav class="lane-dots" aria-label="Go to a lane" data-dots>
-<ol>{{range .Lanes}}<li><a href="#{{.DOMID}}"{{if .First}} aria-current="true"{{end}}><span class="vh">Lane {{.Index}}, {{.Name}}</span></a></li>{{end}}{{with .Add}}<li><a href="#lanes-add"><span class="vh">Add a partner&#8217;s lane</span></a></li>{{end}}</ol>
+<ol>{{range .Lanes}}<li><a href="#{{.DOMID}}"><span class="vh">Lane {{.Index}}, {{.Name}}</span></a></li>{{end}}{{with .Add}}<li><a href="#lanes-add"><span class="vh">Add a partner&#8217;s lane</span></a></li>{{end}}</ol>
 <p class="lane-at" data-at>1 of {{len .Lanes}}</p>
 </nav>
 <div class="lane-scroll" role="region" aria-label="The lanes" data-label="The lanes" tabindex="0" data-scroll>

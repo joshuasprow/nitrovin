@@ -41,6 +41,10 @@ func TestLandingLaneSwipe(t *testing.T) {
 		if got := tb.count(`[data-dots] a[href="#lane2"]`); got != 1 {
 			t.Errorf("the third lane's dot: %d links to #lane2; want one", got)
 		}
+		// Nothing knows where a swipe stopped: no dot is marked current.
+		if got := tb.count(`[data-dots] a[aria-current]`); got != 0 {
+			t.Errorf("%d dots marked current without a script; want none", got)
+		}
 		tb.audit("the lanes on a small phone, without JavaScript")
 	})
 
@@ -84,6 +88,31 @@ func TestLandingLaneSwipe(t *testing.T) {
 		if got := eval[float64](tb, `scrollY`); got != y {
 			t.Errorf("a dot scrolled the page from %v to %v; want the row alone to scroll", y, got)
 		}
+
+		// At the row's end: the last dot, pressed there again, says where
+		// the row stands; the focus moved into the last lane there says
+		// nothing, and the next swipe is said once.
+		said := `(window.said || [])`
+		eval[bool](tb, `(l => (window.said = [], new MutationObserver(() => l.textContent && said.push(l.textContent)).observe(l, {childList: true, characterData: true, subtree: true}), true))(document.querySelector("[data-live]"))`)
+		tb.do(chromedp.Click(chromedp.CSS(`[data-dots] a[href="#lane3"]`)))
+		tb.still()
+		tb.waitText("[data-at]", "4 of 4")
+		tb.do(chromedp.Click(chromedp.CSS(`[data-dots] a[href="#lane3"]`)))
+		tb.until("the last dot said again", said+`.filter(s => s === "Lane 4 of 4, demo-ymm-marketplace").length === 2`)
+		eval[bool](tb, `(document.querySelector('#lane3 button[name="drop"]').focus(), true)`)
+		tb.still()
+		eval[bool](tb, `(window.said = [], true)`)
+		eval[bool](tb, `(l => (`+sc+`.scrollBy({left: l.getBoundingClientRect().left - `+sc+`.getBoundingClientRect().left, behavior: "smooth"}), true))(document.querySelector("#lane2"))`)
+		tb.still()
+		tb.waitText("[data-at]", "3 of 4")
+		tb.until("the swipe from the end said", said+`.length >= 1`)
+		eval[bool](tb, `new Promise(r => setTimeout(() => r(true), 400))`)
+		if got := eval[[]string](tb, said); len(got) != 1 || got[0] != "Lane 3 of 4, demo-aces-shaped" {
+			t.Errorf("a swipe from the row's end said %q; want it said once", got)
+		}
+		tb.do(chromedp.Click(chromedp.CSS(`[data-dots] a[href="#lane1"]`)))
+		tb.still()
+		tb.waitText("[data-at]", "2 of 4")
 
 		// A move keeps the moved lane in view along the row, and its words.
 		tb.still()
