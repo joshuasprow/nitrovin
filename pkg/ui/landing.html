@@ -535,9 +535,7 @@ button is the caller's. */}}
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
-{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}{{with .Curl}}<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}{{with .MCP}}<h4>MCP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
+{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}
 </div>
 {{- end}}
 
@@ -629,7 +627,7 @@ own: where a score past dotsCap links without a script. */}}
 <p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span>{{range .Lanes}}<span class="key" data-partner="{{.Name}}"><span class="pos" aria-hidden="true">{{.Pos}}</span><span class="pname">{{.Name}}</span></span>{{end}}</p>
 {{if .Cards}}<ol class="vcards">
 {{range .Cards}}<li class="vcard">
-<h3><a href="{{.Href}}">{{.Label}}{{if .InLanes}}<span class="vh">: its VIN, read lane by lane</span>{{end}}</a></h3>
+<h3><a href="{{.Href}}">{{.Label}}</a></h3>
 <p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
 {{with .VIN}}<p class="vin">{{.}}</p>{{end}}
 <ul class="dotrows" aria-label="Ready, by partner">
@@ -771,8 +769,8 @@ own: where a score past dotsCap links without a script. */}}
 </section>
 </main>
 <footer class="foot">
-<p>Every vehicle, part and partner on this page is invented: the seed&#8217;s Demo Yard, scored by this nitrovin as you load it.</p>
-{{template "version" .}}
+{{if .Demo}}<p>Every vehicle, part and partner on this page is invented: the seed&#8217;s Demo Yard, scored by this nitrovin as you load it.</p>
+{{end}}{{template "version" .}}
 </footer>
 {{- end}}
 

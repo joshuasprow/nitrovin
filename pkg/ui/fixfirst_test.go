@@ -315,8 +315,8 @@ func TestFixFirstVINOnly(t *testing.T) {
 	}
 	body := get(t, h, "/?file=vins.csv")
 	first := fixFirstOf(body)
-	if !strings.Contains(first, ">DEMO-TRN · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
-		t.Errorf("Fix first names no part with a VIN by its decode\n%.2000s", first)
+	if !strings.Contains(first, ">Transmission · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
+		t.Errorf("Fix first names no part with a VIN by its type and its decode\n%.2000s", first)
 	}
 	ids := regexp.MustCompile(`<li class="fix(?: unk)?" id="(ff-[^"]+)"`).FindAllStringSubmatch(first, -1)
 	if len(ids) == 0 {

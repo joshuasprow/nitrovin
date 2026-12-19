@@ -391,7 +391,9 @@ func TestLanding(t *testing.T) {
 		if !strings.Contains(row, "row=") {
 			t.Fatalf("the example opened %s; want a row", row)
 		}
-		if got := eval[string](tb, `document.querySelector('.lane[data-lane="yard"] input[name="f.stock_number"]').value`); got != label {
+		// An example is named as every list names a part: its type, its
+		// vehicle, then its stock number.
+		if got := eval[string](tb, `document.querySelector('.lane[data-lane="yard"] input[name="f.stock_number"]').value`); !strings.HasSuffix(label, " · "+got) || strings.HasPrefix(label, got) {
 			t.Errorf("the example %s opened the part %s", label, got)
 		}
 		tb.history(-1)

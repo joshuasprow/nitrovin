@@ -21,16 +21,17 @@ import (
 // each VIN decoded, with a row of dots a partner, a dot a part, in the
 // vehicle's row order on every row: filled ready, a ring not ready yet, a
 // dashed ring can't tell yet. A make filter and pages narrow them; the
-// header's Search finds one (search.go). A Demo Yard card opens its
-// vehicle's page (?vehicle=<VIN>), its
-// parts in every partner's language; a stock source's opens its VIN in
-// the lanes, since the source is scored only when Score it asks.
+// header's Search finds one (search.go). A card opens its vehicle's page
+// (?vehicle=<VIN>, and a stock source's query), its parts in every
+// partner's language: a stock source's read from its kept score, since
+// the source is scored only when Score it asks.
 //
 // Every figure is one acceptance request's answer, scored as
 // /v1/acceptance scores it: the vehicle's own rows for a vehicle's
 // figures. Its request is one press away, a popover naming the request's
-// body, served at yardRequestPath, the jq of the figure in the answer, and
-// the same call over /v1 and over MCP.
+// body, served at yardRequestPath (stockRequestPath for a stock
+// source's), the jq of the figure in the answer, and a link to the same
+// call over /v1 and over MCP on the vehicle's page.
 
 const (
 	// yardRequestPath serves an acceptance request's body as JSON: the
@@ -142,14 +143,16 @@ func (h *Handler) readYard() (*yardData, error) {
 }
 
 // yardScored is the Demo Yard's acceptance, scored once (Handler.yardScore):
-// the whole yard's answer with every row, and each vehicle's own answer,
-// by group key. Neither can change while the server runs: the yard is
+// the whole yard's answer with every row, each vehicle's own answer, by
+// group key, and what Fix first reads of every row. None can change
+// while the server runs: the yard is
 // the build's, and the profiles and vocabularies are loaded once (ADR
 // 0011).
 type yardScored struct {
-	answer  contract.Acceptance
-	groups  map[string]contract.Acceptance
-	unknown unknownTally
+	answer   contract.Acceptance
+	groups   map[string]contract.Acceptance
+	unknown  unknownTally
+	examples *exampleRows
 }
 
 // theYardScore is the Demo Yard scored, on first need.
@@ -182,9 +185,10 @@ func (h *Handler) scoreYard() (*yardScored, error) {
 		a.Rows, next = append(a.Rows, b.Rows...), b.Next
 	}
 	a.Next = ""
-	s := &yardScored{answer: a, groups: make(map[string]contract.Acceptance, len(y.groups)), unknown: unknownTally{}}
+	s := &yardScored{answer: a, groups: make(map[string]contract.Acceptance, len(y.groups)), unknown: unknownTally{}, examples: &exampleRows{}}
 	for _, r := range a.Rows {
 		s.unknown.add(r)
+		s.examples.add(r)
 	}
 	for i := range y.groups {
 		g := &y.groups[i]
@@ -249,21 +253,21 @@ type yardFig struct {
 	// enough to show; JQ picks the figure out of the answer; Value is
 	// what it picks, as JSON.
 	Body, Inline, JQ, Value string
-	// Run is where the request's commands are, a vehicle page's #dev; a
-	// figure with no page of its own (a stock source's vehicle) holds
-	// them, Curl and MCP, itself.
-	Run       string
-	Curl, MCP string
+	// Run is where the request's commands are, its vehicle page's #dev.
+	Run string
 }
 
 // yardFigs numbers a page's figures. here marks a vehicle's own page,
 // whose request's commands are its #dev section; find is the search
-// its parts are narrowed to (foundGroup), "" for none.
+// its parts are narrowed to (foundGroup), "" for none; base is a stock
+// source's query, whose kept score's vehicles the figures are, nil for
+// the Demo Yard's.
 type yardFigs struct {
 	origin string
 	n      int
 	here   bool
 	find   string
+	base   url.Values
 }
 
 // yardRequestHref is the URL of the request body of vehicle key's
@@ -276,23 +280,29 @@ func yardRequestHref(key, find string) string {
 	return yardRequestPath + "?" + q.Encode()
 }
 
+// add is a figure of vehicle key's request: what it is, the jq that
+// picks it and its value.
 func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
-	fig := f.addAt(yardRequestHref(key, f.find), what, jq, value)
-	fig.Run = vehicleHref(key) + "#dev"
+	f.n++
+	v, err := compactJSON(value)
+	if err != nil { // the answer's own values: unreachable
+		panic(err)
+	}
+	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: vehicleRequestHref(f.base, key, f.find), JQ: jq, Value: v, Run: vehicleHref(f.base, key) + "#dev"}
 	if f.here {
 		fig.Run = "#dev"
 	}
 	return fig
 }
 
-// addAt is a figure whose request body is served at body.
-func (f *yardFigs) addAt(body, what, jq string, value any) *yardFig {
-	f.n++
-	v, err := compactJSON(value)
-	if err != nil { // the answer's own values: unreachable
-		panic(err)
+// vehicleRequestHref is the URL of the request body of vehicle key's
+// parts: the Demo Yard's (base nil), those a search of find finds when
+// it is not ""; else a stock source's kept score's, its query base.
+func vehicleRequestHref(base url.Values, key, find string) string {
+	if len(base) == 0 {
+		return yardRequestHref(key, find)
 	}
-	return &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: body, JQ: jq, Value: v}
+	return stockRequestPath + "?" + withVehicle(base, key).Encode()
 }
 
 // commands are the shell pipelines that fetch the request body at body,
@@ -343,9 +353,6 @@ type vehicleCard struct {
 	Key, VIN, Label, Body, Href string
 	Parts                       int
 	Partners                    []cardPartner
-	// InLanes marks a card whose heading opens its VIN in the lanes, not
-	// a vehicle's page: a stock source's.
-	InLanes bool
 }
 
 // cardPartner is one partner's row of a card: a dot a part, in the
@@ -388,10 +395,8 @@ func (cardPartner) PerPage() int { return vehiclePartsPage }
 // vehiclePartsQuery is the query of page n of partner's parts of
 // vehicle key, in the inventory base names.
 func vehiclePartsQuery(base url.Values, key, partner string, n int) string {
-	q := url.Values{vehicleParam: {key}, partnerParam: {partner}}
-	for k, v := range base {
-		q[k] = v
-	}
+	q := withVehicle(base, key)
+	q.Set(partnerParam, partner)
 	if n > 1 {
 		q.Set(vehiclePageParam, strconv.Itoa(n))
 	}
@@ -428,10 +433,10 @@ func newDots(rows []contract.AcceptanceRowResult, i int, name func(ri int, r con
 	return out
 }
 
-// stockPartName is a stock row's part in words, from its fields: its
-// stock number, else its part code or interchange number.
-func stockPartName(r contract.AcceptanceRowResult) string {
-	return cmp.Or(r.Fields["stock_number"], r.Fields["part_code"], r.Fields["interchange"], "Row "+strconv.Itoa(r.Row))
+// stockPartName names a stock source's parts of one vehicle (partName):
+// each by its part code's part type (c), then its stock number.
+func (c *codeNamer) stockPartName(_ int, r contract.AcceptanceRowResult) string {
+	return partName(c.word(r.Fields["part_code"]), "", r.Fields)
 }
 
 // withoutPartners is a with the profiles skip names left out, of its
@@ -527,8 +532,20 @@ func (h *Handler) decodeNames(groups []yardGroup) (map[string]decodedName, error
 	return out, nil
 }
 
-func vehicleHref(key string) string {
-	return homePath + "?" + url.Values{vehicleParam: {key}}.Encode()
+// withVehicle is base, an inventory's query (nil for the Demo Yard),
+// with vehicle key.
+func withVehicle(base url.Values, key string) url.Values {
+	q := url.Values{vehicleParam: {key}}
+	for k, v := range base {
+		q[k] = v
+	}
+	return q
+}
+
+// vehicleHref is vehicle key's page, of the inventory base names (nil
+// for the Demo Yard).
+func vehicleHref(base url.Values, key string) string {
+	return homePath + "?" + withVehicle(base, key).Encode()
 }
 
 // vehiclesOffered reports whether the landing shows the Demo Yard's
@@ -561,7 +578,7 @@ func (h *Handler) yardVehicles(r *http.Request, skip map[string]string) (*vehicl
 		return nil, err
 	}
 	figs := &yardFigs{origin: requestOrigin(r)}
-	return &vehicleSet{groups: y.groups, names: y.names, base: url.Values{}, noVIN: vehicleHref(noVIN), skip: skip, card: func(g *yardGroup) (vehicleCard, error) {
+	return &vehicleSet{groups: y.groups, names: y.names, base: url.Values{}, noVIN: vehicleHref(nil, noVIN), skip: skip, card: func(g *yardGroup) (vehicleCard, error) {
 		return h.card(r, y, y.names, figs, g, skip)
 	}}, nil
 }
@@ -569,13 +586,17 @@ func (h *Handler) yardVehicles(r *http.Request, skip map[string]string) (*vehicl
 // stockVehicles are a scored stock source's vehicles, its rows with a
 // VIN grouped by it, most rows first, read from its score st, never the
 // source. Each card a page shows is its rows' own acceptance, their
-// fields sent as rows through the source's vocabularies; its commands
-// fetch that request from stockRequestPath, so the page carries no body.
-// A card opens its VIN in the lanes.
-func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockScore, specs []*laneSpec, skip map[string]string) (*vehicleSet, error) {
+// fields sent as rows through the source's vocabularies, which
+// stockRequestPath serves; a card opens its vehicle's page, read from
+// the same score (stockVehicle).
+func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockScore, skip map[string]string) (*vehicleSet, error) {
 	set := &vehicleSet{base: url.Values{}}
 	for k, v := range input.query {
 		set.base[k] = v
+	}
+	names, err := h.newCodeNamer(input.req.Vocabularies)
+	if err != nil {
+		return nil, err
 	}
 	for _, v := range st.vehicles {
 		set.groups = append(set.groups, yardGroup{Key: v.vin, VIN: v.vin, Rows: make([]int, len(v.rows))})
@@ -586,35 +607,34 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		}
 		return strings.Compare(a.VIN, b.VIN)
 	})
-	var err error
 	if set.names, err = h.decodeNames(set.groups); err != nil {
 		return nil, err
 	}
-	figs := &yardFigs{origin: requestOrigin(r)}
+	figs := &yardFigs{origin: requestOrigin(r), base: set.base}
 	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
 		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
 		if err != nil {
 			return vehicleCard{}, err
 		}
-		a = withoutPartners(a, set.skip)
-		n := set.names[g.Key]
-		// The card opens the vehicle's first part in the lanes, by its
-		// fields: a VIN alone is no part.
-		v := st.vehicles[st.byVIN[g.Key]]
-		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(st.all[v.rows[0]]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
-		for i, p := range a.Profiles {
-			cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
-			cp.drawParts(p, a.Rows, i, func(_ int, r contract.AcceptanceRowResult) string { return stockPartName(r) }, set.base, g.Key)
-			jq := profileJQ(p.Name) + " | .parts | {accepted, total}"
-			cp.Fig = figs.addAt(stockRequestHref(input, g.VIN), "Parts of this "+n.Label+" ready for "+p.Name, jq, map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
-			cp.Fig.Curl, cp.Fig.MCP = figs.commands(cp.Fig.Body, jq)
-			cp.PartsID = cp.Fig.ID + "-parts"
-			c.Partners = append(c.Partners, cp)
-		}
-		return c, nil
+		return stockCard(withoutPartners(a, set.skip), set.base, set.names[g.Key], figs, g, names), nil
 	}
 	return set, nil
+}
+
+// stockCard draws the card of g, a stock source's vehicle named n, from
+// a, its rows' acceptance; base is the source's query, and names names
+// its parts.
+func stockCard(a contract.Acceptance, base url.Values, n decodedName, figs *yardFigs, g *yardGroup, names *codeNamer) vehicleCard {
+	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(base, g.Key), Parts: len(g.Rows)}
+	for i, p := range a.Profiles {
+		cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
+		cp.drawParts(p, a.Rows, i, names.stockPartName, base, g.Key)
+		cp.Fig = figs.add("Parts of this "+n.Label+" ready for "+p.Name, g.Key, profileJQ(p.Name)+" | .parts | {accepted, total}", map[string]int{"accepted": p.Parts.Accepted, "total": p.Parts.Total})
+		cp.PartsID = cp.Fig.ID + "-parts"
+		c.Partners = append(c.Partners, cp)
+	}
+	return c
 }
 
 // newVehicles is the section of set's vehicles q asks: its make and
@@ -727,7 +747,7 @@ func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedNam
 	}
 	a := withoutPartners(ys.groups[g.Key], skip)
 	n := names[g.Key]
-	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(g.Key), Parts: len(g.Rows)}
+	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(nil, g.Key), Parts: len(g.Rows)}
 	for i, p := range a.Profiles {
 		cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
 		cp.drawParts(p, a.Rows, i, y.partName(g), url.Values{}, g.Key)
@@ -742,16 +762,16 @@ func (h *Handler) card(r *http.Request, y *yardData, names map[string]decodedNam
 	return c, nil
 }
 
-// partName names the parts of g's rows, by their place in g: the
-// yard's word for each, and for parts with no VIN, each on a vehicle of
-// its own, that vehicle too.
+// partName names the parts of g's rows, by their place in g (partName):
+// the yard's word for each, its vehicle when g is the parts with no VIN,
+// each on a vehicle of its own, and its stock number.
 func (y *yardData) partName(g *yardGroup) func(ri int, r contract.AcceptanceRowResult) string {
 	return func(ri int, r contract.AcceptanceRowResult) string {
-		word := cmp.Or(y.parts[g.Rows[ri]], "A part with no name")
+		vehicle := ""
 		if g.VIN == "" {
-			return word + " · " + cmp.Or(rowVehicle(r.Fields), noVehicle)
+			vehicle = cmp.Or(rowVehicle(r.Fields), noVehicle)
 		}
-		return word
+		return partName(y.parts[g.Rows[ri]], vehicle, r.Fields)
 	}
 }
 
@@ -773,6 +793,8 @@ type vehicleView struct {
 	ReadyAll      int
 	ReadyAllFig   *yardFig
 	Request       vehicleRequest
+	// Demo marks the Demo Yard's vehicle, every value of it invented.
+	Demo bool
 	// Found is the search the parts with no VIN are narrowed to, "" for
 	// none; then All is the page of them all, and Of how many they are.
 	Found, All string
@@ -881,8 +903,13 @@ func entriesKV(n contract.AcceptanceNames) []nameKV {
 	return out
 }
 
-// vehicle is GET /?vehicle=<key>: one vehicle's parts by partner.
-func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
+// vehicle is GET /?vehicle=<key>: one vehicle's parts by partner, the
+// Demo Yard's, or with source=, a stock source's (stockVehicle).
+func (h *Handler) vehicle(r *http.Request, q url.Values) (view, error) {
+	if q.Get("source") != "" {
+		return h.stockVehicle(r, q)
+	}
+	key := q.Get(vehicleParam)
 	if !h.vehiclesOffered() {
 		return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin holds no Demo Yard: nitrovin serve --seed does."}
 	}
@@ -897,7 +924,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	}
 	// The parts with no VIN a search found are those alone, scored as
 	// their own request.
-	find := strings.TrimSpace(r.URL.Query().Get(searchParam))
+	find := strings.TrimSpace(q.Get(searchParam))
 	g, err := h.foundGroup(all, find)
 	if err != nil {
 		return view{}, err
@@ -935,12 +962,9 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	}
 	card.Parts = len(g.Rows)
 	n := names[key]
-	p := &vehicleView{Nav: h.navOf(&info, demo), Back: homePath + "#vehicles", Card: card, Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Nav: h.navOf(&info, demo), Back: homePath + "#vehicles", Card: card, Decoded: n, Demo: true, footView: footOf(&info)}
 	if find != "" {
-		p.Found, p.All, p.Of = find, vehicleHref(key), len(all.Rows)
-	}
-	if g.VIN != "" {
-		p.DecodeHref = "/v1/decode/" + url.PathEscape(g.VIN)
+		p.Found, p.All, p.Of = find, vehicleHref(nil, key), len(all.Rows)
 	}
 	locs := map[string]bool{}
 	for _, i := range g.Rows {
@@ -949,10 +973,110 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		}
 	}
 	p.Locations = strings.Join(slices.Sorted(maps.Keys(locs)), ", ")
-
 	label := n.Label
 	if g.VIN == "" {
 		label = "the parts with no VIN"
+	}
+	// Each part opens in the lanes, on the Demo Yard: the only inventory
+	// its vehicles' pages read.
+	yardInput := &landingInput{query: url.Values{"demo": {demoYard}}}
+	parts := make([]vehiclePart, len(g.Rows))
+	for ri, i := range g.Rows {
+		parts[ri] = vehiclePart{word: partWord(y.parts[i], y.rows[i].Fields), href: yardInput.href(i) + "#part"}
+	}
+	if err := fillVehicle(p, q, a, skip, key, g.VIN, label, parts, figs, req); err != nil {
+		return view{}, err
+	}
+	title := n.Label
+	if g.VIN == "" {
+		title = "Parts with no VIN"
+	}
+	return view{title: title + " in the Demo Yard", template: "vehicle", data: p}, nil
+}
+
+// stockVehicle is GET /?source=<name>&vehicle=<VIN>: a stock source's
+// vehicle's page, as the Demo Yard's is drawn, read from its kept score:
+// the vehicle's rows sent as its card sends them, never the source read.
+// A source with no score kept has none, and says to score it first.
+func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
+	key := q.Get(vehicleParam)
+	in, err := h.inventoryInputsOf()
+	if err != nil {
+		return view{}, err
+	}
+	input, err := h.landingSource(q, in)
+	if err != nil {
+		return view{}, err
+	}
+	st, i, err := h.keptVehicle(input, key)
+	if err != nil {
+		return view{}, err
+	}
+	req := st.vehicleRequest(input, i)
+	answer, err := h.p.Acceptance(r.Context(), req)
+	if err != nil {
+		return view{}, err
+	}
+	specs, err := h.laneSpecs(input, st.profiles)
+	if err != nil {
+		return view{}, err
+	}
+	skip := unreadPartners(specs, st.profiles)
+	a := withoutPartners(answer, skip)
+	names, err := h.decodeNames([]yardGroup{{Key: key, VIN: key}})
+	if err != nil {
+		return view{}, err
+	}
+	codes, err := h.newCodeNamer(input.req.Vocabularies)
+	if err != nil {
+		return view{}, err
+	}
+	n, v := names[key], st.vehicles[i]
+	g := &yardGroup{Key: key, VIN: key, Rows: make([]int, len(v.rows))}
+	info := h.info()
+	p := &vehicleView{Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query}, g, codes), Decoded: n, footView: footOf(&info)}
+	// Each part opens in the lanes by its fields, as the source's parts
+	// do: a row of a source is never read again.
+	parts := make([]vehiclePart, len(v.rows))
+	for ri, at := range v.rows {
+		f := st.fields.fields(st.all[at])
+		parts[ri] = vehiclePart{word: partWord(codes.word(f["part_code"]), f), href: input.fieldsHref(f, specs) + "#part"}
+	}
+	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query}
+	if err := fillVehicle(p, q, a, skip, key, key, n.Label, parts, figs, req); err != nil {
+		return view{}, err
+	}
+	return view{title: n.Label + " in " + input.Label, template: "vehicle", data: p}, nil
+}
+
+// keptVehicle is vehicle key of input's kept score, and its place among
+// the score's vehicles; a pageError when no score is kept, saying to
+// score the source first, or when the score holds no such vehicle.
+func (h *Handler) keptVehicle(input *landingInput, key string) (*stockScore, int, error) {
+	st := h.kept.get(input.query.Encode())
+	if st == nil {
+		return nil, 0, &pageError{Status: http.StatusNotFound, Message: "No score of " + input.Label + " is kept: score it on the page first."}
+	}
+	i, ok := st.byVIN[key]
+	if !ok {
+		return nil, 0, &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("The score of %s holds no vehicle %q.", input.Label, key)}
+	}
+	return st, i, nil
+}
+
+// vehiclePart is one part as a vehicle's page names and opens it: its
+// type in words (partWord), and its place in the lanes.
+type vehiclePart struct{ word, href string }
+
+// fillVehicle draws p, vehicle key's page (vin "" for the parts with no
+// VIN), its figures saying it as label: a's partners and parts, part i
+// a's row i as parts[i] names it, the fixes and what a partner can't
+// tell yet, the page of its parts q asks, and req, the request every
+// figure answers, which figs serve. a holds no partner skip names, whose
+// verdicts req's answer still holds.
+func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[string]string, key, vin, label string, parts []vehiclePart, figs *yardFigs, req contract.AcceptanceRequest) error {
+	if vin != "" {
+		p.DecodeHref = "/v1/decode/" + url.PathEscape(vin)
 	}
 	for i, pr := range a.Profiles {
 		col := partnerCol{Name: pr.Name, Ready: pr.Parts.Accepted, Total: pr.Parts.Total}
@@ -967,7 +1091,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		// The vehicle in the partner's language: the first row that
 		// reaches it. Parts with no VIN are on many: each says its own.
 		for _, row := range a.Rows {
-			if g.VIN == "" {
+			if vin == "" {
 				break
 			}
 			if kv := entriesKV(row.Verdicts[i].Vehicle); len(kv) > 0 {
@@ -978,9 +1102,6 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		p.Partners = append(p.Partners, col)
 	}
 
-	// Each part opens in the lanes, on the Demo Yard: the only inventory
-	// a vehicle's page reads.
-	yardInput := &landingInput{query: url.Values{"demo": {demoYard}}}
 	type fixKey struct{ fix, partner string }
 	fixes := map[fixKey]*fixPartner{}
 	undecided := map[fixKey]*fixPartner{}
@@ -988,9 +1109,8 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	undPicks := map[fixKey][]string{}
 	var fixOrder, undOrder []fixKey
 	for ri, row := range a.Rows {
-		i := g.Rows[ri]
-		pr := partRow{Word: cmp.Or(y.parts[i], "A part with no name"), Stock: row.Fields["stock_number"], Code: row.Fields["part_code"], Interchange: row.Fields["interchange"], Grade: row.Fields["grade"], Side: row.Fields["side"], Href: yardInput.href(i) + "#part"}
-		if g.VIN == "" {
+		pr := partRow{Word: parts[ri].word, Stock: row.Fields["stock_number"], Code: row.Fields["part_code"], Interchange: row.Fields["interchange"], Grade: row.Fields["grade"], Side: row.Fields["side"], Href: parts[ri].href}
+		if vin == "" {
 			pr.Vehicle = cmp.Or(rowVehicle(row.Fields), noVehicle)
 		}
 		if v, ok := row.Fields["price"]; ok {
@@ -1008,7 +1128,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 			switch v.Verdict {
 			case contract.VerdictAccepted:
 				cell.Names = entriesKV(v.Part)
-				if g.VIN == "" {
+				if vin == "" {
 					// Its own vehicle, in the partner's words.
 					cell.Names = append(entriesKV(v.Vehicle), cell.Names...)
 				}
@@ -1154,7 +1274,6 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 	}
 	// The table draws a page of the parts; the fixes stay the whole
 	// vehicle's.
-	q := r.URL.Query()
 	at, end := pageOf(q, len(p.Parts), vehiclePartsPage)
 	if at > 0 {
 		p.Prev = homePath + "?" + withPage(q, at/vehiclePartsPage).Encode() + "#parts"
@@ -1166,18 +1285,14 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 
 	body, err := acceptanceJSON(req)
 	if err != nil {
-		return view{}, err
+		return err
 	}
 	if p.Request.JSON, err = indentText(body); err != nil {
-		return view{}, err
+		return err
 	}
-	p.Request.Body = yardRequestHref(key, find)
+	p.Request.Body = vehicleRequestHref(figs.base, key, figs.find)
 	p.Request.Curl, p.Request.MCP = figs.commands(p.Request.Body, ".")
-	title := n.Label
-	if g.VIN == "" {
-		title = "Parts with no VIN"
-	}
-	return view{title: title + " in the Demo Yard", template: "vehicle", data: p}, nil
+	return nil
 }
 
 // Facts are the part's yard facts in one run of words, so a screen
@@ -1302,13 +1417,9 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 		if err != nil {
 			return view{}, err
 		}
-		st := h.kept.get(input.query.Encode())
-		if st == nil {
-			return view{}, &pageError{Status: http.StatusNotFound, Message: "No score of " + input.Label + " is kept: score it on the page first."}
-		}
-		i, ok := st.byVIN[key]
-		if !ok {
-			return view{}, &pageError{Status: http.StatusNotFound, Message: fmt.Sprintf("The score of %s holds no vehicle %q.", input.Label, key)}
+		st, i, err := h.keptVehicle(input, key)
+		if err != nil {
+			return view{}, err
 		}
 		if a, err = h.p.Acceptance(r.Context(), st.vehicleRequest(input, i)); err != nil {
 			return view{}, err
@@ -1322,9 +1433,12 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 		if err != nil {
 			return view{}, err
 		}
-		v.Label, v.VIN, v.Nav, v.Body = names[key].Label, key, h.navOf(&info, input), stockRequestHref(input, key)
-		name = func(_ int, r contract.AcceptanceRowResult) string { return stockPartName(r) }
-		base = input.query
+		codes, err := h.newCodeNamer(input.req.Vocabularies)
+		if err != nil {
+			return view{}, err
+		}
+		v.Label, v.VIN, v.Nav, v.Body = names[key].Label, key, h.navOf(&info, input), vehicleRequestHref(input.query, key, "")
+		name, base = codes.stockPartName, input.query
 	} else {
 		if !h.vehiclesOffered() {
 			return view{}, &pageError{Status: http.StatusNotFound, Message: "This nitrovin holds no Demo Yard: nitrovin serve --seed does."}
@@ -1351,7 +1465,7 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 		}
 		skip = unreadPartners(specs, ys.answer.Profiles)
 		a, name, base = ys.groups[key], y.partName(g), url.Values{}
-		v.Label, v.VIN, v.Nav, v.Body = y.names[key].Label, g.VIN, h.navOf(&info, demo), yardRequestHref(key, "")
+		v.Label, v.VIN, v.Nav, v.Body = y.names[key].Label, g.VIN, h.navOf(&info, demo), vehicleRequestHref(nil, key, "")
 	}
 	a = withoutPartners(a, skip)
 	pi := slices.IndexFunc(a.Profiles, func(p contract.AcceptanceProfile) bool { return p.Name == partner })

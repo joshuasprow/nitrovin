@@ -252,11 +252,74 @@ func (f *firstFix) has(partner, verdict, words string) bool {
 	return slices.Contains(f.keys, firstKey{partner, verdict, words})
 }
 
-// holds reports whether r is one of f's parts.
-func (f *firstFix) holds(r contract.AcceptanceRowResult) bool {
-	return slices.ContainsFunc(r.Verdicts, func(v contract.AcceptanceVerdict) bool {
-		return v.Verdict != contract.VerdictAccepted && f.has(v.Profile, v.Verdict, firstWords(v))
-	})
+// exampleRows are the parts a fix or a partner card names: for each
+// partner's verdict and first fix (firstKey), the first landingExamples
+// parts of the whole inventory it holds, read as the inventory is
+// scored, every row. The first page of rows alone is no sample: on a
+// large source a fix whose parts all lie past it named none. The zero
+// value is empty and ready.
+type exampleRows struct {
+	// rows are the parts kept, each once, in the order read; by are
+	// each key's, by their place in rows.
+	rows []contract.AcceptanceRowResult
+	by   map[firstKey][]int
+}
+
+// add keeps r for each key it is one of the first few of.
+func (e *exampleRows) add(r contract.AcceptanceRowResult) {
+	kept := -1
+	for _, v := range r.Verdicts {
+		if v.Verdict == contract.VerdictAccepted {
+			continue
+		}
+		k := firstKey{v.Profile, v.Verdict, firstWords(v)}
+		if len(e.by[k]) == landingExamples {
+			continue
+		}
+		if kept < 0 {
+			kept = len(e.rows)
+			e.rows = append(e.rows, r)
+		}
+		if e.by == nil {
+			e.by = map[firstKey][]int{}
+		}
+		if !slices.Contains(e.by[k], kept) {
+			e.by[k] = append(e.by[k], kept)
+		}
+	}
+}
+
+// of are the first landingExamples parts any of keys holds, in the
+// inventory's order: each key's first few hold them all, since a part
+// before one of them that the key holds is among them too.
+func (e *exampleRows) of(keys ...firstKey) []contract.AcceptanceRowResult {
+	var at []int
+	for _, k := range keys {
+		at = append(at, e.by[k]...)
+	}
+	slices.Sort(at)
+	at = slices.Compact(at)
+	out := make([]contract.AcceptanceRowResult, 0, min(len(at), landingExamples))
+	for _, i := range at[:min(len(at), landingExamples)] {
+		out = append(out, e.rows[i])
+	}
+	return out
+}
+
+// namer names e's parts as every list of parts names them (partName):
+// each by word, its type, then its vehicle (vehicleOf) and its stock
+// number. The VINs of the parts kept that name no vehicle of their own
+// are decoded at once, by decode (vinVehicles).
+func (e *exampleRows) namer(word func(contract.AcceptanceRowResult) string, decode func([]string) map[string]string) func(contract.AcceptanceRowResult) string {
+	fields := make([]map[string]string, len(e.rows))
+	for i, r := range e.rows {
+		fields[i] = openFields(r)
+	}
+	decoded := decode(unnamedVINs(fields))
+	return func(r contract.AcceptanceRowResult) string {
+		fs := openFields(r)
+		return partName(word(r), vehicleOf(fs, decoded), fs)
+	}
 }
 
 // forText is the partners f unlocks parts for, in words, after the fix:
@@ -422,30 +485,13 @@ func (v *fixFirstView) byID(id string) *firstFix {
 }
 
 // withParts gives each fix of v its parts: the page of them all, at
-// input's list, and its first few examples among rows, each opening at
-// href and named by its own word for the part (word), its vehicle
-// (vehicleOf) and its stock number. The examples' VINs that name no
-// vehicle of their own are decoded at once, by decode (vinVehicles).
-func (v *fixFirstView) withParts(input *landingInput, rows []contract.AcceptanceRowResult, word func(contract.AcceptanceRowResult) string, decode func([]string) map[string]string, href func(contract.AcceptanceRowResult) string) {
-	var fields []map[string]string
-	picked := map[*firstFix][]contract.AcceptanceRowResult{}
+// input's list, and the first few of examples it holds, each named by
+// name and opening at href.
+func (v *fixFirstView) withParts(input *landingInput, examples *exampleRows, name, href func(contract.AcceptanceRowResult) string) {
 	v.each(func(f *firstFix) {
 		f.List = fixListHref(input, f.ID)
-		for _, r := range rows {
-			if len(picked[f]) == landingExamples {
-				break
-			}
-			if f.holds(r) {
-				picked[f] = append(picked[f], r)
-				fields = append(fields, openFields(r))
-			}
-		}
-	})
-	decoded := decode(unnamedVINs(fields))
-	v.each(func(f *firstFix) {
-		for _, r := range picked[f] {
-			fs := openFields(r)
-			f.Examples = append(f.Examples, exampleLink{partName(word(r), vehicleOf(fs, decoded), fs), href(r)})
+		for _, r := range examples.of(f.keys...) {
+			f.Examples = append(f.Examples, exampleLink{name(r), href(r)})
 		}
 	})
 }
@@ -500,14 +546,46 @@ func vehicleOf(fields map[string]string, decoded map[string]string) string {
 	return noVehicle
 }
 
-// partName is a part in words: its own word for it, then its vehicle,
-// then its stock number.
+// partName is a part in words, the one way every list of parts names
+// one: its type (word: the yard's own word for it, else its part code's
+// part type, partWords), else its part code or interchange number; then
+// its vehicle, unless vehicle is "" (a list of one vehicle's parts);
+// then its stock number. A yard that numbers its stock by vehicle gives
+// all of a vehicle's parts one stock number, so the type leads.
 func partName(word, vehicle string, fields map[string]string) string {
-	out := []string{cmp.Or(word, fields["part_code"], fields["interchange"], "A part with no name"), vehicle}
+	out := []string{partWord(word, fields)}
+	if vehicle != "" {
+		out = append(out, vehicle)
+	}
 	if s := fields["stock_number"]; s != "" && s != out[0] {
 		out = append(out, s)
 	}
 	return strings.Join(out, " · ")
+}
+
+// partWord is a part's first words (partName): its type, word, else its
+// part code or interchange number.
+func partWord(word string, fields map[string]string) string {
+	return cmp.Or(word, fields["part_code"], fields["interchange"], "A part with no name")
+}
+
+// partWords is how input's parts are named first (partName): the Demo
+// Yard's own word for a row's part, its Part column, by its row; any
+// other inventory's, its part code's part type in input's part
+// vocabulary, as the yard's lane names it (codeNamer). "" for neither.
+func (h *Handler) partWords(input *landingInput) (func(contract.AcceptanceRowResult) string, error) {
+	if input.query.Get("demo") == demoYard {
+		y, err := h.theYard()
+		if err != nil {
+			return nil, err
+		}
+		return func(r contract.AcceptanceRowResult) string { return y.parts[r.Row] }, nil
+	}
+	c, err := h.newCodeNamer(input.req.Vocabularies)
+	if err != nil {
+		return nil, err
+	}
+	return func(r contract.AcceptanceRowResult) string { return c.word(r.Fields["part_code"]) }, nil
 }
 
 // vinVehicles are vins' vehicles in words, by VIN: each decode's model

@@ -91,11 +91,10 @@ look, ADR 0027's, is described in
   press from the card; Developers holds the same request whole. The
   request answers the rows it counts too, each part's verdicts (`limit`
   every row, up to a page of 1,000, the rest after its `next`), so the
-  request a visitor saves reproduces each part behind a figure. A Demo
-  Yard vehicle's commands are on its page (`#dev`, linked from its
-  figures; following a link to the page closes the popover). A stock
-  source's vehicle has no page, so its card's figure holds its own
-  request's commands. A lane's popover lists the requests that gave its
+  request a visitor saves reproduces each part behind a figure. A
+  vehicle's commands are on its page (`#dev`, linked from its figures;
+  following a link to the page closes the popover), a stock source's as
+  the Demo Yard's. A lane's popover lists the requests that gave its
   values, each with its commands.
 - **A partner that cannot read the inventory is in no count.** A
   partner whose part list is on another spine than every list the yard
@@ -543,11 +542,24 @@ number, every partner's state and fix, a page of 100 at a time, a part
 held back for two partners listed once; the page says Fix first's figure
 is the most for any one partner. Up to three of them follow the fix by
 name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
-the lanes in their current order. A part's vehicle is its own, else its
+the lanes in their current order: the first three of the whole
+inventory, kept as it is scored, so a fix whose parts all lie past its
+first 1,000 rows names them too. A part's vehicle is its own, else its
 VIN's decode, else its VIN; "no vehicle named" is for a part with
 neither. A fix's id names it, not its place: its field and a hash of its
 rule's kind, field and partners. A link to one that no longer matches
 answers 404 and says so.
+
+**One name a part.** Every list of parts names a part the same way:
+Fix first's and a card's examples, a fix's page, a vehicle's parts
+list, its dots' titles and the search. Its type first: the Demo Yard's
+own word for it, else its part code's part type through the yard's part
+vocabulary, as the yard's lane names it, else the part code or
+interchange number. Then its vehicle, where the list is of more than
+one vehicle's parts, then its stock number. A yard that numbers its
+stock by vehicle gives all of a vehicle's parts one stock number: a
+first user's vehicle listed 98 parts as that one number, the type
+nowhere.
 
 A card per profile, in the profiles' order: the partner's name and kind,
 the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
@@ -568,7 +580,8 @@ kind, as a real partner's card and every lane do. "What holds the rest
 back" opens the fixes, biggest first (most parts, then dollars), every
 card's closed, the fixes above the lanes saying what to do first:
 each its parts, the profile's fix, its field, its dollars, and up to
-three example parts that open in the lanes, in the lanes' current order.
+three example parts, named as Fix first names them, that open in the
+lanes, in the lanes' current order.
 "Can't tell yet" (its counts grey) and "Ready, with one field left out"
 follow. The card's API call gives the acceptance request over the whole
 inventory as commands that print the card's ready figure, and each
@@ -660,6 +673,13 @@ its fields (`f.`), at least 44 px high. Past 100 parts the table draws
 100 at a time, Previous and Next under it (`page=`, to `#parts`). Then
 the fixes that would make more of it ready, what a partner can't tell
 yet, and the page's request in full: the whole vehicle's, on every page.
+A stock source's vehicle (`/?source=<name>&vehicle=<VIN>`) has the same
+page, its card's heading and a search's Vehicle open it, read from the
+score kept as its card is, never the source: its rows sent as the card
+sends them, its parts opening in the lanes by their fields, its request
+at `/ui/stock/request`. With no score kept it answers 404 and says to
+score the source first; a VIN the score lacks answers 404 naming the
+source's score, never the Demo Yard.
 
 The page of the parts with no VIN (`?vehicle=no-vin`) is no one vehicle:
 each part names its own under its name (its row's year, make and model,

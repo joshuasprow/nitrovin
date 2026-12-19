@@ -545,21 +545,24 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("a link carries the score on: %s", m[1])
 		}
 	}
-	// A card's figure is its own vehicle's request, which it links and
-	// whose commands it holds: they fetch that request, the vehicle's
-	// rows through the source's vocabularies, never the whole source's.
+	// A card's figure is its own vehicle's request, which it links, and
+	// whose commands are on the vehicle's page (#dev): they fetch that
+	// request, the vehicle's rows through the source's vocabularies,
+	// never the whole source's.
 	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
-	fetched := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(body), -1)
-	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(fetched) != 2*len(bodies) {
-		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d commands fetch them; want served, never inline, two commands each", len(bodies), strings.Contains(body, `with this body:`), len(fetched))
+	runs := regexp.MustCompile(`<a class="go-link" href="(/\?[^"]*vehicle=[^"]*#dev)">Run it`).FindAllStringSubmatch(body, -1)
+	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(runs) != len(bodies) {
+		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d link their commands; want served, never inline, each linking them", len(bodies), strings.Contains(body, `with this body:`), len(runs))
 	} else {
 		target := html.UnescapeString(bodies[0][1])
-		if got := strings.TrimPrefix(strings.Trim(fetched[0][1], "'"), "http://example.com"); got != target {
-			t.Errorf("a card's commands fetch %s; want its own request, %s", got, target)
-		}
 		var req struct{ Rows []map[string]any }
 		if err := json.Unmarshal([]byte(get(t, h, target)), &req); err != nil || len(req.Rows) == 0 || req.Rows[0]["vin"] == nil {
 			t.Errorf("%s: %v, %d rows; want the vehicle's rows", target, err, len(req.Rows))
+		}
+		page := get(t, h, html.UnescapeString(runs[0][1]))
+		fetched := regexp.MustCompile(`curl -s (`+regexp.QuoteMeta("'http://example.com"+stockRequestPath)+`[^']*')`).FindAllStringSubmatch(html.UnescapeString(page), -1)
+		if len(fetched) != 2 || strings.TrimPrefix(strings.Trim(fetched[0][1], "'"), "http://example.com") != target {
+			t.Errorf("the vehicle's page's commands fetch %v; want its own request, %s, twice", fetched, target)
 		}
 	}
 	for i, p := range want.Profiles {
@@ -575,8 +578,8 @@ func TestLandingSource(t *testing.T) {
 	}
 	for _, m := range regexp.MustCompile(`<h3><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
 		u, err := url.Parse(html.UnescapeString(m[1]))
-		if err != nil || u.Query().Get("source") != "demo-yard-stock" || u.Query().Get("f.vin") == "" || u.Query().Get("f.stock_number") == "" || u.Query().Has("score") || u.Query().Has("row") {
-			t.Errorf("a vehicle card opens %s; want its first part in the lanes by its fields, unscored", m[1])
+		if err != nil || u.Query().Get("source") != "demo-yard-stock" || len(u.Query().Get("vehicle")) != 17 || u.Query().Has("score") || u.Query().Has("row") {
+			t.Errorf("a vehicle card opens %s; want its page on the source, unscored", m[1])
 		}
 	}
 	for _, m := range regexp.MustCompile(`<ul class="eg" aria-label="See one"><li><a href="([^"]*)">`).FindAllStringSubmatch(body, -1) {
@@ -673,10 +676,10 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("%s: the lanes do not hold its first part, %s", parts[0][1], stock)
 	}
 
-	if body := get(t, h, vehicleHref(noVIN)); !strings.Contains(body, "<h1>Parts with no VIN</h1>") {
+	if body := get(t, h, vehicleHref(nil, noVIN)); !strings.Contains(body, "<h1>Parts with no VIN</h1>") {
 		t.Error("the parts with no VIN have no page")
 	}
-	if status, _, _ := response(t, h, "GET", vehicleHref("NOPE"), nil); status != http.StatusNotFound {
+	if status, _, _ := response(t, h, "GET", vehicleHref(nil, "NOPE"), nil); status != http.StatusNotFound {
 		t.Errorf("a vehicle the yard does not hold: %d; want 404", status)
 	}
 
@@ -1449,11 +1452,11 @@ func TestFixTop(t *testing.T) {
 // than repeat its ready figure.
 func TestCardNothingToReview(t *testing.T) {
 	p := contract.AcceptanceProfile{Name: "plain", Parts: contract.AcceptanceCounts{Total: 2, Accepted: 2}}
-	if c := newPartnerCard(0, p, nil, nil, func(contract.AcceptanceRowResult) string { return "" }, scoreRequest{}); c.Reviewed != "No mapping to review" {
+	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "No mapping to review" {
 		t.Errorf("no reviewed: %q; want No mapping to review", c.Reviewed)
 	}
 	p.Reviewed = &contract.AcceptanceReviewed{Parts: 1, Dollars: new(contract.Dollars(1250))}
-	if c := newPartnerCard(0, p, nil, nil, func(contract.AcceptanceRowResult) string { return "" }, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
+	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
 		t.Errorf("reviewed: %q", c.Reviewed)
 	}
 }

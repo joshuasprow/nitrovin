@@ -1,0 +1,250 @@
+package ui
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"log"
+	"maps"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
+)
+
+// shelfVINs is how many vehicles the shelf fixture's parts come off.
+const shelfVINs = 6
+
+// shelfServer serves the seed with a stock source, shelf, shaped as a
+// yard that numbers its stock by vehicle: a shelf whose header says
+// acceptance_vehicle catalog and declares the fields stock_number,
+// part_code, interchange, price, grade, side, vin, vehicle and year, its
+// parts filed under a catalog vehicle with no number, every part of a
+// VIN given that vehicle's one stock number. Its first rows, more than
+// the landing's first page, are parts every partner can read; after
+// them, mirrors with no side (the ACES-shaped receiver's required
+// position) and parts of a code no vocabulary places (its unmapped
+// part), so no fix of theirs has an example among the first rows.
+func shelfServer(t *testing.T) *Handler {
+	t.Helper()
+	d := embedded(t)
+	seed, _ := seedServer(t, d, false)
+	y, err := seed.theYard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vins []string
+	for _, g := range y.groups {
+		if len(g.VIN) == 17 && len(vins) < shelfVINs {
+			vins = append(vins, g.VIN)
+		}
+	}
+	if len(vins) < shelfVINs {
+		t.Fatalf("the Demo Yard has %d VINs; want %d", len(vins), shelfVINs)
+	}
+	var b bytes.Buffer
+	b.WriteString(`{"format":1,"kind":"stock","name":"shelf","version":"1","source":"shelf","as_of":"2026-12-01","catalog":"demo-catalog","acceptance_vehicle":"catalog","fields":["stock_number","part_code","interchange","price","grade","side","vin","vehicle","year"]}` + "\n")
+	row := func(n int, vin, code, typ, side string) {
+		f := map[string]string{"stock_number": shelfStock(vin, vins), "part_code": code, "interchange": fmt.Sprintf("DEMO-1%04d", n%900), "price": "120.00", "grade": "B", "vin": vin}
+		if side != "" {
+			f["side"] = side
+		}
+		line, err := json.Marshal(map[string]any{"id": fmt.Sprintf("SH-%05d", n), "location": "demo-north", "part": map[string]string{"spine": "demo-part-types", "id": typ}, "vehicle": map[string]string{"make": "Ford", "model": "F150"}, "year": 2016, "fields": f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(append(line, '\n'))
+	}
+	n := 0
+	for ; n < int(landingPage)+100; n++ {
+		if n%2 == 0 {
+			row(n, vins[n%len(vins)], "DEMO-ALT", "alternator", "")
+		} else {
+			row(n, vins[n%len(vins)], "DEMO-RAD", "radiator", "")
+		}
+	}
+	for i := range 12 {
+		row(n, vins[i%len(vins)], "DEMO-MIR", "mirror", "")
+		n++
+	}
+	for i := range 5 {
+		row(n, vins[i%len(vins)], "DEMO-SEAT", "alternator", "")
+		n++
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shelf.jsonl"), b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := vocab.Open(demoDir, seedDir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	return New(served{tr}, log.New(io.Discard, "", 0))
+}
+
+// shelfStock is the one stock number of every part of vin, the i-th of
+// vins: DEMO-SV and its place.
+func shelfStock(vin string, vins []string) string {
+	for i, v := range vins {
+		if v == vin {
+			return fmt.Sprintf("DEMO-SV%02d", i+1)
+		}
+	}
+	return ""
+}
+
+// fixesOf are the fixes body lists, Fix first's and the partner
+// cards': each one's parts, and its example parts by name. Fix first's
+// top few beside the cards name none, and are left out.
+func fixesOf(body string) (parts []int, examples [][]string) {
+	if i := strings.Index(body, `<section class="first first-top"`); i >= 0 {
+		body = body[:i] + body[i+strings.Index(body[i:], "</section>"):]
+	}
+	for _, li := range strings.Split(body, `<li class="fix`)[1:] {
+		m := regexp.MustCompile(`<strong>([\d,]+)</strong> parts`).FindStringSubmatch(li)
+		if m == nil {
+			continue
+		}
+		n, _ := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		var names []string
+		if eg, _, ok := strings.Cut(li, "</ul>"); ok && strings.Contains(eg, `<ul class="eg"`) {
+			for _, a := range regexp.MustCompile(`<li><a href="[^"]*">([^<]*)</a></li>`).FindAllStringSubmatch(eg, -1) {
+				names = append(names, html.UnescapeString(a[1]))
+			}
+		}
+		parts, examples = append(parts, n), append(examples, names)
+	}
+	return parts, examples
+}
+
+// TestShelfVehicleParts: a yard that numbers its stock by vehicle, every
+// part of a VIN under one stock number, on a shelf scored whole. Each
+// fix names up to three of its parts, wherever in the source they lie,
+// the first page of rows or past it; every list of parts names each by
+// its type first, through the yard's part vocabulary, else its part
+// code, never by the stock number its vehicle's parts share; and a
+// vehicle of the score has its page, as the Demo Yard's does, read from
+// the score kept, or a 404 that names the source and says to score it.
+func TestShelfVehicleParts(t *testing.T) {
+	h := shelfServer(t)
+	if status, _, body := response(t, h, http.MethodGet, "/?source=shelf&vehicle=1N4AL3AP8DC101466", nil); status != http.StatusNotFound || !strings.Contains(body, "No score of stock source shelf is kept: score it on the page first.") || strings.Contains(body, "Demo Yard") {
+		t.Errorf("a vehicle of a source not scored: %d\n%.600s", status, body)
+	}
+	body := get(t, h, "/?source=shelf&score=1")
+
+	// Every fix names its first parts, up to three: the mirrors with no
+	// side and the parts of an unplaced code lie past the first page.
+	parts, examples := fixesOf(body)
+	if len(parts) == 0 {
+		t.Fatal("the scored shelf lists no fix")
+	}
+	seen := map[string]bool{}
+	for i, n := range parts {
+		if len(examples[i]) != min(n, landingExamples) {
+			t.Errorf("a fix of %d parts names %d: %q; want %d", n, len(examples[i]), examples[i], min(n, landingExamples))
+		}
+		for _, e := range examples[i] {
+			seen[strings.SplitN(e, " · ", 2)[0]] = true
+			if strings.HasPrefix(e, "DEMO-SV") {
+				t.Errorf("a fix names a part by its stock number: %q", e)
+			}
+		}
+	}
+	for _, word := range []string{"Door Mirror", "DEMO-SEAT"} {
+		if !seen[word] {
+			t.Errorf("no fix names a part %s; named %v", word, slices.Sorted(maps.Keys(seen)))
+		}
+	}
+
+	// A vehicle's card opens its page, read from the score kept.
+	sec := vehiclesOf(body)
+	m := regexp.MustCompile(`<h3><a href="([^"]*)">([^<]*)</a></h3>`).FindStringSubmatch(sec)
+	if m == nil {
+		t.Fatalf("no vehicle card:\n%.2000s", sec)
+	}
+	page, label := html.UnescapeString(m[1]), m[2]
+	u, err := url.Parse(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vin := u.Query().Get(vehicleParam)
+	if u.Query().Get("source") != "shelf" || len(vin) != 17 {
+		t.Fatalf("a card opens %s; want its vehicle's page on the source", page)
+	}
+	status, _, pg := response(t, h, http.MethodGet, page, nil)
+	if status != http.StatusOK {
+		t.Fatalf("%s: %d\n%.600s", page, status, pg)
+	}
+	for _, want := range []string{
+		"<h1>" + label + "</h1>",
+		`<p class="back"><a href="/?part_code=demo-yard-codes&amp;source=shelf#vehicles">All vehicles</a></p>`,
+		`<a class="word" href="/?f.`,
+		`<p><code>POST /v1/acceptance</code> with <a href="` + stockRequestPath + `?`,
+	} {
+		if !strings.Contains(pg, want) {
+			t.Errorf("%s: no %s", page, want)
+		}
+	}
+	if strings.Contains(pg, "Demo Yard") {
+		t.Errorf("%s says it is the Demo Yard's", page)
+	}
+	// So does a search's Vehicle.
+	if found := get(t, h, "/?part_code=demo-yard-codes&source=shelf&find="+vin); !strings.Contains(found, `href="`+html.EscapeString(page)+`"`) {
+		t.Errorf("a search of %s does not open its page, %s", vin, page)
+	}
+	words := regexp.MustCompile(`<a class="word" href="[^"]*">([^<]*)<span class="vh">`).FindAllStringSubmatch(pg, -1)
+	if len(words) == 0 {
+		t.Fatalf("%s lists no part", page)
+	}
+	for _, w := range words {
+		if !slices.Contains([]string{"Alternator", "Radiator", "Door Mirror", "DEMO-SEAT"}, w[1]) {
+			t.Errorf("%s names a part %q; want its type, else its code", page, w[1])
+		}
+	}
+
+	// Its parts for a partner, as its score's popover lists them: each by
+	// its type, then the stock number all of them share.
+	stock := ""
+	if m := regexp.MustCompile(`(DEMO-SV\d\d)`).FindStringSubmatch(pg); m != nil {
+		stock = m[1]
+	}
+	list := get(t, h, vehiclePartsPath+"?"+vehiclePartsQuery(url.Values{"source": {"shelf"}}, vin, "demo-aces-shaped", 1))
+	items := regexp.MustCompile(`<span class="vp-name">([^<]+)</span>`).FindAllStringSubmatch(list, -1)
+	if len(items) == 0 || stock == "" {
+		t.Fatalf("the vehicle's parts list %d parts, stock %q:\n%.600s", len(items), stock, list)
+	}
+	for _, it := range items {
+		name := html.UnescapeString(it[1])
+		if word, s, _ := strings.Cut(name, " · "); s != stock || !slices.Contains([]string{"Alternator", "Radiator", "Door Mirror", "DEMO-SEAT"}, word) {
+			t.Errorf("a part of %s is %q; want its type, then %s", vin, name, stock)
+		}
+	}
+
+	// A vehicle the score lacks is a 404 that names the source's score,
+	// never the Demo Yard.
+	for _, target := range []string{
+		"/?source=shelf&vehicle=1N4AL3AP8DC101466XX",
+		vehiclePartsPath + "?source=shelf&vehicle=NOPE&partner=demo-aces-shaped",
+		stockRequestPath + "?source=shelf&vehicle=NOPE",
+	} {
+		status, _, body := response(t, h, http.MethodGet, target, nil)
+		if status != http.StatusNotFound || !strings.Contains(body, "The score of stock source shelf holds no vehicle") || strings.Contains(body, "Demo Yard") {
+			t.Errorf("%s: %d\n%.600s", target, status, body)
+		}
+	}
+}

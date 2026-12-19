@@ -267,7 +267,7 @@ func TestVehiclePagePaged(t *testing.T) {
 	if !strings.Contains(sec, `<a class="vscore" href="/?partner=`) || !strings.Contains(sec, "&amp;vehicle="+vin+`" data-pop="`) {
 		t.Errorf("%s, %d parts, draws no bar linking its parts", vin, n)
 	}
-	pg := get(t, h, vehicleHref(vin))
+	pg := get(t, h, vehicleHref(nil, vin))
 	if got := strings.Count(pg, `<th scope="row" class="c-part">`); got != vehiclePartsPage {
 		t.Errorf("its page draws %d parts; want %d", got, vehiclePartsPage)
 	}
