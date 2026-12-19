@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
@@ -86,6 +87,7 @@ var static = func() map[string]asset {
 		"landing.css": {"text/css; charset=utf-8", read("landing.css")},
 		"landing.js":  {"text/javascript; charset=utf-8", read("landing.js")},
 		"files.js":    {"text/javascript; charset=utf-8", read("files.js")},
+		"search.js":   {"text/javascript; charset=utf-8", read("search.js")},
 		"compile.js":  {"text/javascript; charset=utf-8", read("compile.js")},
 		"disk.js":     {"text/javascript; charset=utf-8", read("disk.js")},
 		"worker.js":   {"text/javascript; charset=utf-8", read("worker.js")},
@@ -237,6 +239,20 @@ type Handler struct {
 	// choices are the stock sources' vocabulary choices guessed, by
 	// source (sourceChoice).
 	choices sync.Map
+	// searchVocab is what the vehicle vocabularies and vPIC call
+	// vehicles, read once; demoSearch the Demo Yard's search index, nil
+	// in the browser; files the visitor's files' indexes, the browser's;
+	// stockIx the last searched kept stock scores' indexes, scans the
+	// bounded reads of stock sources not scored, and indexBuilds how
+	// many kept scores' indexes were built (search.go); scoreIDs numbers
+	// the stock scores.
+	searchVocab func() (*searchVocab, error)
+	demoSearch  func() (*demoSearch, error)
+	files       fileSearches
+	stockIx     indexCache
+	scans       indexCache
+	indexBuilds atomic.Int64
+	scoreIDs    atomic.Uint64
 }
 
 // route answers one page: the view, or the error the page shows instead.
@@ -266,6 +282,9 @@ func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
 	h.yardScore = sync.OnceValues(h.scoreYard)
+	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
+	h.demoSearch = sync.OnceValues(h.buildDemoSearch)
+	h.initSearch()
 	h.pageRoutes()
 	return h
 }
@@ -275,6 +294,8 @@ func New(b Backend, log *log.Logger) *Handler {
 // server gave it (ReadWorkerConfig).
 func NewInBrowser(lib *Library, c BrowserConfig, log *log.Logger) *Handler {
 	h := &Handler{p: lib, lib: lib, offer: func() *Offer { return c.Offer }, log: log, routes: map[string]route{}, posts: map[string]route{}}
+	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
+	h.initSearch()
 	h.pageRoutes()
 	return h
 }

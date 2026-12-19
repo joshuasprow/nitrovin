@@ -20,8 +20,9 @@ import (
 // Demo Yard's vehicles, or a stock source's once it is scored (#456),
 // each VIN decoded, with a row of dots a partner, a dot a part, in the
 // vehicle's row order on every row: filled ready, a ring not ready yet, a
-// dashed ring can't tell yet. A make filter, a search and pages narrow
-// them. A Demo Yard card opens its vehicle's page (?vehicle=<VIN>), its
+// dashed ring can't tell yet. A make filter and pages narrow them; the
+// header's Search finds one (search.go). A Demo Yard card opens its
+// vehicle's page (?vehicle=<VIN>), its
 // parts in every partner's language; a stock source's opens its VIN in
 // the lanes, since the source is scored only when Score it asks.
 //
@@ -37,6 +38,8 @@ const (
 	yardRequestPath  = "/ui/yard/request"
 	vehicleParam     = "vehicle"
 	vehicleMakeParam = "make"
+	// vehicleFindParam was the section's own Find, gone with the search
+	// palette (#493): a link with it moves (vehicleFindMoved).
 	vehicleFindParam = "q"
 	vehiclePageParam = "page"
 	// noVIN keys the yard's rows that carry no VIN; no VIN has a hyphen.
@@ -258,15 +261,15 @@ func profileJQ(p string) string {
 }
 
 // vehiclesView is the landing's vehicles section. Hidden are the
-// inventory's own fields, which its search keeps; Makes the makes its
-// one form's select offers, and Vehicles how many it offers in all;
+// inventory's own fields, which its make's form keeps; Makes the makes
+// its one form's select offers, and Vehicles how many it offers in all;
 // Lanes the partners by their lanes' numbers, the key to each card's rows.
 type vehiclesView struct {
 	Hidden               []hiddenField
 	Makes                []makeChip
 	Vehicles             int
 	Lanes                []laneKey
-	Make, Find, All      string
+	Make, All            string
 	Cards                []vehicleCard
 	First, Last, Matched int
 	Prev, Next           string
@@ -502,7 +505,7 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 		// The card opens the vehicle's first part in the lanes, by its
 		// fields: a VIN alone is no part.
 		v := st.vehicles[st.byVIN[g.Key]]
-		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(v.rows[0]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
+		c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: input.fieldsHref(st.fields.fields(st.all[v.rows[0]]), specs) + "#part", Parts: len(g.Rows), InLanes: true}
 		for i, p := range a.Profiles {
 			cp := cardPartner{Name: p.Name, Ready: p.Parts.Accepted, Total: p.Parts.Total}
 			cp.Dots = newDots(a.Rows, i, func(_ int, r contract.AcceptanceRowResult) string { return stockPartName(r) })
@@ -517,12 +520,12 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 	return set, nil
 }
 
-// newVehicles is the section of set's vehicles q asks: its make, search
-// and page.
+// newVehicles is the section of set's vehicles q asks: its make and
+// page.
 func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*vehiclesView, error) {
 	names := set.names
-	// href is the section with v's make, search and page, the inventory's
-	// own query kept.
+	// href is the section with v's make and page, the inventory's own
+	// query kept.
 	href := func(v url.Values) string {
 		for k, vs := range set.base {
 			v[k] = vs
@@ -532,7 +535,7 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		}
 		return homePath + "?" + v.Encode() + "#vehicles"
 	}
-	vv := &vehiclesView{Make: q.Get(vehicleMakeParam), Find: strings.TrimSpace(q.Get(vehicleFindParam)), All: href(url.Values{}), NoVINHref: set.noVIN}
+	vv := &vehiclesView{Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
 	for k, vs := range set.base {
 		vv.Hidden = append(vv.Hidden, hiddenField{k, vs[0]})
 	}
@@ -571,13 +574,8 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 	}
 
 	var matched []yardGroup
-	find := strings.ToUpper(vv.Find)
 	for _, g := range set.groups {
-		n := names[g.Key]
-		if g.VIN == "" || vv.Make != "" && n.Make != vv.Make {
-			continue
-		}
-		if find != "" && !strings.Contains(strings.ToUpper(g.VIN+" "+n.Label+" "+n.Body), find) {
+		if g.VIN == "" || vv.Make != "" && names[g.Key].Make != vv.Make {
 			continue
 		}
 		matched = append(matched, g)
@@ -594,9 +592,6 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		v := url.Values{}
 		if vv.Make != "" {
 			v.Set(vehicleMakeParam, vv.Make)
-		}
-		if vv.Find != "" {
-			v.Set(vehicleFindParam, vv.Find)
 		}
 		if n > 1 {
 			v.Set(vehiclePageParam, strconv.Itoa(n))
@@ -670,10 +665,16 @@ type vehicleView struct {
 }
 
 // landingNav is the landing's header links: the visitor's own files,
-// where they can load, and the API's documentation.
+// where they can load, the API's documentation, and Search: the results
+// page's link, and the palette's results (SearchFrag) over SearchOf, the
+// inventory in words; "" where there is none to search.
 type landingNav struct {
-	Files   bool
-	APIDocs string
+	Files                        bool
+	APIDocs                      string
+	Search, SearchFrag, SearchOf string
+	// SearchHidden is the inventory's query, which the palette's form
+	// sends with its words to the results page.
+	SearchHidden []hiddenField
 }
 
 // partnerCol is one partner's column: the vehicle in its language and its
@@ -794,7 +795,7 @@ func (h *Handler) vehicle(r *http.Request, key string) (view, error) {
 		return view{}, err
 	}
 	n := names[key]
-	p := &vehicleView{Nav: landingNav{Files: h.worker != nil || h.lib != nil, APIDocs: apiDocs(&info)}, Back: homePath + "#vehicles", Card: card, Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Nav: h.navOf(&info, demo), Back: homePath + "#vehicles", Card: card, Decoded: n, footView: footOf(&info)}
 	if g.VIN != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(g.VIN)
 	}

@@ -376,3 +376,44 @@ instead of its parts, and API hints that picked a partner by its place in `profi
   last), grouping shared fixes by their words (two partners' words for one fix counted twice),
   and a fix-first list with the cards' own lists dropped (a partner's owner reads only
   that partner's).
+
+## Amendment (2026-12-18): a search palette finds a part, a vehicle or a fix
+
+In a hallway test a counter clerk took 15 steps to find one starter motor. The vehicles' Find
+took a year, make and model only in their exact order and spelling, and found no part,
+stock number or interchange number. A yard owner pieced "what should I fix first" together
+from three lists ([#493](https://github.com/joshuasprow/nitrovin/issues/493)). Three
+searches were prototyped on the real page, and the owner picked the command palette.
+[docs/design/page.md](../design/page.md#the-search-palette) describes it.
+
+- **One search, in the header.** Search opens a modal palette, as do Ctrl or Cmd K and `/`
+  outside a field. It holds one combobox, and its results are typed: Ask (what to fix first,
+  which opens Fix first), Fix (one of Fix first's fixes), Part (each partner's state and fix,
+  opening the part in the lanes) and Vehicle (its page). Without a script, Search is a link
+  to a results page the server draws (`GET /?find=`), so the page still works without
+  JavaScript.
+- **It reads what is scored, never a source whole.**
+  - The Demo Yard: its score, indexed once.
+  - A stock source: the kept score, indexed as Score it scores. With no score kept, a
+    search reads at most 1,000 rows and says to score the source for the rest and for Fix
+    first.
+  - A visitor's file: the browser's worker searches it, as it draws the file's landing, so
+    no request carries the query or a row.
+- **It reads a query as the counter says it.** It knows make and model in any order or
+  spelling, through the loaded vehicle vocabularies and vPIC's names. It knows a short list
+  of nicknames and of part synonyms, typos of an edit or two, two-digit years and ranges,
+  and numbers and VINs whole or in part. A word it cannot read is shown as not read and
+  narrows nothing. Results rank by relevance, then by readiness: of equal matches, the part
+  ready for the fewest partners comes first.
+- **Fix first is #488's list.** What to fix first opens the page's own list. The palette
+  repeats none of its sums.
+- **Removed:** the vehicles section's own Find a vehicle box, whose every query the palette
+  answers, in any order or spelling. The make select stays. A link with its key (`q=`)
+  moves for good (`301`) to the search (`?find=`).
+- **Considered:**
+  - One box at the top that answers as you type. It was one step shorter, but it takes the
+    top of the page and the keyboard shortcut helps only a desktop.
+  - A box that narrows the whole page in place. It reloads the page on every search, and
+    the "why" stays in the lanes.
+  - Scoring a stock source at each keystroke, which reads a live connector whole per letter.
+  - Searching a visitor's file on the server, which would send its rows.

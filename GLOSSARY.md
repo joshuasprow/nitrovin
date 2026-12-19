@@ -709,6 +709,14 @@ choice, made by the link between the two lanes (`pickup=`). Its verdict is
 what reached it, which its card does not count.
 _Avoid_: chained, linked lane
 
+**Search palette**:
+The landing's one search (#493): a dialog the header's Search, Ctrl or Cmd
+K, or `/` opens, whose box reads a query as a counter says it (a VIN, a
+year, make and model in any order, a part, a number, what to fix first)
+and answers with typed results, each opening where it is on the page.
+Without a script, the results page (`/?find=`).
+_Avoid_: search box, finder, omnibox
+
 **Connection**:
 What joins a **lane** to the lane it reads: each of its names' way from
 that lane's names (a strand: taken, read on the spine, written), the lane's

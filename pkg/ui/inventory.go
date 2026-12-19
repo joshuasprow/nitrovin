@@ -681,6 +681,9 @@ type mapView struct {
 	Saved time.Time
 	// Problem is why a map sent was not kept, "" for none.
 	Problem string
+	// stored is when the file was stored, which with the map keys its
+	// search index (fileSearch).
+	stored time.Time
 }
 
 // mapColumn is one column: its position, header, first values, its field
@@ -834,7 +837,7 @@ func (h *Handler) fileMap(name string, sent *mapView) (*mapView, contract.Accept
 	if err != nil {
 		return nil, contract.AcceptanceRequest{}, err
 	}
-	mv := &mapView{File: name, Size: sizeText(rec.Size), Vocab: vocabChoice{Offered: offered, Vehicles: vehicles}}
+	mv := &mapView{File: name, Size: sizeText(rec.Size), Vocab: vocabChoice{Offered: offered, Vehicles: vehicles}, stored: rec.Stored}
 	var columns, how []string
 	if m != nil && len(m.Columns) == len(f.Header) {
 		columns, how, mv.Saved, mv.Unpriced = m.Columns, make([]string, len(f.Header)), m.Saved, m.Unpriced

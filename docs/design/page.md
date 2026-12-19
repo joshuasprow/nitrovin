@@ -3,12 +3,15 @@
 `GET /` is the **landing** (ADR 0031), nitrovin's one page: one part of an
 inventory in each partner's words, every partner's **lane** reading the
 yard's, then each partner's **ready count**, then a card per vehicle with
-a dot per part, then **Your own files**.
+a dot per part, then **Your own files**; the header's **Search** finds a
+part, a vehicle or a fix in it.
 This file describes it as built. The code is the source:
 [landing.html](../../pkg/ui/landing.html),
 [landing.css](../../pkg/ui/static/landing.css),
 [landing.js](../../pkg/ui/static/landing.js),
 [files.js](../../pkg/ui/static/files.js),
+[search.html](../../pkg/ui/search.html), [search.js](../../pkg/ui/static/search.js),
+[search.go](../../pkg/ui/search.go),
 [landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go),
 [vehicles.go](../../pkg/ui/vehicles.go), [inventory.go](../../pkg/ui/inventory.go)
 and [files.go](../../pkg/ui/files.go). [DESIGN.md](../../DESIGN.md) is
@@ -56,6 +59,13 @@ look, ADR 0027's, is described in
   never the source, and none carries `score` on. Its parts open in the
   lanes by their fields (`f.`), never by a row. A lane's field, a pick or a filter longer than 256 bytes is
   refused (400).
+- **A search reads what is scored, or a bounded part.** The palette
+  searches the Demo Yard's score, a stock source's kept score, or a
+  visitor's file in the browser's worker, scored there once a file and
+  column map; a stock source with no score kept is read for at most
+  1,000 rows a search, and the results say so and offer Score it. No
+  request carries a search of a visitor's file: its query and its rows
+  stay in the browser. A query longer than 256 bytes is refused (400).
 - **A lane says what its card says.** A partner's lane reads the yard's
   row, the row its card counts and `/v1/acceptance` judges, so its state
   is theirs whatever the lanes' order (#487); only a lane the visitor
@@ -96,8 +106,9 @@ look, ADR 0027's, is described in
 
 One column, at most 80 rem wide, in this order:
 
-1. **The header**: the name, which links to `/`, then Your own files
-   (`/#files`), API, and Update now once a new release's worker waits.
+1. **The header**: the name, which links to `/`, then Search (the
+   search palette), Your own files (`/#files`), API, and Update now once
+   a new release's worker waits.
 2. **The intro**: the page's one clause of what nitrovin does that the
    heading does not say, then the inventories, a chip each (the Demo
    Yard, each stock source, each file this browser holds, then "+ Your
@@ -488,9 +499,11 @@ short ("9 of 10 ready for demo-interchange; list parts"), and a dot's
 part and state are its title. The request is behind a `{ }`
 button beside it. A move in the lanes reorders and
 renumbers the rows. One GET form narrows them: a make select, each make
-with its vehicles counted ("All makes (380)", "HONDA (68)"), and a
-search, with one button; pages of 12 follow, and the parts with no VIN
-are one link under them.
+with its vehicles counted ("All makes (380)", "HONDA (68)"), and Show;
+pages of 12 follow, and the parts with no VIN are one link under them.
+Finding a vehicle by its VIN, year, make or model is the header's Search;
+a link to the section's own search before it (`q=`) moves there for good
+(`301`, `?find=`).
 
 A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner. A part
@@ -516,6 +529,62 @@ dozens in a row: a link a dot would be far under 24 px or would make
 the row several times as tall. The row's one button opens the parts
 list instead, and the card's heading opens the vehicle's page, where
 each part is a 44 px link to its lanes.
+
+## The search palette
+
+**Search** in the header is a link to the results page (`/?find=` on the
+inventory shown) that `search.js` makes a button (`aria-haspopup`
+`dialog`, its shortcut shown beside it, "Ctrl K" or "⌘K", from 30 rem).
+It, Ctrl or Cmd K anywhere, and `/` when the focus is in no field open
+the palette: a modal `dialog` near the top, at most 42 rem wide and
+80 % of the window high (the whole width less 1 rem under 30 rem), titled
+"Search the Demo Yard" (the inventory shown). It holds one box, a
+`combobox` whose `aria-activedescendant` is the highlighted result, a
+line of what it takes, Close (44 px), then the results, which scroll, and
+the keys (↑ ↓ move, Enter open, Esc close; hidden on a coarse pointer).
+
+Each keystroke, debounced 160 ms, asks `/ui/landing/search` for the
+results; a newer question drops an older answer. They are:
+
+- **Read as**, a chip per token and what it was read as (Year, Vehicle,
+  Number, Part, Fix, Ask, Partner; a typo with what it read, "Toyota
+  (for “Toyta”)"), and the words not read in a dashed chip: they narrow
+  nothing.
+- One `listbox`, its `option`s links in typed groups, each option at
+  least 44 px: **Ask** (What should I fix first?, which opens Fix first,
+  scrolled to and focused), **Fixes** (Fix first's own, opening each in
+  the list, focused), **Parts** (a part's name, vehicle, stock number and
+  VIN, then each partner's state and its fix where it is not ready,
+  opening the part in the lanes), **Vehicles** (opening the vehicle's
+  page; on a stock source or a file, its first part in the lanes), the
+  parts found with **No VIN**, and, for an empty box, **Try** (examples,
+  which fill the box). A query that names a vehicle or a whole VIN and
+  no part lists Vehicles before Parts.
+- A count, said once as each answer lands, in a polite live region
+  ("2 parts, 1 vehicle").
+
+Up and Down move the highlight, wrapping; Home and End go to the first
+and the last; Enter opens it, or, with none highlighted, the results
+page. Escape, Close or a press on the backdrop closes the palette, and
+the focus goes back to what had it, Search when nothing did. A result on
+this page (Fix first, a fix) closes the palette and focuses it.
+
+What it reads (search.go has the full list): a model year (four digits,
+'17, or a range, "2015-2017"); a make and model in any order or spelling,
+through the loaded vehicle vocabularies of make and model, vPIC's names
+of the models they map to, and each part's own row, VIN decode and
+partners' lists ("2017 F-150", "F150 2017", "ford f150"); a short list
+of nicknames (chevy, vw); a stock, interchange or OE number, a part code
+or a VIN, whole or, from 5 characters with a digit, in part; a part word,
+its start, or a short list of synonyms (headlight is a headlamp); a
+word of 4 letters or more within 1 edit (2 from 6) of a name or part
+word. Results rank by how they matched (a whole number over a part of
+one, a word over its start, either over a typo), then those ready for
+the fewest partners first, so the part a partner can't take yet leads.
+
+Without a script the results page is the same results, each kind a
+section under its heading, and a GET form (`find`, the inventory's own
+keys hidden); its title is the query, and search engines keep none of it.
 
 ## Colour
 
@@ -614,7 +683,7 @@ row in Your inventories.
 
 The page reads, draws and takes the Tab key in one order at every width:
 
-1. Skip to the page, the name, the header's tools.
+1. Skip to the page, the name, Search, the header's tools.
 2. The other inventories.
 3. Lane by lane, left to right (top to bottom when stacked): the yard's
    fields and API call, then in each partner's lane its link (from the
@@ -624,8 +693,8 @@ The page reads, draws and takes the Tab key in one order at every width:
 4. Another part, and the other part links.
 5. Fix first, each partner's link; then each partner card: What holds
    the rest back, its example parts, its API call.
-6. The vehicles: the make select, Find a vehicle and its button, each
-   card's heading, each row's parts button and its `{ }`, the pages.
+6. The vehicles: the make select and Show, each card's heading, each
+   row's parts button and its `{ }`, the pages.
 7. Your own files: Load your own files, then once the worker runs the
    inputs, EPA's vocabulary, each file's Refresh and Remove.
 8. Developers and the release.
@@ -661,6 +730,11 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
   followed within the page, takes the focus to the section's heading
   (`tabindex="-1"`, no ring), so a screen reader starts there, not at the
   page's top.
+- **The palette's focus stays in its box**: the results are one
+  `listbox` the box points into (`aria-activedescendant`), its options
+  out of the Tab order; the dialog is modal, so Tab goes from the box to
+  Close and back. Fix first (`#fix-first`) and each of its fixes
+  (`#ff-…`), loaded or followed, take the focus, ringed.
 
 ## Without JavaScript
 
@@ -671,7 +745,8 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
   a filter, and the server draws the choice open with the options it
   leaves out hidden.
 - Details and popovers open natively; every link is a full page.
-- The vehicles' make and search are one GET form; their pages are links.
+- Search is a link to the results page, a GET form.
+- The vehicles' make is one GET form; their pages are links.
 - Score it is a GET form; a score's time is the server's, in UTC.
 - Only a visitor's own file needs a script: the browser holds it. Your
   own files says so in a `noscript` note and offers no input.

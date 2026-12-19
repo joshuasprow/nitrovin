@@ -1165,7 +1165,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	for k, v := range input.query {
 		lv.Hidden = append(lv.Hidden, hiddenField{k, v[0]})
 	}
-	for _, k := range []string{vehicleMakeParam, vehicleFindParam, vehiclePageParam} {
+	for _, k := range []string{vehicleMakeParam, vehiclePageParam} {
 		if v := q.Get(k); v != "" {
 			lv.Hidden = append(lv.Hidden, hiddenField{k, v})
 		}

@@ -50,7 +50,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, vehiclePageParam, scoreParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -588,6 +588,12 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if q.Has(vehicleParam) {
 		return h.vehicle(r, q.Get(vehicleParam))
 	}
+	if q.Has(vehicleFindParam) {
+		return view{location: vehicleFindMoved(q), status: http.StatusMovedPermanently}, nil
+	}
+	if q.Has(searchParam) {
+		return h.searchPage(r, q)
+	}
 	info := h.info()
 	// What the query asks is checked before anything is scored.
 	want, err := landingRow(q)
@@ -605,7 +611,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if err != nil {
 		return view{}, err
 	}
-	lv := &landingView{Input: input, Nav: landingNav{APIDocs: apiDocs(&info), Files: h.worker != nil || h.lib != nil}, Files: h.ownFilesOf(info), footView: footOf(&info)}
+	lv := &landingView{Input: input, Nav: h.navOf(&info, input), Files: h.ownFilesOf(info), footView: footOf(&info)}
 	v := view{title: "One inventory, every partner's language", template: "landing", data: lv}
 	if input == nil {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
@@ -843,6 +849,45 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lanes.Decode = link(needsDecode)
 	}
 	return v, nil
+}
+
+// vehicleFindMoved is where a link to the vehicles' own Find (q=), gone
+// with the search palette (#493), moves: its words a search of the same
+// inventory, or, with none, the vehicles.
+func vehicleFindMoved(q url.Values) string {
+	to := url.Values{}
+	for k, v := range q {
+		to[k] = v
+	}
+	find := strings.TrimSpace(to.Get(vehicleFindParam))
+	to.Del(vehicleFindParam)
+	to.Del(vehiclePageParam)
+	frag := "#vehicles"
+	if find != "" {
+		to.Del(vehicleMakeParam)
+		to.Set(searchParam, find)
+		frag = ""
+	}
+	loc := homePath
+	if e := to.Encode(); e != "" {
+		loc += "?" + e
+	}
+	return loc + frag
+}
+
+// navOf is the header of a page on input (nil for none): Your own files
+// where they load, the API's documentation, and Search over input.
+func (h *Handler) navOf(info *contract.Info, input *landingInput) landingNav {
+	n := landingNav{APIDocs: apiDocs(info), Files: h.worker != nil || h.lib != nil}
+	n.Search, n.SearchFrag = searchNav(input)
+	if input != nil {
+		n.SearchOf = input.Label
+		for k, vs := range input.query {
+			n.SearchHidden = append(n.SearchHidden, hiddenField{k, vs[0]})
+		}
+		slices.SortFunc(n.SearchHidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
+	}
+	return n
 }
 
 // fieldsHref is the landing for this input, a stock source, on the part
@@ -1171,6 +1216,8 @@ type fixFirstView struct {
 // it.
 type firstFix struct {
 	ruleWords
+	// ID is its item's id in the list, which a search's Fix opens.
+	ID       string
 	Parts    string
 	Partners []firstPartner
 	parts    int
@@ -1261,6 +1308,14 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string) *fixFirstV
 	}
 	slices.SortStableFunc(v.Yard, biggest)
 	slices.SortStableFunc(v.Partner, func(a, b partnerFixes) int { return biggest(a.Fixes[0], b.Fixes[0]) })
+	for i := range v.Yard {
+		v.Yard[i].ID = "ff-" + strconv.Itoa(i+1)
+	}
+	for _, p := range v.Partner {
+		for i := range p.Fixes {
+			p.Fixes[i].ID = "ff-" + p.ID + "-" + strconv.Itoa(i+1)
+		}
+	}
 	return v
 }
 

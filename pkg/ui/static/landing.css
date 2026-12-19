@@ -383,13 +383,11 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 /* ---- Vehicles: a dot a part ----------------------------------------- */
 .vehicles { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; }
 .count { color: var(--muted); font-weight: 500; font-size: var(--t-h4); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-/* One GET form: a make, with its vehicles counted, and a search. */
+/* One GET form: a make, with its vehicles counted. Finding a vehicle is
+   the header's Search. */
 .find { margin: 0; display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem; }
 .find .field { min-width: 0; }
-.find .find-q { flex: 1 1 16rem; }
 .lp .find select { width: auto; max-width: 100%; }
-.find input { width: 100%; min-height: 44px; padding: .45rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
-.find input::placeholder { color: var(--muted); opacity: 1; }
 .lp .find button { font-size: var(--t-body); padding-inline: 1.25rem; }
 .dot-key { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .9rem 0 1rem; font-size: var(--t-small); }
 .dot-key .key { display: inline-flex; align-items: center; gap: .4rem; }
@@ -795,6 +793,82 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
   .fix .fix-n strong { display: inline; margin-right: .3rem; }
 }
 
+/* ---- The search palette (search.html, search.js, #493) ------------- */
+/* Search in the header: a link to the results page; with a script, the
+   palette's button, its shortcut shown beside it. */
+.top nav a.search-btn { gap: .45rem; padding: 0 .8rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); font-weight: 600; }
+.top nav a.search-btn:hover { border-color: var(--accent); text-decoration: none; }
+.search-btn svg { flex: none; color: var(--muted); }
+.search-btn kbd { padding: .05rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); color: var(--muted); font: var(--t-small)/1.4 var(--mono); }
+@media (max-width: 30rem) { .search-btn kbd { display: none; } }
+/* The palette: a modal dialog near the top, one box and its results. */
+.palette { width: min(42rem, calc(100vw - 1rem)); max-height: min(80vh, 44rem); margin: max(1rem, 8vh) auto auto; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35); overflow: hidden; }
+.palette[open] { display: flex; flex-direction: column; }
+.palette::backdrop { background: rgb(10 12 20 / .45); }
+.palette-form { margin: 0; padding: .6rem .75rem .5rem; border-bottom: 1px solid var(--line); }
+.palette-h { margin: 0 0 .4rem; font-size: var(--t-small); font-weight: 700; color: var(--muted); }
+.palette-row { display: flex; align-items: center; gap: .5rem; }
+.palette-icon { flex: none; color: var(--muted); }
+.palette input, .sform input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: .45rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
+.palette input::placeholder, .sform input::placeholder { color: var(--muted); opacity: 1; }
+.palette input:focus-visible, .sform input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.lp button.palette-close { flex: none; background: transparent; color: var(--accent); border-color: var(--line-strong); }
+.lp button.palette-close:hover { border-color: var(--accent); }
+.palette-help { margin: .35rem 0 0; color: var(--muted); font-size: var(--t-small); }
+.palette-results { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .25rem .5rem .5rem; }
+.palette-keys { margin: 0; padding: .45rem .9rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t-small); }
+.palette-keys kbd { margin-right: .2rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: 5px; font: var(--t-small) var(--mono); }
+@media (pointer: coarse) { .palette-keys { display: none; } }
+.pr-read, .pr-note, .pr-empty { margin: .5rem .4rem; font-size: var(--t-small); color: var(--muted); }
+.pr-note { color: var(--ink); padding: .5rem .7rem; border-radius: 10px; background: var(--held-bg); }
+.read { display: inline-flex; flex-wrap: wrap; gap: .3rem; vertical-align: middle; }
+.tok { display: inline-flex; align-items: baseline; gap: .3rem; padding: .05rem .5rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--sunk); color: var(--ink); }
+.tok .k { color: var(--muted); font-weight: 650; }
+.tok.nr { border-style: dashed; }
+.pg { margin-top: .35rem; }
+.grp { padding: .4rem .4rem .2rem; color: var(--muted); font-size: var(--t-small); font-weight: 700; }
+/* A result: its type in a column of its own, what it is, a line under
+   it; highlighted, the accent's ground and edge. 44 px at least. */
+.lp a.po { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); column-gap: .6rem; align-items: baseline; min-height: 44px; padding: .5rem .6rem; border: 1px solid transparent; border-radius: 10px; color: var(--ink); text-decoration: none; scroll-margin-block: .5rem; }
+.lp a.po > * { grid-column: 2; min-width: 0; }
+.lp a.po .type { grid-column: 1; grid-row: 1 / span 3; color: var(--muted); font-size: var(--t-small); font-weight: 650; }
+.lp a.po .main { font-weight: 600; overflow-wrap: anywhere; }
+.lp a.po .osub { color: var(--muted); font-size: var(--t-small); overflow-wrap: anywhere; }
+.lp a.po:hover { border-color: var(--line-strong); }
+.lp a.po.active { background: var(--accent-bg); border-color: var(--accent); }
+.verdicts { display: flex; flex-direction: column; gap: .25rem; margin-top: .3rem; font-size: var(--t-small); }
+.verdicts .v, .sr-verdicts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; }
+.verdicts .state, .sr-verdicts .state { padding: .05rem .5rem; }
+/* A partner's fix: its own line, under its state and name. */
+.ofix { flex-basis: 100%; padding-left: .5rem; color: var(--ink); }
+@media (max-width: 30rem) {
+  .palette { margin-top: .5rem; max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); }
+  .lp a.po { grid-template-columns: minmax(0, 1fr); }
+  .lp a.po .type { grid-column: 1; grid-row: auto; }
+  .lp a.po > * { grid-column: 1; }
+}
+/* The results page, without a script: the same results, a section a
+   type under its heading. */
+.spage h1 { margin-top: .5rem; font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+.sform { margin: 1.25rem 0 0; max-width: 42rem; }
+.sform label { display: block; margin-bottom: .3rem; font-weight: 600; }
+.srow { display: flex; gap: .5rem; }
+.lp .srow button { font-size: var(--t-body); padding-inline: 1.25rem; }
+.spage .pr-read, .spage .pr-note, .spage .pr-empty { margin-inline: 0; }
+.sres { margin-top: 2rem; max-width: 56rem; }
+.sres h2 { font-size: var(--t-h4); font-weight: 720; }
+.sr-list { margin: .5rem 0 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.sr-list > li { padding: .6rem .75rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.sr-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.sr-list .osub { margin: 0; color: var(--muted); font-size: var(--t-small); }
+.sr-verdicts { margin: .4rem 0 0; padding: 0; list-style: none; display: grid; gap: .25rem; font-size: var(--t-small); }
+.sr-novin { margin-top: 1.5rem; }
+.more { color: var(--muted); font-size: var(--t-small); }
+/* Fix first and its fixes, opened by the palette: focused, ringed. */
+#fix-first { scroll-margin-top: 1rem; }
+#fix-first:focus { outline: none; }
+#fix-first:focus-visible, #fix-first li.fix:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   .why-not summary::after, .map summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
 }
@@ -803,6 +877,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
   .dot.dropped, .dot.unknown { border-color: CanvasText; }
   .lp button.link.is-on { background: CanvasText; color: Canvas; }
   .badge { border: 1px solid CanvasText; }
+  .lp a.po.active { outline: 2px solid Highlight; }
   .slot.is-gap .slot-gap { border-color: CanvasText; }
   .tl-step::after, .tl-step.review.is-done::after, .flow-node::after { border-color: CanvasText; background: CanvasText; }
   .flow-node:first-child::before, .how-strands::before, .how-strands::after, .flow h4::before, .tl-step::before { background: CanvasText; }

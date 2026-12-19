@@ -86,7 +86,7 @@ func TestFixFirst(t *testing.T) {
 	t.Cleanup(srv.Close)
 	profiles := demoAcceptance(t, srv.URL)
 	page := string(httpGet(t, srv.URL+"/?demo=demo-yard"))
-	at := strings.Index(page, `<div class="first" id="fix-first">`)
+	at := strings.Index(page, `<div class="first" id="fix-first" tabindex="-1">`)
 	if at < 0 {
 		t.Fatal("the landing has no fix-first list")
 	}
@@ -106,7 +106,7 @@ func TestFixFirst(t *testing.T) {
 	}
 	parse := func(s string) []entry {
 		var out []entry
-		for _, li := range regexp.MustCompile(`(?s)<li class="fix">(.*?)</ul>\n</li>`).FindAllStringSubmatch(s, -1) {
+		for _, li := range regexp.MustCompile(`(?s)<li class="fix" id="ff-[^"]+" tabindex="-1">(.*?)</ul>\n</li>`).FindAllStringSubmatch(s, -1) {
 			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do" aria-hidden="true">([^<]*)</p>`).FindStringSubmatch(li[1])[1]), partners: map[string]int{}}
 			for _, m := range regexp.MustCompile(`<span class="code">([^<]+)</span> ([\d,]+)`).FindAllStringSubmatch(li[1], -1) {
 				n, _ := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
