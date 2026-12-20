@@ -441,7 +441,7 @@ func TestSearchStockBounded(t *testing.T) {
 	if n := rows.Load(); n != searchScan {
 		t.Errorf("a search of the source not scored read %d rows; want %d of its %d", n, searchScan, total)
 	}
-	if !strings.Contains(frag, "Read the first 1,000 parts of stock source big-stock only. Score it to search every part, and to see what to fix first.") || !strings.Contains(frag, "BIG-0007") {
+	if !strings.Contains(frag, "Read the first 1,000 vehicles of stock source big-stock only. Score it to search every vehicle, and to see what to fix first.") || !strings.Contains(frag, "BIG-0007") {
 		t.Errorf("the bounded search does not say what it read, or misses BIG-0007\n%s", frag)
 	}
 	if frag := get(t, h, searchPath+"?source=big-stock&find=BIG-1400"); strings.Contains(frag, `class="code">BIG-1400</span>`) {

@@ -478,6 +478,12 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .vscore .score { white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; }
 .vscore .n { font-weight: 700; }
 .vscore .of { color: var(--muted); }
+/* In an inventory of vehicles a partner's row is the vehicle's state in
+   a word, and the fix where it is not ready. */
+.vstate { margin: 0; min-width: 0; padding: .2rem .4rem; }
+.vstate .dot { margin-right: .4rem; }
+.vstate .vs-word { font-weight: 600; }
+.vstate .vs-why { display: block; font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; }
 .vparts { list-style: none; margin: .75rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
 .vparts li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: .6rem; }
 .vparts .vp-name { font-weight: 600; overflow-wrap: anywhere; }

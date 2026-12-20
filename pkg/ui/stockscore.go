@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 )
@@ -67,12 +71,41 @@ type stockScore struct {
 	fixes    *fixTable
 	names    []uint32
 	nameSets []nameSet
+	// verdicts are each row's verdict for each partner (a row of
+	// len(partners) a row), each its place in vtable, which holds every
+	// distinct verdict once, as its rules' place in ruleRuns and its
+	// names' in nameList. A priced source's verdict counts its row's
+	// price, but where oddDollars, by the same place, says otherwise (a
+	// placeholder price counts $0). selfNamed marks the rows whose
+	// vehicle the source names itself (its own decode, or a catalog
+	// vehicle where no VIN decodes), which a request's rows cannot carry.
+	// Every figure of a row the page draws is read from these, never
+	// scored again (answer, verdict).
+	verdicts   []uint32
+	vtable     []verdictKey
+	ruleRuns   []ruleRun
+	nameList   []contract.AcceptanceNames
+	priced     bool
+	oddDollars map[int]contract.Dollars
+	selfNamed  []bool
+	// catalog is each row's catalog vehicle and year its fields hold
+	// none of, its place in catalogs (0 for none; nil while every row's
+	// is none): with all, the fields its lanes' link sends (linkFields).
+	catalog  []uint32
+	catalogs []catalogVehicle
+	// byFields is built the first time a lane asks (rowOf).
+	byFields     map[uint64]int32
+	byFieldsOnce sync.Once
 	// unknown are the parts each partner can't tell yet, by the fix that
 	// would tell: Fix first's.
 	unknown unknownTally
 	// examples are the parts each fix names, from every row.
 	examples *exampleRows
 }
+
+// catalogVehicle is a row's catalog vehicle and year as openFields
+// writes them.
+type catalogVehicle struct{ vehicle, year string }
 
 // stockVehicle is one VIN of a scored stock source: its rows, by their
 // place in all, whose fields its card's request sends.
@@ -179,8 +212,13 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 // whole answer. A source that failed part way keeps no rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, examples: &exampleRows{}}
+	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, examples: &exampleRows{}, catalogs: []catalogVehicle{{}}}
 	sets := map[string]uint32{}
+	vat := map[verdictKey]uint32{}
+	names := newNameTable()
+	cat := map[catalogVehicle]uint32{}
+	vehicleText := map[string]string{}
+	rules := &ruleTable{at: map[string]uint32{}, none: -1}
 	req := input.req
 	req.Limit = contract.Value(int32(0))
 	req.Each = func(row contract.AcceptanceRowResult) error {
@@ -201,8 +239,63 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		}
 		at := int32(len(s.all))
 		s.all = append(s.all, s.fields.row(f))
-		for _, v := range row.Verdicts {
-			s.codes = append(s.codes, s.fixes.code(v))
+		if at == 0 && len(row.Verdicts) > 0 && row.Verdicts[0].Dollars != nil {
+			s.priced, s.oddDollars = true, map[int]contract.Dollars{}
+		}
+		price := contract.Dollars(0)
+		if s.priced {
+			price = s.price(int(at))
+		}
+		for i, v := range row.Verdicts {
+			code := s.fixes.code(v)
+			s.codes = append(s.codes, code)
+			if s.priced && v.Dollars != nil && *v.Dollars != price {
+				s.oddDollars[int(at)*len(row.Verdicts)+i] = *v.Dollars
+			}
+			key := keyOf(v, i, code, rules, names)
+			id, ok := vat[key]
+			if !ok {
+				id = uint32(len(s.vtable))
+				vat[key] = id
+				s.vtable = append(s.vtable, key)
+			}
+			s.verdicts = append(s.verdicts, id)
+		}
+		s.selfNamed = append(s.selfNamed, row.SourceDecoded || row.Decoded == nil && row.Vehicle != nil)
+		// A row with a VIN keeps its own fields alone; its link adds its
+		// catalog vehicle and year (openFields), kept beside.
+		var c catalogVehicle
+		if vin != "" {
+			if row.Vehicle != nil && f["vehicle"] == "" {
+				// Rows of a catalog vehicle write it once.
+				names.buf = names.appendEntry(names.buf[:0], row.Vehicle)
+				if c.vehicle = vehicleText[string(names.buf)]; c.vehicle == "" {
+					v := url.Values{}
+					for k, x := range row.Vehicle {
+						v.Set(k, x)
+					}
+					c.vehicle = v.Encode()
+					vehicleText[string(names.buf)] = c.vehicle
+				}
+			}
+			if row.Year != nil && f["year"] == "" {
+				c.year = strconv.Itoa(*row.Year)
+			}
+		}
+		if c != (catalogVehicle{}) && s.catalog == nil {
+			s.catalog = make([]uint32, at, cap(s.all))
+		}
+		if s.catalog != nil {
+			id := uint32(0)
+			if c != (catalogVehicle{}) {
+				var ok bool
+				if id, ok = cat[c]; !ok {
+					id = uint32(len(s.catalogs))
+					cat[c] = id
+					s.catalogs = append(s.catalogs, c)
+				}
+			}
+			s.catalog = append(s.catalog, id)
 		}
 		ns := namesOf(row, f)
 		key := fmt.Sprint(ns)
@@ -231,6 +324,9 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
 		s.rows, s.vehicles, s.byVIN, s.examples = nil, nil, map[string]int{}, &exampleRows{}
 		s.all, s.codes, s.names = nil, nil, nil
+		s.verdicts, s.vtable, s.oddDollars, s.selfNamed, s.catalog = nil, nil, nil, nil, nil
+	} else {
+		s.ruleRuns, s.nameList = rules.runs, names.names
 	}
 	s.profiles, s.total, s.at, s.took = a.Profiles, a.Total, h.now(), h.now().Sub(start)
 	for _, src := range a.Sources {
@@ -243,11 +339,393 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 	return s, nil
 }
 
+// verdictKey is a verdict as the score keeps it, verdicts alike kept
+// once: its partner's place and its verdict (fixTable's code's low
+// bits), its rules and the fields it does not carry by their place in a
+// ruleTable, and its names by theirs in a nameTable.
+type verdictKey struct {
+	partner, verdict     uint16
+	rules, vehicle, part uint32
+}
+
+// ruleTable holds a score's runs of rules, each alike once, by their
+// words.
+type ruleTable struct {
+	at   map[string]uint32
+	runs []ruleRun
+	buf  []byte
+	// none is the place of no rules at all, -1 until one is met.
+	none int
+}
+
+// ruleRun is a verdict's rules and the fields it does not carry.
+type ruleRun struct {
+	reasons, undecided []contract.AcceptanceRuleHit
+	notCarried         []string
+}
+
+// id is the place of v's rules and the fields it does not carry, read
+// into t's scratch: a run seen before costs no allocation.
+func (t *ruleTable) id(v contract.AcceptanceVerdict) uint32 {
+	if len(v.Reasons) == 0 && len(v.Undecided) == 0 && len(v.NotCarried) == 0 && t.none >= 0 {
+		return uint32(t.none)
+	}
+	b := t.buf[:0]
+	for _, hs := range [][]contract.AcceptanceRuleHit{v.Reasons, v.Undecided} {
+		for _, h := range hs {
+			b = append(append(append(append(append(append(append(b, h.Reason...), 0), h.Field...), 0), h.Fix...), 0), h.Why...)
+			b = append(b, 1)
+		}
+		b = append(b, 2)
+	}
+	for _, f := range v.NotCarried {
+		b = append(append(b, f...), 1)
+	}
+	t.buf = b
+	if id, ok := t.at[string(b)]; ok {
+		return id
+	}
+	id := uint32(len(t.runs))
+	t.at[string(b)] = id
+	t.runs = append(t.runs, ruleRun{v.Reasons, v.Undecided, v.NotCarried})
+	if len(v.Reasons) == 0 && len(v.Undecided) == 0 && len(v.NotCarried) == 0 {
+		t.none = int(id)
+	}
+	return id
+}
+
+// keyOf is v's verdictKey, partner j's of a row, whose code is code,
+// its rules held in rules and its names in names.
+func keyOf(v contract.AcceptanceVerdict, j int, code uint16, rules *ruleTable, names *nameTable) verdictKey {
+	return verdictKey{partner: uint16(j), verdict: code & 3, rules: rules.id(v), vehicle: names.id(v.Vehicle), part: names.id(v.Part)}
+}
+
+// nameTable holds the names a score's verdicts give, each alike once.
+// Rows that reach the same names often share them (contract's reach):
+// names are found by where they are held first, by their words only
+// when held somewhere new.
+type nameTable struct {
+	at    map[namesAt]uint32
+	byKey map[string]uint32
+	names []contract.AcceptanceNames
+	// buf and keys are scratch, reused.
+	buf  []byte
+	keys []string
+}
+
+// namesAt is where a verdict's names are held.
+type namesAt struct {
+	entries *map[string]string
+	spine   *contract.SpineEntry
+	n, m    int
+}
+
+// nameTablePlaces is how many places a nameTable keeps at once.
+const nameTablePlaces = 1 << 12
+
+func newNameTable() *nameTable {
+	return &nameTable{at: map[namesAt]uint32{}, byKey: map[string]uint32{}}
+}
+
+// id is n's place in t, held there the first time.
+func (t *nameTable) id(n contract.AcceptanceNames) uint32 {
+	where := namesAt{unsafe.SliceData(n.Entries), unsafe.SliceData(n.Spine), len(n.Entries), len(n.Spine)}
+	if id, ok := t.at[where]; ok {
+		return id
+	}
+	t.buf = t.appendNames(t.buf[:0], n)
+	id, ok := t.byKey[string(t.buf)]
+	if !ok {
+		id = uint32(len(t.names))
+		t.byKey[string(t.buf)] = id
+		t.names = append(t.names, n)
+	}
+	if len(t.at) == nameTablePlaces {
+		// Rows near each other share their names' places; older
+		// places are seldom met again.
+		clear(t.at)
+	}
+	t.at[where] = id
+	return id
+}
+
+// appendNames appends n's words to b, every field of it, so names alike
+// append alike.
+func (t *nameTable) appendNames(b []byte, n contract.AcceptanceNames) []byte {
+	for _, e := range n.Entries {
+		b = t.appendEntry(b, e)
+	}
+	b = append(b, 2)
+	for _, s := range n.Spine {
+		b = append(appendRef(b, s.SpineRef), s.Name...)
+		b = append(b, 0)
+		if s.Drift {
+			b = append(b, 'd')
+		}
+		if s.Under != nil {
+			b = appendRef(append(b, 'u'), *s.Under)
+		}
+		for _, y := range s.Years {
+			b = appendNull(strconv.AppendInt(append(b, 'y'), int64(y.First), 10), y.Last)
+		}
+		for _, v := range s.Via {
+			b = appendRef(append(b, 'v'), v.SpineRef)
+			b = appendNull(appendNull(b, v.First), v.Last)
+			b = append(append(append(append(b, v.Origin...), 0), v.Note...), 0)
+			b = appendUnconfirmed(b, v.Unconfirmed)
+		}
+		b = append(appendUnconfirmed(b, s.Unconfirmed), 3)
+	}
+	return b
+}
+
+// appendEntry appends an entry's fields to b, by name.
+func (t *nameTable) appendEntry(b []byte, e map[string]string) []byte {
+	keys := t.keys[:0]
+	for k := range e {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		b = append(append(append(append(b, k...), 0), e[k]...), 0)
+	}
+	t.keys = keys
+	return append(b, 1)
+}
+
+func appendRef(b []byte, r contract.SpineRef) []byte {
+	b = strconv.AppendInt(append(strconv.AppendInt(b, int64(r.Make), 10), ','), int64(r.Model), 10)
+	return append(append(append(append(append(append(append(b, 0), r.Ext...), 0), r.Spine...), 0), r.ID...), 0)
+}
+
+func appendNull(b []byte, n contract.Null[int32]) []byte {
+	if !n.Valid {
+		return append(b, '-')
+	}
+	return append(strconv.AppendInt(b, int64(n.V), 10), ',')
+}
+
+func appendUnconfirmed(b []byte, u contract.Unconfirmed) []byte {
+	for _, e := range u.Elements {
+		b = append(strconv.AppendInt(b, int64(e), 10), ',')
+	}
+	if u.ModelYear {
+		b = append(b, 'm')
+	}
+	return append(b, 0)
+}
+
+// fieldHash is one of the yard lane's fields, field (no fieldPrefix) and
+// value, hashed as the lanes read it (sourceOf): trimmed, a VIN in
+// capitals; 0 for none. A row's key is the sum of its fields', in any
+// order (fieldsKey, rowKey).
+func fieldHash(field, value string) uint64 {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if field == "vin" {
+		value = strings.ToUpper(value)
+	}
+	const prime = 1099511628211
+	h := uint64(14695981039346656037)
+	for i := range len(field) {
+		h = (h ^ uint64(field[i])) * prime
+	}
+	h *= prime
+	for i := range len(value) {
+		h = (h ^ uint64(value[i])) * prime
+	}
+	// splitmix64's finisher: summed keys stay apart.
+	h ^= h >> 30
+	h *= 0xbf58476d1ce4e5b9
+	h ^= h >> 27
+	h *= 0x94d049bb133111eb
+	return h ^ h>>31
+}
+
+// fieldsKey is the yard lane's fields q names (fieldPrefix).
+func fieldsKey(q url.Values) uint64 {
+	var k uint64
+	for name, vs := range q {
+		if field, ok := strings.CutPrefix(name, fieldPrefix); ok && len(vs) > 0 {
+			k += fieldHash(field, vs[0])
+		}
+	}
+	return k
+}
+
+// rowKey is row at's key as its lanes' link sends its fields (linkFields
+// through rowFields, for the yard's lane yard), read straight from s.
+func (s *stockScore) rowKey(at int, yard *laneSpec) uint64 {
+	var k uint64
+	add := func(field, v string) {
+		switch {
+		case v == "" || len(v) > maxLaneValue:
+		case field == "vehicle" && yard.Vehicles != nil && len(yard.Vehicles.Fields) == 1:
+			k += fieldHash(yard.Vehicles.Fields[0], v)
+		case field == "vehicle" && yard.Vehicles == nil:
+		case field == "vehicle":
+			if e, err := url.ParseQuery(v); err == nil {
+				for _, f := range yard.Vehicles.Fields {
+					k += fieldHash(f, e.Get(f))
+				}
+			}
+		default:
+			k += fieldHash(field, v)
+		}
+	}
+	for i, v := range s.all[at] {
+		add(s.fields.keys[i], v)
+	}
+	if s.catalog != nil && s.catalog[at] != 0 {
+		c := s.catalogs[s.catalog[at]]
+		add("vehicle", c.vehicle)
+		add("year", c.year)
+	}
+	return k
+}
+
+// rowOf is the row of s whose fields, as its lanes' link sends them, have
+// key k (fieldsKey), the first of rows alike; -1 for none. The index is
+// built the first time a lane asks.
+func (s *stockScore) rowOf(k uint64, yard *laneSpec) int {
+	s.byFieldsOnce.Do(func() {
+		s.byFields = make(map[uint64]int32, len(s.all))
+		for at := range s.all {
+			key := s.rowKey(at, yard)
+			if _, ok := s.byFields[key]; !ok {
+				s.byFields[key] = int32(at)
+			}
+		}
+	})
+	if at, ok := s.byFields[k]; ok {
+		return int(at)
+	}
+	return -1
+}
+
+// linkFields are row at's fields as its lanes' link sends them: its own,
+// and its catalog vehicle and year where they hold none (openFields).
+func (s *stockScore) linkFields(at int) map[string]string {
+	f := s.fields.fields(s.all[at])
+	if s.catalog != nil && s.catalog[at] != 0 {
+		c := s.catalogs[s.catalog[at]]
+		if c.vehicle != "" {
+			f["vehicle"] = c.vehicle
+		}
+		if c.year != "" {
+			f["year"] = c.year
+		}
+	}
+	return f
+}
+
+// verdictOfCode is a verdict by its code (fixTable's low bits).
+func verdictOfCode(c uint16) string {
+	switch c & 3 {
+	case codeAccepted:
+		return contract.VerdictAccepted
+	case codeDropped:
+		return contract.VerdictDropped
+	}
+	return contract.VerdictUnknown
+}
+
+// verdict is row at's verdict for partner j of s, as its score read it.
+func (s *stockScore) verdict(at, j int) contract.AcceptanceVerdict {
+	w := len(s.partners)
+	k := s.vtable[s.verdicts[at*w+j]]
+	run := s.ruleRuns[k.rules]
+	v := contract.AcceptanceVerdict{Profile: s.partners[k.partner], Verdict: verdictOfCode(k.verdict), Reasons: run.reasons, Undecided: run.undecided, NotCarried: run.notCarried, Vehicle: s.nameList[k.vehicle], Part: s.nameList[k.part]}
+	if s.priced {
+		d, odd := s.oddDollars[at*w+j]
+		if !odd {
+			d = s.price(at)
+		}
+		v.Dollars = &d
+	}
+	return v
+}
+
+// price is row at's price as its verdicts count it, $0 for none or one
+// that is no price.
+func (s *stockScore) price(at int) contract.Dollars {
+	i, ok := s.fields.at["price"]
+	if !ok || i >= len(s.all[at]) {
+		return 0
+	}
+	d, err := contract.AcceptancePrice(s.all[at][i])
+	if err != nil {
+		return 0
+	}
+	return d
+}
+
+// answer is the acceptance of rows of s, as its score read them: their
+// fields and verdicts, and each partner's scoreboard over them, never
+// scored again. A request that sends them again as rows decodes a
+// vehicle the source names itself (selfNamed) from its VIN instead.
+func (s *stockScore) answer(rows []int32) contract.Acceptance {
+	a := contract.Acceptance{Total: len(rows)}
+	for j, name := range s.partners {
+		p := contract.AcceptanceProfile{Name: name}
+		if s.priced {
+			p.Dollars = &contract.AcceptanceDollars{}
+		}
+		for _, at := range rows {
+			v := s.verdict(int(at), j)
+			p.Parts.Total++
+			d := contract.Dollars(0)
+			if v.Dollars != nil {
+				d = *v.Dollars
+				p.Dollars.Total += d
+			}
+			switch v.Verdict {
+			case contract.VerdictAccepted:
+				p.Parts.Accepted++
+				if p.Dollars != nil {
+					p.Dollars.Accepted += d
+				}
+			case contract.VerdictDropped:
+				p.Parts.Dropped++
+				if p.Dollars != nil {
+					p.Dollars.Dropped += d
+				}
+			default:
+				p.Parts.Unknown++
+				if p.Dollars != nil {
+					p.Dollars.Unknown += d
+				}
+			}
+		}
+		a.Profiles = append(a.Profiles, p)
+	}
+	for _, at := range rows {
+		r := contract.AcceptanceRowResult{Row: int(at), Fields: s.fields.fields(s.all[at]), Verdicts: make([]contract.AcceptanceVerdict, len(s.partners))}
+		for j := range s.partners {
+			r.Verdicts[j] = s.verdict(int(at), j)
+		}
+		a.Rows = append(a.Rows, r)
+	}
+	return a
+}
+
+// selfNamedOf reports whether any of rows is a vehicle the source names
+// itself, which a request's rows cannot carry.
+func (s *stockScore) selfNamedOf(rows []int32) bool {
+	return slices.ContainsFunc(rows, func(at int32) bool { return s.selfNamed[at] })
+}
+
+// selfNamedNote is what a request of rows the source names itself says:
+// sent again, their VIN is decoded.
+const selfNamedNote = "This source names its vehicles itself; a request sent again decodes the VIN."
+
 // vehicleRequest is the acceptance request of vehicle i of s: its rows'
 // fields, through input's vocabularies.
 func (s *stockScore) vehicleRequest(input *landingInput, i int) contract.AcceptanceRequest {
 	v := s.vehicles[i]
-	req := contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(v.rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(v.rows)))}
+	req := input.asRows(contract.AcceptanceRequest{Rows: make([]contract.AcceptanceRow, len(v.rows)), Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(len(v.rows)))})
 	for j, at := range v.rows {
 		req.Rows[j] = contract.AcceptanceRow{Fields: s.fields.fields(s.all[at])}
 	}

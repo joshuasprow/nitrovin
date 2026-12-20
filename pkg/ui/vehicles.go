@@ -255,6 +255,8 @@ type yardFig struct {
 	Body, Inline, JQ, Value string
 	// Run is where the request's commands are, its vehicle page's #dev.
 	Run string
+	// Note is what the request says beside it, "" for nothing.
+	Note string
 }
 
 // yardFigs numbers a page's figures. here marks a vehicle's own page,
@@ -268,6 +270,9 @@ type yardFigs struct {
 	here   bool
 	find   string
 	base   url.Values
+	// note is what each figure's request says beside it, "" for nothing
+	// (selfNamedNote).
+	note string
 }
 
 // yardRequestHref is the URL of the request body of vehicle key's
@@ -288,7 +293,7 @@ func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
 	if err != nil { // the answer's own values: unreachable
 		panic(err)
 	}
-	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: vehicleRequestHref(f.base, key, f.find), JQ: jq, Value: v, Run: vehicleHref(f.base, key) + "#dev"}
+	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: vehicleRequestHref(f.base, key, f.find), JQ: jq, Value: v, Run: vehicleHref(f.base, key) + "#dev", Note: f.note}
 	if f.here {
 		fig.Run = "#dev"
 	}
@@ -332,6 +337,9 @@ func profileJQ(p string) string {
 // its one form's select offers, and Vehicles how many it offers in all;
 // Lanes the partners by their lanes' numbers, the key to each card's rows.
 type vehiclesView struct {
+	// Noun is what the inventory's rows are, in words: in an inventory
+	// of vehicles each card is one vehicle, its state a word a partner.
+	Noun                 rowNoun
 	Hidden               []hiddenField
 	Makes                []makeChip
 	Vehicles             int
@@ -373,6 +381,34 @@ type cardPartner struct {
 	// page of them into it (PartsFrag).
 	Bar                  *barView
 	PartsHref, PartsFrag string
+	// Verdict, State and Why are a vehicle's state for the partner in an
+	// inventory of vehicles (vehicleState), drawn in place of its dots.
+	Verdict, State, Why string
+}
+
+// keptState is cp's state, a vehicle of an inventory of vehicles, for
+// partner j of st, read from the verdicts st kept of the vehicle's rows,
+// as the cards count them: Ready when every row is, else its first row
+// after a fix, else its first it can't tell yet, with the fix, in the
+// words a part's dot says it in (newDots).
+func (cp *cardPartner) keptState(st *stockScore, rows []int32, j int) {
+	w := len(st.partners)
+	verdict, fix := contract.VerdictAccepted, ""
+	for _, at := range rows {
+		v, f := st.fixes.verdictOf(st.codes[int(at)*w+j])
+		if v == contract.VerdictDropped && verdict != contract.VerdictDropped || v == contract.VerdictUnknown && verdict == contract.VerdictAccepted {
+			verdict, fix = v, f
+		}
+	}
+	cp.Verdict, cp.Why = verdict, fix
+	switch verdict {
+	case contract.VerdictAccepted:
+		cp.State = "Ready"
+	case contract.VerdictDropped:
+		cp.State = "After a fix"
+	default:
+		cp.State = "Can't tell yet"
+	}
 }
 
 // drawParts draws cp's parts: a dot each, named by name, up to
@@ -566,6 +602,8 @@ type vehicleSet struct {
 	card   func(g *yardGroup) (vehicleCard, error)
 	noVIN  string
 	order  []string
+	// noun is what the inventory's rows are, in words.
+	noun rowNoun
 	// skip are the partners that cannot read the inventory
 	// (unreadPartners): no card has a row for them.
 	skip map[string]string
@@ -610,16 +648,74 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 	if set.names, err = h.decodeNames(set.groups); err != nil {
 		return nil, err
 	}
+	if set.noun = input.Rows; set.noun.Vehicles() {
+		slices.SortStableFunc(set.groups, func(a, b yardGroup) int { return compareVehicles(a, b, set.names) })
+	}
 	figs := &yardFigs{origin: requestOrigin(r), base: set.base}
 	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
-		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
-		if err != nil {
-			return vehicleCard{}, err
+		// Its figures are the verdicts the score kept; its request sends
+		// the rows again, as the source's.
+		rows := st.vehicles[st.byVIN[g.Key]].rows
+		figs.note = ""
+		if st.selfNamedOf(rows) {
+			figs.note = selfNamedNote
 		}
-		return stockCard(withoutPartners(a, set.skip), set.base, set.names[g.Key], figs, g, names), nil
+		if set.noun.Vehicles() {
+			return keptCard(st, set.base, set.names[g.Key], figs, g, set.skip), nil
+		}
+		return stockCard(withoutPartners(st.answer(rows), set.skip), set.base, set.names[g.Key], figs, g, names), nil
 	}
 	return set, nil
+}
+
+// compareVehicles orders the vehicles of an inventory of vehicles by
+// make, model and year as their VINs decode, then VIN; a partial VIN
+// and a VIN that decodes no make after every vehicle named.
+func compareVehicles(a, b yardGroup, names map[string]decodedName) int {
+	na, nb := names[a.Key], names[b.Key]
+	unnamed := func(g yardGroup, n decodedName) bool { return len(g.VIN) < 17 || n.Make == "" }
+	return cmp.Or(
+		cmp.Compare(boolInt(unnamed(a, na)), boolInt(unnamed(b, nb))),
+		strings.Compare(strings.ToUpper(na.Make), strings.ToUpper(nb.Make)),
+		strings.Compare(strings.ToUpper(na.Model), strings.ToUpper(nb.Model)),
+		cmp.Compare(na.Year, nb.Year),
+		strings.Compare(a.VIN, b.VIN),
+	)
+}
+
+// boolInt is 1 for true, 0 for false.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// keptCard draws the card of g, a vehicle of an inventory of vehicles
+// named n, from the verdicts st kept of its rows, never scored again.
+// Each partner's row is its state in a word (keptState), and its request
+// the vehicle's rows sent as the source's (vehicleRequest), whose answer
+// is the same verdicts.
+func keptCard(st *stockScore, base url.Values, n decodedName, figs *yardFigs, g *yardGroup, skip map[string]string) vehicleCard {
+	c := vehicleCard{Key: g.Key, VIN: g.VIN, Label: n.Label, Body: n.Body, Href: vehicleHref(base, g.Key), Parts: len(g.Rows)}
+	rows := st.vehicles[st.byVIN[g.Key]].rows
+	for j, name := range st.partners {
+		if _, skipped := skip[name]; skipped {
+			continue
+		}
+		cp := cardPartner{Name: name}
+		cp.keptState(st, rows, j)
+		for _, at := range rows {
+			if v, _ := st.fixes.verdictOf(st.codes[int(at)*len(st.partners)+j]); v == contract.VerdictAccepted {
+				cp.Ready++
+			}
+		}
+		cp.Total = len(rows)
+		cp.Fig = figs.add("This "+n.Label+", ready for "+name, g.Key, profileJQ(name)+" | .parts | {accepted, total}", map[string]int{"accepted": cp.Ready, "total": cp.Total})
+		c.Partners = append(c.Partners, cp)
+	}
+	return c
 }
 
 // stockCard draws the card of g, a stock source's vehicle named n, from
@@ -652,7 +748,7 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 		}
 		return homePath + "?" + v.Encode() + "#vehicles"
 	}
-	vv := &vehiclesView{Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
+	vv := &vehiclesView{Noun: set.noun, Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
 	for k, vs := range set.base {
 		vv.Hidden = append(vv.Hidden, hiddenField{k, vs[0]})
 	}
@@ -777,6 +873,8 @@ func (y *yardData) partName(g *yardGroup) func(ri int, r contract.AcceptanceRowR
 
 // vehicleView is one vehicle's page.
 type vehicleView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun       rowNoun
 	Nav        landingNav
 	Back       string
 	Card       vehicleCard
@@ -880,6 +978,8 @@ type fixPartner struct {
 
 // vehicleRequest is the vehicle's request in full, for developers.
 type vehicleRequest struct {
+	// Note is what the request says beside it, "" for nothing.
+	Note      string
 	Body      string
 	JSON      template.HTML
 	Curl, MCP string
@@ -1018,17 +1118,19 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
+	// Its figures are its rows' verdicts as the score read them; its
+	// request sends the rows again, as the source's (asRows).
 	req := st.vehicleRequest(input, i)
-	answer, err := h.p.Acceptance(r.Context(), req)
-	if err != nil {
-		return view{}, err
-	}
 	specs, err := h.laneSpecs(input, st.profiles)
 	if err != nil {
 		return view{}, err
 	}
 	skip := unreadPartners(specs, st.profiles)
-	a := withoutPartners(answer, skip)
+	a := withoutPartners(st.answer(st.vehicles[i].rows), skip)
+	note := ""
+	if st.selfNamedOf(st.vehicles[i].rows) {
+		note = selfNamedNote
+	}
 	names, err := h.decodeNames([]yardGroup{{Key: key, VIN: key}})
 	if err != nil {
 		return view{}, err
@@ -1040,18 +1142,24 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	n, v := names[key], st.vehicles[i]
 	g := &yardGroup{Key: key, VIN: key, Rows: make([]int, len(v.rows))}
 	info := h.info()
-	p := &vehicleView{Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query}, g, codes), Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query, note: note}, g, codes), Decoded: n, footView: footOf(&info)}
 	// Each part opens in the lanes by its fields, as the source's parts
 	// do: a row of a source is never read again.
 	parts := make([]vehiclePart, len(v.rows))
 	for ri, at := range v.rows {
-		f := st.fields.fields(st.all[at])
-		parts[ri] = vehiclePart{word: partWord(codes.word(f["part_code"]), f), href: input.fieldsHref(f, specs) + "#part"}
+		f := st.linkFields(int(at))
+		word := partWord(codes.word(f["part_code"]), f)
+		if input.Rows.Vehicles() {
+			// A row of an inventory of vehicles is this vehicle.
+			word = cmp.Or(f["stock_number"], "This vehicle")
+		}
+		parts[ri] = vehiclePart{word: word, href: input.fieldsHref(f, specs) + "#part"}
 	}
-	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query}
+	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query, note: note}
 	if err := fillVehicle(p, q, a, skip, key, key, n.Label, parts, figs, req); err != nil {
 		return view{}, err
 	}
+	p.Request.Note = note
 	return view{title: n.Label + " in " + input.Label, template: "vehicle", data: p}, nil
 }
 
@@ -1081,6 +1189,12 @@ type vehiclePart struct{ word, href string }
 // figure answers, which figs serve. a holds no partner skip names, whose
 // verdicts req's answer still holds.
 func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[string]string, key, vin, label string, parts []vehiclePart, figs *yardFigs, req contract.AcceptanceRequest) error {
+	// of is what the figures are of: the vehicle's parts, or the rows of
+	// a vehicle of an inventory of vehicles.
+	of, priced := "Parts of "+label, ", and their list price"
+	if p.Noun.Vehicles() {
+		of, priced = "Rows of "+label, ""
+	}
 	if vin != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(vin)
 	}
@@ -1091,7 +1205,7 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 			col.Dollars = wholeMoney(pr.Dollars.Accepted) + " of " + wholeMoney(pr.Dollars.Total) + " list"
 			dollars = &pr.Dollars.Accepted
 		}
-		col.Fig = figs.add("Parts of "+label+" ready for "+pr.Name+", and their list price", key,
+		col.Fig = figs.add(of+" ready for "+pr.Name+priced, key,
 			profileJQ(pr.Name)+" | {parts: .parts.accepted, of: .parts.total, dollars: .dollars.accepted}",
 			map[string]any{"parts": pr.Parts.Accepted, "of": pr.Parts.Total, "dollars": dollars})
 		// The vehicle in the partner's language: the first row that
@@ -1208,7 +1322,7 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 		}
 		every = `.verdicts[] | select(.profile | IN(` + strings.Join(quoted, ", ") + `))`
 	}
-	p.ReadyAllFig = figs.add("Parts of "+label+" ready for every partner", key,
+	p.ReadyAllFig = figs.add(of+" ready for every partner", key,
 		`[.rows[] | select(all(`+every+`; .verdict == "accepted"))] | length`, p.ReadyAll)
 
 	group := func(m map[fixKey]*fixPartner, order []fixKey, und bool) []fixItem {
@@ -1219,19 +1333,19 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 			partner, fix := strconv.Quote(k.partner), strconv.Quote(k.fix)
 			switch {
 			case und:
-				fp.Fig = figs.add("Parts of "+label+" "+k.partner+" cannot decide until this is done", key,
+				fp.Fig = figs.add(of+" "+k.partner+" cannot decide until this is done", key,
 					`[.rows[].verdicts[] | select(.profile == `+partner+` and .verdict == "unknown" and any(.undecided[]; `+strings.Join(undPicks[k], " or ")+`))] | length`, fp.Ready)
 			default:
 				if fp.Ready > 0 {
-					fp.Fig = figs.add("Parts of "+label+" this fix alone would make ready for "+k.partner, key,
+					fp.Fig = figs.add(of+" this fix alone would make ready for "+k.partner, key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and (.reasons | map(.fix)) == [`+fix+`] and .undecided == [])] | length`, fp.Ready)
 				}
 				if fp.Maybe > 0 {
-					fp.MaybeFig = figs.add("Parts of "+label+" "+k.partner+" decides again once this alone is done: a rule it could not decide is left", key,
+					fp.MaybeFig = figs.add(of+" "+k.partner+" decides again once this alone is done: a rule it could not decide is left", key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and (.reasons | map(.fix)) == [`+fix+`] and .undecided != [])] | length`, fp.Maybe)
 				}
 				if fp.Behind > 0 {
-					fp.BehindFig = figs.add("Parts of "+label+" that need this fix and another for "+k.partner, key,
+					fp.BehindFig = figs.add(of+" that need this fix and another for "+k.partner, key,
 						`[.rows[].verdicts[] | select(.profile == `+partner+` and any(.reasons[]; .fix == `+fix+`) and (.reasons | length) > 1)] | length`, fp.Behind)
 				}
 			}
@@ -1427,9 +1541,7 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 		if err != nil {
 			return view{}, err
 		}
-		if a, err = h.p.Acceptance(r.Context(), st.vehicleRequest(input, i)); err != nil {
-			return view{}, err
-		}
+		a = st.answer(st.vehicles[i].rows)
 		specs, err := h.laneSpecs(input, st.profiles)
 		if err != nil {
 			return view{}, err

@@ -653,3 +653,53 @@ describes it.
     card.
   - Fetching JSON and drawing the list in the browser. The server draws the list once, for its
     page and its popover alike, and the script stays small.
+
+## Amendment (2026-12-19): a row is a part or a vehicle
+
+A deployer's stock source of 11,745 vehicles on a lot, each row a stock number, a VIN, a year,
+a make and a model and no part, read as parts: "11,745 parts ready to send", Fix first's "106
+parts", every list's "A part with no name", and a Vehicles section of 11,745 cards each "0 of 1
+ready", opening on "A partial VIN, 13 of 17". [docs/design/page.md](../design/page.md#an-inventory-of-vehicles)
+describes the result.
+
+- **What a row is, decided once per inventory.** A stock source's header says it first, through
+  the word it already has: `source` (ADR 0019), `shelf` parts and `yard` whole vehicles, unless
+  the `fields` it declares name a part (`part_code`, `interchange`, `oe_number`, `grade`,
+  `side`). A yard source that declares none is read by its first 50 rows' fields, once, and the
+  answer holds while nitrovin runs, scored or not, so the page never turns from vehicles to
+  parts when Score it reads past them. A visitor's file holds vehicles when its column map maps
+  no part field. Rows that mix the two count as parts. No header field is added.
+- **One noun.** Every count the page says goes through one noun for the inventory's rows: the
+  cards, Ready to send, Fix first and a fix's page, the Developers figures, a search, and the
+  lanes' heading and source note. A row of vehicles is named by its vehicle and stock number.
+- **A vehicle is a word a partner.** In an inventory of vehicles the Vehicles section draws each
+  partner's state as one word, Ready, After a fix or Can't tell yet, with the fix, in place of
+  a vehicle's dots and its "0 of 1"; the vehicles stand by make, model and year, partial VINs and
+  VINs that name no vehicle last, 12 a page as before. The states are the verdicts the score
+  kept, so a partner's Ready vehicles are its card's ready count.
+- **A stock source's rows sent again score as the source's.** A vehicle's request and page, its
+  parts list and the lanes on a stock row sent the rows as a request's own, judged by every
+  rule, while the source judged a yard's by the vehicle rules alone (ADR 0019) and an unpriced
+  source's by no rule on price: on main a card disagreed with its own rows' verdicts on most
+  rows of a yard, of vehicles or of parts. An acceptance request now says what its rows hold
+  (`holds`, `shelf` or `yard`, beside `unpriced`; refused with no `rows`), and every request
+  the page builds from a stock source's rows sends the source's.
+- **Every figure of a stock row is the verdict the score kept.** A row sent again still loses
+  what the source names itself: its own decode, or a catalog vehicle where no VIN decodes; at
+  a 5-character VIN with the source's decode, 74 of 90 verdicts disagreed. So the score keeps
+  each row's verdict for each partner, each distinct one once, and a vehicle's card, its page,
+  its parts list and the lane on a stock row read them, so they agree with `/v1/acceptance`
+  over the source whatever the row carries. The `{ }` request stays the reproducible call, and
+  says when the source names its vehicles itself.
+- **Parts are unchanged.** The Demo Yard's landing is byte for byte the same, and a shelf's
+  differs only where the page already varied between loads.
+- **Considered:**
+  - A new header field (`holds`). `source` already says what a stock source holds, and the
+    page has a file's column map; a second word could disagree with the first.
+  - Reading the vehicle's rows from the source for its page (a request naming the source and
+    its rows' ids). It reads a connector's relation whole for one vehicle, and a lane's typed
+    row is no row of the source.
+  - Carrying a source's decode or catalog vehicle in a request's rows. A new row field for a
+    decode the page alone sends, and the lanes on a stock row would still score again.
+  - Least-ready-first ordering for vehicles. It put the rows no partner could read, partial
+    VINs, at the top of the section.

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
+
+	"github.com/joshuasprow/nitrovin/pkg/stock"
 )
 
 // TestParseAcceptance: an acceptance request names rows inline, stock
@@ -44,6 +46,11 @@ func TestParseAcceptance(t *testing.T) {
 		{`{"rows":[],"vocabularies":{"grade":"grades"}}`, AcceptanceRequest{}, "/vocabularies/grade"},
 		{`{"rows":[],"vocabularies":{"part_code":7}}`, AcceptanceRequest{}, "/vocabularies/part_code"},
 		{`{"rows":[],"unpriced":"yes"}`, AcceptanceRequest{}, "/unpriced"},
+		{`{"rows":[],"holds":"yard"}`, AcceptanceRequest{Rows: []AcceptanceRow{}, Holds: stock.Yard}, ""},
+		{`{"rows":[],"holds":"shelf"}`, AcceptanceRequest{Rows: []AcceptanceRow{}, Holds: stock.Shelf}, ""},
+		{`{"rows":[],"holds":"lot"}`, AcceptanceRequest{}, "/holds"},
+		{`{"stock":["yard"],"holds":"yard"}`, AcceptanceRequest{}, "/holds"},
+		{`{"rows":[],"holds":true}`, AcceptanceRequest{}, "/holds"},
 		{`{"rows":[],"limit":1001}`, AcceptanceRequest{}, "/limit"},
 		{`{"rows":[],"limit":-1}`, AcceptanceRequest{}, "/limit"},
 		{`{"rows":[],"now":"yesterday"}`, AcceptanceRequest{}, "/now"},

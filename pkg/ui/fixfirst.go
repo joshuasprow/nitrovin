@@ -157,7 +157,9 @@ type fixFirstView struct {
 type firstFix struct {
 	ruleWords
 	// ID is its item's id in the list, which a search's Fix opens.
-	ID       string
+	ID string
+	// Noun is what the inventory's rows are, in words.
+	Noun     rowNoun
 	Parts    string
 	Partners []firstPartner
 	// Unknown marks a fix for parts no partner can tell yet.
@@ -481,6 +483,7 @@ func (v *fixFirstView) byID(id string) *firstFix {
 // name and opening at href.
 func (v *fixFirstView) withParts(input *landingInput, examples *exampleRows, name, href func(contract.AcceptanceRowResult) string) {
 	v.each(func(f *firstFix) {
+		f.Noun = input.Rows
 		f.List = fixListHref(input, f.ID)
 		for _, r := range examples.of(f.keys...) {
 			f.Examples = append(f.Examples, exampleLink{name(r), href(r)})
@@ -564,6 +567,16 @@ func partName(word, vehicle string, fields map[string]string) string {
 		out = append(out, s)
 	}
 	return strings.Join(out, " · ")
+}
+
+// vehicleRowName is a row of an inventory of vehicles in words, the one way
+// every list of its rows names one: its vehicle (vehicleOf), then its
+// stock number.
+func vehicleRowName(r contract.AcceptanceRowResult) string {
+	if s := openFields(r)["stock_number"]; s != "" {
+		return vehicleOf(r) + " · " + s
+	}
+	return vehicleOf(r)
 }
 
 // partWord is a part's first words (partName): its type, word, else its

@@ -239,6 +239,9 @@ type Handler struct {
 	// choices are the stock sources' vocabulary choices guessed, by
 	// source (sourceChoice).
 	choices sync.Map
+	// rowFields are the row fields the first rows of a stock source that
+	// declares none hold, by name (sourceRows).
+	rowFields sync.Map
 	// searchVocab is what the vehicle vocabularies and vPIC call
 	// vehicles, read once; demoSearch the Demo Yard's search index, nil
 	// in the browser; files the visitor's files' indexes, the browser's;

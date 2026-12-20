@@ -111,6 +111,16 @@ type AcceptanceRequest struct {
 	// Unpriced declares that Rows carry no price: their dollars are
 	// absent, and no rule on price is scored for them.
 	Unpriced bool
+	// Holds is what Rows are, as a stock source's header says it (ADR
+	// 0019): "" or stock.Shelf, parts judged by every rule; stock.Yard,
+	// vehicles, judged by the rules about the vehicle alone and unpriced,
+	// as a yard source's rows are. A stock source's rows sent again as
+	// Rows, with its Holds and Unpriced, score as the source scored them,
+	// but for a vehicle the source names itself (its own decode, or a
+	// catalog vehicle where no VIN decodes), which no row field carries.
+	// A request with no Rows gives no Holds: a stock source's rows hold
+	// what its header says.
+	Holds stock.Holds
 	// Limit is how many rows of the answer, 0 to MaxAcceptanceLimit;
 	// absent means DefaultAcceptanceLimit. The scoreboard is always whole.
 	Limit Null[int32]
@@ -152,7 +162,7 @@ type AcceptanceProblem struct {
 }
 
 // acceptanceFields are AcceptanceRequest's properties.
-var acceptanceFields = []string{"rows", "stock", "profiles", "vocabularies", "unpriced", "limit", "after", "now"}
+var acceptanceFields = []string{"rows", "stock", "profiles", "vocabularies", "unpriced", "holds", "limit", "after", "now"}
 
 // AcceptanceVocabularyFields are the row fields a request may name the
 // vocabulary of.
@@ -183,6 +193,12 @@ func (r AcceptanceRequest) validate() *Problem {
 	}
 	if p := distinctNames(r.Stock, "/stock", "a stock source"); p != nil {
 		return p
+	}
+	switch {
+	case r.Holds != "" && r.Holds != stock.Shelf && r.Holds != stock.Yard:
+		return NewProblem(InvalidRequest, "/holds", fmt.Sprintf("holds is %q or %q, not %q", stock.Shelf, stock.Yard, r.Holds))
+	case r.Holds != "" && r.Rows == nil:
+		return NewProblem(InvalidRequest, "/holds", "holds says what rows are, and the request gives no rows: a stock source's rows hold what its header says")
 	}
 	if r.Profiles != nil && len(r.Profiles) == 0 {
 		return NewProblem(InvalidRequest, "/profiles", "profiles names one or more profiles; leave it out to score every loaded one")
@@ -290,6 +306,13 @@ func readAcceptance(fields map[string]json.RawMessage) (AcceptanceRequest, *Prob
 		if json.Unmarshal(raw, &r.Unpriced) != nil {
 			return r, NewProblem(InvalidRequest, "/unpriced", "unpriced must be true or false")
 		}
+	}
+	if raw, ok := fields["holds"]; ok {
+		var s string
+		if !jsonString(raw, &s) {
+			return r, NewProblem(InvalidRequest, "/holds", "holds must be a string")
+		}
+		r.Holds = stock.Holds(s)
 	}
 	if raw, ok := fields["limit"]; ok {
 		n, ok := jsonInt32(raw)
@@ -599,6 +622,10 @@ type AcceptanceRowResult struct {
 	// decodes to no make or model. Rows that decode alike share one. A Go
 	// caller's alone, as Each is: no surface carries it.
 	Decoded *AcceptanceDecoded `json:"-"`
+	// SourceDecoded marks a stock row whose vehicle is its source's own
+	// decode, which wins over its VIN's (a yard's decoded columns): a
+	// request's rows carry no such decode. A Go caller's alone.
+	SourceDecoded bool `json:"-"`
 }
 
 // AcceptanceDecoded is a decoded vehicle in words: its vPIC make and
@@ -728,11 +755,15 @@ func (f Fitter) Acceptance(ctx context.Context, req AcceptanceRequest) (Acceptan
 		sources = append(sources, f.Stock[i]) // resolve found it
 	}
 	if req.Rows != nil {
-		a.addSource(AcceptanceSource{Kind: AcceptanceRows, Priced: !req.Unpriced, Status: StockAvailable}, false)
+		// Rows that hold a yard are vehicles, as a yard source's are.
+		yard := req.Holds == stock.Yard
+		a.addSource(AcceptanceSource{Kind: AcceptanceRows, Priced: !req.Unpriced && !yard, Status: StockAvailable}, yard)
 		for lo := 0; lo < len(req.Rows); lo += acceptanceChunk {
 			chunk := make([]*scoringRow, 0, min(acceptanceChunk, len(req.Rows)-lo))
 			for i, row := range req.Rows[lo:min(lo+acceptanceChunk, len(req.Rows))] {
-				chunk = append(chunk, inlineRow(lo+i, row))
+				r := inlineRow(lo+i, row)
+				r.yard = yard
+				chunk = append(chunk, r)
 			}
 			if err := a.score(chunk); err != nil {
 				return Acceptance{}, err
@@ -1416,7 +1447,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		page := a.each != nil || a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
 		if page {
-			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles)), Decoded: a.decodedName(r)}
+			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles)), Decoded: a.decodedName(r), SourceDecoded: r.stockDecoded}
 			if r.source != "" {
 				// A stock row's catalog vehicle and year, which no field
 				// of its own holds.

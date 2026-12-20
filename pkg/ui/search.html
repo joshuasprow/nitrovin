@@ -47,11 +47,11 @@ under it. */}}
 {{/* po-part is a part found: its name and vehicle, its numbers, and each
 partner's state, with its fix where it is not ready. */}}
 {{define "po-part" -}}
-<a role="option" id="{{.ID}}" class="po po-part" href="{{.Href}}" tabindex="-1" aria-selected="false"><span class="type">Part</span><span class="main">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</span><span class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</span><span class="verdicts">{{range .Verdicts}}<span class="v"><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}}<span class="ofix"><span class="vh">: </span>{{.}}</span>{{end}}{{end}}<span class="vh">.</span></span>{{end}}</span></a>
+<a role="option" id="{{.ID}}" class="po po-part" href="{{.Href}}" tabindex="-1" aria-selected="false"><span class="type">{{.Noun.Title}}</span><span class="main">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</span><span class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</span><span class="verdicts">{{range .Verdicts}}<span class="v"><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}}<span class="ofix"><span class="vh">: </span>{{.}}</span>{{end}}{{end}}<span class="vh">.</span></span>{{end}}</span></a>
 {{- end}}
 
 {{define "po-parts" -}}
-{{with .Parts}}<div role="group" class="pg" aria-labelledby="pg-parts"><div class="grp" id="pg-parts" role="presentation">Parts · {{$.PartsN}}{{if gt $.PartsN (len .)}}, the first {{len .}}{{end}}</div>
+{{with .Parts}}<div role="group" class="pg" aria-labelledby="pg-parts"><div class="grp" id="pg-parts" role="presentation">{{$.Noun.Titles}} · {{$.PartsN}}{{if gt $.PartsN (len .)}}, the first {{len .}}{{end}}</div>
 {{range .}}{{template "po-part" .}}
 {{end}}</div>
 {{end}}
@@ -85,7 +85,7 @@ count search.js announces once. */}}
 {{range .}}{{template "po" .}}
 {{end}}</div>
 {{end}}</div>
-{{end}}{{if and .Asked (not .PartsN)}}<p class="pr-empty">No part matches.</p>
+{{end}}{{if and .Asked (not .PartsN)}}<p class="pr-empty">No {{.Noun.One}} matches.</p>
 {{else if and .Query (not .Options)}}<p class="pr-empty">Nothing to find in that. Try a VIN, a year and model, a part, or a stock number.</p>
 {{end}}</div>
 {{- end}}
@@ -113,12 +113,12 @@ a page without a script. */}}
 {{end}}{{with .Fixes}}<section class="sres" aria-labelledby="sr-fix"><h2 id="sr-fix">Fixes, biggest first</h2>
 <ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a> <span class="osub">{{.Sub}}</span></li>
 {{end}}</ul></section>
-{{end}}{{if .Asked}}<section class="sres" aria-labelledby="sr-parts"><h2 id="sr-parts">Parts <span class="count">{{.PartsN}}</span></h2>
+{{end}}{{if .Asked}}<section class="sres" aria-labelledby="sr-parts"><h2 id="sr-parts">{{.Noun.Titles}} <span class="count">{{.PartsN}}</span></h2>
 {{with .Parts}}<ol class="sr-list sr-parts">{{range .}}<li><a href="{{.Href}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}<span class="vh">: read it lane by lane</span></a>
 <p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</p>
 <ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}} <span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul></li>
 {{end}}</ol>{{if gt $.PartsN (len $.Parts)}}<p class="more">The first {{len $.Parts}} of {{$.PartsN}}, the best matches first, then those ready for the fewest partners; add a word to narrow.</p>{{end}}
-{{else}}<p class="pr-empty">No part matches.</p>
+{{else}}<p class="pr-empty">No {{$.Noun.One}} matches.</p>
 {{end}}</section>
 {{end}}{{with .Vehicles}}<section class="sres" aria-labelledby="sr-veh"><h2 id="sr-veh">Vehicles <span class="count">{{$.VehiclesN}}</span></h2>
 <ul class="sr-list">{{range .}}<li><a href="{{.Href}}">{{.Main}}</a> <span class="osub">{{.Sub}}</span></li>

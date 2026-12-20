@@ -569,7 +569,7 @@ func TestLandingSource(t *testing.T) {
 		if s := `<h3 id="p` + strconv.Itoa(i) + `-h" class="code">` + p.Name + `</h3>`; !strings.Contains(body, s) {
 			t.Errorf("no card for %s", p.Name)
 		}
-		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` parts ready to send</span>`; !strings.Contains(body, s) {
+		if s := `<span class="vh">` + count(p.Parts.Accepted) + ` of ` + count(p.Parts.Total) + ` vehicles ready to send</span>`; !strings.Contains(body, s) {
 			t.Errorf("%s's card lacks %s", p.Name, s)
 		}
 	}
@@ -1452,11 +1452,11 @@ func TestFixTop(t *testing.T) {
 // than repeat its ready figure.
 func TestCardNothingToReview(t *testing.T) {
 	p := contract.AcceptanceProfile{Name: "plain", Parts: contract.AcceptanceCounts{Total: 2, Accepted: 2}}
-	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "No mapping to review" {
+	if c := newPartnerCard(0, p, partRows, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "No mapping to review" {
 		t.Errorf("no reviewed: %q; want No mapping to review", c.Reviewed)
 	}
 	p.Reviewed = &contract.AcceptanceReviewed{Parts: 1, Dollars: new(contract.Dollars(1250))}
-	if c := newPartnerCard(0, p, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
+	if c := newPartnerCard(0, p, partRows, &exampleRows{}, nil, nil, nil, scoreRequest{}); c.Reviewed != "1 ready on reviewed mappings, $12.50" {
 		t.Errorf("reviewed: %q", c.Reviewed)
 	}
 }

@@ -332,8 +332,14 @@ type laneChain struct {
 	// interchange is the vocabulary whose entries are interchange numbers:
 	// the yard's; "" when it names none.
 	interchange string
-	unpriced    bool
-	origin      string
+	// as scores the lane's row as the inventory's rows are (asRows).
+	as func(contract.AcceptanceRequest) contract.AcceptanceRequest
+	// kept is a stock source's kept score, nil for none, and keptRow
+	// the row of it the yard's fields are, as its lanes' link sends
+	// them; -1 for none, or fields typed or changed.
+	kept    *stockScore
+	keptRow int
+	origin  string
 	// waiting marks a chain whose source holds nothing yet: its lanes
 	// judge nothing.
 	waiting bool
@@ -361,6 +367,8 @@ type laneRun struct {
 
 // laneView is one lane as the template draws it.
 type laneView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun           rowNoun
 	ID, Name, Kind string
 	DOMID          string
 	Profile        bool
@@ -763,6 +771,8 @@ type apiStep struct {
 
 // lanesView is the lanes section: one form.
 type lanesView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun   rowNoun
 	Action string
 	Hidden []hiddenField
 	Lanes  []laneView
@@ -1110,7 +1120,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	if err != nil {
 		return nil, "", err
 	}
-	c := &laneChain{specs: map[string]*laneSpec{}, picks: url.Values{}, filters: url.Values{}, interchange: input.req.Vocabularies["interchange"], unpriced: input.req.Unpriced, origin: requestOrigin(r)}
+	c := &laneChain{specs: map[string]*laneSpec{}, picks: url.Values{}, filters: url.Values{}, interchange: input.req.Vocabularies["interchange"], as: input.asRows, origin: requestOrigin(r)}
 	for _, s := range list {
 		c.specs[s.ID] = s
 	}
@@ -1131,6 +1141,18 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	// A link that names the part opens on it, though none of a partner's
 	// words in it read in the yard's.
 	typed := hasFields(q)
+	c.keptRow = -1
+	if input.stock() {
+		if st := h.kept.get(input.query.Encode()); st != nil && st.verdicts != nil {
+			c.kept = st
+			switch {
+			case typed:
+				c.keptRow = st.rowOf(fieldsKey(q), c.specs[yardLane])
+			case row != nil && row.Source == input.query.Get("source") && row.Row < len(st.all):
+				c.keptRow = row.Row
+			}
+		}
+	}
 	var notice string
 	if typed {
 		q, notice = h.yardWords(q, c)
@@ -1186,7 +1208,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		return nil, "", err
 	}
 	all := allOrder(c.order, list)
-	lv = &lanesView{Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
+	lv = &lanesView{Noun: input.Rows, Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
 	for _, id := range all[len(c.order):] {
 		s := c.specs[id]
 		lv.Add = append(lv.Add, laneAdd{ID: s.ID, Name: s.Name, Kind: s.Kind})
@@ -1211,6 +1233,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 	for i := range runs {
 		v := runs[i].view
 		v.Invented = v.Invented && mixed
+		v.Noun = input.Rows
 		lv.Lanes = append(lv.Lanes, v)
 	}
 	lv.Lanes[0].Notice = notice
@@ -1657,7 +1680,7 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 	// Its readiness: the row it reads, judged against its profile.
 	row, vocabs := left.row, left.vocabs
 	v.OnPick = left.picked
-	req := contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Unpriced: c.unpriced, Limit: contract.Value(int32(1))}
+	req := c.as(contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{{Fields: row}}, Profiles: []string{s.ID}, Vocabularies: vocabs, Limit: contract.Value(int32(1))})
 	if len(vocabs) == 0 {
 		req.Vocabularies = nil
 	}
@@ -1674,28 +1697,39 @@ func (h *Handler) lane(ctx context.Context, c *laneChain, s *laneSpec, left *lan
 		return run, err
 	}
 	step.Figures = []figure{{"Ready or not", ".rows[0].verdicts[0].verdict"}, {"What it needs", ".rows[0].verdicts[0].reasons[].field, .rows[0].verdicts[0].undecided[].field"}, {"Sent without", ".rows[0].verdicts[0].not_carried"}}
-	a, err := h.p.Acceptance(ctx, req)
-	if err != nil {
-		v.API.Steps = append(v.API.Steps, step)
-		_, words, fault := refusal(err)
-		if fault != nil {
-			return run, fault
+	// A stock row's own fields, the yard's as its lanes' link sends them,
+	// are judged as its score judged them: the verdict the score kept,
+	// which its card counts. The request beside it sends them again.
+	var verdict contract.AcceptanceVerdict
+	if j := c.keptAt(s.ID); yard && !left.picked && j >= 0 {
+		verdict = c.kept.verdict(c.keptRow, j)
+		if c.kept.selfNamed[c.keptRow] {
+			step.Note += " " + selfNamedNote
 		}
-		v.Problem = words
-		// A slot on a spine or vPIC waits on that acceptance: the
-		// refusal is why it holds nothing.
-		if partAt >= 0 && s.UnreadParts.Kind != "" {
-			v.Slots[partAt].Gap, v.Slots[partAt].Why = "Not read", words
+	} else {
+		a, err := h.p.Acceptance(ctx, req)
+		if err != nil {
+			v.API.Steps = append(v.API.Steps, step)
+			_, words, fault := refusal(err)
+			if fault != nil {
+				return run, fault
+			}
+			v.Problem = words
+			// A slot on a spine or vPIC waits on that acceptance: the
+			// refusal is why it holds nothing.
+			if partAt >= 0 && s.UnreadParts.Kind != "" {
+				v.Slots[partAt].Gap, v.Slots[partAt].Why = "Not read", words
+			}
+			if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
+				v.Slots[vehicleAt].Gap, v.Slots[vehicleAt].Why = "Not read", words
+			}
+			return run, nil
 		}
-		if vehicleAt >= 0 && s.UnreadVehicles.Kind != "" {
-			v.Slots[vehicleAt].Gap, v.Slots[vehicleAt].Why = "Not read", words
+		if len(a.Rows) != 1 || len(a.Rows[0].Verdicts) != 1 {
+			return run, fmt.Errorf("acceptance of one row against %s answered %d rows", s.ID, len(a.Rows))
 		}
-		return run, nil
+		verdict = a.Rows[0].Verdicts[0]
 	}
-	if len(a.Rows) != 1 || len(a.Rows[0].Verdicts) != 1 {
-		return run, fmt.Errorf("acceptance of one row against %s answered %d rows", s.ID, len(a.Rows))
-	}
-	verdict := a.Rows[0].Verdicts[0]
 	// Each rule's reason code is the request's to show, never the lane's.
 	for i, hit := range verdict.Reasons {
 		step.Figures = append(step.Figures, figure{"After a fix: " + hit.Reason, fmt.Sprintf(".rows[0].verdicts[0].reasons[%d].reason", i)})
@@ -1807,6 +1841,15 @@ func verdictState(verdict string) (class, words string) {
 	return "maybe", "Can’t tell yet"
 }
 
+// keptAt is partner id's place in the kept score's verdicts of the
+// yard's row, -1 when the yard's fields are no row of a kept score.
+func (c *laneChain) keptAt(id string) int {
+	if c.kept == nil || c.keptRow < 0 {
+		return -1
+	}
+	return slices.Index(c.kept.partners, id)
+}
+
 // rowOf is the row lane r hands a lane that reads it, its vocabularies,
 // and whether a name in it rests on a pick: the yard's as typed, the
 // row its card and the API judge; a partner's, its facts carried, its
@@ -1870,7 +1913,7 @@ func (h *Handler) choiceNote(ctx context.Context, c *laneChain, s *laneSpec, slo
 			with[slot.field] = o.rowValue()
 			rows[i] = contract.AcceptanceRow{Fields: with}
 		}
-		a, err := h.p.Acceptance(ctx, contract.AcceptanceRequest{Rows: rows, Profiles: []string{s.ID}, Vocabularies: vs, Unpriced: c.unpriced, Limit: contract.Value(int32(len(rows)))})
+		a, err := h.p.Acceptance(ctx, c.as(contract.AcceptanceRequest{Rows: rows, Profiles: []string{s.ID}, Vocabularies: vs, Limit: contract.Value(int32(len(rows)))}))
 		if err != nil {
 			_, _, fault := refusal(err)
 			return fault

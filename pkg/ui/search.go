@@ -1471,6 +1471,8 @@ type searchScope struct {
 // searchView is a query's results, as the results page and the palette
 // draw them.
 type searchView struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun         rowNoun
 	Query, Label string
 	Read         []searchToken
 	NotRead      []string
@@ -1514,6 +1516,8 @@ type searchOption struct {
 
 // searchPart is one part found and each partner's verdict on it.
 type searchPart struct {
+	// Noun is what the inventory's rows are, in words.
+	Noun                                         rowNoun
 	ID, Href, Part, Vehicle, Stock, VIN, Summary string
 	Verdicts                                     []searchVerdict
 }
@@ -1534,9 +1538,9 @@ func (v *searchView) Says() string {
 	}
 	if v.Asked {
 		if v.PartsN == 0 {
-			out = append(out, "no part matches")
+			out = append(out, "no "+v.Noun.One()+" matches")
 		} else {
-			out = append(out, plural(v.PartsN, "part", "parts"))
+			out = append(out, v.Noun.N(v.PartsN))
 		}
 		if v.VehiclesN > 0 {
 			out = append(out, plural(v.VehiclesN, "vehicle", "vehicles"))
@@ -1563,14 +1567,14 @@ func plural(n int, one, many string) string {
 func (sc *searchScope) search(query string) *searchView {
 	ix := sc.ix
 	q := ix.read(query)
-	v := &searchView{Query: q.Query, Label: sc.input.Label, Read: q.Read, NotRead: q.NotRead, Asked: q.asked(), Note: sc.note, Home: sc.input.href(-1)}
+	v := &searchView{Noun: sc.input.Rows, Query: q.Query, Label: sc.input.Label, Read: q.Read, NotRead: q.NotRead, Asked: q.asked(), Note: sc.note, Home: sc.input.href(-1)}
 	for k, vs := range sc.input.query {
 		v.Hidden = append(v.Hidden, hiddenField{k, vs[0]})
 	}
 	slices.SortFunc(v.Hidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
 	ask := searchOption{Type: "Ask", Main: "What should I fix first?", Sub: "Fix first, across every partner: your fixes, biggest first", Href: sc.fixHref}
 	if sc.fixHref == "" {
-		ask.Sub, ask.Href = "Score it first: Fix first counts every part of the source", sc.scoreHref
+		ask.Sub, ask.Href = "Score it first: Fix first counts every "+sc.input.Rows.One()+" of the source", sc.scoreHref
 	}
 	if q.Query == "" {
 		v.Asks = append(v.Asks, ask)
@@ -1611,6 +1615,10 @@ func (sc *searchScope) search(query string) *searchView {
 		seen[d.VIN] = len(vehicles)
 		vehicles, found = append(vehicles, d), append(found, 1)
 	}
+	if v.Noun.Vehicles() {
+		// Each row found is a vehicle: no second list of them by VIN.
+		vehicles = nil
+	}
 	v.VehiclesN = len(vehicles)
 	for i, d := range vehicles[:min(len(vehicles), searchVehicles)] {
 		sub := plural(found[i], "part", "parts") + " found"
@@ -1624,9 +1632,9 @@ func (sc *searchScope) search(query string) *searchView {
 	// on the page of the parts with no VIN, narrowed to this search.
 	switch {
 	case v.NoVIN == 1 && sc.noVIN != "":
-		v.NoVINOpt = &searchOption{Type: "Go to", Main: "1 part found with no VIN", Sub: noVIN.part + " · " + cmp.Or(noVIN.label, noVehicle) + ", read lane by lane", Href: sc.partHref(noVIN)}
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: "1 " + v.Noun.One() + " found with no VIN", Sub: noVIN.part + " · " + cmp.Or(noVIN.label, noVehicle) + ", read lane by lane", Href: sc.partHref(noVIN)}
 	case v.NoVIN > 1 && sc.noVIN != "":
-		v.NoVINOpt = &searchOption{Type: "Go to", Main: plural(v.NoVIN, "part", "parts") + " found with no VIN", Sub: "These " + count(v.NoVIN) + ", partner by partner", Href: sc.noVIN + "&" + url.Values{searchParam: {q.Query}}.Encode()}
+		v.NoVINOpt = &searchOption{Type: "Go to", Main: v.Noun.N(v.NoVIN) + " found with no VIN", Sub: "These " + count(v.NoVIN) + ", partner by partner", Href: sc.noVIN + "&" + url.Values{searchParam: {q.Query}}.Encode()}
 	}
 	// Option ids, in the order the palette lists them.
 	n := 0
@@ -1666,7 +1674,11 @@ func (sc *searchScope) search(query string) *searchView {
 
 // part is d as a result: each partner's verdict in the lanes' words.
 func (sc *searchScope) part(d *searchDoc) searchPart {
-	p := searchPart{Href: sc.partHref(d), Part: d.part, Vehicle: d.label, Stock: d.stock, VIN: d.VIN}
+	p := searchPart{Noun: sc.input.Rows, Href: sc.partHref(d), Part: d.part, Vehicle: d.label, Stock: d.stock, VIN: d.VIN}
+	if p.Noun.Vehicles() {
+		// A vehicle is named by itself, as its row names it.
+		p.Part, p.Vehicle = cmp.Or(d.label, unnamedVehicle(d.VIN)), ""
+	}
 	var held []string
 	for i, c := range sc.ix.codesOf(d) {
 		name := sc.ix.partners[i]
@@ -1705,7 +1717,7 @@ func (sc *searchScope) fixes(q *searchQuery) []searchOption {
 		for _, p := range f.Partners {
 			names = append(names, p.Name)
 		}
-		sub := f.Parts + " parts"
+		sub := f.Parts + " " + sc.input.Rows.Many()
 		if f.Dollars != "" {
 			sub += " · " + f.Dollars
 		}
@@ -1777,7 +1789,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 			score.Del(searchParam)
 			score.Set(scoreParam, "1")
 			sc.scoreHref = homePath + "?" + score.Encode() + "#ready"
-			sc.note = "Read the first " + count(sc.ix.scan) + " parts of " + input.Label + " only. Score it to search every part, and to see what to fix first."
+			sc.note = "Read the first " + count(sc.ix.scan) + " " + input.Rows.Many() + " of " + input.Label + " only. Score it to search every " + input.Rows.One() + ", and to see what to fix first."
 			if len(sc.ix.docs) < sc.ix.scan {
 				sc.note = ""
 			}
