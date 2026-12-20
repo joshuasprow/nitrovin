@@ -79,7 +79,8 @@ spine a licensed catalog defines): access control decides who opens the
 page, not what they can take from it. The mark stops bulk copying, not
 what one answer says: a translation still carries the names and ids it
 reached. [Keeping a vocabulary private](#keeping-a-vocabulary-private)
-says what that means in a browser.
+says what that means in a browser, and how your own server-side callers
+still list it.
 
 ## A vehicle vocabulary
 
@@ -1884,3 +1885,17 @@ visitor's own files still load, but the page does not translate through
 them on such a server. `nitrovin vocab check` says on stderr which
 files it checked are server-only, so a file left unmarked shows before a
 deploy.
+
+Your own server-side callers (a service, a scheduled job, a worker at the
+edge) may need to page a server-only file or catalog that browsers must
+not. Give them `serve`'s internal listener, `--internal-addr <host:port>`
+or `NITROVIN_INTERNAL_ADDR`: there `list` names and pages every file and
+catalog, server-only or not, and nothing else differs. It serves no page
+and no file route, so it never sends a file to a browser. Keep it off
+every route a browser or a guest can take: bind it to an address only
+your network reaches, and put any proxy in front of it behind a policy
+that admits your services' credentials alone. It answers only the `Host`
+names it allows, `localhost` and loopback IPs unless
+`--internal-hosts` (or `NITROVIN_INTERNAL_HOSTS`) adds more, so list
+every name your callers reach it by: the in-cluster service name, the
+proxy's hostname ([The internal listener](api/README.md#http)).

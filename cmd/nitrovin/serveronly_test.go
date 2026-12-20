@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -90,7 +91,10 @@ func TestServeServerOnly(t *testing.T) {
 		t.Skip("signals")
 	}
 	fixtureData(t)
-	s := startServe(t, nil, "--vocab", serverOnlyFixture(t), "--addr", "127.0.0.1:0")
+	s := startServe(t, []string{"NITROVIN_INTERNAL_ADDR="}, "--vocab", serverOnlyFixture(t), "--addr", "127.0.0.1:0")
+	if s.internalPort != "" {
+		t.Errorf("serve with no internal address: an internal listener on %s", s.internalPort)
+	}
 	base := "http://127.0.0.1:" + s.port
 	get := func(path string) (int, string) {
 		t.Helper()
@@ -256,6 +260,212 @@ func TestServeServerOnlyCatalog(t *testing.T) {
 	}
 	if status, body := get("/v1/fit?from.fitment.type=mirror&from.fitment.number=MR-1001&from.fitment.side=left"); status != 200 || !strings.Contains(body, "MR-1001") {
 		t.Errorf("fit from the server-only catalog: %d\n%s", status, body)
+	}
+	s.stop(t)
+}
+
+// TestServeInternalListener: with --internal-addr (#519, ADR 0032) serve
+// answers on two listeners over one server-only vocabulary, part-codes,
+// and a catalog filed under it on a server-only spine. The public one is
+// as without it: neither is listed, list refuses both on /v1 and MCP, and
+// CORS is --cors's. The internal one lists both and pages their entries
+// and the catalog's lines, on /v1 and MCP, with no CORS. Neither serves a
+// server-only file on the file route, the internal one no page at all,
+// and both answer /healthz. The internal one answers only localhost, a
+// loopback IP or a name --internal-hosts lists as Host, any other a 403
+// on every path, so a page rebinding its own name to it reads nothing;
+// the public one answers any. NITROVIN_INTERNAL_ADDR and
+// NITROVIN_INTERNAL_HOSTS do as the flags, and an empty --internal-addr
+// keeps it shut.
+func TestServeInternalListener(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("signals")
+	}
+	dir := serverOnlyCatalog(t)
+	s := startServe(t, []string{"NITROVIN_INTERNAL_ADDR=", "NITROVIN_INTERNAL_HOSTS="}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "127.0.0.1:0", "--internal-hosts", "Nitrovin-Internal.example:9999, svc.internal", "--cors", "*")
+	if s.internalPort == "" || s.internalPort == s.port {
+		t.Fatalf("serve --internal-addr: internal port %q, public %q; want a second port", s.internalPort, s.port)
+	}
+	public, internal := "http://127.0.0.1:"+s.port, "http://127.0.0.1:"+s.internalPort
+	type answer struct {
+		status int
+		header http.Header
+		body   string
+	}
+	// do sends a request with host as its Host, "" for url's.
+	do := func(method, url, host, body string) answer {
+		t.Helper()
+		req, err := http.NewRequest(method, url, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if host != "" {
+			req.Host = host
+		}
+		if method == http.MethodPost {
+			req.Header = mcpHeader.Clone()
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer{res.StatusCode, res.Header, string(b)}
+	}
+	get := func(url string) answer { t.Helper(); return do(http.MethodGet, url, "", "") }
+	mcpCall := func(base, host, args string) answer {
+		t.Helper()
+		return do(http.MethodPost, base+"/mcp", host, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list","arguments":`+args+`}}`)
+	}
+	// mcpList is MCP's list tool called with args: its result's text and
+	// whether it is an error.
+	mcpList := func(base, args string) (string, bool) {
+		t.Helper()
+		a := mcpCall(base, "", args)
+		var res struct {
+			Result struct {
+				IsError bool
+				Content []struct{ Text string }
+			}
+		}
+		if err := json.Unmarshal([]byte(a.body), &res); a.status != 200 || err != nil || len(res.Result.Content) != 1 {
+			t.Fatalf("%s/mcp list %s: %d, %v\n%s", base, args, a.status, err, a.body)
+		}
+		return res.Result.Content[0].Text, res.Result.IsError
+	}
+	named := func(body string) map[string]bool {
+		t.Helper()
+		var l struct{ Vocabularies []contract.FileVersion }
+		if err := json.Unmarshal([]byte(body), &l); err != nil {
+			t.Fatalf("a list: %v\n%s", err, body)
+		}
+		out := map[string]bool{}
+		for _, v := range l.Vocabularies {
+			out[v.Name] = true
+		}
+		return out
+	}
+	const lines = "/v1/vocabularies/parts-catalog/entries?where.type=mirror&limit=1"
+
+	// The public listener: as without --internal-addr.
+	a := get(public + "/v1/vocabularies")
+	if got := named(a.body); a.status != 200 || got["part-codes"] || got["part-types"] || !got["catalog-models"] {
+		t.Errorf("public catalog: %d, names %v; want catalog-models without part-codes or part-types", a.status, got)
+	}
+	if a.header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Errorf("public catalog: Access-Control-Allow-Origin %q; want --cors's *", a.header.Get("Access-Control-Allow-Origin"))
+	}
+	for _, path := range []string{"/v1/vocabularies/part-codes/entries", lines} {
+		if a := get(public + path); a.status != 400 || !strings.Contains(a.body, "server-only") || strings.Contains(a.body, "MR-1001") {
+			t.Errorf("public %s: %d\n%s; want 400, server-only", path, a.status, a.body)
+		}
+	}
+	if text, isError := mcpList(public, `{"of":"part-codes"}`); !isError || !strings.Contains(text, "server-only") {
+		t.Errorf("public MCP list part-codes: error %v\n%s; want a server-only refusal", isError, text)
+	}
+
+	// The internal listener: list has no server-only rule.
+	a = get(internal + "/v1/vocabularies")
+	if got := named(a.body); a.status != 200 || !got["part-codes"] || !got["part-types"] || !got["catalog-models"] {
+		t.Errorf("internal catalog: %d, names %v; want part-codes, part-types and catalog-models", a.status, got)
+	}
+	if !strings.Contains(a.body, `"name":"part-codes"`) {
+		t.Errorf("internal catalog: no entry for part-codes\n%s", a.body)
+	}
+	if got := a.header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("internal catalog: Access-Control-Allow-Origin %q; want none whatever --cors says", got)
+	}
+	if a := get(internal + "/v1/vocabularies/part-codes/entries?where.code=MIR"); a.status != 200 || !strings.Contains(a.body, `"mirror"`) {
+		t.Errorf("internal part-codes' entries: %d\n%s", a.status, a.body)
+	}
+	a = get(internal + lines)
+	var page struct {
+		Entries []json.RawMessage
+		Next    string
+	}
+	if err := json.Unmarshal([]byte(a.body), &page); a.status != 200 || err != nil || len(page.Entries) != 1 || page.Next == "" {
+		t.Fatalf("internal catalog lines, a page of one: %d, %v\n%s; want one line and a next", a.status, err, a.body)
+	}
+	b := get(internal + lines + "&after=" + url.QueryEscape(page.Next))
+	if b.status != 200 || !strings.Contains(a.body+b.body, "MR-1001") || b.body == a.body {
+		t.Errorf("internal catalog lines, the next page: %d\n%s\nafter\n%s", b.status, b.body, a.body)
+	}
+	if text, isError := mcpList(internal, `{"of":"part-codes","where":{"code":"MIR"}}`); isError || !strings.Contains(text, `"mirror"`) {
+		t.Errorf("internal MCP list part-codes: error %v\n%s", isError, text)
+	}
+	if text, isError := mcpList(internal, `{"of":"parts-catalog","where":{"type":"mirror"}}`); isError || !strings.Contains(text, "MR-1001") {
+		t.Errorf("internal MCP list parts-catalog: error %v\n%s", isError, text)
+	}
+
+	// Neither sends a server-only file; the internal one serves no page.
+	var info contract.Info
+	if a := get(public + "/v1/info"); a.status != 200 || json.Unmarshal([]byte(a.body), &info) != nil {
+		t.Fatalf("/v1/info: %d\n%s", a.status, a.body)
+	}
+	for _, v := range info.Vocabularies {
+		if !v.ServerOnly || v.Kind == "catalog" {
+			continue
+		}
+		for _, base := range []string{public, internal} {
+			if a := get(base + ui.FilePath(info, v)); a.status != 404 {
+				t.Errorf("%s, server-only, on %s's file route: %d\n%s", v.Name, base, a.status, a.body)
+			}
+		}
+	}
+	for _, path := range []string{"/", "/sw.js", "/vocab", "/ui/vocabularies/part-codes"} {
+		if a := get(internal + path); a.status != 404 || !strings.Contains(a.header.Get("Content-Type"), "problem+json") {
+			t.Errorf("internal %s: %d %s; want a 404 problem", path, a.status, a.header.Get("Content-Type"))
+		}
+	}
+	for _, base := range []string{public, internal} {
+		if a := get(base + "/healthz"); a.status != 200 {
+			t.Errorf("%s/healthz: %d\n%s", base, a.status, a.body)
+		}
+	}
+
+	// Host: the internal listener answers only the names it allows.
+	for _, host := range []string{"evil.example", "evil.example:" + s.internalPort, "localhost.evil.example", "svc.internal.evil.example"} {
+		for _, a := range []answer{
+			do(http.MethodGet, internal+"/v1/vocabularies", host, ""),
+			do(http.MethodGet, internal+"/v1/vocabularies/part-codes/entries", host, ""),
+			do(http.MethodGet, internal+"/healthz", host, ""),
+			mcpCall(internal, host, `{"of":"part-codes"}`),
+		} {
+			var p contract.Problem
+			if json.Unmarshal([]byte(a.body), &p); a.status != 403 || p.Type != contract.Forbidden || strings.Contains(a.body, "MIR") {
+				t.Errorf("internal, Host %s: %d\n%s; want 403 #forbidden", host, a.status, a.body)
+			}
+		}
+	}
+	for _, host := range []string{"nitrovin-internal.example", "NITROVIN-INTERNAL.EXAMPLE:" + s.internalPort, "svc.internal:80", "localhost", "localhost:" + s.internalPort, "127.0.0.1", "127.0.0.2:" + s.internalPort, "[::1]:" + s.internalPort} {
+		if a := do(http.MethodGet, internal+"/v1/vocabularies", host, ""); a.status != 200 || !named(a.body)["part-codes"] {
+			t.Errorf("internal /v1/vocabularies, Host %s: %d\n%s; want 200 naming part-codes", host, a.status, a.body)
+		}
+		if a := mcpCall(internal, host, `{"of":"part-codes","where":{"code":"MIR"}}`); a.status != 200 || !strings.Contains(a.body, "mirror") || strings.Contains(a.body, `"isError":true`) {
+			t.Errorf("internal /mcp list, Host %s: %d\n%s; want 200 listing part-codes", host, a.status, a.body)
+		}
+	}
+	if a := do(http.MethodGet, public+"/v1/vocabularies", "evil.example", ""); a.status != 200 {
+		t.Errorf("public /v1/vocabularies, Host evil.example: %d\n%s; want 200, no Host check", a.status, a.body)
+	}
+	s.stop(t)
+
+	// NITROVIN_INTERNAL_ADDR opens it without the flag; --internal-addr ""
+	// keeps it shut whatever the variable says.
+	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0", "NITROVIN_INTERNAL_HOSTS=svc.internal"}, "--vocab", dir, "--addr", "127.0.0.1:0")
+	if s.internalPort == "" {
+		t.Error("NITROVIN_INTERNAL_ADDR: no internal listener")
+	} else if a := do(http.MethodGet, "http://127.0.0.1:"+s.internalPort+"/v1/vocabularies", "svc.internal", ""); !named(a.body)["part-codes"] {
+		t.Errorf("NITROVIN_INTERNAL_ADDR's listener, NITROVIN_INTERNAL_HOSTS's Host: %d, part-codes not listed\n%s", a.status, a.body)
+	}
+	s.stop(t)
+	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0", "NITROVIN_INTERNAL_HOSTS="}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "")
+	if s.internalPort != "" {
+		t.Errorf("--internal-addr \"\": an internal listener on %s; want none", s.internalPort)
 	}
 	s.stop(t)
 }

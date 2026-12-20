@@ -200,8 +200,14 @@ shelf parts and yard vehicles of loaded stock sources when asked
 value. `GET /v1/openapi.json` serves the
 [OpenAPI 3.1 document](docs/api/openapi.yaml); `GET /healthz` is the probe.
 There are no CORS headers unless `--cors <origin>` (or `--cors '*'`) names
-the browsers that may call `/v1` and `/mcp`. SIGINT or SIGTERM drains
-requests in flight and exits 0.
+the browsers that may call `/v1` and `/mcp`. `--internal-addr <host:port>`
+(or `NITROVIN_INTERNAL_ADDR`) opens a second listener for your own
+server-side callers, where `list` also pages server-only files; never let
+a browser or a guest reach it. It answers only `localhost`, loopback IPs
+and the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`)
+lists as `Host`, anything else `403`, so list every name your callers use
+([The internal listener](docs/api/README.md#http)). SIGINT or SIGTERM
+drains requests in flight and exits 0.
 
 `serve` can also send its faults and log lines to
 [PostHog](https://posthog.com). It is off unless `NITROVIN_POSTHOG_TOKEN`

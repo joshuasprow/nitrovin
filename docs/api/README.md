@@ -246,6 +246,39 @@ every response under `/v1/` and on `/mcp`, refusals included, carries
 Mcp-Protocol-Version, Mcp-Session-Id`) and `Access-Control-Max-Age: 86400`.
 `/`, `/ui/…` and `/healthz` never carry CORS headers.
 
+**The internal listener** (#519) is off unless `serve --internal-addr
+<host:port>` (or `NITROVIN_INTERNAL_ADDR`) names its address. It is a
+second listener beside the public one, for the deployer's own callers
+only: a service behind an access proxy that admits only its service
+tokens, a job inside the same network, a server-side worker. It must
+never be reachable by a browser or a guest: whoever reaches it can page
+every [server-only file](#vocabularies---vocab) out in bulk. nitrovin cannot tell
+who calls; the address is the boundary, so route nothing public to it.
+It answers `/v1/…`, `/mcp` and `/healthz` as the public listener does,
+with one difference: `list` (`GET /v1/vocabularies`,
+`GET /v1/vocabularies/{name}/entries` and MCP's `list` tool) has no
+server-only rule there. The catalog names server-only files, and `of`
+naming one, or a server-only catalog, pages its entries or fitment lines
+as any other's ([Listing](#listing-list)). The paths, parameters and
+shapes are the same; only what is listed differs. It serves no page, no
+Service Worker and no file route (`/`, `/sw.js`, `/vocab` and `/ui/…`
+are `#not-found`), so a server-only file never leaves it as a file, and
+it sends no CORS headers whatever `--cors` says. The choice is the
+listener's, never the request's: no header or parameter asks for it.
+Both listeners stop together on SIGINT or SIGTERM.
+
+The internal listener answers only a request whose `Host` it allows;
+any other, on every path, `/healthz` and `/mcp` included, is `403`
+`#forbidden`. A web page could otherwise point a name it controls at the
+listener's address (DNS rebinding) and read its lists as its own origin,
+with no CORS needed. It allows `localhost` and every loopback IP, and
+the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`,
+comma-separated) adds: a service's in-cluster name, a proxy's hostname.
+A name matches exactly, case aside; the port is ignored, in `Host` and in
+the list. List every name a caller reaches the listener by, or that
+caller is refused. The public listener checks no `Host`. The why is
+[ADR 0032](../adr/0032-server-only-files-list-on-an-internal-listener.md).
+
 **Release.** Every response, refusals, `/mcp`, `/healthz` and the pages
 included, carries `Nitrovin-Release:
 <decoder_version>/<data_month>/<artifact_hash>`: the release answering,
@@ -263,6 +296,7 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | <a id="malformed-json"></a>`#malformed-json` | 400 | The body is not JSON |
 | <a id="invalid-request"></a>`#invalid-request` | 400 | Valid JSON that breaks the request schema: wrong type, unknown field or query parameter, empty or over-long VIN, bad `model_year`, `full`, `shape` or `now`; an empty batch. For translate, list, fit and acceptance, also what the loaded files refuse (below) |
 | <a id="too-large"></a>`#too-large` | 413 | More than 1,000 items, or a body over 1 MiB; an acceptance's rows over 100,000 |
+| <a id="forbidden"></a>`#forbidden` | 403 | On `serve`'s internal listener, a `Host` it does not allow ([HTTP](#http)) |
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
 | <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |
@@ -311,7 +345,9 @@ against the partners' profiles ([Acceptance](#acceptance-acceptance)). Their def
 description an assistant reads, schemas and annotations) are
 [`mcp-tools.json`](mcp-tools.json), whose `tools` array is exactly what
 `tools/list` returns on both, whatever `--vocab` loads. The why is
-[ADR 0005](../adr/0005-mcp-tool-is-the-decode-contract.md).
+[ADR 0005](../adr/0005-mcp-tool-is-the-decode-contract.md). On `serve`'s
+[internal listener](#http), `list` has no server-only rule, as there on
+`/v1`.
 
 - **Streamable HTTP is stateless**: every POST is a session of its own, no
   `Mcp-Session-Id` is issued or read, and every response is one
@@ -676,15 +712,17 @@ and nothing answers from it yet.
   ([vocabulary.schema.json](vocabulary.schema.json)'s `ServerOnly`). The
   file answers translate and fit as any other; `serve` never publishes it
   under `/ui/r/` (a `404`) nor gives it to the Service Worker; `list`
-  refuses it ([Listing](#listing-list)); `/v1/info` lists it with
-  `"server_only": true`.
+  refuses it ([Listing](#listing-list)), but on `serve`'s
+  [internal listener](#http), which lists it as any other; `/v1/info`
+  lists it with `"server_only": true`.
 - **Server-only catalogs** (#443). A catalog's header may say
   `"server_only": true` too, and a compiled catalog records it. A catalog
   is also server-only when its spine, vehicle vocabulary or `filed_under`
   vocabulary is, or when its vehicles name an extension of a server-only
   extension set. It answers fit, stocked and acceptance as any other;
-  `list` refuses its fitment lines ([Listing](#listing-list)), and
-  `/v1/info` lists it with `"server_only": true`.
+  `list` refuses its fitment lines ([Listing](#listing-list)), but on
+  `serve`'s [internal listener](#http), and `/v1/info` lists it with
+  `"server_only": true`.
 - **`/v1/info`** (and `nitrovin info`, `nitrovin_info`) lists every loaded
   file in `vocabularies`, in load order: `name`, `kind`, `version`,
   `server_only` (`true`, only for a server-only file or catalog), `blake3`
@@ -874,15 +912,19 @@ MCP and C surfaces carry the same object.
   `version` (vPIC's is the data month), `subject` (`vehicle` or `part`), a
   vocabulary's `fields`, and the `spine` a vocabulary or extension set
   routes through. A loaded catalog (ADR 0017), a stock source
-  (ADR 0019), a profile and a server-only file (#440) are in `/v1/info`,
-  not here.
+  (ADR 0019) and a profile are in `/v1/info`, not here. So is a
+  server-only file (#440), but on `serve`'s [internal listener](#http),
+  whose catalog lists it too.
 - **A server-only file** (#440) is never paged: `of` naming one is
   `#invalid-request` at `/of` (`"codes" is server-only: …`), whatever
   `where`, `limit` or `after` say. It still answers translate and fit.
   A server-only catalog (#443), marked, on a server-only spine, vehicle
   vocabulary or `filed_under` vocabulary, or naming vehicles of a
   server-only extension set, is refused the same way, and
-  still answers fit, stocked and acceptance.
+  still answers fit, stocked and acceptance. On `serve`'s
+  [internal listener](#http) neither is refused: the catalog names
+  server-only files, and `of` naming one, or a server-only catalog,
+  pages it as any other.
 - **A catalog's fitments** (ADR 0018): `of` naming the loaded catalog
   pages through its fitments in key order (part type, side, number), each a
   `FitmentLine`, the fitment line as the file has it (`fitment`, `note`,

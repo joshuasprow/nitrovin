@@ -452,8 +452,9 @@ paths:
       summary: What is loaded, by name.
       description: |
         The catalog: vPIC, then every loaded vocabulary, extension set and
-        declared spine, in load order, but a server-only one (#440). It is
-        neither filtered nor paged, so any query parameter is refused.
+        declared spine, in load order, but a server-only one (#440), which
+        only `serve`'s internal listener (`--internal-addr`, #519) lists. It
+        is neither filtered nor paged, so any query parameter is refused.
       responses:
         '200':
           description: The catalog, its entries `CatalogEntry` values.
@@ -484,7 +485,8 @@ paths:
         vehicles' applications; no other field. Every parameter
         is given at most once, and an unknown one is refused. A
         server-only file (#440) or catalog (#443) is refused,
-        `#invalid-request` at `/of`.
+        `#invalid-request` at `/of`, but on `serve`'s internal listener
+        (`--internal-addr`, #519), which pages it as any other.
       parameters:
         - name: name
           in: path

@@ -20,6 +20,8 @@ const (
 	InvalidRequest ProblemType = problemBase + "invalid-request"
 	// TooLarge: more than MaxBatch items, or a body over MaxBody bytes.
 	TooLarge ProblemType = problemBase + "too-large"
+	// Forbidden: a Host serve's internal listener does not allow.
+	Forbidden ProblemType = problemBase + "forbidden"
 	// NotFound: no such route.
 	NotFound ProblemType = problemBase + "not-found"
 	// MethodNotAllowed: the route exists, the method does not.
@@ -35,6 +37,8 @@ func (t ProblemType) Status() int {
 		return 400
 	case TooLarge:
 		return 413
+	case Forbidden:
+		return 403
 	case NotFound:
 		return 404
 	case MethodNotAllowed:
@@ -53,6 +57,8 @@ func (t ProblemType) Title() string {
 		return "Invalid request"
 	case TooLarge:
 		return "Request too large"
+	case Forbidden:
+		return "Forbidden"
 	case NotFound:
 		return "Not found"
 	case MethodNotAllowed:

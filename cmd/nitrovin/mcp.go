@@ -78,7 +78,7 @@ func mcpSetup(fs *flag.FlagSet) func(*env, []string) error {
 		if err != nil {
 			return err
 		}
-		server, err := newMCPServer(loaded{t.Decoder(), t}, e.stderr)
+		server, err := newMCPServer(loaded{t.Decoder(), t}, e.stderr, false)
 		if err != nil {
 			return err
 		}
@@ -96,18 +96,23 @@ func (nopWriteCloser) Close() error { return nil }
 
 // newMCPServer returns the MCP server of docs/api/README.md's MCP section:
 // the tools decode_vin, translate, list, fit, stocked and acceptance, answering with d, on every
-// protocol revision the SDK serves. The SDK's diagnostics
-// go to stderr. `nitrovin mcp` serves it over stdio, `nitrovin serve` over
-// Streamable HTTP at /mcp.
-func newMCPServer(d decodeService, stderr io.Writer) (*mcp.Server, error) {
+// protocol revision the SDK serves. With all, list is d's ListAll, without
+// the server-only rule: serve's internal listener's (api.internal). The
+// SDK's diagnostics go to stderr. `nitrovin mcp` serves it over stdio,
+// `nitrovin serve` over Streamable HTTP at /mcp.
+func newMCPServer(d decodeService, stderr io.Writer, all bool) (*mcp.Server, error) {
 	tools, wire, err := parseTools(mcpTools)
 	if err != nil {
 		return nil, fmt.Errorf("mcp-tools.json: %w", err)
 	}
+	list := d.List
+	if all {
+		list = d.ListAll
+	}
 	handlers := map[string]answer{
 		"decode_vin": func(_ context.Context, args []byte) ([]byte, error) { return decodeJSON(d, args) },
 		"translate":  func(_ context.Context, args []byte) ([]byte, error) { return translateJSON(d, args) },
-		"list":       func(_ context.Context, args []byte) ([]byte, error) { return listJSON(d, args) },
+		"list":       func(_ context.Context, args []byte) ([]byte, error) { return listJSON(list, args) },
 		"fit":        func(ctx context.Context, args []byte) ([]byte, error) { return fitJSON(ctx, d, args) },
 		"stocked":    func(ctx context.Context, args []byte) ([]byte, error) { return stockedJSON(ctx, d, args) },
 		"acceptance": func(ctx context.Context, args []byte) ([]byte, error) { return acceptanceJSON(ctx, d, args) },
@@ -237,14 +242,14 @@ func translateJSON(t decodeService, args []byte) ([]byte, error) {
 	return json.Marshal(tr)
 }
 
-// listJSON answers one list request object, args, with the list's compact
-// JSON. The error is a *contract.Problem.
-func listJSON(t decodeService, args []byte) ([]byte, error) {
+// listJSON answers one list request object, args, through list with the
+// list's compact JSON. The error is a *contract.Problem.
+func listJSON(list func(contract.ListRequest) (contract.List, error), args []byte) ([]byte, error) {
 	r, err := contract.ParseListRequest(args)
 	if err != nil {
 		return nil, err
 	}
-	l, err := t.List(r)
+	l, err := list(r)
 	if err != nil {
 		return nil, err
 	}

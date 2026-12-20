@@ -1008,6 +1008,9 @@ func (faulty) TranslateBatch([]contract.TranslateRequest) ([]contract.Translatio
 func (faulty) List(contract.ListRequest) (contract.List, error) {
 	return contract.List{}, errors.New("injected fault")
 }
+func (faulty) ListAll(contract.ListRequest) (contract.List, error) {
+	return contract.List{}, errors.New("injected fault")
+}
 func (faulty) Fit(context.Context, contract.FitRequest) (contract.Fit, error) {
 	return contract.Fit{}, errors.New("injected fault")
 }
@@ -1067,10 +1070,13 @@ func TestServeRefusals(t *testing.T) {
 
 // serving is a running `nitrovin serve`.
 type serving struct {
-	cmd    *exec.Cmd
-	port   string
-	stderr bytes.Buffer // after the first line
-	done   chan struct{}
+	cmd  *exec.Cmd
+	port string
+	// internalPort is the internal listener's port (--internal-addr), ""
+	// when the first line names none.
+	internalPort string
+	stderr       bytes.Buffer // after the first line
+	done         chan struct{}
 }
 
 // startServe runs the binary with args and env, and waits for the stderr
@@ -1103,11 +1109,17 @@ func startServe(t *testing.T, env []string, args ...string) *serving {
 	const prefix = "nitrovin: serving data "
 	rest, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), prefix)
 	_, url, _ := strings.Cut(rest, " on http://")
+	url, internal, twice := strings.Cut(url, " and its internal listener on http://")
 	_, port, err := net.SplitHostPort(url)
 	if !ok || err != nil {
 		t.Fatalf("serve: first line %q; want %q<month> on http://<address>", line, prefix)
 	}
 	s.port = port
+	if twice {
+		if _, s.internalPort, err = net.SplitHostPort(internal); err != nil {
+			t.Fatalf("serve: first line %q; want its internal listener's http://<address> last", line)
+		}
+	}
 	return s
 }
 
