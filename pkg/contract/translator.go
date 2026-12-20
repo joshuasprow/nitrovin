@@ -179,8 +179,9 @@ func (t Translator) List(req ListRequest) (List, error) {
 }
 
 // ListAll is List without its server-only rule (#440): the server's own
-// pages read it, for the names one answer of theirs carries, never a
-// surface a caller pages through.
+// pages read it, for the names one answer of theirs carries, and so does
+// serve's internal listener (#519), which only the deployer's own callers
+// reach. Fitter.ListAll adds a catalog's lines.
 func (t Translator) ListAll(req ListRequest) (List, error) {
 	l, err := t.Set.List(vocab.ListQuery{Of: req.Of, Where: req.Where, Limit: req.Limit, After: req.After})
 	if err != nil {

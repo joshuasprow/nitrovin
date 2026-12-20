@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -44,10 +45,11 @@ var openAPI []byte
 func init() {
 	register(command{
 		name:     "serve",
-		synopsis: "[--addr ADDR] [--cors ORIGIN] [--seed]",
+		synopsis: "[--addr ADDR] [--internal-addr ADDR] [--cors ORIGIN] [--seed]",
 		summary:  "Serve the HTTP API (docs/api/openapi.yaml), MCP over Streamable HTTP at /mcp and a page for browsers at / on --addr, then :$PORT, then 127.0.0.1:8080, once the data has loaded.",
 		setup: func(fs *flag.FlagSet) func(*env, []string) error {
 			addr := fs.String("addr", "", "listen on `address` (default :$PORT when PORT is set, else 127.0.0.1:8080)")
+			internal := fs.String("internal-addr", "", "also listen on `address` for the deployer's own callers, never browsers or guests: /v1, /mcp and /healthz, where list includes server-only files (default $NITROVIN_INTERNAL_ADDR, else none)")
 			cors := fs.String("cors", "", "let browsers on `origin` (scheme://host[:port], or * for any) call /v1 and /mcp (default none)")
 			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			return func(e *env, args []string) error {
@@ -62,10 +64,23 @@ func init() {
 					return usageError(err.Error())
 				}
 				e.seed = from
-				return serve(e, listenAddr(*addr, e.getenv), *cors)
+				return serve(e, listenAddr(*addr, e.getenv), internalAddr(fs, *internal, e.getenv), *cors)
 			}
 		},
 	})
+}
+
+// internalAddr is the address of serve's internal listener (#519, ADR
+// 0032), "" for none: --internal-addr when given, even empty, else
+// $NITROVIN_INTERNAL_ADDR. A deploy sets the variable where a release
+// before the flag may run the same command, which an unknown flag stops.
+func internalAddr(fs *flag.FlagSet, flagged string, getenv func(string) string) string {
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "internal-addr" })
+	if given {
+		return flagged
+	}
+	return getenv("NITROVIN_INTERNAL_ADDR")
 }
 
 // checkOrigin accepts --cors's value: empty (no CORS), *, or one origin as
@@ -125,13 +140,15 @@ func listenAddr(addr string, getenv func(string) string) string {
 
 // serve loads the data and the vocabularies beside it, then listens on
 // addr and serves the API until SIGINT or SIGTERM, when it stops accepting
-// and lets requests in flight finish. While it serves it reads its stock
+// and lets requests in flight finish. An internal address other than ""
+// is a second listener, the internal listener (api.internal, ADR 0032),
+// started and stopped with the first. While it serves it reads its stock
 // files again, each when the file at its path changes and all of them on
 // SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again. A
 // cors origin other than "" lets browsers there call /v1 and /mcp. With
 // NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
 // to PostHog too, and so does the error it stops with.
-func serve(e *env, addr, cors string) (err error) {
+func serve(e *env, addr, internal, cors string) (err error) {
 	ph, err := newPostHog(e.getenv, e.stderr)
 	if err != nil {
 		return err
@@ -153,22 +170,46 @@ func serve(e *env, addr, cors string) (err error) {
 		return err
 	}
 	handler.ph = ph
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
+	handlers := []http.Handler{handler}
+	if internal != "" {
+		h, err := handler.internalAPI(ph.logTo(e.stderr, severityWarn))
+		if err != nil {
+			return err
+		}
+		handlers = append(handlers, h)
 	}
-	srv := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          logger,
+	var lns []net.Listener
+	for _, a := range []string{addr, internal}[:len(handlers)] {
+		ln, err := net.Listen("tcp", a)
+		if err != nil {
+			for _, ln := range lns {
+				ln.Close()
+			}
+			return err
+		}
+		lns = append(lns, ln)
+	}
+	srvs := make([]*http.Server, len(handlers))
+	for i, h := range handlers {
+		srvs[i] = &http.Server{
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       2 * time.Minute,
+			ErrorLog:          logger,
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+	served := make(chan error, len(srvs))
+	for i, srv := range srvs {
+		go func() { served <- srv.Serve(lns[i]) }()
+	}
 	info := log.New(ph.logTo(e.stderr, severityInfo), "nitrovin: ", 0)
-	info.Printf("serving data %s on http://%s", d.Decoder.Info().DataMonth, ln.Addr())
+	where := "http://" + lns[0].Addr().String()
+	if len(lns) > 1 {
+		where += " and its internal listener on http://" + lns[1].Addr().String()
+	}
+	info.Printf("serving data %s on %s", d.Decoder.Info().DataMonth, where)
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -185,6 +226,9 @@ func serve(e *env, addr, cors string) (err error) {
 	case err := <-served:
 		stop()
 		<-watched
+		for _, srv := range srvs {
+			srv.Close() // the other listener stops with the one that failed
+		}
 		return err
 	case <-ctx.Done():
 	}
@@ -192,7 +236,14 @@ func serve(e *env, addr, cors string) (err error) {
 	<-watched // a reload in flight is logged before the logs close
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return srv.Shutdown(ctx)
+	// Both listeners drain at once, each its own requests in flight.
+	errs := make([]error, len(srvs))
+	var wg sync.WaitGroup
+	for i, srv := range srvs {
+		wg.Go(func() { errs[i] = srv.Shutdown(ctx) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // loaded is the decoder with the files loaded beside it: /v1/info lists
@@ -241,21 +292,11 @@ func (l loaded) File(name string) ([]byte, error) {
 }
 
 // pages is what the pages (pkg/ui) answer from on the server: the API's
-// service.
+// service. Its ListAll, the service's, is the pages' list without the
+// server-only rule (#440), for the names a page's answer carries: the
+// pages answer on the server, where those files are.
 type pages struct {
 	decodeService
-}
-
-// ListAll is List without the server-only rule (#440), for the names a
-// page's answer carries: the pages answer on the server, where those
-// files are.
-func (p pages) ListAll(req contract.ListRequest) (contract.List, error) {
-	if l, ok := p.decodeService.(interface {
-		ListAll(contract.ListRequest) (contract.List, error)
-	}); ok {
-		return l.ListAll(req)
-	}
-	return p.List(req)
 }
 
 // LoadInfo is Info without the drift a first Info measures (ADR 0015):
@@ -280,6 +321,9 @@ type decodeService interface {
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	TranslateBatch([]contract.TranslateRequest) ([]contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
+	// ListAll is List without the server-only rule (#440, #443): the
+	// pages' list, and the internal listener's (api.internal).
+	ListAll(contract.ListRequest) (contract.List, error)
 	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
 	FitBatch(context.Context, []contract.FitRequest) ([]contract.Fit, error)
 	FitBatchRows(context.Context, []contract.FitRequest) (contract.FitBatchRows, error)
@@ -311,28 +355,53 @@ type api struct {
 	cors string
 	// ph receives every internal problem as a $exception; nil sends none.
 	ph *postHog
+	// internal makes this serve's internal listener (#519, ADR 0032), for
+	// the deployer's own callers: list, on /v1 and MCP, is d's ListAll,
+	// without the server-only rule, and the pages (ui, nil here) are not
+	// served. The listener sets it, never a request.
+	internal bool
 }
 
 // newAPI is the API answering with d. The MCP server's diagnostics go to
 // stderr; cors is checkOrigin's.
 func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string) (*api, error) {
-	server, err := newMCPServer(d, stderr)
+	handler, err := newMCPHandler(d, stderr, false)
+	if err != nil {
+		return nil, err
+	}
+	h := ui.New(pages{d}, log)
+	if w := embeddedWorker(); w != nil {
+		h.WithWorker(*w)
+	}
+	return &api{d: d, log: log, mcp: handler, ui: h, cors: cors, release: d.Release()}, nil
+}
+
+// internalAPI is a for serve's internal listener (api.internal): the same
+// service, log and PostHog, no pages and no CORS, its MCP server's list
+// without the server-only rule. Its MCP diagnostics go to stderr.
+func (a *api) internalAPI(stderr io.Writer) (*api, error) {
+	handler, err := newMCPHandler(a.d, stderr, true)
+	if err != nil {
+		return nil, err
+	}
+	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true}, nil
+}
+
+// newMCPHandler is newMCPServer over Streamable HTTP, its list d's
+// ListAll when all is set.
+func newMCPHandler(d decodeService, stderr io.Writer, all bool) (http.Handler, error) {
+	server, err := newMCPServer(d, stderr, all)
 	if err != nil {
 		return nil, err
 	}
 	// Stateless: every POST is a session of its own, so any instance
 	// answers any request and no session outlives its request. JSON
 	// responses: a decode is one message, never worth an event stream.
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless:           true,
 		JSONResponse:        true,
 		MaxRequestBodyBytes: contract.MaxBody,
-	})
-	h := ui.New(pages{d}, log)
-	if w := embeddedWorker(); w != nil {
-		h.WithWorker(*w)
-	}
-	return &api{d: d, log: log, mcp: handler, ui: h, cors: cors, release: d.Release()}, nil
+	}), nil
 }
 
 // corsAllowHeaders are the request headers a preflight allows: a POST's
@@ -354,6 +423,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.URL.EscapedPath()
 	if path == "/" || path == "/vocab" || path == "/sw.js" || path == "/ui" || strings.HasPrefix(path, "/ui/") {
+		if a.internal {
+			a.problem(w, contract.NewProblem(contract.NotFound, "", "no route "+path+": the internal listener serves no page"))
+			return
+		}
 		a.ui.ServeHTTP(w, r)
 		return
 	}
@@ -363,7 +436,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	allow, handle := a.route(path)
 	switch {
-	case handle == nil && path != "/mcp" && !strings.HasPrefix(path, "/v1/") && strings.Contains(r.Header.Get("Accept"), "text/html"):
+	case handle == nil && !a.internal && path != "/mcp" && !strings.HasPrefix(path, "/v1/") && strings.Contains(r.Header.Get("Accept"), "text/html"):
 		// A browser that follows a bad link gets the page's 404, not
 		// JSON: the API's paths answer a problem whatever is asked.
 		a.ui.ServeHTTP(w, r)
@@ -649,7 +722,11 @@ func (a *api) list(w http.ResponseWriter, r *http.Request, escapedName string) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
-	l, err := a.d.List(req)
+	list := a.d.List
+	if a.internal {
+		list = a.d.ListAll
+	}
+	l, err := list(req)
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
 		return

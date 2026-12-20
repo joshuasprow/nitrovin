@@ -1711,10 +1711,26 @@ func decodeFitCursor(after string, kind fitKind) (int, *Problem) {
 // (#443, vocab.Set.ServerOnly) is refused, an InvalidRequest at /of: its
 // lines are never paged out in bulk, while it answers fit as before.
 func (f Fitter) List(req ListRequest) (List, error) {
+	return f.list(req, false)
+}
+
+// ListAll is List without the server-only rule (#440, #443): the
+// Translator's ListAll, and a server-only catalog's lines paged as any
+// other's. The server's own pages read it, and so does serve's internal
+// listener (#519), which only the deployer's own callers reach.
+func (f Fitter) ListAll(req ListRequest) (List, error) {
+	return f.list(req, true)
+}
+
+// list is List, or with all ListAll.
+func (f Fitter) list(req ListRequest, all bool) (List, error) {
 	if f.Catalog == nil || req.Of == "" || req.Of != f.Catalog.Info().Name {
+		if all {
+			return f.Translator.ListAll(req)
+		}
 		return f.Translator.List(req)
 	}
-	if f.Set.ServerOnly(req.Of) {
+	if !all && f.Set.ServerOnly(req.Of) {
 		return List{}, NewProblem(InvalidRequest, "/of", fmt.Sprintf("catalog %q is server-only: it answers fit on this nitrovin, and list never pages its lines", req.Of))
 	}
 	info := f.Catalog.Info()

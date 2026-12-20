@@ -40,10 +40,11 @@ func (t *Translator) List(req contract.ListRequest) (contract.List, error) {
 	return t.core.List(req)
 }
 
-// ListAll is List over the vocabularies, extension sets and spines
-// without the server-only rule (#440, contract.Translator.ListAll): what
-// the server's own pages read for the names their answers carry. It
-// never pages a catalog's lines.
+// ListAll is List without the server-only rule (#440, #443,
+// contract.Fitter.ListAll): a server-only file is in the catalog and
+// pages, and so do a server-only catalog's lines. The server's own pages
+// read it for the names their answers carry, and serve's internal
+// listener (#519) answers list with it.
 func (t *Translator) ListAll(req contract.ListRequest) (contract.List, error) {
 	return t.core.ListAll(req)
 }

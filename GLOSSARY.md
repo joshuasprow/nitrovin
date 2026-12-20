@@ -627,8 +627,16 @@ never leaves it as a file, by the file route, the browser or `list`.
 `/v1/info` still names it. A catalog and stock are never published anyway;
 a catalog may still be server-only (#443), marked or on a server-only
 spine, vehicle or filed-under vocabulary or on a server-only extension set's
-vehicles, and `list` then refuses its lines.
+vehicles, and `list` then refuses its lines. Only the **internal listener**
+lists and pages them.
 _Avoid_: private, hidden, secret, restricted
+
+**Internal listener**:
+`serve`'s second listener, opened by `--internal-addr` (#519), for the
+deployer's own server-side callers and never for browsers or guests. It
+answers `/v1`, `/mcp` and `/healthz` as the public listener does, but its
+`list` has no **server-only** rule; it serves no page and no file route.
+_Avoid_: admin port, private port, trusted mode
 
 **Reason code**:
 A rule's `reason`, unique in its **profile** and kept across its versions, so

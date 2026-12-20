@@ -623,7 +623,7 @@ func checkCall(t *testing.T, d loaded, c mcpCall, resp message, outputs map[stri
 		case "translate":
 			want, err = translateJSON(d, []byte(cmp.Or(c.args, "{}")))
 		case "list":
-			want, err = listJSON(d, []byte(cmp.Or(c.args, "{}")))
+			want, err = listJSON(d.List, []byte(cmp.Or(c.args, "{}")))
 		case "fit":
 			want, err = fitJSON(context.Background(), d, []byte(cmp.Or(c.args, "{}")))
 		case "stocked":
