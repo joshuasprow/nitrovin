@@ -10,8 +10,10 @@ second listener beside the public one
 `/v1`, `/mcp` and `/healthz` with the same handler, except that `list` has
 no server-only rule there (#440, #443): the catalog names server-only
 files, and their entries and a server-only catalog's fitment lines page as
-any other's. It serves no page, no Service Worker and no file route, and
-sends no CORS headers. With no internal address, `serve` is as before.
+any other's. It serves no page, no Service Worker and no file route,
+sends no CORS headers, and answers only the `Host` names it allows
+(`localhost`, loopback IPs and `--internal-hosts`). With no internal
+address, `serve` is as before.
 
 ## Why
 
@@ -47,8 +49,17 @@ server-only file to a browser, and a second page with other rules would be
 a second thing to keep right. `/`, `/sw.js`, `/vocab` and `/ui/…` answer
 `#not-found` there.
 
+**Only allowed hosts.** Every request's `Host` is checked, on every path,
+before anything answers: `localhost`, a loopback IP, or a name
+`--internal-hosts` (or `NITROVIN_INTERNAL_HOSTS`) lists, matched exactly
+and case-insensitively, the port ignored. Anything else is `403`
+`#forbidden`. The check holds on any bind address, `0.0.0.0` in a pod
+included; the MCP SDK's own check, which covers loopback binds alone, is
+off there in its favour.
+
 **The contract does not change.** The paths, parameters, shapes and
-statuses are the public listener's; only what `list` includes differs.
+statuses are the public listener's, but for the `#forbidden` refusal of
+a `Host` the listener does not allow; only what `list` includes differs.
 `/v1/info`, translate, fit, stocked and acceptance answer the same on both.
 
 ## Considered options
@@ -76,6 +87,17 @@ statuses are the public listener's; only what `list` includes differs.
   exposes every server-only file in bulk, and nitrovin cannot tell. The
   docs say the internal listener must never be reachable by a browser or a
   guest.
+- **DNS rebinding.** A browser on the deployer's network, or on the
+  machine running `serve`, can load a page whose own name its DNS then
+  points at the internal address. The page's requests are same-origin to
+  that name, so no CORS stands in the way, and without a check they would
+  read every server-only list. The `Host` allow-list refuses them: the
+  name is the attacker's, never one the deployer listed. A browser cannot
+  forge `Host`.
+- Every name a caller uses must be listed. A service that reaches the
+  listener by an in-cluster name, and a proxy that forwards a tunnel
+  hostname as `Host`, each need their name in `--internal-hosts`, or they
+  are refused with `403`.
 - A trusted caller that relays `list` answers to browsers re-publishes
   them, as under every option.
 - stdio, the C library, the CLI and `nitrovin mcp` are unchanged: they

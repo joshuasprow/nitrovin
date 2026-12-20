@@ -265,7 +265,18 @@ Service Worker and no file route (`/`, `/sw.js`, `/vocab` and `/ui/…`
 are `#not-found`), so a server-only file never leaves it as a file, and
 it sends no CORS headers whatever `--cors` says. The choice is the
 listener's, never the request's: no header or parameter asks for it.
-Both listeners stop together on SIGINT or SIGTERM. The why is
+Both listeners stop together on SIGINT or SIGTERM.
+
+The internal listener answers only a request whose `Host` it allows;
+any other, on every path, `/healthz` and `/mcp` included, is `403`
+`#forbidden`. A web page could otherwise point a name it controls at the
+listener's address (DNS rebinding) and read its lists as its own origin,
+with no CORS needed. It allows `localhost` and every loopback IP, and
+the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`,
+comma-separated) adds: a service's in-cluster name, a proxy's hostname.
+A name matches exactly, case aside; the port is ignored, in `Host` and in
+the list. List every name a caller reaches the listener by, or that
+caller is refused. The public listener checks no `Host`. The why is
 [ADR 0032](../adr/0032-server-only-files-list-on-an-internal-listener.md).
 
 **Release.** Every response, refusals, `/mcp`, `/healthz` and the pages
@@ -285,6 +296,7 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | <a id="malformed-json"></a>`#malformed-json` | 400 | The body is not JSON |
 | <a id="invalid-request"></a>`#invalid-request` | 400 | Valid JSON that breaks the request schema: wrong type, unknown field or query parameter, empty or over-long VIN, bad `model_year`, `full`, `shape` or `now`; an empty batch. For translate, list, fit and acceptance, also what the loaded files refuse (below) |
 | <a id="too-large"></a>`#too-large` | 413 | More than 1,000 items, or a body over 1 MiB; an acceptance's rows over 100,000 |
+| <a id="forbidden"></a>`#forbidden` | 403 | On `serve`'s internal listener, a `Host` it does not allow ([HTTP](#http)) |
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
 | <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |

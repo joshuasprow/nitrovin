@@ -1894,5 +1894,8 @@ catalog, server-only or not, and nothing else differs. It serves no page
 and no file route, so it never sends a file to a browser. Keep it off
 every route a browser or a guest can take: bind it to an address only
 your network reaches, and put any proxy in front of it behind a policy
-that admits your services' credentials alone
-([The internal listener](api/README.md#http)).
+that admits your services' credentials alone. It answers only the `Host`
+names it allows, `localhost` and loopback IPs unless
+`--internal-hosts` (or `NITROVIN_INTERNAL_HOSTS`) adds more, so list
+every name your callers reach it by: the in-cluster service name, the
+proxy's hostname ([The internal listener](api/README.md#http)).

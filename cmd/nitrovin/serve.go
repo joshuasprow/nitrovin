@@ -45,11 +45,12 @@ var openAPI []byte
 func init() {
 	register(command{
 		name:     "serve",
-		synopsis: "[--addr ADDR] [--internal-addr ADDR] [--cors ORIGIN] [--seed]",
+		synopsis: "[--addr ADDR] [--internal-addr ADDR] [--internal-hosts NAMES] [--cors ORIGIN] [--seed]",
 		summary:  "Serve the HTTP API (docs/api/openapi.yaml), MCP over Streamable HTTP at /mcp and a page for browsers at / on --addr, then :$PORT, then 127.0.0.1:8080, once the data has loaded.",
 		setup: func(fs *flag.FlagSet) func(*env, []string) error {
 			addr := fs.String("addr", "", "listen on `address` (default :$PORT when PORT is set, else 127.0.0.1:8080)")
 			internal := fs.String("internal-addr", "", "also listen on `address` for the deployer's own callers, never browsers or guests: /v1, /mcp and /healthz, where list includes server-only files (default $NITROVIN_INTERNAL_ADDR, else none)")
+			hosts := fs.String("internal-hosts", "", "the internal listener also answers a Host of these comma-separated `names`, beside localhost and loopback IPs, matched case-insensitively, the port ignored; any other is 403 (default $NITROVIN_INTERNAL_HOSTS, else none)")
 			cors := fs.String("cors", "", "let browsers on `origin` (scheme://host[:port], or * for any) call /v1 and /mcp (default none)")
 			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			return func(e *env, args []string) error {
@@ -64,23 +65,57 @@ func init() {
 					return usageError(err.Error())
 				}
 				e.seed = from
-				return serve(e, listenAddr(*addr, e.getenv), internalAddr(fs, *internal, e.getenv), *cors)
+				in := internalListener{
+					addr:  flagOrEnv(fs, "internal-addr", *internal, "NITROVIN_INTERNAL_ADDR", e.getenv),
+					hosts: hostNames(flagOrEnv(fs, "internal-hosts", *hosts, "NITROVIN_INTERNAL_HOSTS", e.getenv)),
+				}
+				return serve(e, listenAddr(*addr, e.getenv), in, *cors)
 			}
 		},
 	})
 }
 
-// internalAddr is the address of serve's internal listener (#519, ADR
-// 0032), "" for none: --internal-addr when given, even empty, else
-// $NITROVIN_INTERNAL_ADDR. A deploy sets the variable where a release
-// before the flag may run the same command, which an unknown flag stops.
-func internalAddr(fs *flag.FlagSet, flagged string, getenv func(string) string) string {
+// internalListener is serve's internal listener (#519, ADR 0032): its
+// address, "" for none, and the Host names it allows beside localhost and
+// loopback IPs (api.allowsHost), each as hostName gives it.
+type internalListener struct {
+	addr  string
+	hosts []string
+}
+
+// flagOrEnv is the flag name's value when given, even empty, else the
+// environment variable env's: --internal-addr and $NITROVIN_INTERNAL_ADDR,
+// --internal-hosts and $NITROVIN_INTERNAL_HOSTS. A deploy sets the
+// variable where a release before the flag may run the same command,
+// which an unknown flag stops.
+func flagOrEnv(fs *flag.FlagSet, name, flagged, env string, getenv func(string) string) string {
 	given := false
-	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "internal-addr" })
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == name })
 	if given {
 		return flagged
 	}
-	return getenv("NITROVIN_INTERNAL_ADDR")
+	return getenv(env)
+}
+
+// hostNames is a comma-separated list of Host names, each as hostName
+// gives it; an empty item names none.
+func hostNames(list string) []string {
+	var out []string
+	for item := range strings.SplitSeq(list, ",") {
+		if h := hostName(strings.TrimSpace(item)); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// hostName is a Host header's name, or a listed one's: without its port
+// or an IPv6 literal's brackets, lower-cased.
+func hostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
 }
 
 // checkOrigin accepts --cors's value: empty (no CORS), *, or one origin as
@@ -148,7 +183,7 @@ func listenAddr(addr string, getenv func(string) string) string {
 // cors origin other than "" lets browsers there call /v1 and /mcp. With
 // NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
 // to PostHog too, and so does the error it stops with.
-func serve(e *env, addr, internal, cors string) (err error) {
+func serve(e *env, addr string, internal internalListener, cors string) (err error) {
 	ph, err := newPostHog(e.getenv, e.stderr)
 	if err != nil {
 		return err
@@ -171,15 +206,15 @@ func serve(e *env, addr, internal, cors string) (err error) {
 	}
 	handler.ph = ph
 	handlers := []http.Handler{handler}
-	if internal != "" {
-		h, err := handler.internalAPI(ph.logTo(e.stderr, severityWarn))
+	if internal.addr != "" {
+		h, err := handler.internalAPI(ph.logTo(e.stderr, severityWarn), internal.hosts)
 		if err != nil {
 			return err
 		}
 		handlers = append(handlers, h)
 	}
 	var lns []net.Listener
-	for _, a := range []string{addr, internal}[:len(handlers)] {
+	for _, a := range []string{addr, internal.addr}[:len(handlers)] {
 		ln, err := net.Listen("tcp", a)
 		if err != nil {
 			for _, ln := range lns {
@@ -357,9 +392,13 @@ type api struct {
 	ph *postHog
 	// internal makes this serve's internal listener (#519, ADR 0032), for
 	// the deployer's own callers: list, on /v1 and MCP, is d's ListAll,
-	// without the server-only rule, and the pages (ui, nil here) are not
-	// served. The listener sets it, never a request.
+	// without the server-only rule, the pages (ui, nil here) are not
+	// served, and only a Host it allows is answered (allowsHost). The
+	// listener sets it, never a request.
 	internal bool
+	// hosts are the Host names the internal listener allows beside
+	// localhost and loopback IPs, as hostName gives them.
+	hosts map[string]bool
 }
 
 // newAPI is the API answering with d. The MCP server's diagnostics go to
@@ -378,19 +417,38 @@ func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string) (*a
 
 // internalAPI is a for serve's internal listener (api.internal): the same
 // service, log and PostHog, no pages and no CORS, its MCP server's list
-// without the server-only rule. Its MCP diagnostics go to stderr.
-func (a *api) internalAPI(stderr io.Writer) (*api, error) {
+// without the server-only rule, answering only localhost, loopback IPs and
+// hosts as Host (hostName's). Its MCP diagnostics go to stderr.
+func (a *api) internalAPI(stderr io.Writer, hosts []string) (*api, error) {
 	handler, err := newMCPHandler(a.d, stderr, true)
 	if err != nil {
 		return nil, err
 	}
-	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true}, nil
+	allowed := make(map[string]bool, len(hosts))
+	for _, h := range hosts {
+		allowed[h] = true
+	}
+	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true, hosts: allowed}, nil
 }
 
-// newMCPHandler is newMCPServer over Streamable HTTP, its list d's
-// ListAll when all is set.
-func newMCPHandler(d decodeService, stderr io.Writer, all bool) (http.Handler, error) {
-	server, err := newMCPServer(d, stderr, all)
+// allowsHost reports whether the internal listener answers a request
+// whose Host is host: localhost, a loopback IP or a listed name, the port
+// ignored. Any other name may be a web page's own, pointed at the
+// listener (DNS rebinding), on whatever address it binds.
+func (a *api) allowsHost(host string) bool {
+	h := hostName(host)
+	if ip := net.ParseIP(h); h == "localhost" || ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return a.hosts[h]
+}
+
+// newMCPHandler is newMCPServer over Streamable HTTP. For the internal
+// listener its list is d's ListAll, and the SDK's own Host check, which
+// covers loopback binds alone, is off: api.allowsHost checks every
+// request first, on any bind.
+func newMCPHandler(d decodeService, stderr io.Writer, internal bool) (http.Handler, error) {
+	server, err := newMCPServer(d, stderr, internal)
 	if err != nil {
 		return nil, err
 	}
@@ -398,9 +456,10 @@ func newMCPHandler(d decodeService, stderr io.Writer, all bool) (http.Handler, e
 	// answers any request and no session outlives its request. JSON
 	// responses: a decode is one message, never worth an event stream.
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
-		Stateless:           true,
-		JSONResponse:        true,
-		MaxRequestBodyBytes: contract.MaxBody,
+		Stateless:                  true,
+		JSONResponse:               true,
+		MaxRequestBodyBytes:        contract.MaxBody,
+		DisableLocalhostProtection: internal,
 	}), nil
 }
 
@@ -420,6 +479,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 	if a.release != "" {
 		w.Header().Set(ui.ReleaseHeader, a.release)
+	}
+	if a.internal && !a.allowsHost(r.Host) {
+		a.problem(w, contract.NewProblem(contract.Forbidden, "", fmt.Sprintf("Host %q is not one this internal listener answers: localhost, a loopback IP or a name --internal-hosts lists", r.Host)))
+		return
 	}
 	path := r.URL.EscapedPath()
 	if path == "/" || path == "/vocab" || path == "/sw.js" || path == "/ui" || strings.HasPrefix(path, "/ui/") {

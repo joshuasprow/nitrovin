@@ -635,7 +635,8 @@ _Avoid_: private, hidden, secret, restricted
 `serve`'s second listener, opened by `--internal-addr` (#519), for the
 deployer's own server-side callers and never for browsers or guests. It
 answers `/v1`, `/mcp` and `/healthz` as the public listener does, but its
-`list` has no **server-only** rule; it serves no page and no file route.
+`list` has no **server-only** rule; it serves no page and no file route,
+and answers only the `Host` names it allows (`--internal-hosts`).
 _Avoid_: admin port, private port, trusted mode
 
 **Reason code**:

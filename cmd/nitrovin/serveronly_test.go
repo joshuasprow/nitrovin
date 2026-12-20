@@ -271,14 +271,18 @@ func TestServeServerOnlyCatalog(t *testing.T) {
 // CORS is --cors's. The internal one lists both and pages their entries
 // and the catalog's lines, on /v1 and MCP, with no CORS. Neither serves a
 // server-only file on the file route, the internal one no page at all,
-// and both answer /healthz. NITROVIN_INTERNAL_ADDR opens it too, and an
-// empty --internal-addr keeps it shut.
+// and both answer /healthz. The internal one answers only localhost, a
+// loopback IP or a name --internal-hosts lists as Host, any other a 403
+// on every path, so a page rebinding its own name to it reads nothing;
+// the public one answers any. NITROVIN_INTERNAL_ADDR and
+// NITROVIN_INTERNAL_HOSTS do as the flags, and an empty --internal-addr
+// keeps it shut.
 func TestServeInternalListener(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("signals")
 	}
 	dir := serverOnlyCatalog(t)
-	s := startServe(t, []string{"NITROVIN_INTERNAL_ADDR="}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "127.0.0.1:0", "--cors", "*")
+	s := startServe(t, []string{"NITROVIN_INTERNAL_ADDR=", "NITROVIN_INTERNAL_HOSTS="}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "127.0.0.1:0", "--internal-hosts", "Nitrovin-Internal.example:9999, svc.internal", "--cors", "*")
 	if s.internalPort == "" || s.internalPort == s.port {
 		t.Fatalf("serve --internal-addr: internal port %q, public %q; want a second port", s.internalPort, s.port)
 	}
@@ -288,11 +292,15 @@ func TestServeInternalListener(t *testing.T) {
 		header http.Header
 		body   string
 	}
-	do := func(method, url, body string) answer {
+	// do sends a request with host as its Host, "" for url's.
+	do := func(method, url, host, body string) answer {
 		t.Helper()
 		req, err := http.NewRequest(method, url, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if host != "" {
+			req.Host = host
 		}
 		if method == http.MethodPost {
 			req.Header = mcpHeader.Clone()
@@ -308,12 +316,16 @@ func TestServeInternalListener(t *testing.T) {
 		}
 		return answer{res.StatusCode, res.Header, string(b)}
 	}
-	get := func(url string) answer { t.Helper(); return do(http.MethodGet, url, "") }
+	get := func(url string) answer { t.Helper(); return do(http.MethodGet, url, "", "") }
+	mcpCall := func(base, host, args string) answer {
+		t.Helper()
+		return do(http.MethodPost, base+"/mcp", host, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list","arguments":`+args+`}}`)
+	}
 	// mcpList is MCP's list tool called with args: its result's text and
 	// whether it is an error.
 	mcpList := func(base, args string) (string, bool) {
 		t.Helper()
-		a := do(http.MethodPost, base+"/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list","arguments":`+args+`}}`)
+		a := mcpCall(base, "", args)
 		var res struct {
 			Result struct {
 				IsError bool
@@ -414,18 +426,44 @@ func TestServeInternalListener(t *testing.T) {
 			t.Errorf("%s/healthz: %d\n%s", base, a.status, a.body)
 		}
 	}
+
+	// Host: the internal listener answers only the names it allows.
+	for _, host := range []string{"evil.example", "evil.example:" + s.internalPort, "localhost.evil.example", "svc.internal.evil.example"} {
+		for _, a := range []answer{
+			do(http.MethodGet, internal+"/v1/vocabularies", host, ""),
+			do(http.MethodGet, internal+"/v1/vocabularies/part-codes/entries", host, ""),
+			do(http.MethodGet, internal+"/healthz", host, ""),
+			mcpCall(internal, host, `{"of":"part-codes"}`),
+		} {
+			var p contract.Problem
+			if json.Unmarshal([]byte(a.body), &p); a.status != 403 || p.Type != contract.Forbidden || strings.Contains(a.body, "MIR") {
+				t.Errorf("internal, Host %s: %d\n%s; want 403 #forbidden", host, a.status, a.body)
+			}
+		}
+	}
+	for _, host := range []string{"nitrovin-internal.example", "NITROVIN-INTERNAL.EXAMPLE:" + s.internalPort, "svc.internal:80", "localhost", "localhost:" + s.internalPort, "127.0.0.1", "127.0.0.2:" + s.internalPort, "[::1]:" + s.internalPort} {
+		if a := do(http.MethodGet, internal+"/v1/vocabularies", host, ""); a.status != 200 || !named(a.body)["part-codes"] {
+			t.Errorf("internal /v1/vocabularies, Host %s: %d\n%s; want 200 naming part-codes", host, a.status, a.body)
+		}
+		if a := mcpCall(internal, host, `{"of":"part-codes","where":{"code":"MIR"}}`); a.status != 200 || !strings.Contains(a.body, "mirror") || strings.Contains(a.body, `"isError":true`) {
+			t.Errorf("internal /mcp list, Host %s: %d\n%s; want 200 listing part-codes", host, a.status, a.body)
+		}
+	}
+	if a := do(http.MethodGet, public+"/v1/vocabularies", "evil.example", ""); a.status != 200 {
+		t.Errorf("public /v1/vocabularies, Host evil.example: %d\n%s; want 200, no Host check", a.status, a.body)
+	}
 	s.stop(t)
 
 	// NITROVIN_INTERNAL_ADDR opens it without the flag; --internal-addr ""
 	// keeps it shut whatever the variable says.
-	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0"}, "--vocab", dir, "--addr", "127.0.0.1:0")
+	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0", "NITROVIN_INTERNAL_HOSTS=svc.internal"}, "--vocab", dir, "--addr", "127.0.0.1:0")
 	if s.internalPort == "" {
 		t.Error("NITROVIN_INTERNAL_ADDR: no internal listener")
-	} else if a := get("http://127.0.0.1:" + s.internalPort + "/v1/vocabularies"); !named(a.body)["part-codes"] {
-		t.Errorf("NITROVIN_INTERNAL_ADDR's listener: %d, part-codes not listed\n%s", a.status, a.body)
+	} else if a := do(http.MethodGet, "http://127.0.0.1:"+s.internalPort+"/v1/vocabularies", "svc.internal", ""); !named(a.body)["part-codes"] {
+		t.Errorf("NITROVIN_INTERNAL_ADDR's listener, NITROVIN_INTERNAL_HOSTS's Host: %d, part-codes not listed\n%s", a.status, a.body)
 	}
 	s.stop(t)
-	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0"}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "")
+	s = startServe(t, []string{"NITROVIN_INTERNAL_ADDR=127.0.0.1:0", "NITROVIN_INTERNAL_HOSTS="}, "--vocab", dir, "--addr", "127.0.0.1:0", "--internal-addr", "")
 	if s.internalPort != "" {
 		t.Errorf("--internal-addr \"\": an internal listener on %s; want none", s.internalPort)
 	}

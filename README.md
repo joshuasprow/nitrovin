@@ -203,7 +203,9 @@ There are no CORS headers unless `--cors <origin>` (or `--cors '*'`) names
 the browsers that may call `/v1` and `/mcp`. `--internal-addr <host:port>`
 (or `NITROVIN_INTERNAL_ADDR`) opens a second listener for your own
 server-side callers, where `list` also pages server-only files; never let
-a browser or a guest reach it
+a browser or a guest reach it. It answers only `localhost`, loopback IPs
+and the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`)
+lists as `Host`, anything else `403`, so list every name your callers use
 ([The internal listener](docs/api/README.md#http)). SIGINT or SIGTERM
 drains requests in flight and exits 0.
 
