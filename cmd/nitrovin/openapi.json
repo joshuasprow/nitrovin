@@ -4536,7 +4536,7 @@
               "yard"
             ],
             "default": "shelf",
-            "description": "What rows are, as a stock source's header says it: shelf parts, judged by every rule; or yard vehicles, unpriced and judged by the rules about the vehicle alone, as a yard source's rows are. A stock source's rows sent again as rows, with its holds and unpriced, score as the source scored them."
+            "description": "What rows are, as a stock source's header says it: shelf parts, judged by every rule; or yard vehicles, unpriced and judged by the rules about the vehicle alone, as a yard source's rows are. A stock source's rows sent again as rows, with its holds and unpriced, score as the source scored them, but a vehicle the source names itself, by its own decode or a catalog vehicle where no VIN decodes, is decoded again from the VIN. Refused in a request that gives no rows."
           },
           "limit": {
             "type": "integer",

@@ -67,7 +67,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <div class="sec-head">
 <h2 id="ready-h">Ready to send, partner by partner</h2>
 {{with $.Score}}{{template "score-ask" .}}
-{{else}}<p>All {{$.Total}} {{$.Input.Rows.Many}} of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
+{{else}}<p>All {{$.Total}} {{$.Input.Rows.For $.Total}} of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
 {{with $.Scored}}{{template "score-again" .}}{{end}}
 {{end}}<p class="sends">nitrovin sends nothing itself: it translates each {{$.Input.Rows.One}} and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
 </div>
@@ -87,7 +87,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 <a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
 </header>
-<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} {{.Noun.Many}} ready to send</span></p>
+<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} {{.Noun.For .Total}} ready to send</span></p>
 <p class="rev"><a href="#partners-about">{{.Reviewed}}</a></p>
 <svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
 <rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
@@ -423,7 +423,7 @@ which follows the lanes. */}}
 {{with .Top}}<p class="first-l">{{if (index . 0).Owner}}Every fix is a partner&#8217;s: the most dollars first{{else}}In your own records, the most dollars first{{end}}:</p>
 <ol class="fixes first-yard">
 {{range .}}<li class="fix{{if .Unknown}} unk{{end}}">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.Many}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do">{{.Fix}}</p>
 {{with .Owner}}<p class="fix-meta fix-for">Only <span class="code">{{.}}</span> can fix this</p>
 {{else}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
@@ -456,7 +456,7 @@ each partner's own count; and a few of its parts by name, each opening
 in the lanes. */}}
 {{define "first-fix" -}}
 <li class="fix{{if .Unknown}} unk{{end}}" id="{{.ID}}" tabindex="-1">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.Many}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
+<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
 <p class="fix-do">{{.Fix}}</p>
 {{if .Unknown}}<p class="fix-meta">Can&#8217;t tell yet{{with .Why}}: {{.}}{{end}}</p>
 {{else}}{{with .Why}}<p class="fix-meta">{{.}}</p>
@@ -470,8 +470,8 @@ a screen reader (the parts, the fix, its field, why and dollars), the
 same drawn for the eye, and its example parts, a list of links. */}}
 {{define "card-fix" -}}
 <li class="fix">
-<p class="vh">{{.Parts}} {{.Noun.Many}}: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
-<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> {{.Noun.Many}}</p>
+<p class="vh">{{.Parts}} {{.Noun.For .Parts}}: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
+<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}</p>
 <p class="fix-do" aria-hidden="true">{{.Fix}}</p>
 {{with .Meta}}<p class="fix-meta" aria-hidden="true">{{.}}</p>{{end}}
 {{with .Also}}<p class="fix-also" aria-hidden="true">{{.}}</p>{{end}}
@@ -535,7 +535,8 @@ button is the caller's. */}}
 <div><dt>Picked by</dt><dd><pre tabindex="0"><code>{{.JQ}}</code></pre></dd></div>
 <div><dt>Answer</dt><dd><pre tabindex="0"><code>{{.Value}}</code></pre></dd></div>
 </dl>
-{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}
+{{with .Note}}<p class="rq-note">{{.}}</p>
+{{end}}{{with .Run}}<p><a class="go-link" href="{{.}}">Run it: the request&#8217;s commands</a></p>{{end}}
 </div>
 {{- end}}
 
@@ -667,7 +668,7 @@ own: where a score past dotsCap links without a script. */}}
 {{end}}{{if not .Card.VIN}}<p class="found">Each part is on a vehicle of its own, as its row names it; a row that names none says &#8220;no vehicle named&#8221;.</p>
 {{end}}</div>
 <div class="vhead-side">
-<p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> {{.Noun.Many}} ready for every partner: its request</span></button> <span>ready for every partner</span></p>
+<p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> {{if .Noun.Vehicles}}{{.Noun.Of .Card.Parts}}{{else}}parts{{end}} ready for every partner: its request</span></button> <span>ready for every partner</span></p>
 {{template "yard-fig" .ReadyAllFig}}
 {{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode (JSON)</a></p>{{end}}
 </div>
@@ -764,6 +765,8 @@ own: where a score past dotsCap links without a script. */}}
 <h2 id="dev-h">This page&#8217;s request</h2>
 <p class="sub">Every figure above is one answer to this request, scored by the same code on every surface. Pipe it to <code>/v1/acceptance</code>, or hand it to the MCP <code>acceptance</code> tool as its arguments.</p>
 <p><code>POST /v1/acceptance</code> with <a href="{{.Request.Body}}">this body</a></p>
+{{with .Request.Note}}<p class="rq-note">{{.}}</p>
+{{end}}
 <h3 class="rq-l">HTTP</h3>
 <pre tabindex="0"><code>{{.Request.Curl}}</code></pre>
 <h3 class="rq-l">MCP</h3>

@@ -228,7 +228,7 @@ func TestLotVehicles(t *testing.T) {
 	if n := strings.Count(sec, `class="api-btn icon"`); n != strings.Count(sec, `<li data-partner="`) {
 		t.Errorf("%d of the vehicles' partner rows have a request", n)
 	}
-	body0 := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindStringSubmatch(sec)
+	body0 := regexp.MustCompile(`with <a href="(` + regexp.QuoteMeta(stockRequestPath) + `[^"]*)">this body</a>`).FindStringSubmatch(sec)
 	if body0 == nil {
 		t.Fatal("a vehicle's { } serves no request")
 	}

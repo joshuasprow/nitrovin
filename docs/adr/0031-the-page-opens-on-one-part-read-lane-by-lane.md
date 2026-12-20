@@ -682,9 +682,15 @@ describes the result.
   rule, while the source judged a yard's by the vehicle rules alone (ADR 0019) and an unpriced
   source's by no rule on price: on main a card disagreed with its own rows' verdicts on most
   rows of a yard, of vehicles or of parts. An acceptance request now says what its rows hold
-  (`holds`, `shelf` or `yard`, beside `unpriced`), and every request the page builds from a
-  stock source's rows sends the source's, so the card, the vehicle's page, the lane and
-  `/v1/acceptance` over the source agree, row by row.
+  (`holds`, `shelf` or `yard`, beside `unpriced`; refused with no `rows`), and every request
+  the page builds from a stock source's rows sends the source's.
+- **Every figure of a stock row is the verdict the score kept.** A row sent again still loses
+  what the source names itself: its own decode, or a catalog vehicle where no VIN decodes; at
+  a 5-character VIN with the source's decode, 74 of 90 verdicts disagreed. So the score keeps
+  each row's verdict for each partner, each distinct one once, and a vehicle's card, its page,
+  its parts list and the lane on a stock row read them, so they agree with `/v1/acceptance`
+  over the source whatever the row carries. The `{ }` request stays the reproducible call, and
+  says when the source names its vehicles itself.
 - **Parts are unchanged.** The Demo Yard's landing is byte for byte the same, and a shelf's
   differs only where the page already varied between loads.
 - **Considered:**
@@ -693,7 +699,7 @@ describes the result.
   - Reading the vehicle's rows from the source for its page (a request naming the source and
     its rows' ids). It reads a connector's relation whole for one vehicle, and a lane's typed
     row is no row of the source.
-  - Drawing a vehicle's page from the verdicts the score kept. They hold each row's verdict and
-    first fix, not the names and every rule the page shows.
+  - Carrying a source's decode or catalog vehicle in a request's rows. A new row field for a
+    decode the page alone sends, and the lanes on a stock row would still score again.
   - Least-ready-first ordering for vehicles. It put the rows no partner could read, partial
     VINs, at the top of the section.

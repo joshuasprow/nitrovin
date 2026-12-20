@@ -98,7 +98,11 @@ type landingInput struct {
 // inventory scores its own: a stock source's with its holds and
 // unpriced, a visitor's file's with its column map's unpriced.
 func (in *landingInput) asRows(req contract.AcceptanceRequest) contract.AcceptanceRequest {
-	req.Holds, req.Unpriced = in.holds, in.req.Unpriced || in.unpriced
+	req.Unpriced = in.req.Unpriced || in.unpriced
+	if in.holds == stock.Yard {
+		// A shelf's is the default, said by nothing.
+		req.Holds = stock.Yard
+	}
 	return req
 }
 
@@ -127,6 +131,16 @@ func (w rowNoun) Many() string { return w.One() + "s" }
 // Title and Titles are One and Many as a heading starts them.
 func (w rowNoun) Title() string  { return upperFirst(w.One()) }
 func (w rowNoun) Titles() string { return upperFirst(w.Many()) }
+
+// For is the noun after a count already in words (count): one vehicle
+// says it singular; a count of parts says "parts", as the page always
+// has.
+func (w rowNoun) For(n string) string {
+	if w.vehicles && n == "1" {
+		return w.One()
+	}
+	return w.Many()
+}
 
 // Of is the noun for n rows.
 func (w rowNoun) Of(n int) string {

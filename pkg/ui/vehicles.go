@@ -255,6 +255,8 @@ type yardFig struct {
 	Body, Inline, JQ, Value string
 	// Run is where the request's commands are, its vehicle page's #dev.
 	Run string
+	// Note is what the request says beside it, "" for nothing.
+	Note string
 }
 
 // yardFigs numbers a page's figures. here marks a vehicle's own page,
@@ -268,6 +270,9 @@ type yardFigs struct {
 	here   bool
 	find   string
 	base   url.Values
+	// note is what each figure's request says beside it, "" for nothing
+	// (selfNamedNote).
+	note string
 }
 
 // yardRequestHref is the URL of the request body of vehicle key's
@@ -288,7 +293,7 @@ func (f *yardFigs) add(what, key, jq string, value any) *yardFig {
 	if err != nil { // the answer's own values: unreachable
 		panic(err)
 	}
-	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: vehicleRequestHref(f.base, key, f.find), JQ: jq, Value: v, Run: vehicleHref(f.base, key) + "#dev"}
+	fig := &yardFig{ID: "rq" + strconv.Itoa(f.n), What: what, Body: vehicleRequestHref(f.base, key, f.find), JQ: jq, Value: v, Run: vehicleHref(f.base, key) + "#dev", Note: f.note}
 	if f.here {
 		fig.Run = "#dev"
 	}
@@ -649,14 +654,17 @@ func (h *Handler) stockVehicles(r *http.Request, input *landingInput, st *stockS
 	figs := &yardFigs{origin: requestOrigin(r), base: set.base}
 	set.skip = skip
 	set.card = func(g *yardGroup) (vehicleCard, error) {
+		// Its figures are the verdicts the score kept; its request sends
+		// the rows again, as the source's.
+		rows := st.vehicles[st.byVIN[g.Key]].rows
+		figs.note = ""
+		if st.selfNamedOf(rows) {
+			figs.note = selfNamedNote
+		}
 		if set.noun.Vehicles() {
 			return keptCard(st, set.base, set.names[g.Key], figs, g, set.skip), nil
 		}
-		a, err := h.p.Acceptance(r.Context(), st.vehicleRequest(input, st.byVIN[g.Key]))
-		if err != nil {
-			return vehicleCard{}, err
-		}
-		return stockCard(withoutPartners(a, set.skip), set.base, set.names[g.Key], figs, g, names), nil
+		return stockCard(withoutPartners(st.answer(rows), set.skip), set.base, set.names[g.Key], figs, g, names), nil
 	}
 	return set, nil
 }
@@ -970,6 +978,8 @@ type fixPartner struct {
 
 // vehicleRequest is the vehicle's request in full, for developers.
 type vehicleRequest struct {
+	// Note is what the request says beside it, "" for nothing.
+	Note      string
 	Body      string
 	JSON      template.HTML
 	Curl, MCP string
@@ -1108,17 +1118,19 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	if err != nil {
 		return view{}, err
 	}
+	// Its figures are its rows' verdicts as the score read them; its
+	// request sends the rows again, as the source's (asRows).
 	req := st.vehicleRequest(input, i)
-	answer, err := h.p.Acceptance(r.Context(), req)
-	if err != nil {
-		return view{}, err
-	}
 	specs, err := h.laneSpecs(input, st.profiles)
 	if err != nil {
 		return view{}, err
 	}
 	skip := unreadPartners(specs, st.profiles)
-	a := withoutPartners(answer, skip)
+	a := withoutPartners(st.answer(st.vehicles[i].rows), skip)
+	note := ""
+	if st.selfNamedOf(st.vehicles[i].rows) {
+		note = selfNamedNote
+	}
 	names, err := h.decodeNames([]yardGroup{{Key: key, VIN: key}})
 	if err != nil {
 		return view{}, err
@@ -1130,7 +1142,7 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	n, v := names[key], st.vehicles[i]
 	g := &yardGroup{Key: key, VIN: key, Rows: make([]int, len(v.rows))}
 	info := h.info()
-	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query}, g, codes), Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query, note: note}, g, codes), Decoded: n, footView: footOf(&info)}
 	// Each part opens in the lanes by its fields, as the source's parts
 	// do: a row of a source is never read again.
 	parts := make([]vehiclePart, len(v.rows))
@@ -1143,10 +1155,11 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 		}
 		parts[ri] = vehiclePart{word: word, href: input.fieldsHref(f, specs) + "#part"}
 	}
-	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query}
+	figs := &yardFigs{origin: requestOrigin(r), here: true, base: input.query, note: note}
 	if err := fillVehicle(p, q, a, skip, key, key, n.Label, parts, figs, req); err != nil {
 		return view{}, err
 	}
+	p.Request.Note = note
 	return view{title: n.Label + " in " + input.Label, template: "vehicle", data: p}, nil
 }
 
@@ -1528,9 +1541,7 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 		if err != nil {
 			return view{}, err
 		}
-		if a, err = h.p.Acceptance(r.Context(), st.vehicleRequest(input, i)); err != nil {
-			return view{}, err
-		}
+		a = st.answer(st.vehicles[i].rows)
 		specs, err := h.laneSpecs(input, st.profiles)
 		if err != nil {
 			return view{}, err

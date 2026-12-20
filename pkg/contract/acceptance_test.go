@@ -49,6 +49,7 @@ func TestParseAcceptance(t *testing.T) {
 		{`{"rows":[],"holds":"yard"}`, AcceptanceRequest{Rows: []AcceptanceRow{}, Holds: stock.Yard}, ""},
 		{`{"rows":[],"holds":"shelf"}`, AcceptanceRequest{Rows: []AcceptanceRow{}, Holds: stock.Shelf}, ""},
 		{`{"rows":[],"holds":"lot"}`, AcceptanceRequest{}, "/holds"},
+		{`{"stock":["yard"],"holds":"yard"}`, AcceptanceRequest{}, "/holds"},
 		{`{"rows":[],"holds":true}`, AcceptanceRequest{}, "/holds"},
 		{`{"rows":[],"limit":1001}`, AcceptanceRequest{}, "/limit"},
 		{`{"rows":[],"limit":-1}`, AcceptanceRequest{}, "/limit"},

@@ -115,7 +115,11 @@ type AcceptanceRequest struct {
 	// 0019): "" or stock.Shelf, parts judged by every rule; stock.Yard,
 	// vehicles, judged by the rules about the vehicle alone and unpriced,
 	// as a yard source's rows are. A stock source's rows sent again as
-	// Rows, with its Holds and Unpriced, score as the source scored them.
+	// Rows, with its Holds and Unpriced, score as the source scored them,
+	// but for a vehicle the source names itself (its own decode, or a
+	// catalog vehicle where no VIN decodes), which no row field carries.
+	// A request with no Rows gives no Holds: a stock source's rows hold
+	// what its header says.
 	Holds stock.Holds
 	// Limit is how many rows of the answer, 0 to MaxAcceptanceLimit;
 	// absent means DefaultAcceptanceLimit. The scoreboard is always whole.
@@ -190,8 +194,11 @@ func (r AcceptanceRequest) validate() *Problem {
 	if p := distinctNames(r.Stock, "/stock", "a stock source"); p != nil {
 		return p
 	}
-	if r.Holds != "" && r.Holds != stock.Shelf && r.Holds != stock.Yard {
+	switch {
+	case r.Holds != "" && r.Holds != stock.Shelf && r.Holds != stock.Yard:
 		return NewProblem(InvalidRequest, "/holds", fmt.Sprintf("holds is %q or %q, not %q", stock.Shelf, stock.Yard, r.Holds))
+	case r.Holds != "" && r.Rows == nil:
+		return NewProblem(InvalidRequest, "/holds", "holds says what rows are, and the request gives no rows: a stock source's rows hold what its header says")
 	}
 	if r.Profiles != nil && len(r.Profiles) == 0 {
 		return NewProblem(InvalidRequest, "/profiles", "profiles names one or more profiles; leave it out to score every loaded one")
@@ -615,6 +622,10 @@ type AcceptanceRowResult struct {
 	// decodes to no make or model. Rows that decode alike share one. A Go
 	// caller's alone, as Each is: no surface carries it.
 	Decoded *AcceptanceDecoded `json:"-"`
+	// SourceDecoded marks a stock row whose vehicle is its source's own
+	// decode, which wins over its VIN's (a yard's decoded columns): a
+	// request's rows carry no such decode. A Go caller's alone.
+	SourceDecoded bool `json:"-"`
 }
 
 // AcceptanceDecoded is a decoded vehicle in words: its vPIC make and
@@ -1436,7 +1447,7 @@ func (a *acceptor) score(chunk []*scoringRow) error {
 		page := a.each != nil || a.pos >= a.start && a.pos < a.start+a.limit
 		var res *AcceptanceRowResult
 		if page {
-			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles)), Decoded: a.decodedName(r)}
+			res = &AcceptanceRowResult{Source: r.source, Row: r.index, ID: r.id, Fields: r.echo, Problems: r.problems, Verdicts: make([]AcceptanceVerdict, 0, len(a.profiles)), Decoded: a.decodedName(r), SourceDecoded: r.stockDecoded}
 			if r.source != "" {
 				// A stock row's catalog vehicle and year, which no field
 				// of its own holds.

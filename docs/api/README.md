@@ -1604,8 +1604,12 @@ scoped by `part_types`; `not_scored` lists every other rule's reason, in
 the profile's order, price rules included. A shelf source, and the
 request's own rows, are judged by every rule; rows with `holds` `yard`
 are judged as a yard's, so a stock source's rows sent again as `rows`,
-with its `holds` and `unpriced`, score as the source scored them. Any
-other `holds` is `#invalid-request` at `/holds`.
+with its `holds` and `unpriced`, score as the source scored them, but
+for a vehicle the source names itself (its own decoded columns, or a
+catalog vehicle where no VIN decodes), which no row field carries: sent
+again, such a row's VIN is decoded. Any other `holds`, and `holds` in a
+request that gives no `rows`, is `#invalid-request` at `/holds`: a stock
+source's rows hold what its header says.
 
 **The scoreboard**, one per profile in `profiles`, is always over every
 row scored, whatever the page:

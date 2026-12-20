@@ -737,22 +737,29 @@ every vehicle named. Pages of 12 and the make select are as above, so
 11,745 vehicles are 979 pages, each of 12 cards. An inventory of parts
 draws as before: the Demo Yard's landing is byte for byte the same.
 
-### A stock source's rows, sent again
+### A stock source's rows, read once
 
-Every request the page builds from a stock source's rows scores them as
-the source scored them: a vehicle's `{ }` and its page, a vehicle's
-parts list, and the lanes on a stock row (and whatever is typed into
-them). Each carries the source's `holds` and `unpriced`
-([docs/api](../api/README.md#acceptance-acceptance)): a yard's rows are
-judged by the rules about the vehicle alone and carry no price, as the
-score judged them, and a stock file whose header declares fields
-without `price` is unpriced. So a row's card, its vehicle's page, its
-lane and `/v1/acceptance` over the source say the same verdict and the
-same first fix (`TestStockRowsAgree`, over a lot of vehicles, a yard
-that declares a part field, the seed's yard and a shelf that reads its
-vehicles by catalog). Before, a yard's rows sent again were judged by
-every rule: a vehicle its card counted ready said "Give the part a
-list price" on its own page.
+Every figure the page draws of a stock source's row is the verdict its
+score kept, never scored again: a vehicle's card (its word, dots or
+bar), its vehicle's page and a vehicle's parts list, and a lane on a
+stock row, when the yard's fields are the row's own as its link sends
+them (typed or changed, the lane scores what it holds). The score keeps
+each row's verdict for each partner, each distinct verdict once. So a
+row's card, its vehicle's page, its lane and `/v1/acceptance` over the
+source say the same verdict and the same first fix, whatever the row
+carries (`TestStockRowsAgree`, over every row of a lot of vehicles, a
+yard that declares a part field, the seed's yard, a shelf that reads
+its vehicles by catalog, and a yard that names its vehicles itself).
+
+A `{ }` request stays the reproducible call: the rows sent again, with
+the source's `holds` and `unpriced`
+([docs/api](../api/README.md#acceptance-acceptance)), so a yard's rows
+are judged by the rules about the vehicle alone and carry no price, as
+the score judged them. A source that names a vehicle itself, by its
+own decoded columns or by a catalog vehicle where no VIN decodes, says
+so beside the request ("This source names its vehicles itself; a
+request sent again decodes the VIN."), since no row field carries it.
+One vehicle is "1 vehicle", never "1 vehicles".
 
 A dot is no control of its own. It is 10 px, and a vehicle may have up
 to 20 in a row: a link a dot would be far under 24 px or would make
