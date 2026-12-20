@@ -1147,7 +1147,7 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	// do: a row of a source is never read again.
 	parts := make([]vehiclePart, len(v.rows))
 	for ri, at := range v.rows {
-		f := st.fields.fields(st.all[at])
+		f := st.linkFields(int(at))
 		word := partWord(codes.word(f["part_code"]), f)
 		if input.Rows.Vehicles() {
 			// A row of an inventory of vehicles is this vehicle.

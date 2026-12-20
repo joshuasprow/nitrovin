@@ -679,7 +679,7 @@ own: where a score past dotsCap links without a script. */}}
 <p class="sub">Your yard&#8217;s own words first, then each partner&#8217;s: how it names the vehicle, or what would make it ready for it.</p>
 {{else}}<h2 id="parts-h">Its parts, in each partner&#8217;s language</h2>
 <p class="sub">Your yard&#8217;s own words first, then each partner&#8217;s: how it names the vehicle and every part, or what would make the part ready for it.</p>
-{{end}}
+{{end -}}
 <ul class="pcols" aria-label="The partners">
 {{range .Partners}}<li>
 <span class="pname">{{.Name}}</span>
@@ -766,7 +766,7 @@ own: where a score past dotsCap links without a script. */}}
 <p class="sub">Every figure above is one answer to this request, scored by the same code on every surface. Pipe it to <code>/v1/acceptance</code>, or hand it to the MCP <code>acceptance</code> tool as its arguments.</p>
 <p><code>POST /v1/acceptance</code> with <a href="{{.Request.Body}}">this body</a></p>
 {{with .Request.Note}}<p class="rq-note">{{.}}</p>
-{{end}}
+{{end -}}
 <h3 class="rq-l">HTTP</h3>
 <pre tabindex="0"><code>{{.Request.Curl}}</code></pre>
 <h3 class="rq-l">MCP</h3>

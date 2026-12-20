@@ -1147,9 +1147,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 			c.kept = st
 			switch {
 			case typed:
-				if at, ok := st.byFields[fieldsKey(q)]; ok {
-					c.keptRow = int(at)
-				}
+				c.keptRow = st.rowOf(fieldsKey(q), c.specs[yardLane])
 			case row != nil && row.Source == input.query.Get("source") && row.Row < len(st.all):
 				c.keptRow = row.Row
 			}

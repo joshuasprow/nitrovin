@@ -308,12 +308,15 @@ func TestStockRowsAgree(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Every partner's lane is shown, past the default few.
+			every := "&" + url.Values{lanesParam: {strings.Join(append([]string{yardLane}, partners...), ",")}}.Encode()
 			for k := range truth {
 				href := input.fieldsHref(openFields(truth[k]), specs)
-				lanes := html.UnescapeString(get(t, h, lanesPath+strings.TrimPrefix(href, homePath)))
+				lanes := html.UnescapeString(get(t, h, lanesPath+strings.TrimPrefix(href, homePath)+every))
 				for _, p := range partners {
 					at := strings.Index(lanes, `data-lane="`+p+`"`)
 					if at < 0 {
+						report("the lanes of row %d (%s) show no lane for %s", k, truth[k].ID, p)
 						continue
 					}
 					tag := lanes[strings.LastIndex(lanes[:at], `<li class="lane`):at]
@@ -326,6 +329,39 @@ func TestStockRowsAgree(t *testing.T) {
 						report("the lane of row %d (%s), %s: no %q", k, truth[k].ID, p, fix)
 					}
 				}
+			}
+
+			// A row with no VIN has no vehicle's card or page: a search
+			// for its stock number finds it, each partner's state beside
+			// it, read from the score kept.
+			noVIN := 0
+			for k, r := range truth {
+				stock := r.Fields["stock_number"]
+				if r.Fields["vin"] != "" || stock == "" {
+					continue
+				}
+				noVIN++
+				frag := html.UnescapeString(get(t, h, searchPath+"?"+query+"&"+url.Values{searchParam: {stock}}.Encode()))
+				var found string
+				for _, o := range strings.Split(frag, `class="po po-part"`)[1:] {
+					if strings.Contains(o, `<span class="code">`+stock+`</span>`) {
+						found = o[:strings.Index(o, "</a>")]
+						break
+					}
+				}
+				if found == "" {
+					report("a search for %s finds no row", stock)
+					continue
+				}
+				for _, p := range partners {
+					class, word := verdictState(verdictOf(k, p).Verdict)
+					if !strings.Contains(found, `<span class="state `+class+`"><span class="dot" aria-hidden="true"></span>`+word+`</span> <span class="code">`+p+`</span>`) {
+						report("a search for %s, %s: %s; the source says %s", stock, p, found, word)
+					}
+				}
+			}
+			if c.selfNamed && noVIN == 0 {
+				t.Error("the source has no row with no VIN to find")
 			}
 			if bad > 12 {
 				t.Errorf("and %d more", bad-12)
