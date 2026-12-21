@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/joshuasprow/nitrovin-data/pkg/artifact"
@@ -45,8 +44,8 @@ func text(s string) sqlText { return sqlText{s, true} }
 var unresolved = text("XXX")
 
 // engine is the decode-time view of one artifact: the columns a pass reads,
-// and a pattern index and a charset per VinSchema, each built lazily. It is
-// safe for concurrent use.
+// and every VinSchema's pattern index and charset, built with it. It is
+// immutable, so safe for concurrent use.
 type engine struct {
 	a *artifact.Artifact
 
@@ -115,8 +114,8 @@ type engine struct {
 	vehicleTypes  lookupTable
 
 	patternElements []bool
-	schemas         []atomic.Pointer[patternIndex]  // by VinSchema id
-	charsets        []atomic.Pointer[schemaCharset] // by VinSchema id
+	patterns        *patternIndex
+	charsets        *charsetIndex
 }
 
 // lookupTable is one lookup relation's rows in the artifact's lookup union.
@@ -164,10 +163,6 @@ func newEngine(a *artifact.Artifact) *engine {
 	e.pattern.keys = t.Strings("keys")
 	e.pattern.attributeID = t.Strings("attributeid")
 	e.pattern.changedOn = t.Int64s("changedon")
-	if n := t.Rows(); n > 0 {
-		e.schemas = make([]atomic.Pointer[patternIndex], e.pattern.vinSchemaID[n-1]+1)
-		e.charsets = make([]atomic.Pointer[schemaCharset], e.pattern.vinSchemaID[n-1]+1)
-	}
 
 	t = a.Table("element")
 	ids := t.Int32s("id")
@@ -181,6 +176,9 @@ func newEngine(a *artifact.Artifact) *engine {
 	e.element.datatype = t.Strings("datatype")
 	e.element.weight = t.Int32s("weight")
 	e.patternElements = patternElements(a)
+	keys := numberPatternKeys(a)
+	e.patterns = newPatternIndex(a, e.patternElements, keys)
+	e.charsets = newCharsetIndex(a, keys)
 
 	t = a.Table("make_model")
 	e.makeModel.modelID = t.Int32s("modelid")
@@ -269,22 +267,6 @@ func newEngine(a *artifact.Artifact) *engine {
 func newLookupTable(t *artifact.Table, tables artifact.Strings, name string) lookupTable {
 	lo, hi := tables.EqualRange(0, t.Rows(), name)
 	return lookupTable{id: t.Int32s("id"), name: t.Strings("name"), lo: lo, hi: hi}
-}
-
-var emptyPatternIndex = &patternIndex{}
-
-// patternIndex returns VinSchema id's index, building it on first use. Two
-// decodes reaching a schema at once may both build it; one result is kept.
-func (e *engine) patternIndex(id int32) *patternIndex {
-	if id < 0 || int(id) >= len(e.schemas) {
-		return emptyPatternIndex
-	}
-	slot := &e.schemas[id]
-	if x := slot.Load(); x != nil {
-		return x
-	}
-	slot.CompareAndSwap(nil, newPatternIndex(e.a, e.patternElements, id))
-	return slot.Load()
 }
 
 func (e *engine) elementExists(id int32) bool {
@@ -467,7 +449,7 @@ func (e *engine) patternPass(vk string, wlo, whi, modelYear int, now int64) ([]i
 				continue
 			}
 			var err error
-			if rows, err = e.patternIndex(sid).patternHits(vk, rows[:0]); err != nil {
+			if rows, err = e.patterns.patternHits(sid, vk, rows[:0]); err != nil {
 				return nil, fmt.Errorf("decoder: VinSchema %d: %w", sid, err)
 			}
 			flag := artifact.NullBool
@@ -562,7 +544,7 @@ func (e *engine) formulaItems(items []item, vk string, wlo, whi, modelYear int) 
 	var rows []int32
 	for _, sid := range schemas {
 		var err error
-		if rows, err = e.patternIndex(sid).formulaHits(vk, rows[:0]); err != nil {
+		if rows, err = e.patterns.formulaHits(sid, vk, rows[:0]); err != nil {
 			return nil, fmt.Errorf("decoder: VinSchema %d: %w", sid, err)
 		}
 		for _, r := range rows {
