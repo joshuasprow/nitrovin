@@ -91,7 +91,7 @@ func TestPostHogExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(faulty{}, log.New(ph.logTo(io.Discard, severityError), "nitrovin: ", 0), io.Discard, "")
+	a, err := newAPI(faulty{}, log.New(ph.logTo(io.Discard, severityError), "nitrovin: ", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

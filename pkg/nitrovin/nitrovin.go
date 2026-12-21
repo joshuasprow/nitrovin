@@ -14,6 +14,7 @@
 package nitrovin
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,9 +97,24 @@ func (d *Decoder) Decode(req contract.Request) (contract.Decode, error) {
 // request. It stops at the first error, a *contract.Problem whose pointer
 // names the request ("/3/vin").
 func (d *Decoder) DecodeBatch(reqs []contract.Request) ([]contract.Decode, error) {
+	return d.DecodeBatchContext(context.Background(), reqs)
+}
+
+// batchCheck is how many requests DecodeBatchContext decodes between
+// looks at its context.
+const batchCheck = 64
+
+// DecodeBatchContext is DecodeBatch, given up with ctx's error once ctx
+// is done: a batch whose client hung up stops holding memory and CPU.
+func (d *Decoder) DecodeBatchContext(ctx context.Context, reqs []contract.Request) ([]contract.Decode, error) {
 	now := time.Now()
 	out := make([]contract.Decode, len(reqs))
 	for i, req := range reqs {
+		if i%batchCheck == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		if req.Now.IsZero() {
 			req.Now = now
 		}

@@ -1,6 +1,9 @@
 package nitrovin
 
 import (
+	"context"
+	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -34,5 +37,33 @@ func TestVehicleSpecsRepeat(t *testing.T) {
 	}
 	if got, w := dec.Attributes.(contract.VpicAttributes)["BatteryInfo"], want[0]+", "+want[1]; got != w {
 		t.Errorf("shape vpic: BatteryInfo %q, want %q", got, w)
+	}
+}
+
+// TestDecodeBatchContext (#465): a batch whose context ends is given up
+// with the context's error; one whose context lasts answers as
+// DecodeBatch does.
+func TestDecodeBatchContext(t *testing.T) {
+	d := embeddedDecoder(t)
+	now := time.Date(2026, 11, 8, 12, 30, 45, 0, time.UTC)
+	reqs := make([]contract.Request, 3*batchCheck)
+	for i := range reqs {
+		reqs[i] = contract.Request{VIN: "1HGCM82633A004352", Now: now}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if decs, err := d.DecodeBatchContext(ctx, reqs); !errors.Is(err, context.Canceled) || decs != nil {
+		t.Errorf("cancelled: %d decodes, %v; want none, context.Canceled", len(decs), err)
+	}
+	got, err := d.DecodeBatchContext(t.Context(), reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := d.DecodeBatch(reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Error("DecodeBatchContext answers otherwise than DecodeBatch")
 	}
 }

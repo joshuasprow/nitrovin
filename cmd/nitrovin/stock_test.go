@@ -166,7 +166,7 @@ func TestServeStockUnavailable(t *testing.T) {
 	f.Stock = append(f.Stock,
 		downSource{"live-shelf", stock.Shelf, &stock.Unavailable{Reason: "the database is not answering"}},
 		downSource{"live-yard", stock.Yard, errors.New("dial tcp 10.0.0.5:5432: user=stock")})
-	a, err := newAPI(stockService{translating(t, d, files...), f}, log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(stockService{translating(t, d, files...), f}, log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestServeStockPanic(t *testing.T) {
 	info := d.Info()
 	f := contract.Fitter{Translator: contract.Translator{Set: set, DataMonth: info.DataMonth, DecoderVersion: info.DecoderVersion}, Catalog: set.Catalog(), Stock: []stock.Source{faultySource{}}}
 	var logged strings.Builder
-	a, err := newAPI(stockService{translating(t, d, files...), f}, log.New(&logged, "", 0), io.Discard, "")
+	a, err := newAPI(stockService{translating(t, d, files...), f}, log.New(&logged, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

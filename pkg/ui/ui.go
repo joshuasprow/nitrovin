@@ -228,8 +228,8 @@ type Handler struct {
 	// something, by path.
 	routes, posts map[string]route
 	// yard is the Demo Yard, read on first need, and yardScore its
-	// acceptance, scored once (vehicles.go); both nil in the browser,
-	// which never scores it.
+	// acceptance, scored until once it succeeds (vehicles.go, keptOnce);
+	// both nil in the browser, which never scores it.
 	yard      func() (*yardData, error)
 	yardScore func() (*yardScored, error)
 	// clock is the time a stock source's score is measured by (landing.go),
@@ -243,7 +243,8 @@ type Handler struct {
 	// declares none hold, by name (sourceRows).
 	rowFields sync.Map
 	// searchVocab is what the vehicle vocabularies and vPIC call
-	// vehicles, read once; demoSearch the Demo Yard's search index, nil
+	// vehicles, read once; demoSearch the Demo Yard's search index, built
+	// until once it succeeds (keptOnce), nil
 	// in the browser; files the visitor's files' indexes, the browser's;
 	// stockIx the last searched kept stock scores' indexes, scans the
 	// bounded reads of stock sources not scored, and indexBuilds how
@@ -284,12 +285,36 @@ type view struct {
 func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
-	h.yardScore = sync.OnceValues(h.scoreYard)
+	h.yardScore = keptOnce(h.scoreYard)
 	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
-	h.demoSearch = sync.OnceValues(h.buildDemoSearch)
+	h.demoSearch = keptOnce(h.buildDemoSearch)
 	h.initSearch()
 	h.pageRoutes()
 	return h
+}
+
+// keptOnce is f's first success, kept for every later call; a failure is
+// not kept, so the call after it runs f again. A scoring the server
+// refuses for now, its batch budget full (#busy, #465), must not stay
+// refused while the server runs. Calls at once wait for the one running.
+func keptOnce[T any](f func() (T, error)) func() (T, error) {
+	var (
+		mu   sync.Mutex
+		done bool
+		kept T
+	)
+	return func() (T, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			v, err := f()
+			if err != nil {
+				return v, err
+			}
+			kept, done = v, true
+		}
+		return kept, nil
+	}
 }
 
 // NewInBrowser is the Service Worker's handler, answering from the files
