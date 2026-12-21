@@ -107,6 +107,7 @@ uvx openapi-spec-validator docs/api/openapi.yaml
 - **State:** load once, then immutable (ADR 0011). Only stock changes while nitrovin runs: a connector's rows (ADR 0020), and a stock file, which `serve` reloads whole (ADR 0029).
   - Decoders and Translators are safe for concurrent use, and two data months can coexist in one process.
   - Expensive indexes are built lazily with `sync.OnceValue`. Connectors connect on their first lookup.
+  - The decoder's pattern index and charsets are the exception: the engine builds them whole at load (about 21 MiB and 40 ms for 2026_11), so no decode grows the heap. `TestIndexBudget` holds their size.
   - `Translator.Close` must be called.
   - A request reads the stock sources once (`Translator.fitter`), so a reload never mixes two files in one answer. Never read a stock file's state from a second place within a request.
 - **Time and context:** the engine and the contract never read the clock. `Now` is set once per request or batch, in UTC, truncated to the second. Only `Fitter.Fit(ctx, …)` takes a context, and it bounds the stock lookups.

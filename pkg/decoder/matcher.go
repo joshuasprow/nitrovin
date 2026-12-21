@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"errors"
+	"math/bits"
 	"regexp"
 	"strings"
 )
@@ -182,7 +183,13 @@ func sqlwildToRegex(keys string) string {
 // expression.
 func regexSets(re string) ([]byteSet, error) {
 	body := strings.TrimSuffix(strings.TrimPrefix(re, "^"), ".*")
-	sets := make([]byteSet, 0, len(body))
+	// The engine keeps a key's sets for as long as it lives, so they are
+	// collected on the stack (a VIN's 17 positions; a longer key grows past
+	// them) and returned at their exact length: a bracket spans several
+	// bytes of body, so a slice sized by body has room for more than twice
+	// the sets it holds.
+	var buf [17]byteSet
+	sets := buf[:0]
 	for i := 0; i < len(body); {
 		var s byteSet
 		switch c := body[i]; c {
@@ -208,7 +215,9 @@ func regexSets(re string) ([]byteSet, error) {
 		}
 		sets = append(sets, s)
 	}
-	return sets, nil
+	out := make([]byteSet, len(sets))
+	copy(out, sets)
+	return out, nil
 }
 
 // bracket reads the bracket expression whose content starts at body[i], as
@@ -285,6 +294,21 @@ var anyByte = byteSet{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
 func (s *byteSet) add(c byte)      { s[c>>6] |= 1 << (c & 63) }
 func (s *byteSet) remove(c byte)   { s[c>>6] &^= 1 << (c & 63) }
 func (s *byteSet) has(c byte) bool { return s[c>>6]&(1<<(c&63)) != 0 }
+
+// len is how many bytes s holds.
+func (s *byteSet) len() int {
+	return bits.OnesCount64(s[0]) + bits.OnesCount64(s[1]) + bits.OnesCount64(s[2]) + bits.OnesCount64(s[3])
+}
+
+// first is the least byte s holds; s must hold one.
+func (s *byteSet) first() byte {
+	for i, w := range s {
+		if w != 0 {
+			return byte(i<<6 + bits.TrailingZeros64(w))
+		}
+	}
+	panic("decoder: first of an empty byteSet")
+}
 
 func (s *byteSet) union(t *byteSet) {
 	for i := range s {

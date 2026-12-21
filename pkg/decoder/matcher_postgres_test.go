@@ -208,10 +208,10 @@ func checkIndex(t *testing.T, a *artifact.Artifact, psql func(string) string) {
 copy matcher_oracle.q from stdin;
 `)
 	var hits, fhits []int32
+	x := newPatternIndex(a, elements, numberPatternKeys(a))
 	for lo := 0; lo < pt.Rows(); {
 		schema := schemaCol[lo]
 		_, hi := artifact.EqualRange(schemaCol, lo, pt.Rows(), schema)
-		x := newPatternIndex(a, elements, schema)
 		var probes []string
 		for _, r := range []int{lo, (lo + hi) / 2, hi - 1} {
 			k, _ := keys.At(r)
@@ -219,16 +219,16 @@ copy matcher_oracle.q from stdin;
 				probes = append(probes, p[0])
 			}
 		}
-		for _, f := range x.formula {
+		for _, f := range x.schemaFormula(schema) {
 			k, _ := keys.At(int(f.row))
 			probes = append(probes, strings.ReplaceAll(strings.ReplaceAll(k, "#", "7"), "*", "0"))
 		}
 		for _, v := range probes {
 			var err error
-			if hits, err = x.patternHits(v, hits[:0]); err != nil {
+			if hits, err = x.patternHits(schema, v, hits[:0]); err != nil {
 				t.Fatalf("schema %d: %v", schema, err)
 			}
-			if fhits, err = x.formulaHits(v, fhits[:0]); err != nil {
+			if fhits, err = x.formulaHits(schema, v, fhits[:0]); err != nil {
 				t.Fatalf("schema %d: %v", schema, err)
 			}
 			fmt.Fprintf(&in, "%d\t%d\t%s\n", len(queries), schema, escapeCopy(v))
