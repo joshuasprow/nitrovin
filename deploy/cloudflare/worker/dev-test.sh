@@ -11,9 +11,13 @@
 # RELEASE set as deploy.yml sets it, and ../smoke.sh runs against each with
 # the same frozen clock. The second image's first decode is a MISS though
 # the URL already sits in the cache, under the first release's key; the
-# first image again finds it there (a HIT), so the state did persist. Last,
+# first image again finds it there (a HIT), so the state did persist. Then
 # a rollout not yet done: RELEASE names the first image, the second still
-# answers, and a new URL is never stored (BYPASS).
+# answers, and a new URL is never stored (BYPASS). Last, a container that
+# stops under a request (#465): it is killed while a POST and a cacheable
+# GET wait on it, each answers 503 with Retry-After and the restarting
+# problem, never stored, the stop is logged with its exit code, and the
+# next request starts the container again.
 set -euo pipefail
 # Job control: wrangler dev runs in a process group of its own, so stop()
 # ends workerd and its container proxies with it, not npx alone.
@@ -108,3 +112,49 @@ for run in "${runs[@]}"; do
 	echo "ok    scheduled (keep-warm): 200"
 	stop
 done
+
+# container: the one container wrangler dev runs for the Worker, its id.
+container() {
+	local ids
+	ids=$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 ~ /^cloudflare-dev\/nitrovin:/ {print $1}')
+	[[ $ids =~ ^[0-9a-f]+$ ]] || { echo "FAIL  want one running container of the Worker, have: ${ids:-none}" >&2; exit 1; }
+	echo "$ids"
+}
+
+# killed <name> <curl args…>: the request sent while the container is
+# paused, the container killed under it; its headers land in
+# $tmp/<name>.lh (names in lower case) and its body in $tmp/<name>.b. Then
+# the next request must start the container again.
+killed() {
+	local name=$1 id status
+	shift
+	id=$(container)
+	docker pause "$id" >/dev/null
+	curl -sS -D "$tmp/$name.h" -o "$tmp/$name.b" "$@" &
+	local req=$!
+	sleep 2
+	docker kill "$id" >/dev/null
+	wait "$req"
+	tr -d '\r' <"$tmp/$name.h" | awk 'NR==1 {print; next} {n=index($0, ":"); if (n) print tolower(substr($0, 1, n-1)) substr($0, n)}' >"$tmp/$name.lh"
+	head -1 "$tmp/$name.lh" | grep -q ' 503' || { echo "FAIL  $name: $(head -1 "$tmp/$name.lh"); want 503" >&2; exit 1; }
+	for want in 'content-type: application/problem+json' 'retry-after: 5' 'cache-control: no-store'; do
+		grep -qx "$want" "$tmp/$name.lh" || { echo "FAIL  $name: no $want" >&2; cat "$tmp/$name.lh" >&2; exit 1; }
+	done
+	jq -e '.type == "https://github.com/joshuasprow/nitrovin/blob/main/deploy/cloudflare/README.md#restarting" and .status == 503 and .retry_after == 5' \
+		"$tmp/$name.b" >/dev/null || { echo "FAIL  $name: body $(cat "$tmp/$name.b")" >&2; exit 1; }
+	status=$(curl -sS -o /dev/null -w '%{http_code}' "http://localhost:$port/healthz")
+	[[ $status == 200 ]] || { echo "FAIL  $name: GET /healthz after the kill: $status" >&2; exit 1; }
+}
+
+echo "--- wrangler dev on nitrovin-dev:vcs, its container killed under requests"
+serve nitrovin-dev:vcs "$vcs" restart
+status=$(curl -sS -o /dev/null -w '%{http_code}' "http://localhost:$port/healthz")
+[[ $status == 200 ]] || { echo "FAIL  GET /healthz: $status" >&2; exit 1; }
+killed post -X POST -H 'Content-Type: application/json' --data '[{"vin":"1HGCM82633A004352"}]' "http://localhost:$port/v1/decode"
+echo "ok    POST /v1/decode, container killed under it: 503, Retry-After 5, the restarting problem; the next request starts it again"
+killed get "http://localhost:$port/v1/decode/1HGCM82633A004352?now=$NOW"
+grep -qx 'cf-cache-status: BYPASS' "$tmp/get.lh" || { echo "FAIL  get: not BYPASS" >&2; exit 1; }
+echo "ok    GET /v1/decode/…, container killed under it: 503, Retry-After 5, the restarting problem, BYPASS; the next request starts it again"
+grep -q 'container stopped: exit code 137' "$tmp/dev.log" || { echo "FAIL  no 'container stopped: exit code 137' in the Worker's log" >&2; exit 1; }
+echo "ok    the Worker logs the stop: exit code 137"
+stop

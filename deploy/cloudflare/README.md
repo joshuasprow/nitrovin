@@ -73,8 +73,28 @@ flowchart LR
   and deploying a release from before the flag (a rollback) would stop on
   an unknown flag, where it ignores the variable and serves without the
   seed.
+- <a id="restarting"></a>**A container that stops.** When the container
+  stops under a request (killed for memory, say) or cannot be started, the
+  platform answers with a 5xx or 429 of its own, which names no release.
+  The Worker answers such a request, and one whose call to the Durable
+  Object throws, `503` with `Retry-After: 5`, `Cache-Control: no-store`
+  and this problem ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457),
+  the shape of the API's refusals, [docs/api](../../docs/api/README.md#http)):
+  ```json
+  {"type":"https://github.com/joshuasprow/nitrovin/blob/main/deploy/cloudflare/README.md#restarting","title":"Server restarting","status":503,"detail":"The server stopped or was not running, and starts again on its own. Send the request again in 5 s.","retry_after":5}
+  ```
+  `retry_after` is `Retry-After` in seconds. The next request starts the
+  container again (`serve` answers about a second after it starts). The
+  Worker sends nothing again itself: a POST may have done its work. Every
+  answer of `serve` names its release, so its own refusals, `#internal`
+  among them, pass through unchanged; a release before
+  [#370](https://github.com/joshuasprow/nitrovin/issues/370) names none,
+  and its 5xx is answered as this one.
 - **Logs.** Workers Logs without invocation logs, which would record each
-  URL and so each VIN. The Worker logs nothing itself.
+  URL and so each VIN. The Worker logs only the container's stops, with
+  their exit code and reason (137 is a kill: for memory, or by hand), and
+  each request the container could not answer, with the platform's status
+  alone: neither holds a VIN.
 - **Web Analytics** is off for the zone: on, Cloudflare injects its beacon
   script into every page, which the pages' CSP refuses and the site's
   promise of no third-party scripts forbids
@@ -135,9 +155,12 @@ same URL is a `MISS` again (the release is in the key), and the first
 image's, run again, a `HIT` (the cache did persist). The release's
 `sw.wasm` under `/ui/r/` goes the same way, `immutable` throughout, while
 the page without JavaScript, its fragment for a VIN and `/sw.js`
-(`no-cache`) are never cached. Last, the second image under the first
+(`no-cache`) are never cached. Then the second image under the first
 one's `RELEASE`, a rollout not yet done, is `BYPASS` twice: nothing it
-answers is stored. Pull requests touching `deploy/cloudflare` run it, with
+answers is stored. Last, the container is killed under a `POST` and under
+a cacheable `GET`: each is the [restarting](#restarting) 503, the stop is
+logged with exit code 137, and the next request starts the container
+again. Pull requests touching `deploy/cloudflare` run it, with
 Terraform's `validate` and `plan`.
 
 ## Bootstrap (once, by hand)
