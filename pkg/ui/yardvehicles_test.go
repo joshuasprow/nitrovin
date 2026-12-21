@@ -240,6 +240,16 @@ func TestLotVehicles(t *testing.T) {
 	if !strings.Contains(vpage, "This vehicle, in each partner&#8217;s language") || strings.Contains(vpage, "list price") || strings.Contains(vpage, "Parts of ") || strings.Contains(vpage, " parts ready") {
 		t.Errorf("a vehicle's page reads as parts, or asks for a price:\n%s", vpage)
 	}
+	// A page of one vehicle counts none of one: each partner says its
+	// state in a word, as the vehicle's card does (#521).
+	for _, bad := range []string{`<span class="of">of 1`, "1 vehicle in stock", `class="allready"`} {
+		if strings.Contains(vpage, bad) {
+			t.Errorf("a page of one vehicle draws %q", bad)
+		}
+	}
+	if rows, states := strings.Count(vpage, "<li>\n<span class=\"pname\">"), len(regexp.MustCompile(`<span class="vs-word">(Ready|After a fix|Can&#39;t tell yet)</span>`).FindAllString(vpage, -1)); rows == 0 || states != rows || !strings.Contains(vpage, "In stock") {
+		t.Errorf("a page of one vehicle says %d states in a word among %d partner names, or not In stock", states, rows)
+	}
 
 	// A fix's page lists its vehicles.
 	m := regexp.MustCompile(`<p class="fix-n"><a href="([^"]*)">`).FindStringSubmatch(body)
