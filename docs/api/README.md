@@ -177,6 +177,18 @@ the yard's lane, `/vocab`, `/ui/inventory`, `/ui/vocabularies`,
 pages' forms). All are outside the contract, not in `openapi.yaml`, and
 may change.
 
+**`POST /v1/decode` streams its answer** (#465): it checks every item
+first, so a refusal (`400`, its `pointer` naming the item) is answered
+before any decode, and then sends the decodes as it makes them, holding
+one at a time. The bytes are the same JSON array as ever. An answer of
+up to 32 KiB is sent whole, with `Content-Length`; a larger one is sent
+chunked, without it, from its first 32 KiB on. A fault in nitrovin
+(`#internal`) after those first bytes cannot become a `500`: the
+connection is cut instead, so the body ends short of its closing `]`
+and does not parse. So is it when a write of it does not reach the
+client within 30 s: a client that stops reading gives back its place. Treat a body that does not parse, or a connection
+cut mid-answer, as a failed request and send it again.
+
 **Translate, list and fit** ([Translation](#translation-translate),
 [Listing](#listing-list), [Fit](#fit-fit)) carry the same request objects:
 
@@ -304,7 +316,13 @@ else seven tenths of the container's (cgroup v2 `memory.max`), which
 startup; with no room left over the loaded data it is 1 byte, so every
 batch runs alone. What `serve` keeps after a batch, a stock source's
 score kept for its page, a stock file reloaded larger, is outside the
-budget: with large stock sources, set `--batch-memory` yourself. A single item (`GET
+budget: with large stock sources, set `--batch-memory` yourself.
+`POST /v1/decode` batches are also admitted against a count of VINs in
+flight, for the CPU they take: 8,000 at once, eight 1,000-VIN batches,
+unless `--batch-items <n>` (or `NITROVIN_BATCH_ITEMS`) says otherwise; `0`
+turns it off. A batch waits for room there first, then in the budget,
+each up to its wait, queued and refused `#busy` as the budget does; one
+over the whole count runs alone. A single item (`GET
 /v1/decode/{vin}`, `GET /v1/translate`, `GET /v1/fit`, the MCP tools
 other than `acceptance`) is never queued.
 
@@ -335,7 +353,7 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | <a id="forbidden"></a>`#forbidden` | 403 | On `serve`'s internal listener, a `Host` it does not allow ([HTTP](#http)) |
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
-| <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |
+| <a id="internal"></a>`#internal` | 500 | A fault in nitrovin; on `POST /v1/decode`, one after its first 32 KiB cuts the connection instead ([HTTP](#http)) |
 | <a id="busy"></a>`#busy` | 503 | On `serve`, a batch found no room in the batch budget within its wait, or found the queue full ([HTTP](#http)); `retry_after` and the `Retry-After` header say how many seconds to wait before sending it again |
 
 The full URI is

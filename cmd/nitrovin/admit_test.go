@@ -218,15 +218,15 @@ type stalledDecoder struct {
 
 func (stalledDecoder) Release() string { return "" }
 
-func (s stalledDecoder) DecodeBatch(_ context.Context, reqs []contract.Request) ([]contract.Decode, error) {
+func (s stalledDecoder) DecodeEach(context.Context, []contract.Request, func(int, contract.Decode) error) error {
 	s.started <- struct{}{}
 	<-s.finish
-	return make([]contract.Decode, len(reqs)), nil
+	return nil
 }
 
 func TestAdmissionClientGoneLeavesTheQueue(t *testing.T) {
 	d := stalledDecoder{faulty{}, make(chan struct{}, 2), make(chan struct{})}
-	g := newAdmission(decodeCost, time.Minute)
+	g := newAdmission(decodeBatchCost(make([]contract.Request, 1)), time.Minute)
 	a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "", g)
 	if err != nil {
 		t.Fatal(err)
@@ -443,5 +443,52 @@ func TestBatchBudgetAuto(t *testing.T) {
 	}
 	if n, _ := batchBudget("512MiB", 1); n != 512<<20 {
 		t.Errorf("512MiB: %d", n)
+	}
+}
+
+// TestBatchItemsCap (#465): with room for 2,000 VINs in flight, two
+// 1,000-VIN decode batches run and a third waits, then is refused #busy
+// with Retry-After, whatever room the batch budget has; the internal
+// listener shares the cap.
+func TestBatchItemsCap(t *testing.T) {
+	d := stalledDecoder{faulty{}, make(chan struct{}, 2), make(chan struct{})}
+	a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "", newAdmission(1<<40, time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.items = newAdmission(2000, 50*time.Millisecond)
+	internal, err := a.internalAPI(io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, private := httptest.NewServer(a), httptest.NewServer(internal)
+	defer public.Close()
+	defer private.Close()
+	defer close(d.finish) // before the servers close, which wait for the decodes
+	body := batchOf(contract.MaxBatch, `{"vin":"1HGCM82633A004352"}`)
+	post := func(url string) *http.Response {
+		res, err := http.Post(url+"/v1/decode", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Error(err)
+			return nil
+		}
+		return res
+	}
+	go post(public.URL) // admitted, decoding until finish
+	<-d.started
+	go post(private.URL)
+	<-d.started
+	start := time.Now()
+	res := post(public.URL)
+	if res == nil {
+		return
+	}
+	defer res.Body.Close()
+	var p contract.Problem
+	if err := json.NewDecoder(res.Body).Decode(&p); err != nil || res.StatusCode != http.StatusServiceUnavailable || p.Type != contract.Busy || res.Header.Get("Retry-After") != "1" {
+		t.Errorf("a third 1,000-VIN batch: %d, Retry-After %q, %+v; want 503 #busy, 1", res.StatusCode, res.Header.Get("Retry-After"), p)
+	}
+	if waited := time.Since(start); waited < 50*time.Millisecond {
+		t.Errorf("a third 1,000-VIN batch refused after %s; want it to wait its 50ms first", waited)
 	}
 }

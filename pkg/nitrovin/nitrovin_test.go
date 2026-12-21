@@ -67,3 +67,47 @@ func TestDecodeBatchContext(t *testing.T) {
 		t.Error("DecodeBatchContext answers otherwise than DecodeBatch")
 	}
 }
+
+// TestDecodeEach (#465): a batch with an invalid request anywhere is
+// refused, its pointer naming it, before any decode is handed over; a
+// valid one hands over every decode in order, as DecodeBatch answers
+// them; and an error each returns stops it with that error.
+func TestDecodeEach(t *testing.T) {
+	d := embeddedDecoder(t)
+	now := time.Date(2026, 11, 8, 12, 30, 45, 0, time.UTC)
+	reqs := []contract.Request{{VIN: "1HGCM82633A004352", Now: now}, {VIN: "5YJ3E1EA2JF000316", Full: true}, {VIN: "1HGCM82633A004352", Shape: contract.ShapeNitrovin}}
+	bad := append(slices.Clone(reqs), contract.Request{VIN: ""})
+	handed := 0
+	err := d.DecodeEach(t.Context(), bad, func(int, contract.Decode) error { handed++; return nil })
+	if p := contract.AsProblem(err); p.Type != contract.InvalidRequest || p.Pointer != "/3/vin" || handed != 0 {
+		t.Errorf("an invalid last request: %v at %q after %d decodes; want #invalid-request at /3/vin before any", err, p.Pointer, handed)
+	}
+	var got []contract.Decode
+	if err := d.DecodeEach(t.Context(), reqs, func(i int, dec contract.Decode) error {
+		if i != len(got) {
+			t.Errorf("decode %d handed over as %d", len(got), i)
+		}
+		got = append(got, dec)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := d.DecodeBatch(reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The clock is read once for the requests without one, each call.
+	for i := range want {
+		if reqs[i].Now.IsZero() {
+			got[i].Now, want[i].Now = time.Time{}, time.Time{}
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Error("DecodeEach hands over otherwise than DecodeBatch answers")
+	}
+	stop := errors.New("stop")
+	handed = 0
+	if err := d.DecodeEach(t.Context(), reqs, func(int, contract.Decode) error { handed++; return stop }); err != stop || handed != 1 {
+		t.Errorf("each failing: %v after %d decodes; want its error after 1", err, handed)
+	}
+}

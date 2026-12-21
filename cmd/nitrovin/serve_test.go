@@ -671,7 +671,7 @@ func decodeCases(t *testing.T, d decodeService) []apiCase {
 		return apiCase{op: opDecodeOne, method: "GET", target: target, status: 200, want: marshal(d.Decode(req))}
 	}
 	batch := func(body string, reqs []contract.Request) apiCase {
-		return apiCase{op: opDecodeBatch, method: "POST", target: "/v1/decode", body: body, status: 200, want: marshal(d.DecodeBatch(context.Background(), reqs))}
+		return apiCase{op: opDecodeBatch, method: "POST", target: "/v1/decode", body: body, status: 200, want: marshal(decodeAll(d, reqs))}
 	}
 	hinted, err := contract.ParseNow("2026-11-08T12:30:45.999+02:00")
 	if err != nil {
@@ -715,6 +715,18 @@ func decodeCases(t *testing.T, d decodeService) []apiCase {
 			}
 		}},
 	}
+}
+
+// decodeAll is d's decodes of reqs, kept, as the Go module's
+// DecodeBatch answers them: what POST /v1/decode's streamed answer
+// marshals to.
+func decodeAll(d decodeService, reqs []contract.Request) ([]contract.Decode, error) {
+	var out []contract.Decode
+	err := d.DecodeEach(context.Background(), reqs, func(_ int, dec contract.Decode) error {
+		out = append(out, dec)
+		return nil
+	})
+	return out, err
 }
 
 // vocabCases need data and testdata/vocab loaded; their bodies are the Go
@@ -1004,8 +1016,8 @@ func (faulty) Release() string     { return "" }
 func (faulty) Decode(contract.Request) (contract.Decode, error) {
 	return contract.Decode{}, errors.New("injected fault")
 }
-func (faulty) DecodeBatch(context.Context, []contract.Request) ([]contract.Decode, error) {
-	return nil, errors.New("injected fault")
+func (faulty) DecodeEach(context.Context, []contract.Request, func(int, contract.Decode) error) error {
+	return errors.New("injected fault")
 }
 func (faulty) Translate(contract.TranslateRequest) (contract.Translation, error) {
 	return contract.Translation{}, errors.New("injected fault")

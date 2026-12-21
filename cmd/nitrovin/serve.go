@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -53,6 +54,7 @@ func init() {
 			hosts := fs.String("internal-hosts", "", "the internal listener also answers a Host of these comma-separated `names`, beside localhost and loopback IPs, matched case-insensitively, the port ignored; any other is 403 (default $NITROVIN_INTERNAL_HOSTS, else none)")
 			cors := fs.String("cors", "", "let browsers on `origin` (scheme://host[:port], or * for any) call /v1 and /mcp (default none)")
 			batchMemory := fs.String("batch-memory", "", "the batch budget: the bytes batches (POST /v1/decode, /v1/translate, /v1/fit and /v1/acceptance, MCP's acceptance, the pages' scoring) hold at once, a `size` as GOMEMLIMIT spells one (512MiB); 0 for none; auto for half of what the soft memory limit (GOMEMLIMIT, else 7/10 of the cgroup's memory.max) leaves over the loaded data, none without a limit (default $NITROVIN_BATCH_MEMORY, else auto)")
+			batchItems := fs.Int64("batch-items", defaultBatchItems, "how many VINs POST /v1/decode batches decode at once, beside the batch budget's bytes; one past it waits as for the budget, and 0 is no bound (default $NITROVIN_BATCH_ITEMS, else 8000)")
 			batchWait := fs.Duration("batch-wait", 20*time.Second, "how long a batch waits for room in the batch budget before it is refused 503 #busy with Retry-After (default $NITROVIN_BATCH_WAIT, else 20s)")
 			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			return func(e *env, args []string) error {
@@ -80,7 +82,16 @@ func init() {
 				if wait < 0 {
 					return usageError(fmt.Sprintf("--batch-wait %s: want a duration of 0 or more", wait))
 				}
-				batch := batchLimits{memory: flagOrEnv(fs, "batch-memory", *batchMemory, "NITROVIN_BATCH_MEMORY", e.getenv), wait: wait}
+				items := *batchItems
+				if v := flagOrEnv(fs, "batch-items", "", "NITROVIN_BATCH_ITEMS", e.getenv); v != "" {
+					if items, err = strconv.ParseInt(v, 10, 64); err != nil {
+						return usageError("NITROVIN_BATCH_ITEMS: " + err.Error())
+					}
+				}
+				if items < 0 {
+					return usageError(fmt.Sprintf("--batch-items %d: want 0 or more", items))
+				}
+				batch := batchLimits{memory: flagOrEnv(fs, "batch-memory", *batchMemory, "NITROVIN_BATCH_MEMORY", e.getenv), items: items, wait: wait}
 				if _, err := parseBudget(batch.memory); err != nil {
 					return usageError(err.Error())
 				}
@@ -189,9 +200,10 @@ func listenAddr(addr string, getenv func(string) string) string {
 }
 
 // batchLimits are serve's --batch-memory, a size, 0 or auto (parseBudget),
-// and --batch-wait (admission).
+// --batch-items, 0 for none, and --batch-wait (admission).
 type batchLimits struct {
 	memory string
+	items  int64
 	wait   time.Duration
 }
 
@@ -232,6 +244,7 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 		return err
 	}
 	handler.ph = ph
+	handler.items = newAdmission(batch.items, batch.wait)
 	handlers := []http.Handler{handler}
 	if internal.addr != "" {
 		h, err := handler.internalAPI(ph.logTo(e.stderr, severityWarn), internal.hosts)
@@ -280,6 +293,11 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	if gate != nil {
 		batches = fmt.Sprintf("batch budget %s (%s), waiting at most %s", mib(budget), budgetFrom, batch.wait)
 	}
+	if batch.items > 0 {
+		batches += fmt.Sprintf(", decode batches %d VINs at once", batch.items)
+	} else {
+		batches += ", decode batches unbounded in VINs"
+	}
 	info.Printf("serving data %s, memory limit %s (%s), %s, on %s", d.Decoder.Info().DataMonth, mib(limit), limitFrom, batches, where)
 
 	hup := make(chan os.Signal, 1)
@@ -326,11 +344,6 @@ type loaded struct {
 }
 
 func (l loaded) Info() contract.Info { return l.Translator.Info() }
-
-// DecodeBatch is the decoder's DecodeBatchContext.
-func (l loaded) DecodeBatch(ctx context.Context, reqs []contract.Request) ([]contract.Decode, error) {
-	return l.Decoder.DecodeBatchContext(ctx, reqs)
-}
 
 // Release is the data's release, as the pages name it: its decoder
 // version, data month and artifact hash (ui.Release).
@@ -393,9 +406,10 @@ type decodeService interface {
 	// there is none to name.
 	Release() string
 	Decode(contract.Request) (contract.Decode, error)
-	// DecodeBatch is nitrovin.Decoder's DecodeBatchContext: given up
-	// with ctx's error once ctx is done.
-	DecodeBatch(context.Context, []contract.Request) ([]contract.Decode, error)
+	// DecodeEach is nitrovin.Decoder's: every request checked first,
+	// then each decode handed over as it is made, given up with ctx's
+	// error once ctx is done.
+	DecodeEach(ctx context.Context, reqs []contract.Request, each func(int, contract.Decode) error) error
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	TranslateBatch([]contract.TranslateRequest) ([]contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
@@ -445,6 +459,11 @@ type api struct {
 	// gate admits the batches of this API and of every listener sharing
 	// it (admission); nil admits everything.
 	gate *admission
+	// items admits the VINs of POST /v1/decode in flight, shared as gate
+	// is (--batch-items): a bound on the CPU decode batches take, which
+	// gate's bytes no longer are once an answer is streamed; nil admits
+	// everything.
+	items *admission
 }
 
 // newAPI is the API answering with d. The MCP server's diagnostics go to
@@ -474,7 +493,7 @@ func (a *api) internalAPI(stderr io.Writer, hosts []string) (*api, error) {
 	for _, h := range hosts {
 		allowed[h] = true
 	}
-	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true, hosts: allowed, gate: a.gate}, nil
+	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true, hosts: allowed, gate: a.gate, items: a.items}, nil
 }
 
 // allowsHost reports whether the internal listener answers a request
@@ -650,21 +669,114 @@ func (a *api) decodeBatch(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
+	// Its items first, then its bytes: a batch never holds bytes while it
+	// waits for items, so no two batches wait on each other.
+	releaseItems, err := a.items.acquire(r.Context(), int64(len(reqs)))
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	defer releaseItems()
 	release, err := a.gate.acquire(r.Context(), decodeBatchCost(reqs))
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
-	defer release()
-	decs, err := a.d.DecodeBatch(r.Context(), reqs)
-	if r.Context().Err() != nil {
-		return // the client is gone: no one to answer
-	}
-	if err != nil {
+	defer release() // after the answer is written: the stream holds it
+	a.decodeStream(r.Context(), w, reqs)
+}
+
+// decodeFlush is the bytes of a POST /v1/decode answer held before they
+// are sent: an answer this size or smaller goes whole, with its
+// Content-Length; a larger one goes chunked, these bytes at a time.
+const decodeFlush = 32 << 10
+
+// decodeStream answers POST /v1/decode with reqs' decodes, each written
+// as it is made (#465), so a batch holds one decode and decodeFlush bytes
+// of answer at a time, never the whole answer. The bytes are what
+// json.Marshal of the []contract.Decode writes. A refusal comes before
+// any decode, so it is answered as ever. A fault or a panic is a 500
+// until the first bytes are sent; after them the status is gone, so the
+// fault is logged and the connection cut (http.ErrAbortHandler), and the
+// client's body ends short of its closing ']'. So is it when ctx ends
+// after them, its client gone. Each write has decodeWriteTimeout to
+// reach the client, so one that stops reading gives back its weight.
+func (a *api) decodeStream(ctx context.Context, w http.ResponseWriter, reqs []contract.Request) {
+	out := &committer{w: w, rc: http.NewResponseController(w)}
+	// The connection's next answer has no deadline: serve sets none.
+	defer out.rc.SetWriteDeadline(time.Time{})
+	buf := bufio.NewWriterSize(out, decodeFlush)
+	defer func() {
+		if !out.committed {
+			return // a panic is ServeHTTP's 500 to answer
+		}
+		if v := recover(); v != nil {
+			if v != http.ErrAbortHandler {
+				a.log.Printf("panic serving POST /v1/decode after its first bytes: %v\n%s", v, contract.PanicStack(v))
+				a.problemJSON(contract.NewProblem(contract.Internal, "", fmt.Sprint("panic: ", v)))
+			}
+			panic(http.ErrAbortHandler)
+		}
+	}()
+	buf.WriteByte('[')
+	err := a.d.DecodeEach(ctx, reqs, func(i int, dec contract.Decode) error {
+		b, err := json.Marshal(dec)
+		if err != nil {
+			return err
+		}
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		_, err = buf.Write(b)
+		return err // a write error: the client is gone
+	})
+	switch {
+	case ctx.Err() != nil || out.failed:
+		// The client is gone: no one to answer, and an answer begun is
+		// cut, never ended as if whole.
+		if out.committed {
+			panic(http.ErrAbortHandler)
+		}
+		return
+	case err != nil && !out.committed:
 		a.problem(w, contract.AsProblem(err))
 		return
+	case err != nil:
+		a.problemJSON(contract.AsProblem(err)) // logged: the status is sent
+		panic(http.ErrAbortHandler)
 	}
-	a.ok(w, decs)
+	buf.WriteString("]\n")
+	if !out.committed {
+		w.Header().Set("Content-Length", strconv.Itoa(buf.Buffered()))
+	}
+	buf.Flush() // an error means the client is gone: no one is left to tell
+}
+
+// decodeWriteTimeout is how long each write of a decode batch's answer
+// has to reach its client.
+const decodeWriteTimeout = 30 * time.Second
+
+// committer is a 200 application/json answer, its status and headers
+// written before its first bytes, when committed turns true. failed is
+// a write's error: the client is gone, or stopped reading for
+// decodeWriteTimeout.
+type committer struct {
+	w         http.ResponseWriter
+	rc        *http.ResponseController
+	committed bool
+	failed    bool
+}
+
+func (c *committer) Write(b []byte) (int, error) {
+	if !c.committed {
+		c.committed = true
+		c.w.Header().Set("Content-Type", "application/json")
+		c.w.WriteHeader(http.StatusOK)
+	}
+	c.rc.SetWriteDeadline(time.Now().Add(decodeWriteTimeout)) // a writer without deadlines (a test's) writes without one
+	n, err := c.w.Write(b)
+	c.failed = c.failed || err != nil
+	return n, err
 }
 
 // translate is GET /v1/translate, one request as dotted query parameters,

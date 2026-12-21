@@ -83,7 +83,7 @@
       "post": {
         "operationId": "decodeBatch",
         "summary": "Decode up to 1,000 VINs.",
-        "description": "A JSON array of decode requests in, a JSON array of decodes out, same\nlength and order. The wall clock is read once for the whole request;\nan item's `now` overrides it for that item. Any invalid item refuses\nthe whole request with 400, its `pointer` naming the item\n(`/3/vin`).\n",
+        "description": "A JSON array of decode requests in, a JSON array of decodes out, same\nlength and order. The wall clock is read once for the whole request;\nan item's `now` overrides it for that item. Any invalid item refuses\nthe whole request with 400, its `pointer` naming the item\n(`/3/vin`), before any item is decoded. The decodes are sent as they\nare made: an answer over 32 KiB is chunked, without\n`Content-Length`, and a fault after its first 32 KiB cuts the\nconnection, leaving a body that does not parse, instead of a 500.\n",
         "requestBody": {
           "required": true,
           "content": {
