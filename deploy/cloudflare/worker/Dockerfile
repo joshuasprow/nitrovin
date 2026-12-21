@@ -15,8 +15,8 @@ ENV NITROVIN_SEED=true
 # 180MiB six and eight survive, hitting the cap once where 200MiB hit it
 # three to six times. Twelve outgrow any soft limit, so serve also admits
 # batches against a budget it derives from this limit (--batch-memory auto,
-# #465): half of what 180MiB leaves over the loaded data, about 85 MiB, four
-# plain 1,000-VIN decodes or one full one at a time; a batch that finds no
-# room within 20 s is refused 503 with Retry-After.
+# #465): half of what 180MiB leaves over the loaded data, about 74 MiB: five
+# plain 1,000-VIN decodes at a time, or a full one beside two plain; a batch
+# that finds no room within 20 s is refused 503 with Retry-After.
 ENV GOMEMLIMIT=180MiB
 CMD ["serve", "--addr", ":8080", "--cors", "*"]
