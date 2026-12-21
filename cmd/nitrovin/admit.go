@@ -145,26 +145,27 @@ func (g *admission) queued() int {
 }
 
 // What one item of each kind of batch holds at its peak, its answer's
-// bytes included, from the peak live heap of 1,000-item batches
-// (GOGC=5, GODEBUG=gctrace=1) with a quarter over, measured on the data
-// month's artifact with the seed and the demo set (pkg/ui/demo) loaded:
-// a decode held 16 MiB, a full decode 57 MiB, whatever its shape; a
-// translation 5 MiB, 9 MiB with five vocabularies in to; a fit 6 MiB,
-// and 0.5 KiB more for each stock row it answers, up to its limit (a
-// yard of 5,000 rows a fit's 1,000 items each matched: 50 MiB at limit
-// 100, 497 MiB at 1,000); an acceptance of 1,000 to 10,000 rows 3 to 8
-// MiB, its answer 1.5 KiB a row, which MCP holds three times.
+// bytes included, with a quarter over: a 1,000-item batch's peak live
+// heap (GOGC=5, GODEBUG=gctrace=1) over the heap after load, the
+// decoder's index built whole (about 21 MiB), on the data month's
+// artifact with the seed and the demo set (pkg/ui/demo) loaded. A decode
+// held 10 MiB, a full decode 38 MiB, whatever its shape; a translation 2
+// MiB, 6 MiB with five vocabularies in to; a fit 3 MiB, and 0.5 KiB more
+// for each stock row it answers, up to its limit (a yard of 5,000 rows
+// a fit's 1,000 items each matched: 54 MiB at limit 100); an acceptance
+// of 1,000 to 10,000 rows 2 to 7 MiB, its answer 1.5 KiB a row, which
+// MCP holds three times.
 const (
-	decodeCost     = 20 << 10
-	fullDecodeCost = 72 << 10
-	translateCost  = 12 << 10
-	fitCost        = 8 << 10
+	decodeCost     = 13 << 10
+	fullDecodeCost = 48 << 10
+	translateCost  = 8 << 10
+	fitCost        = 4 << 10
 	fitRowCost     = 640
 	// acceptanceRowCost is a row of the page an acceptance decodes and
 	// scores at once; acceptanceMemoCost is contract's acceptanceMemo,
-	// what it keeps across pages; acceptanceAnswerCost a row of its
-	// answer.
-	acceptanceRowCost    = 8 << 10
+	// what it keeps across pages, whose decodes a page's rows may all
+	// differ in; acceptanceAnswerCost a row of its answer.
+	acceptanceRowCost    = 4 << 10
 	acceptanceMemoCost   = 16 << 20
 	acceptanceAnswerCost = 5 << 10
 )
