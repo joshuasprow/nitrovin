@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/joshuasprow/nitrovin-data/pkg/artifact"
@@ -24,10 +25,20 @@ const validChars = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789"
 // would satisfy where Postgres's rune does not (see keyMatcher). None is in
 // the 2026_10 dump, whose alphabet is #*-[]_|0-9A-Z.
 func validCharsInKey(keys string) ([]byteSet, error) {
-	if !isASCII(keys) {
-		return nil, errKeyUnsupported
+	sets, err := appendValidCharsInKey(make([]byteSet, 0, len(keys)), keys)
+	if err != nil {
+		return nil, err
 	}
-	sets := make([]byteSet, 0, len(keys))
+	return sets, nil
+}
+
+// appendValidCharsInKey appends validCharsInKey(keys) to sets; on an error
+// it returns sets as they were.
+func appendValidCharsInKey(sets []byteSet, keys string) ([]byteSet, error) {
+	start := len(sets)
+	if !isASCII(keys) {
+		return sets, errKeyUnsupported
+	}
 	open := -1 // the index of an unclosed '['
 	for i := range len(keys) {
 		c := keys[i]
@@ -49,7 +60,7 @@ func validCharsInKey(keys string) ([]byteSet, error) {
 		case c == ']':
 			s, err := validCharsInRegex(keys[open : i+1])
 			if err != nil {
-				return nil, err
+				return sets[:start], err
 			}
 			s.remove('*')
 			s.remove('|')
@@ -57,9 +68,9 @@ func validCharsInKey(keys string) ([]byteSet, error) {
 			open = -1
 		}
 	}
-	for i := range sets {
+	for i := start; i < len(sets); i++ {
 		if sets[i].has('&') {
-			return nil, errKeyUnsupported
+			return sets[:start], errKeyUnsupported
 		}
 	}
 	return sets, nil
@@ -100,57 +111,151 @@ func validCharsInRegex(str string) (byteSet, error) {
 	return out, nil
 }
 
-// schemaCharset is the union of validCharsInKey over one VinSchema's
-// distinct pattern keys, by VIN position (a key's position plus 3): what
-// the VinSchema adds to fExtractValidCharsPerWmiYear. err is the first key
-// validCharsInKey rejects; Postgres raises on it.
-type schemaCharset struct {
-	sets []byteSet // sets[p] for VIN position p
-	err  error
+// charsetIndex is every VinSchema's charset: the union of validCharsInKey
+// over its distinct pattern keys, by VIN position (a key's position plus
+// 3), what the VinSchema adds to fExtractValidCharsPerWmiYear. The engine
+// builds it whole at load, like patternIndex. Equal sets are kept once: a
+// VinSchema's charset is a run of indexes into sets.
+type charsetIndex struct {
+	sets []byteSet // the distinct sets
+	// ids is, by VinSchema id s, ids[at[s]:at[s+1]]: s's sets for VIN
+	// positions 4 on. A VinSchema with no set holds none.
+	ids, at []int32
+	// errs is, by VinSchema id, the first key validCharsInKey rejects;
+	// Postgres raises on it. Such a VinSchema holds no sets.
+	errs map[int32]error
 }
 
-var emptySchemaCharset = &schemaCharset{}
+// firstCharsetPosition is the VIN position of a key's first token.
+const firstCharsetPosition = 4
 
-// schemaCharset returns VinSchema id's charset, building it on first use.
-func (e *engine) schemaCharset(id int32) *schemaCharset {
-	if id < 0 || int(id) >= len(e.charsets) {
-		return emptySchemaCharset
-	}
-	slot := &e.charsets[id]
-	if c := slot.Load(); c != nil {
-		return c
-	}
-	slot.CompareAndSwap(nil, e.newSchemaCharset(id))
-	return slot.Load()
-}
-
-func (e *engine) newSchemaCharset(id int32) *schemaCharset {
-	c := &schemaCharset{}
-	lo, hi := artifact.EqualRange(e.pattern.vinSchemaID, 0, len(e.pattern.vinSchemaID), id)
-	seen := make(map[uint32]bool, hi-lo)
-	for r := lo; r < hi; r++ {
-		ref := e.pattern.keys.Ref(r)
-		if seen[ref] {
-			continue
+// newCharsetIndex builds the charset of every VinSchema of a's pattern
+// table; keys is numberPatternKeys of a.
+func newCharsetIndex(a *artifact.Artifact, keys patternKeys) *charsetIndex {
+	t := a.Table("pattern")
+	n := t.Rows()
+	schemaIDs := t.Int32s("vinschemaid")
+	mustNonNegativeSchemas(schemaIDs)
+	text := t.Strings("keys")
+	c := &charsetIndex{at: make([]int32, keys.schemas+1)}
+	// Most of a key's sets are one character or none, so those are looked
+	// up by the character (256 for none) before the map.
+	var small [257]int32 // 1 + the set's index in sets, 0 before it is kept
+	setOf := map[byteSet]int32{}
+	intern := func(s *byteSet) int32 {
+		slot := -1
+		switch n := s.len(); {
+		case n == 0:
+			slot = 256
+		case n == 1:
+			slot = int(s.first())
 		}
-		seen[ref] = true
-		keys, ok := e.pattern.keys.At(r)
+		if slot >= 0 && small[slot] > 0 {
+			return small[slot] - 1
+		}
+		id, ok := setOf[*s]
 		if !ok {
-			continue // a NULL key yields no rows
+			id = int32(len(c.sets))
+			setOf[*s] = id
+			c.sets = append(c.sets, *s)
 		}
-		sets, err := validCharsInKey(keys)
-		if err != nil {
-			return &schemaCharset{err: fmt.Errorf("pattern key %q: %w", keys, err)}
+		if slot >= 0 {
+			small[slot] = id + 1
 		}
-		for j := range sets {
-			p := j + 4
-			for len(c.sets) <= p {
-				c.sets = append(c.sets, byteSet{})
+		return id
+	}
+	// keySets is each distinct key's validCharsInKey, read once: sets
+	// keyIDs[lo:hi], or err. schema is 1 + the VinSchema that last read the
+	// key, 0 before it is read.
+	type keySets struct {
+		lo, hi, schema int32
+		null           bool
+		err            error
+	}
+	of := make([]keySets, len(keys.first))
+	var keyIDs []int32
+	var scratch, cell []byteSet
+	r := 0
+	for s := range int32(keys.schemas) {
+		c.at[s] = int32(len(c.ids))
+		lo := r
+		for r < n && schemaIDs[r] == s {
+			r++
+		}
+		cell = cell[:0]
+		for p := lo; p < r; p++ {
+			ks := &of[keys.key[p]]
+			if ks.schema == s+1 {
+				continue
 			}
-			c.sets[p].union(&sets[j])
+			key, notNull := text.At(p)
+			if ks.schema == 0 {
+				ks.null = !notNull
+				if notNull {
+					var err error
+					scratch, err = appendValidCharsInKey(scratch[:0], key)
+					ks.lo, ks.err = int32(len(keyIDs)), err
+					for i := range scratch {
+						keyIDs = append(keyIDs, intern(&scratch[i]))
+					}
+					ks.hi = int32(len(keyIDs))
+				}
+			}
+			ks.schema = s + 1
+			if ks.null {
+				continue // a NULL key yields no rows
+			}
+			if ks.err != nil {
+				if c.errs == nil {
+					c.errs = map[int32]error{}
+				}
+				c.errs[s] = fmt.Errorf("pattern key %q: %w", key, ks.err)
+				cell = cell[:0]
+				break
+			}
+			for j, id := range keyIDs[ks.lo:ks.hi] {
+				for len(cell) <= j {
+					cell = append(cell, byteSet{})
+				}
+				cell[j].union(&c.sets[id])
+			}
+		}
+		for i := range cell {
+			c.ids = append(c.ids, intern(&cell[i]))
 		}
 	}
+	c.at[keys.schemas] = int32(len(c.ids))
+	// Keep only the sets a VinSchema names, each slice at its length.
+	renumber := make([]int32, len(c.sets)) // 1 + a set's index in sets, 0 for unused
+	used := int32(0)
+	for _, id := range c.ids {
+		if renumber[id] == 0 {
+			used++
+			renumber[id] = used
+		}
+	}
+	sets := make([]byteSet, used)
+	for id, r := range renumber {
+		if r > 0 {
+			sets[r-1] = c.sets[id]
+		}
+	}
+	for i, id := range c.ids {
+		c.ids[i] = renumber[id] - 1
+	}
+	c.sets, c.ids = sets, slices.Clone(c.ids)
 	return c
+}
+
+// schema is VinSchema s's sets for VIN positions 4 on, or its error.
+func (c *charsetIndex) schema(s int32) ([]int32, error) {
+	if s < 0 || int(s) >= len(c.at)-1 {
+		return nil, nil
+	}
+	if err := c.errs[s]; err != nil {
+		return nil, err
+	}
+	return c.ids[c.at[s]:c.at[s+1]], nil
 }
 
 // charset ports fExtractValidCharsPerWmiYear(var_wmi, year)
@@ -160,10 +265,10 @@ func (e *engine) newSchemaCharset(id int32) *schemaCharset {
 // the cache (ADR 0006): the cache is stale in thousands of cells, see
 // docs/deviations/stale-cache.md.
 //
-// The cell is the union of every schemaCharset in a band covering year of
-// any wmi row with the WMI (rows [wlo, whi)), with no availability or
-// TobeQCed filter; the result is indexed by VIN position. year 0 is NULL,
-// which no band covers.
+// The cell is the union of every VinSchema's charset (charsetIndex) in a
+// band covering year of any wmi row with the WMI (rows [wlo, whi)), with no
+// availability or TobeQCed filter; the result is indexed by VIN position.
+// year 0 is NULL, which no band covers.
 func (e *engine) charset(wlo, whi, year int) ([]byteSet, error) {
 	if year == 0 {
 		return nil, nil
@@ -180,15 +285,18 @@ func (e *engine) charset(wlo, whi, year int) ([]byteSet, error) {
 			if vs, vsEnd := artifact.EqualRange(e.vinSchema.id, 0, len(e.vinSchema.id), sid); vs == vsEnd {
 				continue // inner join VinSchema
 			}
-			c := e.schemaCharset(sid)
-			if c.err != nil {
-				return nil, fmt.Errorf("decoder: VinSchema %d: %w", sid, c.err)
+			ids, err := e.charsets.schema(sid)
+			if err != nil {
+				return nil, fmt.Errorf("decoder: VinSchema %d: %w", sid, err)
 			}
-			for len(cell) < len(c.sets) {
+			if len(ids) == 0 {
+				continue
+			}
+			for len(cell) < firstCharsetPosition+len(ids) {
 				cell = append(cell, byteSet{})
 			}
-			for p := range c.sets {
-				cell[p].union(&c.sets[p])
+			for j, id := range ids {
+				cell[firstCharsetPosition+j].union(&e.charsets.sets[id])
 			}
 		}
 	}
