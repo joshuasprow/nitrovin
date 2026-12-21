@@ -83,11 +83,20 @@ flowchart LR
   ```json
   {"type":"https://github.com/joshuasprow/nitrovin/blob/main/deploy/cloudflare/README.md#restarting","title":"Server restarting","status":503,"detail":"The server stopped or was not running, and starts again on its own. Send the request again in 5 s.","retry_after":5}
   ```
-  `retry_after` is `Retry-After` in seconds. The next request starts the
+  `retry_after` is `Retry-After` in seconds. Under `/v1/` and on `/mcp`
+  the 503 carries the container's CORS (`Access-Control-Allow-Origin: *`)
+  and exposes `Retry-After`, and a preflight (`OPTIONS`) there is a `204`
+  as the container's: `Access-Control-Allow-Origin: *`, its
+  `Access-Control-Allow-Headers`, and `Access-Control-Allow-Methods: GET,
+  POST`, every method of a route there, without `Max-Age`, so the browser
+  soon asks the container for the route's own. The next request starts the
   container again (`serve` answers about a second after it starts). The
   Worker sends nothing again itself: a POST may have done its work. Every
-  answer of `serve` names its release, so its own refusals, `#internal`
-  among them, pass through unchanged; a release before
+  answer from `serve`'s handler names its release, so its own refusals,
+  `#internal` among them, pass through unchanged. (Go's `http.Server`
+  answers a request it cannot parse itself, naming none: a 4xx, or a 501
+  or 505. The Worker forwards only requests the platform has parsed, so
+  none reaches it.) A release before
   [#370](https://github.com/joshuasprow/nitrovin/issues/370) names none,
   and its 5xx is answered as this one.
 - **Logs.** Workers Logs without invocation logs, which would record each
@@ -157,10 +166,12 @@ image's, run again, a `HIT` (the cache did persist). The release's
 the page without JavaScript, its fragment for a VIN and `/sw.js`
 (`no-cache`) are never cached. Then the second image under the first
 one's `RELEASE`, a rollout not yet done, is `BYPASS` twice: nothing it
-answers is stored. Last, the container is killed under a `POST` and under
-a cacheable `GET`: each is the [restarting](#restarting) 503, the stop is
-logged with exit code 137, and the next request starts the container
-again. Pull requests touching `deploy/cloudflare` run it, with
+answers is stored. Last, the container is killed under a `POST`, a
+cacheable `GET` and a preflight, each once it has reached the container:
+the `POST` and the `GET` are the [restarting](#restarting) 503, the
+`POST`'s with CORS, the preflight a `204` with CORS, the stop is logged
+with exit code 137, and the next request starts the container again. Pull
+requests touching `deploy/cloudflare` run it, with
 Terraform's `validate` and `plan`.
 
 ## Bootstrap (once, by hand)

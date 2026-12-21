@@ -58,6 +58,13 @@ const RETRY_AFTER = 5;
 // (../README.md, "A container that stops").
 const RESTARTING = "https://github.com/joshuasprow/nitrovin/blob/main/deploy/cloudflare/README.md#restarting";
 
+// The CORS the container's command turns on (Dockerfile: serve --cors '*',
+// docs/api/README.md's "CORS"), which an answer the Worker gives in the
+// container's place carries too: the origin, and the request headers a
+// preflight allows.
+const CORS_ORIGIN = "*";
+const CORS_ALLOW_HEADERS = "Accept, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id";
+
 export default {
 	async fetch(request, env): Promise<Response> {
 		const url = new URL(request.url);
@@ -111,8 +118,8 @@ function nitrovin(env: Env): DurableObjectStub<Nitrovin> {
 
 /**
  * The container's answer to request, or restarting() when the container
- * could not answer it. nitrovin serve names its release on every answer
- * (RELEASE_HEADER), so a 429 or 5xx naming none is the platform's: the
+ * could not answer it. nitrovin serve's handler names its release on every
+ * answer (RELEASE_HEADER), so a 429 or 5xx naming none is the platform's: the
  * container stopped under the request ("Container suddenly disconnected"),
  * or could not be started. A call to the Durable Object that throws is
  * the same. Nothing is sent again: a POST may have done its work.
@@ -123,7 +130,7 @@ async function send(container: DurableObjectStub<Nitrovin>, request: Request, ur
 		response = await container.fetch(forward(request, url));
 	} catch (error) {
 		console.error(`container unavailable: ${error instanceof Error ? error.message : String(error)}`);
-		return restarting();
+		return restarting(request, url);
 	}
 	if (response.headers.has(RELEASE_HEADER) || (response.status !== 429 && response.status < 500)) {
 		return response;
@@ -132,11 +139,41 @@ async function send(container: DurableObjectStub<Nitrovin>, request: Request, ur
 	// #370 names no release either, and its text may hold a VIN.
 	console.error(`container unavailable: ${response.status}`);
 	await response.body?.cancel();
-	return restarting();
+	return restarting(request, url);
 }
 
-/** The 503 for a request the container could not answer: an RFC 9457 problem, never stored. */
-function restarting(): Response {
+/**
+ * The answer to a request the container could not answer: a 503 whose
+ * body is an RFC 9457 problem, never stored. Under /v1/ and on /mcp it
+ * carries the container's Access-Control-Allow-Origin, and exposes
+ * Retry-After to the page that asked. A preflight (OPTIONS) there is a 204
+ * instead, as the container's: with its allowed request headers, and GET
+ * and POST, every method of a route there; without Max-Age, so the
+ * browser soon asks the container for the route's own. The request the
+ * preflight was for then starts the container, or is this 503.
+ */
+function restarting(request: Request, url: URL): Response {
+	const cors = url.pathname === "/mcp" || url.pathname.startsWith("/v1/");
+	if (cors && request.method === "OPTIONS") {
+		return new Response(null, {
+			status: 204,
+			headers: {
+				"Access-Control-Allow-Origin": CORS_ORIGIN,
+				"Access-Control-Allow-Methods": "GET, POST",
+				"Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
+				"Cache-Control": "no-store",
+			},
+		});
+	}
+	const headers: Record<string, string> = {
+		"Content-Type": "application/problem+json",
+		"Retry-After": String(RETRY_AFTER),
+		"Cache-Control": "no-store",
+	};
+	if (cors) {
+		headers["Access-Control-Allow-Origin"] = CORS_ORIGIN;
+		headers["Access-Control-Expose-Headers"] = "Retry-After";
+	}
 	const problem = {
 		type: RESTARTING,
 		title: "Server restarting",
@@ -144,14 +181,7 @@ function restarting(): Response {
 		detail: `The server stopped or was not running, and starts again on its own. Send the request again in ${RETRY_AFTER} s.`,
 		retry_after: RETRY_AFTER,
 	};
-	return new Response(JSON.stringify(problem) + "\n", {
-		status: 503,
-		headers: {
-			"Content-Type": "application/problem+json",
-			"Retry-After": String(RETRY_AFTER),
-			"Cache-Control": "no-store",
-		},
-	});
+	return new Response(JSON.stringify(problem) + "\n", { status: 503, headers });
 }
 
 /**
