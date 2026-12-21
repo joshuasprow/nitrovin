@@ -341,3 +341,27 @@ func TestItemStrings(t *testing.T) {
 		}
 	}
 }
+
+// TestVpicAttributesMarshal (#465): the vpic layout marshals to the bytes
+// encoding/json writes for its map, whatever its keys and values hold:
+// HTML characters, quotes, control bytes, non-ASCII, nothing.
+func TestVpicAttributesMarshal(t *testing.T) {
+	for _, a := range []VpicAttributes{
+		nil,
+		{},
+		{"Make": "HONDA", "Model": "Accord", "MakeID": "474", "ABS": ""},
+		{"Note": `<b>"Fleet" & co</b>`, "Back\\slash": "tab\there", "Ünïcode": "naïve \u2028 \x01", "z": "", "A": "a"},
+	} {
+		got, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := json.Marshal(map[string]string(a))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%v: %s; want %s", map[string]string(a), got, want)
+		}
+	}
+}

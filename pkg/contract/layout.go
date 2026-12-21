@@ -22,6 +22,34 @@ type VpicAttributes map[string]string
 // Shape is ShapeVPIC.
 func (VpicAttributes) Shape() Shape { return ShapeVPIC }
 
+// MarshalJSON writes the bytes encoding/json writes for the map, its keys
+// in byte order, into one buffer sized for them: a decode's 150 or so
+// keys, without the reflection and the buffers of each key that
+// encoding/json spends on every map (#465).
+func (a VpicAttributes) MarshalJSON() ([]byte, error) {
+	if a == nil {
+		return []byte("null"), nil
+	}
+	keys := make([]string, 0, len(a))
+	n := 2
+	for k, v := range a {
+		keys = append(keys, k)
+		n += len(k) + len(v) + 6 // two pairs of quotes, a colon and a comma
+	}
+	slices.Sort(keys)
+	b := make([]byte, 0, n)
+	b = append(b, '{')
+	for i, k := range keys {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = appendString(b, k)
+		b = append(b, ':')
+		b = appendString(b, a[k])
+	}
+	return append(b, '}'), nil
+}
+
 // NitrovinAttributes is the nitrovin layout: decoded elements only, keyed
 // by variable name.
 type NitrovinAttributes map[string]Attribute
