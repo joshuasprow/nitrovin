@@ -272,12 +272,21 @@ func stockedJSON(ctx context.Context, t decodeService, args []byte) ([]byte, err
 }
 
 // acceptanceJSON answers one acceptance request object, args, with the
-// answer's compact JSON, its stock reads bounded by ctx. The error is a
-// *contract.Problem.
+// answer's compact JSON, its stock reads bounded by ctx. On a t admitted
+// by a batch budget (serve's /mcp), the answer's marshalling holds its
+// weight too. The error is a *contract.Problem.
 func acceptanceJSON(ctx context.Context, t decodeService, args []byte) ([]byte, error) {
 	r, err := contract.ParseAcceptanceRequest(args)
 	if err != nil {
 		return nil, err
+	}
+	if g, ok := t.(admitted); ok {
+		release, err := admitAcceptance(ctx, g.g, g.decodeService, r)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		t = g.decodeService
 	}
 	a, err := t.Acceptance(ctx, r)
 	if err != nil {

@@ -52,6 +52,8 @@ func init() {
 			internal := fs.String("internal-addr", "", "also listen on `address` for the deployer's own callers, never browsers or guests: /v1, /mcp and /healthz, where list includes server-only files (default $NITROVIN_INTERNAL_ADDR, else none)")
 			hosts := fs.String("internal-hosts", "", "the internal listener also answers a Host of these comma-separated `names`, beside localhost and loopback IPs, matched case-insensitively, the port ignored; any other is 403 (default $NITROVIN_INTERNAL_HOSTS, else none)")
 			cors := fs.String("cors", "", "let browsers on `origin` (scheme://host[:port], or * for any) call /v1 and /mcp (default none)")
+			batchMemory := fs.String("batch-memory", "", "the batch budget: the bytes batches (POST /v1/decode, /v1/translate, /v1/fit and /v1/acceptance, MCP's acceptance, the pages' scoring) hold at once, a `size` as GOMEMLIMIT spells one (512MiB); 0 for none; auto for half of what the soft memory limit (GOMEMLIMIT, else 7/10 of the cgroup's memory.max) leaves over the loaded data, none without a limit (default $NITROVIN_BATCH_MEMORY, else auto)")
+			batchWait := fs.Duration("batch-wait", 20*time.Second, "how long a batch waits for room in the batch budget before it is refused 503 #busy with Retry-After (default $NITROVIN_BATCH_WAIT, else 20s)")
 			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			return func(e *env, args []string) error {
 				if len(args) > 0 {
@@ -69,7 +71,20 @@ func init() {
 					addr:  flagOrEnv(fs, "internal-addr", *internal, "NITROVIN_INTERNAL_ADDR", e.getenv),
 					hosts: hostNames(flagOrEnv(fs, "internal-hosts", *hosts, "NITROVIN_INTERNAL_HOSTS", e.getenv)),
 				}
-				return serve(e, listenAddr(*addr, e.getenv), in, *cors)
+				wait := *batchWait
+				if v := flagOrEnv(fs, "batch-wait", "", "NITROVIN_BATCH_WAIT", e.getenv); v != "" {
+					if wait, err = time.ParseDuration(v); err != nil {
+						return usageError("NITROVIN_BATCH_WAIT: " + err.Error())
+					}
+				}
+				if wait < 0 {
+					return usageError(fmt.Sprintf("--batch-wait %s: want a duration of 0 or more", wait))
+				}
+				batch := batchLimits{memory: flagOrEnv(fs, "batch-memory", *batchMemory, "NITROVIN_BATCH_MEMORY", e.getenv), wait: wait}
+				if _, err := parseBudget(batch.memory); err != nil {
+					return usageError(err.Error())
+				}
+				return serve(e, listenAddr(*addr, e.getenv), in, *cors, batch)
 			}
 		},
 	})
@@ -173,6 +188,13 @@ func listenAddr(addr string, getenv func(string) string) string {
 	return "127.0.0.1:8080"
 }
 
+// batchLimits are serve's --batch-memory, a size, 0 or auto (parseBudget),
+// and --batch-wait (admission).
+type batchLimits struct {
+	memory string
+	wait   time.Duration
+}
+
 // serve loads the data and the vocabularies beside it, then listens on
 // addr and serves the API until SIGINT or SIGTERM, when it stops accepting
 // and lets requests in flight finish. An internal address other than ""
@@ -182,8 +204,10 @@ func listenAddr(addr string, getenv func(string) string) string {
 // SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again. A
 // cors origin other than "" lets browsers there call /v1 and /mcp. With
 // NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
-// to PostHog too, and so does the error it stops with.
-func serve(e *env, addr string, internal internalListener, cors string) (err error) {
+// to PostHog too, and so does the error it stops with. Its soft memory
+// limit is GOMEMLIMIT's, else 7/10 of its cgroup's (setMemoryLimit), and
+// its batches share the batch budget batch sets (admission, #465).
+func serve(e *env, addr string, internal internalListener, cors string, batch batchLimits) (err error) {
 	ph, err := newPostHog(e.getenv, e.stderr)
 	if err != nil {
 		return err
@@ -194,13 +218,16 @@ func serve(e *env, addr string, internal internalListener, cors string) (err err
 		}
 		ph.close()
 	}()
+	limit, limitFrom := setMemoryLimit(e.getenv, cgroupMemoryMax)
 	t, err := e.load()
 	if err != nil {
 		return err
 	}
 	d := loaded{t.Decoder(), t}
 	logger := log.New(ph.logTo(e.stderr, severityError), "nitrovin: ", 0)
-	handler, err := newAPI(d, logger, ph.logTo(e.stderr, severityWarn), cors)
+	budget, budgetFrom := batchBudget(batch.memory, limit)
+	gate := newAdmission(budget, batch.wait)
+	handler, err := newAPI(d, logger, ph.logTo(e.stderr, severityWarn), cors, gate)
 	if err != nil {
 		return err
 	}
@@ -226,9 +253,14 @@ func serve(e *env, addr string, internal internalListener, cors string) (err err
 	}
 	srvs := make([]*http.Server, len(handlers))
 	for i, h := range handlers {
+		// A request has 30 s to send its headers and body, in 64 KiB of
+		// headers at most; an answer has no deadline, as a batch may wait
+		// its turn in the batch budget first.
 		srvs[i] = &http.Server{
 			Handler:           h,
 			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       readTimeout,
+			MaxHeaderBytes:    64 << 10,
 			IdleTimeout:       2 * time.Minute,
 			ErrorLog:          logger,
 		}
@@ -244,7 +276,11 @@ func serve(e *env, addr string, internal internalListener, cors string) (err err
 	if len(lns) > 1 {
 		where += " and its internal listener on http://" + lns[1].Addr().String()
 	}
-	info.Printf("serving data %s on %s", d.Decoder.Info().DataMonth, where)
+	batches := "batch budget none (" + budgetFrom + ")"
+	if gate != nil {
+		batches = fmt.Sprintf("batch budget %s (%s), waiting at most %s", mib(budget), budgetFrom, batch.wait)
+	}
+	info.Printf("serving data %s, memory limit %s (%s), %s, on %s", d.Decoder.Info().DataMonth, mib(limit), limitFrom, batches, where)
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -290,6 +326,11 @@ type loaded struct {
 }
 
 func (l loaded) Info() contract.Info { return l.Translator.Info() }
+
+// DecodeBatch is the decoder's DecodeBatchContext.
+func (l loaded) DecodeBatch(ctx context.Context, reqs []contract.Request) ([]contract.Decode, error) {
+	return l.Decoder.DecodeBatchContext(ctx, reqs)
+}
 
 // Release is the data's release, as the pages name it: its decoder
 // version, data month and artifact hash (ui.Release).
@@ -352,7 +393,9 @@ type decodeService interface {
 	// there is none to name.
 	Release() string
 	Decode(contract.Request) (contract.Decode, error)
-	DecodeBatch([]contract.Request) ([]contract.Decode, error)
+	// DecodeBatch is nitrovin.Decoder's DecodeBatchContext: given up
+	// with ctx's error once ctx is done.
+	DecodeBatch(context.Context, []contract.Request) ([]contract.Decode, error)
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	TranslateBatch([]contract.TranslateRequest) ([]contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
@@ -399,20 +442,23 @@ type api struct {
 	// hosts are the Host names the internal listener allows beside
 	// localhost and loopback IPs, as hostName gives them.
 	hosts map[string]bool
+	// gate admits the batches of this API and of every listener sharing
+	// it (admission); nil admits everything.
+	gate *admission
 }
 
 // newAPI is the API answering with d. The MCP server's diagnostics go to
 // stderr; cors is checkOrigin's.
-func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string) (*api, error) {
-	handler, err := newMCPHandler(d, stderr, false)
+func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string, gate *admission) (*api, error) {
+	handler, err := newMCPHandler(admitted{d, gate}, stderr, false)
 	if err != nil {
 		return nil, err
 	}
-	h := ui.New(pages{d}, log)
+	h := ui.New(pages{admitted{d, gate}}, log)
 	if w := embeddedWorker(); w != nil {
 		h.WithWorker(*w)
 	}
-	return &api{d: d, log: log, mcp: handler, ui: h, cors: cors, release: d.Release()}, nil
+	return &api{d: d, log: log, mcp: handler, ui: h, cors: cors, release: d.Release(), gate: gate}, nil
 }
 
 // internalAPI is a for serve's internal listener (api.internal): the same
@@ -420,7 +466,7 @@ func newAPI(d decodeService, log *log.Logger, stderr io.Writer, cors string) (*a
 // without the server-only rule, answering only localhost, loopback IPs and
 // hosts as Host (hostName's). Its MCP diagnostics go to stderr.
 func (a *api) internalAPI(stderr io.Writer, hosts []string) (*api, error) {
-	handler, err := newMCPHandler(a.d, stderr, true)
+	handler, err := newMCPHandler(admitted{a.d, a.gate}, stderr, true)
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +474,7 @@ func (a *api) internalAPI(stderr io.Writer, hosts []string) (*api, error) {
 	for _, h := range hosts {
 		allowed[h] = true
 	}
-	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true, hosts: allowed}, nil
+	return &api{d: a.d, log: a.log, release: a.release, mcp: handler, ph: a.ph, internal: true, hosts: allowed, gate: a.gate}, nil
 }
 
 // allowsHost reports whether the internal listener answers a request
@@ -604,7 +650,16 @@ func (a *api) decodeBatch(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
-	decs, err := a.d.DecodeBatch(reqs)
+	release, err := a.gate.acquire(r.Context(), decodeBatchCost(reqs))
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	defer release()
+	decs, err := a.d.DecodeBatch(r.Context(), reqs)
+	if r.Context().Err() != nil {
+		return // the client is gone: no one to answer
+	}
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
 		return
@@ -646,6 +701,12 @@ func (a *api) translateBatch(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
+	release, err := a.gate.acquire(r.Context(), int64(len(reqs))*translateCost)
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	defer release()
 	trs, err := a.d.TranslateBatch(reqs)
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
@@ -667,7 +728,12 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	coding := contentCoding(r.Header.Get("Accept-Encoding"))
 	var stock contract.StockTime
 	start := time.Now()
-	v, err := a.fitAnswer(contract.WithStockTime(r.Context(), &stock), r)
+	v, release, err := a.fitAnswer(contract.WithStockTime(r.Context(), &stock), r)
+	defer release()
+	if errors.Is(err, errBodyTimeout) {
+		bodyTimedOut(w)
+		return
+	}
 	took := time.Since(start)
 	status, contentType := http.StatusOK, "application/json"
 	var body []byte
@@ -681,6 +747,7 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		p := contract.AsProblem(err)
 		status, contentType = p.Status, "application/problem+json"
+		retryAfter(h, p)
 		body, coding = encoded(coding, a.problemJSON(p))
 	}
 	if coding != "" {
@@ -691,34 +758,53 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 
 // fitAnswer is r's fit, its stock lookups bounded by ctx: a GET's Fit, a
 // POST's []Fit or, given stock_rows=once, its FitBatchRows.
-func (a *api) fitAnswer(ctx context.Context, r *http.Request) (any, error) {
+// A batch's is admitted (api.gate) until release, which the caller calls
+// once its answer is written; one that panics gives its weight back
+// before the panic leaves.
+func (a *api) fitAnswer(ctx context.Context, r *http.Request) (any, func(), error) {
+	none := func() {}
 	query, p := parseQuery(r)
 	if p != nil {
-		return nil, p
+		return nil, none, p
 	}
 	if r.Method == http.MethodPost {
 		once, err := contract.ParseFitBatchQuery(query)
 		if err != nil {
-			return nil, err
+			return nil, none, err
 		}
-		body, p := readBody(r)
-		if p != nil {
-			return nil, p
+		body, err := readBody(r)
+		if err != nil {
+			return nil, none, err
 		}
 		reqs, err := contract.ParseFitBatch(body)
 		if err != nil {
-			return nil, err
+			return nil, none, err
 		}
+		release, err := a.gate.acquire(ctx, fitBatchCost(reqs))
+		if err != nil {
+			return nil, none, err
+		}
+		handed := false
+		defer func() {
+			if !handed {
+				release()
+			}
+		}()
+		var v any
 		if once {
-			return a.d.FitBatchRows(ctx, reqs)
+			v, err = a.d.FitBatchRows(ctx, reqs)
+		} else {
+			v, err = a.d.FitBatch(ctx, reqs)
 		}
-		return a.d.FitBatch(ctx, reqs)
+		handed = true
+		return v, release, err
 	}
 	req, err := contract.ParseFitQuery(query)
 	if err != nil {
-		return nil, err
+		return nil, none, err
 	}
-	return a.d.Fit(ctx, req)
+	v, err := a.d.Fit(ctx, req)
+	return v, none, err
 }
 
 // stocked is GET /v1/stocked: the vehicles the loaded yards hold most of,
@@ -757,6 +843,12 @@ func (a *api) acceptance(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
+	release, err := admitAcceptance(r.Context(), a.gate, a.d, req)
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
+		return
+	}
+	defer release()
 	acc, err := a.d.Acceptance(r.Context(), req)
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
@@ -823,25 +915,52 @@ func (a *api) body(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		a.problem(w, contract.NewProblem(contract.InvalidRequest, "", fmt.Sprintf("POST %s takes no query parameters", r.URL.EscapedPath())))
 		return nil, false
 	}
-	body, p := readBody(r)
-	if p != nil {
-		a.problem(w, p)
+	body, err := readBody(r)
+	if errors.Is(err, errBodyTimeout) {
+		bodyTimedOut(w)
+		return nil, false
+	}
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
 		return nil, false
 	}
 	return body, true
 }
 
+// readTimeout is how long a request has to send its headers and body
+// (http.Server's ReadTimeout).
+const readTimeout = 30 * time.Second
+
+// errBodyTimeout is readBody's error for a body that did not arrive
+// within readTimeout.
+var errBodyTimeout = errors.New("the request's body did not arrive in time")
+
 // readBody is a POST's body, up to one byte over contract.MaxBody, enough
-// for the batch parsers to refuse it.
-func readBody(r *http.Request) ([]byte, *contract.Problem) {
+// for the batch parsers to refuse it. The error is a *contract.Problem,
+// or errBodyTimeout.
+func readBody(r *http.Request) ([]byte, error) {
 	if r.ContentLength > contract.MaxBody {
 		return nil, contract.NewProblem(contract.TooLarge, "", fmt.Sprintf("the body is over %d bytes", contract.MaxBody))
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, contract.MaxBody+1))
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil, errBodyTimeout
+	}
 	if err != nil {
 		return nil, contract.NewProblem(contract.MalformedJSON, "", "reading the body: "+err.Error())
 	}
 	return body, nil
+}
+
+// bodyTimedOut answers a request whose body did not arrive within
+// readTimeout: 408 in plain text, as net/http answers the limits it
+// enforces itself, and the connection closed.
+func bodyTimedOut(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Connection", "close")
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusRequestTimeout)
+	fmt.Fprintf(w, "408 Request Timeout: the request's body did not arrive within %s\n", readTimeout)
 }
 
 func (a *api) info(w http.ResponseWriter, _ *http.Request) { a.ok(w, a.d.Info()) }
@@ -866,7 +985,21 @@ func (a *api) ok(w http.ResponseWriter, v any) {
 
 // problem writes p with its status (problemJSON).
 func (a *api) problem(w http.ResponseWriter, p *contract.Problem) {
+	retryAfter(w.Header(), p)
 	a.write(w, p.Status, "application/problem+json", a.problemJSON(p))
+}
+
+// retryAfter sets p's Retry-After, a #busy problem's, in h, and exposes
+// it to a cross-origin caller's script when h allows one, as the site's
+// Worker does with its #restarting 503 (deploy/cloudflare).
+func retryAfter(h http.Header, p *contract.Problem) {
+	if p.RetryAfter <= 0 {
+		return
+	}
+	h.Set("Retry-After", strconv.Itoa(p.RetryAfter))
+	if h.Get("Access-Control-Allow-Origin") != "" {
+		h.Set("Access-Control-Expose-Headers", "Retry-After")
+	}
 }
 
 // problemJSON is p's body. An internal problem is a fault in nitrovin, so

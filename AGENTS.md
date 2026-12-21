@@ -110,7 +110,7 @@ uvx openapi-spec-validator docs/api/openapi.yaml
   - The decoder's pattern index and charsets are the exception: the engine builds them whole at load (about 21 MiB and 40 ms for 2026_11), so nothing a decode reaches is built or kept after load. `TestIndexBudget` holds their size.
   - `Translator.Close` must be called.
   - A request reads the stock sources once (`Translator.fitter`), so a reload never mixes two files in one answer. Never read a stock file's state from a second place within a request.
-- **Time and context:** the engine and the contract never read the clock. `Now` is set once per request or batch, in UTC, truncated to the second. Only `Fitter.Fit(ctx, …)` takes a context, and it bounds the stock lookups.
+- **Time and context:** the engine and the contract never read the clock. `Now` is set once per request or batch, in UTC, truncated to the second. The `Fitter`'s requests take a context, which bounds their stock lookups; `Decoder.DecodeBatchContext` takes one to stop a batch whose caller left (#465). The engine takes none.
 - **Dependency injection:** pass dependencies through struct fields and function values: `Translator.Decode`, `TranslatorConfig.Connect`, and the CLI's `env{stdin, stdout, stderr, getenv, terminal}`. Avoid package globals.
 - **Dependencies:** every `go.mod` requirement has a comment saying why it exists and who imports it. Give a new requirement the same comment.
 - **Words:** use [GLOSSARY.md](GLOSSARY.md)'s terms (data month, artifact, oracle, item, pass, surface, drift/fault, deviation, witness), never an entry's `_Avoid_` synonyms. Add an entry when you coin a term.

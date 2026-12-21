@@ -54,7 +54,7 @@ func releaseServer(t *testing.T, w ui.Worker, version string, paths ...string) (
 		t.Fatal(err)
 	}
 	svc := release{versioned{loaded{d, tr}, version}}
-	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

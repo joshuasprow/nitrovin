@@ -33,7 +33,7 @@ func (uiService) Info() contract.Info {
 // release's assets are immutable.
 func TestUI(t *testing.T) {
 	newUI := func(d decodeService) *api {
-		a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "*")
+		a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "*", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +124,7 @@ func TestServePublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, "*")
+	a, err := newAPI(loaded{d, tr}, log.New(io.Discard, "", 0), io.Discard, "*", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

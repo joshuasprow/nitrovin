@@ -228,8 +228,8 @@ type Handler struct {
 	// something, by path.
 	routes, posts map[string]route
 	// yard is the Demo Yard, read on first need, and yardScore its
-	// acceptance, scored once (vehicles.go); both nil in the browser,
-	// which never scores it.
+	// acceptance, scored until once it succeeds (vehicles.go, keptOnce);
+	// both nil in the browser, which never scores it.
 	yard      func() (*yardData, error)
 	yardScore func() (*yardScored, error)
 	// clock is the time a stock source's score is measured by (landing.go),
@@ -243,7 +243,8 @@ type Handler struct {
 	// declares none hold, by name (sourceRows).
 	rowFields sync.Map
 	// searchVocab is what the vehicle vocabularies and vPIC call
-	// vehicles, read once; demoSearch the Demo Yard's search index, nil
+	// vehicles, read once; demoSearch the Demo Yard's search index, built
+	// until once it succeeds (keptOnce), nil
 	// in the browser; files the visitor's files' indexes, the browser's;
 	// stockIx the last searched kept stock scores' indexes, scans the
 	// bounded reads of stock sources not scored, and indexBuilds how
@@ -284,12 +285,36 @@ type view struct {
 func New(b Backend, log *log.Logger) *Handler {
 	h := &Handler{p: b, b: b, log: log, spine: sync.OnceValues(b.SpineBundle), routes: map[string]route{}, posts: map[string]route{}}
 	h.yard = sync.OnceValues(h.readYard)
-	h.yardScore = sync.OnceValues(h.scoreYard)
+	h.yardScore = keptOnce(h.scoreYard)
 	h.searchVocab = sync.OnceValues(h.buildSearchVocab)
-	h.demoSearch = sync.OnceValues(h.buildDemoSearch)
+	h.demoSearch = keptOnce(h.buildDemoSearch)
 	h.initSearch()
 	h.pageRoutes()
 	return h
+}
+
+// keptOnce is f's first success, kept for every later call; a failure is
+// not kept, so the call after it runs f again. A scoring the server
+// refuses for now, its batch budget full (#busy, #465), must not stay
+// refused while the server runs. Calls at once wait for the one running.
+func keptOnce[T any](f func() (T, error)) func() (T, error) {
+	var (
+		mu   sync.Mutex
+		done bool
+		kept T
+	)
+	return func() (T, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			v, err := f()
+			if err != nil {
+				return v, err
+			}
+			kept, done = v, true
+		}
+		return kept, nil
+	}
 }
 
 // NewInBrowser is the Service Worker's handler, answering from the files
@@ -509,6 +534,10 @@ type pageError struct {
 	// Words is the page's heading in plain words, "" for the status's
 	// text; Back where its link goes, "" for /, and BackLabel its words.
 	Words, Back, BackLabel string
+	// RetryAfter is the seconds a refusal for now says to wait before
+	// asking again (a #busy problem's retry_after), sent as Retry-After;
+	// 0 for none.
+	RetryAfter int
 }
 
 // Heading is the error page's heading in plain words: Words, else what
@@ -558,7 +587,7 @@ func (h *Handler) pageError(err error) *pageError {
 		return e
 	}
 	if p, ok := errors.AsType[*contract.Problem](err); ok && p.Type != contract.Internal {
-		return &pageError{Status: p.Status, Message: p.Detail}
+		return &pageError{Status: p.Status, Message: p.Detail, RetryAfter: p.RetryAfter}
 	}
 	h.log.Printf("ui: %v", err)
 	return &pageError{Status: http.StatusInternalServerError, Message: "nitrovin failed: " + err.Error()}
@@ -574,6 +603,9 @@ type errorPage struct {
 // fail answers e: the error page. info is the release answering, nil
 // when it is not known: its foot then names none.
 func (h *Handler) fail(w http.ResponseWriter, info *contract.Info, e *pageError) {
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+	}
 	h.render(w, info, view{title: e.Title(), template: "error-page", data: errorPage{e, footOf(info)}, status: e.Status})
 }
 

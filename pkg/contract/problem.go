@@ -28,6 +28,9 @@ const (
 	MethodNotAllowed ProblemType = problemBase + "method-not-allowed"
 	// Internal: a fault in nitrovin.
 	Internal ProblemType = problemBase + "internal"
+	// Busy: serve's batch budget had no room for the batch within its
+	// wait, or its queue was full; RetryAfter says when to send it again.
+	Busy ProblemType = problemBase + "busy"
 )
 
 // Status is the HTTP status of the problem type, carried by every surface.
@@ -43,6 +46,8 @@ func (t ProblemType) Status() int {
 		return 404
 	case MethodNotAllowed:
 		return 405
+	case Busy:
+		return 503
 	default:
 		return 500
 	}
@@ -63,6 +68,8 @@ func (t ProblemType) Title() string {
 		return "Not found"
 	case MethodNotAllowed:
 		return "Method not allowed"
+	case Busy:
+		return "Busy"
 	default:
 		return "Internal error"
 	}
@@ -78,6 +85,9 @@ type Problem struct {
 	// Pointer is a JSON Pointer into the request at the offending value
 	// ("/vin", "/3/now"), empty when the problem is the whole request.
 	Pointer string `json:"pointer,omitempty"`
+	// RetryAfter is a Busy problem's seconds to wait before trying
+	// again, the HTTP Retry-After header's value; 0 for any other.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // NewProblem returns a problem of type t, with t's title and status.

@@ -89,6 +89,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
   /v1/translate:
     get:
       operationId: translateOne
@@ -190,6 +191,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
   /v1/fit:
     get:
       operationId: fitOne
@@ -373,6 +375,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
   /v1/stocked:
     get:
       operationId: stocked
@@ -446,6 +449,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
   /v1/vocabularies:
     get:
       operationId: listCatalog
@@ -670,6 +674,24 @@ components:
       content:
         application/problem+json:
           schema: { $ref: 'decode.schema.json#/$defs/Problem' }
+    Busy:
+      description: |
+        The server's batches are at its memory budget, and this one found
+        no room within its wait. Nothing was answered; send it again after
+        `Retry-After` seconds, or send smaller batches.
+      headers:
+        Retry-After:
+          description: Seconds to wait before sending the request again; the problem's `retry_after`.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: 'decode.schema.json#/$defs/Problem' }
+          example:
+            type: https://github.com/joshuasprow/nitrovin/blob/main/docs/api/README.md#busy
+            title: Busy
+            status: 503
+            detail: 'the server is busy with other batches: no room for this one within 20s; send it again after retry_after seconds, or send smaller batches'
+            retry_after: 20
   examples:
     decodeNitrovin:
       summary: '`?shape=nitrovin`, 2026_10, attributes abridged'

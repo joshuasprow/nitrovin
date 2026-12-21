@@ -391,10 +391,18 @@ func (s *apiSpec) run(t *testing.T, client *http.Client, base string, c apiCase)
 		t.Fatalf("%s: %s declares %d media types; the test expects one at most", c.name(), ptr, len(content))
 	}
 
-	if headers, _ := declared["headers"].(map[string]any); headers["Allow"] != nil {
+	headers, _ := declared["headers"].(map[string]any)
+	if headers["Allow"] != nil {
 		_, path, _ := strings.Cut(c.op, " ")
 		if allow, want := resp.Header.Get("Allow"), s.allow(path); allow != want {
 			t.Errorf("%s: Allow %q; want %q", c.name(), allow, want)
+		}
+	}
+	if headers["Retry-After"] != nil {
+		var p contract.Problem
+		json.Unmarshal(got, &p)
+		if ra := resp.Header.Get("Retry-After"); ra == "" || ra != strconv.Itoa(p.RetryAfter) {
+			t.Errorf("%s: Retry-After %q; want the problem's retry_after, %d", c.name(), ra, p.RetryAfter)
 		}
 	}
 	for k := range resp.Header {
@@ -663,7 +671,7 @@ func decodeCases(t *testing.T, d decodeService) []apiCase {
 		return apiCase{op: opDecodeOne, method: "GET", target: target, status: 200, want: marshal(d.Decode(req))}
 	}
 	batch := func(body string, reqs []contract.Request) apiCase {
-		return apiCase{op: opDecodeBatch, method: "POST", target: "/v1/decode", body: body, status: 200, want: marshal(d.DecodeBatch(reqs))}
+		return apiCase{op: opDecodeBatch, method: "POST", target: "/v1/decode", body: body, status: 200, want: marshal(d.DecodeBatch(context.Background(), reqs))}
 	}
 	hinted, err := contract.ParseNow("2026-11-08T12:30:45.999+02:00")
 	if err != nil {
@@ -996,7 +1004,7 @@ func (faulty) Release() string     { return "" }
 func (faulty) Decode(contract.Request) (contract.Decode, error) {
 	return contract.Decode{}, errors.New("injected fault")
 }
-func (faulty) DecodeBatch([]contract.Request) ([]contract.Decode, error) {
+func (faulty) DecodeBatch(context.Context, []contract.Request) ([]contract.Decode, error) {
 	return nil, errors.New("injected fault")
 }
 func (faulty) Translate(contract.TranslateRequest) (contract.Translation, error) {
@@ -1046,9 +1054,37 @@ func faultCases() []apiCase {
 	}
 }
 
+// busyCases are the 503s, against an API whose batch budget is full.
+func busyCases() []apiCase {
+	return []apiCase{
+		{op: opDecodeBatch, method: "POST", target: "/v1/decode", body: `[{"vin":"1HGCM82633A004352"}]`, status: 503, problem: contract.Busy},
+		{op: opTranslateBatch, method: "POST", target: "/v1/translate", body: `[{"from":{"make":476}}]`, status: 503, problem: contract.Busy},
+		{op: opFitBatch, method: "POST", target: "/v1/fit", body: `[{"from":{"model":1938}}]`, status: 503, problem: contract.Busy},
+		{op: opAcceptance, method: "POST", target: "/v1/acceptance", body: `{"rows":[]}`, status: 503, problem: contract.Busy},
+	}
+}
+
+// busyServer is the API on faulty, in-process, its batch budget held
+// whole, so every batch waits its millisecond and is refused #busy.
+func busyServer(t *testing.T) string {
+	g := newAdmission(1<<30, time.Millisecond)
+	release, err := g.acquire(t.Context(), 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, "", g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(a)
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // faultyServer is the API on faulty, in-process, its CORS origin cors.
 func faultyServer(t *testing.T, cors string) string {
-	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, cors)
+	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, cors, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1065,6 +1101,10 @@ func TestServeRefusals(t *testing.T) {
 	base := faultyServer(t, "")
 	for _, c := range append(refusalCases(), faultCases()...) {
 		s.run(t, client, base, c)
+	}
+	busy := busyServer(t)
+	for _, c := range busyCases() {
+		s.run(t, client, busy, c)
 	}
 }
 
@@ -1170,6 +1210,11 @@ func TestServeContract(t *testing.T) {
 	faults := faultyServer(t, "")
 	for _, c := range faultCases() {
 		s.run(t, client, faults, c)
+		covered[fmt.Sprintf("%s %d", c.op, c.status)] = true
+	}
+	busy := busyServer(t)
+	for _, c := range busyCases() {
+		s.run(t, client, busy, c)
 		covered[fmt.Sprintf("%s %d", c.op, c.status)] = true
 	}
 	ops := s.operations()
@@ -1415,7 +1460,7 @@ func TestServeFitNoCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(translating(t, d, files...), log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(translating(t, d, files...), log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1465,7 +1510,7 @@ func TestServeFitEncoding(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := translating(t, d, files...)
-	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

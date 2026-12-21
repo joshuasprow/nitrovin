@@ -73,7 +73,7 @@ func TestPagesReadLoadInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(costlyInfo{loaded{d, tr}}, log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(costlyInfo{loaded{d, tr}}, log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

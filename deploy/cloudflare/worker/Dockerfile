@@ -9,10 +9,14 @@ FROM ghcr.io/joshuasprow/nitrovin:v0.1.5@sha256:ae840befe66aa1501b36d9c611a9ff4d
 # would stop it, so deploying an older tag (a rollback) still starts.
 ENV NITROVIN_SEED=true
 # The container has 256 MiB (instance_type lite). A soft limit under it makes
-# the Go runtime collect harder as concurrent batches grow the heap, instead
-# of the container being killed for memory (#463). Measured on this image
-# capped at 256 MiB: without it, six concurrent 1,000-VIN decodes killed the
-# container; at 180MiB six and eight survive, hitting the cap once where
-# 200MiB hit it three to six times. Twelve still outgrow any soft limit.
+# the Go runtime collect harder as the heap grows, instead of the container
+# being killed for memory (#463). Measured on this image capped at 256 MiB:
+# without it, six concurrent 1,000-VIN decodes killed the container; at
+# 180MiB six and eight survive, hitting the cap once where 200MiB hit it
+# three to six times. Twelve outgrow any soft limit, so serve also admits
+# batches against a budget it derives from this limit (--batch-memory auto,
+# #465): half of what 180MiB leaves over the loaded data, about 74 MiB: five
+# plain 1,000-VIN decodes at a time, or a full one beside two plain; a batch
+# that finds no room within 20 s is refused 503 with Retry-After.
 ENV GOMEMLIMIT=180MiB
 CMD ["serve", "--addr", ":8080", "--cors", "*"]

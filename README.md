@@ -206,8 +206,15 @@ server-side callers, where `list` also pages server-only files; never let
 a browser or a guest reach it. It answers only `localhost`, loopback IPs
 and the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`)
 lists as `Host`, anything else `403`, so list every name your callers use
-([The internal listener](docs/api/README.md#http)). SIGINT or SIGTERM
-drains requests in flight and exits 0.
+([The internal listener](docs/api/README.md#http)). Batches (`POST`
+`/v1/decode`, `/v1/translate`, `/v1/fit`, `/v1/acceptance`, and MCP's
+`acceptance`) share one memory budget: one that finds no room within
+`--batch-wait` (20 s) is refused `503` with `Retry-After`, so a burst
+slows down instead of exhausting the process. `--batch-memory` sets the
+budget; by default it is half of what `GOMEMLIMIT`, or a container's
+memory limit, leaves over the loaded data
+([Batches share a memory budget](docs/api/README.md#http)). SIGINT or
+SIGTERM drains requests in flight and exits 0.
 
 `serve` can also send its faults and log lines to
 [PostHog](https://posthog.com). It is off unless `NITROVIN_POSTHOG_TOKEN`

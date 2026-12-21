@@ -308,7 +308,7 @@ func TestDemoYardAcceptance(t *testing.T) {
 
 	// The same rows as one request object, on /v1 and MCP.
 	req := demoYardRequest(t, rows)
-	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "")
+	a, err := newAPI(svc, log.New(io.Discard, "", 0), io.Discard, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

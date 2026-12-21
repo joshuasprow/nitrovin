@@ -639,6 +639,14 @@ answers `/v1`, `/mcp` and `/healthz` as the public listener does, but its
 and answers only the `Host` names it allows (`--internal-hosts`).
 _Avoid_: admin port, private port, trusted mode
 
+**Batch budget**:
+The bytes `serve`'s batches may hold at once, one for the whole process
+and both its listeners (`--batch-memory`, #465). A batch (a `POST` of
+items, an acceptance on any surface) weighs what it holds at its peak and
+keeps that weight until its answer is written; one that finds no room
+within its wait is refused `#busy`.
+_Avoid_: rate limit, concurrency limit, semaphore
+
 **Reason code**:
 A rule's `reason`, unique in its **profile** and kept across its versions, so
 a caller can key on why a partner drops a row (`no-price`, `unmapped-model`).
