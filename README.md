@@ -210,7 +210,9 @@ lists as `Host`, anything else `403`, so list every name your callers use
 `/v1/decode`, `/v1/translate`, `/v1/fit`, `/v1/acceptance`, and MCP's
 `acceptance`) share one memory budget: one that finds no room within
 `--batch-wait` (20 s) is refused `503` with `Retry-After`, so a burst
-slows down instead of exhausting the process. `--batch-memory` sets the
+slows down instead of exhausting the process. `POST /v1/decode` batches
+also share a cap on VINs in flight, 8,000 unless `--batch-items` says
+otherwise (`0` for none). `--batch-memory` sets the
 budget; by default it is half of what `GOMEMLIMIT`, or a container's
 memory limit, leaves over the loaded data
 ([Batches share a memory budget](docs/api/README.md#http)). SIGINT or

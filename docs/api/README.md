@@ -185,7 +185,8 @@ up to 32 KiB is sent whole, with `Content-Length`; a larger one is sent
 chunked, without it, from its first 32 KiB on. A fault in nitrovin
 (`#internal`) after those first bytes cannot become a `500`: the
 connection is cut instead, so the body ends short of its closing `]`
-and does not parse. Treat a body that does not parse, or a connection
+and does not parse. So is it when a write of it does not reach the
+client within 30 s: a client that stops reading gives back its place. Treat a body that does not parse, or a connection
 cut mid-answer, as a failed request and send it again.
 
 **Translate, list and fit** ([Translation](#translation-translate),
@@ -315,7 +316,13 @@ else seven tenths of the container's (cgroup v2 `memory.max`), which
 startup; with no room left over the loaded data it is 1 byte, so every
 batch runs alone. What `serve` keeps after a batch, a stock source's
 score kept for its page, a stock file reloaded larger, is outside the
-budget: with large stock sources, set `--batch-memory` yourself. A single item (`GET
+budget: with large stock sources, set `--batch-memory` yourself.
+`POST /v1/decode` batches are also admitted against a count of VINs in
+flight, for the CPU they take: 8,000 at once, eight 1,000-VIN batches,
+unless `--batch-items <n>` (or `NITROVIN_BATCH_ITEMS`) says otherwise; `0`
+turns it off. A batch waits for room there first, then in the budget,
+each up to its wait, queued and refused `#busy` as the budget does; one
+over the whole count runs alone. A single item (`GET
 /v1/decode/{vin}`, `GET /v1/translate`, `GET /v1/fit`, the MCP tools
 other than `acceptance`) is never queued.
 
