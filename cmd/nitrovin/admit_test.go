@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -332,6 +335,13 @@ func TestBatchesAreAdmitted(t *testing.T) {
 	if code, body := page(); code != http.StatusOK || !strings.Contains(body, busy) {
 		t.Errorf("the Demo Yard with the batch budget full: %d, saying %q: %t; want 200 saying so", code, busy, strings.Contains(body, busy))
 	}
+	// The lanes' fragment refuses with the busy page, which says when to
+	// ask again.
+	w := httptest.NewRecorder()
+	public.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost/ui/landing/lanes?demo=demo-yard", nil))
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "1" {
+		t.Errorf("the Demo Yard's lanes with the batch budget full: %d, Retry-After %q; want 503, 1", w.Code, w.Header().Get("Retry-After"))
+	}
 	full()
 	if code, body := page(); code != http.StatusOK || strings.Contains(body, busy) {
 		t.Errorf("the Demo Yard with room: %d, saying %q: %t; want 200, scored", code, busy, strings.Contains(body, busy))
@@ -357,5 +367,81 @@ func TestBusyExposesRetryAfter(t *testing.T) {
 		if w.Code != http.StatusServiceUnavailable || h.Get("Retry-After") != "1" || h.Get("Access-Control-Expose-Headers") != "Retry-After" {
 			t.Errorf("POST %s: %d, Retry-After %q, Access-Control-Expose-Headers %q; want 503, 1, Retry-After", target, w.Code, h.Get("Retry-After"), h.Get("Access-Control-Expose-Headers"))
 		}
+	}
+}
+
+// panickyFitter is a service whose batch fits panic.
+type panickyFitter struct{ faulty }
+
+func (panickyFitter) FitBatch(context.Context, []contract.FitRequest) ([]contract.Fit, error) {
+	panic("injected fault")
+}
+
+// TestFitPanicGivesBackItsWeight: a fit batch that panics leaves the
+// budget as it found it, and the next batch is admitted at once.
+func TestFitPanicGivesBackItsWeight(t *testing.T) {
+	g := newAdmission(1<<30, time.Minute)
+	a, err := newAPI(panickyFitter{}, log.New(io.Discard, "", 0), io.Discard, "", g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "http://localhost/v1/fit", strings.NewReader(`[{"from":"1HGCM82633A004352"}]`)))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("a panicking fit: %d; want 500", w.Code)
+	}
+	g.mu.Lock()
+	used := g.used
+	g.mu.Unlock()
+	if used != 0 {
+		t.Fatalf("%d bytes held after a fit panicked", used)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	release, err := g.acquire(ctx, 1<<30)
+	if err != nil {
+		t.Fatalf("the next batch after the panic: %v", err)
+	}
+	release()
+}
+
+// TestBodyTimeout: a body that does not arrive within the server's read
+// timeout is answered 408 in plain text, not a malformed body.
+func TestBodyTimeout(t *testing.T) {
+	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(a)
+	srv.Config.ReadTimeout = 200 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprint(conn, "POST /v1/decode HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n[{\"vin\":")
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusRequestTimeout || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") {
+		t.Errorf("a body cut short: %d %q %s; want 408 in plain text", res.StatusCode, res.Header.Get("Content-Type"), body)
+	}
+}
+
+func TestBatchBudgetAuto(t *testing.T) {
+	if n, from := batchBudget("auto", 1); n != 1 || !strings.Contains(from, "every batch runs alone") {
+		t.Errorf("auto under a limit below the loaded data: %d (%s); want 1 byte, every batch alone", n, from)
+	}
+	if n, _ := batchBudget("auto", math.MaxInt64); n != 0 {
+		t.Errorf("auto with no memory limit: %d; want none", n)
+	}
+	if n, _ := batchBudget("512MiB", 1); n != 512<<20 {
+		t.Errorf("512MiB: %d", n)
 	}
 }

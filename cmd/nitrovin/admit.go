@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,6 +169,17 @@ const (
 	acceptanceRowCost    = 4 << 10
 	acceptanceMemoCost   = 16 << 20
 	acceptanceAnswerCost = 5 << 10
+	// acceptanceStockRowCost is a row of a stock source an acceptance
+	// names: a synthetic yard file of 100,000 rows, each its own VIN,
+	// scored whole held 7 MiB over the heap after load (73 B a row), at
+	// limit 100 and 1,000 alike.
+	acceptanceStockRowCost = 96
+	// fitCandidateRows is how many stock rows a candidate-shaped fit (one
+	// naming a part) is weighed as answering for each of its limit's
+	// candidates and each stock kind it asks for: a candidate is a
+	// fitment, which may stand for several rows on the shelf and in the
+	// yard. A bound, not a measurement.
+	fitCandidateRows = 10
 )
 
 // decodeBatchCost is a POST /v1/decode's weight.
@@ -184,13 +196,18 @@ func decodeBatchCost(reqs []contract.Request) int64 {
 }
 
 // fitBatchCost is a POST /v1/fit's weight: each item's, and each stock
-// row its page may answer.
+// row its page may answer: its limit's, for each stock kind it asks for,
+// and fitCandidateRows of them for each candidate when it names a part.
 func fitBatchCost(reqs []contract.FitRequest) int64 {
 	var n int64
 	for _, r := range reqs {
 		n += fitCost
 		if len(r.Stock) > 0 {
-			n += int64(cmp.Or(r.Limit, contract.DefaultListLimit)) * fitRowCost
+			rows := int64(cmp.Or(r.Limit, contract.DefaultListLimit)) * int64(len(r.Stock))
+			if r.Part != nil {
+				rows *= fitCandidateRows
+			}
+			n += rows * fitRowCost
 		}
 	}
 	return n
@@ -199,8 +216,11 @@ func fitBatchCost(reqs []contract.FitRequest) int64 {
 // acceptanceCost is an acceptance's weight: the page of rows it scores
 // at once (contract.MaxBatch, or its rows when they are fewer and it
 // names no stock source), the memo it keeps when it reads more than a
-// page, and its answer's rows.
-func acceptanceCost(req contract.AcceptanceRequest) int64 {
+// page, its answer's rows, and stockRows, the rows of the stock sources
+// it names. It is held while the acceptance scores; what a caller keeps
+// of it afterwards, as the pages keep a stock source's score, is outside
+// the budget once it is given back.
+func acceptanceCost(req contract.AcceptanceRequest, stockRows int64) int64 {
 	page := int64(len(req.Rows))
 	if len(req.Stock) > 0 || page > contract.MaxBatch {
 		page = contract.MaxBatch
@@ -216,7 +236,28 @@ func acceptanceCost(req contract.AcceptanceRequest) int64 {
 	if req.Each != nil {
 		answer = 0
 	}
-	return page*acceptanceRowCost + memo + answer*acceptanceAnswerCost
+	return page*acceptanceRowCost + memo + answer*acceptanceAnswerCost + stockRows*acceptanceStockRowCost
+}
+
+// stockRows is how many rows d's stock files named in names hold, as
+// their latest load or reload counted them. A connector's are read at
+// request time and counted nowhere, so they add nothing.
+func stockRows(d decodeService, names []string) int64 {
+	if len(names) == 0 {
+		return 0
+	}
+	var n int64
+	for _, f := range (pages{d}).LoadInfo().Vocabularies {
+		if f.StockCounts != nil && f.Rows != nil && slices.Contains(names, f.Name) {
+			n += int64(*f.Rows)
+		}
+	}
+	return n
+}
+
+// admitAcceptance admits req's weight in g, d's stock sources counted.
+func admitAcceptance(ctx context.Context, g *admission, d decodeService, req contract.AcceptanceRequest) (func(), error) {
+	return g.acquire(ctx, acceptanceCost(req, stockRows(d, req.Stock)))
 }
 
 // admitted is the service the MCP server and the pages answer with: d,
@@ -232,7 +273,7 @@ type admitted struct {
 func (a admitted) LoadInfo() contract.Info { return pages{a.decodeService}.LoadInfo() }
 
 func (a admitted) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
-	release, err := a.g.acquire(ctx, acceptanceCost(req))
+	release, err := admitAcceptance(ctx, a.g, a.decodeService, req)
 	if err != nil {
 		return contract.Acceptance{}, err
 	}
@@ -268,7 +309,10 @@ func setMemoryLimit(getenv func(string) string, memoryMax string) (int64, string
 // batchBudget is the batch budget's bytes, and where they came from, for
 // spec, as parseBudget reads it: its size, else, for auto, half of what
 // limit, the soft memory limit, leaves over the live heap now, the loaded
-// data's; none (0) without a limit.
+// data's; none (0) without a limit. auto is measured once, at startup:
+// what is kept later (stock files reloaded larger, the pages' kept
+// scores) is not seen. With no room left over the loaded data, auto is 1
+// byte, so every batch runs alone, never that memory is unbounded.
 func batchBudget(spec string, limit int64) (int64, string) {
 	n, err := parseBudget(spec)
 	if err != nil { // serve's setup refused it: unreachable
@@ -283,7 +327,10 @@ func batchBudget(spec string, limit int64) (int64, string) {
 	runtime.GC()
 	s := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	metrics.Read(s)
-	return max(0, (limit-int64(s[0].Value.Uint64()))/2), "auto"
+	if n := (limit - int64(s[0].Value.Uint64())) / 2; n > 0 {
+		return n, "auto"
+	}
+	return 1, "auto, no room over the loaded data: every batch runs alone"
 }
 
 // parseBudget reads --batch-memory: a size as GOMEMLIMIT spells one, a

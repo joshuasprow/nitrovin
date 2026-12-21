@@ -259,7 +259,7 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 		srvs[i] = &http.Server{
 			Handler:           h,
 			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       30 * time.Second,
+			ReadTimeout:       readTimeout,
 			MaxHeaderBytes:    64 << 10,
 			IdleTimeout:       2 * time.Minute,
 			ErrorLog:          logger,
@@ -730,6 +730,10 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	v, release, err := a.fitAnswer(contract.WithStockTime(r.Context(), &stock), r)
 	defer release()
+	if errors.Is(err, errBodyTimeout) {
+		bodyTimedOut(w)
+		return
+	}
 	took := time.Since(start)
 	status, contentType := http.StatusOK, "application/json"
 	var body []byte
@@ -755,7 +759,8 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 // fitAnswer is r's fit, its stock lookups bounded by ctx: a GET's Fit, a
 // POST's []Fit or, given stock_rows=once, its FitBatchRows.
 // A batch's is admitted (api.gate) until release, which the caller calls
-// once its answer is written.
+// once its answer is written; one that panics gives its weight back
+// before the panic leaves.
 func (a *api) fitAnswer(ctx context.Context, r *http.Request) (any, func(), error) {
 	none := func() {}
 	query, p := parseQuery(r)
@@ -767,9 +772,9 @@ func (a *api) fitAnswer(ctx context.Context, r *http.Request) (any, func(), erro
 		if err != nil {
 			return nil, none, err
 		}
-		body, p := readBody(r)
-		if p != nil {
-			return nil, none, p
+		body, err := readBody(r)
+		if err != nil {
+			return nil, none, err
 		}
 		reqs, err := contract.ParseFitBatch(body)
 		if err != nil {
@@ -779,12 +784,19 @@ func (a *api) fitAnswer(ctx context.Context, r *http.Request) (any, func(), erro
 		if err != nil {
 			return nil, none, err
 		}
+		handed := false
+		defer func() {
+			if !handed {
+				release()
+			}
+		}()
 		var v any
 		if once {
 			v, err = a.d.FitBatchRows(ctx, reqs)
 		} else {
 			v, err = a.d.FitBatch(ctx, reqs)
 		}
+		handed = true
 		return v, release, err
 	}
 	req, err := contract.ParseFitQuery(query)
@@ -831,7 +843,7 @@ func (a *api) acceptance(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
-	release, err := a.gate.acquire(r.Context(), acceptanceCost(req))
+	release, err := admitAcceptance(r.Context(), a.gate, a.d, req)
 	if err != nil {
 		a.problem(w, contract.AsProblem(err))
 		return
@@ -903,25 +915,52 @@ func (a *api) body(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		a.problem(w, contract.NewProblem(contract.InvalidRequest, "", fmt.Sprintf("POST %s takes no query parameters", r.URL.EscapedPath())))
 		return nil, false
 	}
-	body, p := readBody(r)
-	if p != nil {
-		a.problem(w, p)
+	body, err := readBody(r)
+	if errors.Is(err, errBodyTimeout) {
+		bodyTimedOut(w)
+		return nil, false
+	}
+	if err != nil {
+		a.problem(w, contract.AsProblem(err))
 		return nil, false
 	}
 	return body, true
 }
 
+// readTimeout is how long a request has to send its headers and body
+// (http.Server's ReadTimeout).
+const readTimeout = 30 * time.Second
+
+// errBodyTimeout is readBody's error for a body that did not arrive
+// within readTimeout.
+var errBodyTimeout = errors.New("the request's body did not arrive in time")
+
 // readBody is a POST's body, up to one byte over contract.MaxBody, enough
-// for the batch parsers to refuse it.
-func readBody(r *http.Request) ([]byte, *contract.Problem) {
+// for the batch parsers to refuse it. The error is a *contract.Problem,
+// or errBodyTimeout.
+func readBody(r *http.Request) ([]byte, error) {
 	if r.ContentLength > contract.MaxBody {
 		return nil, contract.NewProblem(contract.TooLarge, "", fmt.Sprintf("the body is over %d bytes", contract.MaxBody))
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, contract.MaxBody+1))
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil, errBodyTimeout
+	}
 	if err != nil {
 		return nil, contract.NewProblem(contract.MalformedJSON, "", "reading the body: "+err.Error())
 	}
 	return body, nil
+}
+
+// bodyTimedOut answers a request whose body did not arrive within
+// readTimeout: 408 in plain text, as net/http answers the limits it
+// enforces itself, and the connection closed.
+func bodyTimedOut(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Connection", "close")
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusRequestTimeout)
+	fmt.Fprintf(w, "408 Request Timeout: the request's body did not arrive within %s\n", readTimeout)
 }
 
 func (a *api) info(w http.ResponseWriter, _ *http.Request) { a.ok(w, a.d.Info()) }

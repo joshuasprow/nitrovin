@@ -534,6 +534,10 @@ type pageError struct {
 	// Words is the page's heading in plain words, "" for the status's
 	// text; Back where its link goes, "" for /, and BackLabel its words.
 	Words, Back, BackLabel string
+	// RetryAfter is the seconds a refusal for now says to wait before
+	// asking again (a #busy problem's retry_after), sent as Retry-After;
+	// 0 for none.
+	RetryAfter int
 }
 
 // Heading is the error page's heading in plain words: Words, else what
@@ -583,7 +587,7 @@ func (h *Handler) pageError(err error) *pageError {
 		return e
 	}
 	if p, ok := errors.AsType[*contract.Problem](err); ok && p.Type != contract.Internal {
-		return &pageError{Status: p.Status, Message: p.Detail}
+		return &pageError{Status: p.Status, Message: p.Detail, RetryAfter: p.RetryAfter}
 	}
 	h.log.Printf("ui: %v", err)
 	return &pageError{Status: http.StatusInternalServerError, Message: "nitrovin failed: " + err.Error()}
@@ -599,6 +603,9 @@ type errorPage struct {
 // fail answers e: the error page. info is the release answering, nil
 // when it is not known: its foot then names none.
 func (h *Handler) fail(w http.ResponseWriter, info *contract.Info, e *pageError) {
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+	}
 	h.render(w, info, view{title: e.Title(), template: "error-page", data: errorPage{e, footOf(info)}, status: e.Status})
 }
 
