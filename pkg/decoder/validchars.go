@@ -135,6 +135,7 @@ func newCharsetIndex(a *artifact.Artifact, keys patternKeys) *charsetIndex {
 	t := a.Table("pattern")
 	n := t.Rows()
 	schemaIDs := t.Int32s("vinschemaid")
+	mustNonNegativeSchemas(schemaIDs)
 	text := t.Strings("keys")
 	c := &charsetIndex{at: make([]int32, keys.schemas+1)}
 	// Most of a key's sets are one character or none, so those are looked

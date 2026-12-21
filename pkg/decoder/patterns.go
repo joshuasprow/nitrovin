@@ -1,6 +1,7 @@
 package decoder
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -80,7 +81,9 @@ func numberPatternKeys(a *artifact.Artifact) patternKeys {
 	n := t.Rows()
 	k := patternKeys{key: make([]int32, n)}
 	if n > 0 {
-		k.schemas = int(t.Int32s("vinschemaid")[n-1]) + 1
+		schemaIDs := t.Int32s("vinschemaid")
+		mustNonNegativeSchemas(schemaIDs)
+		k.schemas = int(schemaIDs[n-1]) + 1
 	}
 	// By arena reference, NULL last: 1 + the key's number, 0 before its
 	// first row.
@@ -97,6 +100,15 @@ func numberPatternKeys(a *artifact.Artifact) patternKeys {
 		k.key[r] = number[ref] - 1
 	}
 	return k
+}
+
+// mustNonNegativeSchemas panics unless the pattern table's VinSchema ids,
+// sorted ascending, start at 0 or above. The indexes walk VinSchemas from 0
+// up, so the rows of a negative id would be left out of them unnoticed.
+func mustNonNegativeSchemas(schemaIDs []int32) {
+	if len(schemaIDs) > 0 && schemaIDs[0] < 0 {
+		panic(fmt.Sprintf("decoder: pattern row 0 has VinSchema id %d; the pattern indexes need ids of 0 or more", schemaIDs[0]))
+	}
 }
 
 // newPatternIndex indexes the pattern rows of every VinSchema. elements is
