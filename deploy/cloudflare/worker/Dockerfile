@@ -17,9 +17,10 @@ ENV NITROVIN_SEED=true
 # from this limit (--batch-memory auto, #465): half of what 180MiB leaves
 # over the loaded data, about 75 MiB. A decode batch's answer is streamed,
 # so a 1,000-VIN decode weighs 0.4 MiB (0.5 MiB full), about 150 at a
-# time; twenty concurrent ones, plain or full, peaked at 152 and 171 MiB of
-# the 256, capped as here, on arm64. An acceptance of more than a page of
-# rows weighs over 16 MiB. A batch that finds no room within 20 s is
-# refused 503 with Retry-After.
+# time. On this 1/16 of a CPU, though, each then takes minutes and the
+# pages wait behind them, so decode batches also share --batch-items'
+# default, 8,000 VINs in flight: eight 1,000-VIN batches at a time. An
+# acceptance of more than a page of rows weighs over 16 MiB. A batch that
+# finds no room within 20 s is refused 503 with Retry-After.
 ENV GOMEMLIMIT=180MiB
 CMD ["serve", "--addr", ":8080", "--cors", "*"]
