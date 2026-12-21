@@ -337,3 +337,25 @@ func TestBatchesAreAdmitted(t *testing.T) {
 		t.Errorf("the Demo Yard with room: %d, saying %q: %t; want 200, scored", code, busy, strings.Contains(body, busy))
 	}
 }
+
+// TestBusyExposesRetryAfter: with --cors, a #busy refusal lets the
+// calling page's script read its Retry-After.
+func TestBusyExposesRetryAfter(t *testing.T) {
+	g := newAdmission(1<<30, time.Millisecond)
+	full, _ := g.acquire(t.Context(), 1<<30)
+	defer full()
+	a, err := newAPI(faulty{}, log.New(io.Discard, "", 0), io.Discard, "*", g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for target, body := range map[string]string{"/v1/decode": `[{"vin":"1HGCM82633A004352"}]`, "/v1/fit": `[{"from":"1HGCM82633A004352"}]`} {
+		r := httptest.NewRequest(http.MethodPost, "http://localhost"+target, strings.NewReader(body))
+		r.Header.Set("Origin", "https://elsewhere.example")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		h := w.Header()
+		if w.Code != http.StatusServiceUnavailable || h.Get("Retry-After") != "1" || h.Get("Access-Control-Expose-Headers") != "Retry-After" {
+			t.Errorf("POST %s: %d, Retry-After %q, Access-Control-Expose-Headers %q; want 503, 1, Retry-After", target, w.Code, h.Get("Retry-After"), h.Get("Access-Control-Expose-Headers"))
+		}
+	}
+}

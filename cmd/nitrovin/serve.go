@@ -743,9 +743,7 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		p := contract.AsProblem(err)
 		status, contentType = p.Status, "application/problem+json"
-		if p.RetryAfter > 0 {
-			h.Set("Retry-After", strconv.Itoa(p.RetryAfter))
-		}
+		retryAfter(h, p)
 		body, coding = encoded(coding, a.problemJSON(p))
 	}
 	if coding != "" {
@@ -948,10 +946,21 @@ func (a *api) ok(w http.ResponseWriter, v any) {
 
 // problem writes p with its status (problemJSON).
 func (a *api) problem(w http.ResponseWriter, p *contract.Problem) {
-	if p.RetryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(p.RetryAfter))
-	}
+	retryAfter(w.Header(), p)
 	a.write(w, p.Status, "application/problem+json", a.problemJSON(p))
+}
+
+// retryAfter sets p's Retry-After, a #busy problem's, in h, and exposes
+// it to a cross-origin caller's script when h allows one, as the site's
+// Worker does with its #restarting 503 (deploy/cloudflare).
+func retryAfter(h http.Header, p *contract.Problem) {
+	if p.RetryAfter <= 0 {
+		return
+	}
+	h.Set("Retry-After", strconv.Itoa(p.RetryAfter))
+	if h.Get("Access-Control-Allow-Origin") != "" {
+		h.Set("Access-Control-Expose-Headers", "Retry-After")
+	}
 }
 
 // problemJSON is p's body. An internal problem is a fault in nitrovin, so
