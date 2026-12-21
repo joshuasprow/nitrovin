@@ -94,14 +94,16 @@ func (d *Decoder) Decode(req contract.Request) (contract.Decode, error) {
 
 // DecodeBatch decodes requests in order, reading the wall clock once for
 // every request whose Now is zero, as the contract fixes for one HTTP
-// request. It stops at the first error, a *contract.Problem whose pointer
-// names the request ("/3/vin").
+// request. It checks every request before it decodes any, so a refusal
+// of any request comes before a fault of an earlier one; either is a
+// *contract.Problem whose pointer names the request ("/3/vin"), and the
+// first stops it.
 func (d *Decoder) DecodeBatch(reqs []contract.Request) ([]contract.Decode, error) {
 	return d.DecodeBatchContext(context.Background(), reqs)
 }
 
-// batchCheck is how many requests DecodeBatchContext decodes between
-// looks at its context.
+// batchCheck is how many requests DecodeEach decodes between looks at
+// its context.
 const batchCheck = 64
 
 // DecodeBatchContext is DecodeBatch, given up with ctx's error once ctx
@@ -125,8 +127,8 @@ func (d *Decoder) DecodeBatchContext(ctx context.Context, reqs []contract.Reques
 // decodes any, so a refusal, a *contract.Problem whose pointer names the
 // request ("/3/vin"), comes before each is first called. It stops at the
 // first fault, with a *contract.Problem whose pointer names the request,
-// at ctx's error once ctx is done, or at an error each returns, with that
-// error.
+// at ctx's error once ctx is done, which it looks at before every
+// batchCheck (64) requests, or at an error each returns, with that error.
 func (d *Decoder) DecodeEach(ctx context.Context, reqs []contract.Request, each func(i int, dec contract.Decode) error) error {
 	for i := range reqs {
 		if err := reqs[i].Validate(); err != nil {

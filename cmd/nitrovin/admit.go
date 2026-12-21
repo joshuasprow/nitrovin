@@ -52,6 +52,13 @@ func newAdmission(capacity int64, wait time.Duration) *admission {
 	return &admission{capacity: capacity, wait: wait}
 }
 
+// defaultBatchItems is --batch-items: eight 1,000-VIN decode batches in
+// flight at once. A streamed decode batch weighs little in bytes, so the
+// batch budget alone admits a hundred and more, and on a small share of a
+// CPU each then takes minutes and the pages and single decodes wait behind
+// them (#465).
+const defaultBatchItems = 8000
+
 // admitQueue is how many batches may wait at once. Each holds its parsed
 // request while it waits, a few hundred KiB for 1,000 items.
 const admitQueue = 32

@@ -178,3 +178,51 @@ func TestDecodeStreamFault(t *testing.T) {
 		}
 	}
 }
+
+// endAfter decodes as d does, and ends the request's context at request
+// at, as a client hanging up mid-answer does.
+type endAfter struct {
+	loaded
+	at     int
+	cancel context.CancelFunc
+}
+
+func (e endAfter) DecodeEach(ctx context.Context, reqs []contract.Request, each func(int, contract.Decode) error) error {
+	return e.Decoder.DecodeEach(ctx, reqs, func(i int, dec contract.Decode) error {
+		if i == e.at {
+			e.cancel()
+			return ctx.Err()
+		}
+		return each(i, dec)
+	})
+}
+
+// TestDecodeStreamClientGone (#465): a request whose context ends after
+// its answer's first bytes are sent is cut (http.ErrAbortHandler), never
+// ended as if whole; one whose context ends before is answered nothing.
+func TestDecodeStreamClientGone(t *testing.T) {
+	d := streamService(t)
+	reqs, _ := streamBatch(t, 300)
+	for _, c := range []struct {
+		at  int
+		cut bool
+	}{{0, false}, {200, true}} {
+		ctx, cancel := context.WithCancel(t.Context())
+		a, err := newAPI(endAfter{d, c.at, cancel}, log.New(io.Discard, "", 0), io.Discard, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		v := func() (v any) {
+			defer func() { v = recover() }()
+			a.decodeStream(ctx, w, reqs)
+			return nil
+		}()
+		if c.cut && v != http.ErrAbortHandler {
+			t.Errorf("ended at %d: %v; want the answer cut with http.ErrAbortHandler", c.at, v)
+		}
+		if !c.cut && (v != nil || w.Body.Len() != 0) {
+			t.Errorf("ended at %d: %v, %d bytes; want nothing answered", c.at, v, w.Body.Len())
+		}
+	}
+}
