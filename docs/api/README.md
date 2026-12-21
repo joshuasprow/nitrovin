@@ -300,9 +300,20 @@ runs alone. A batch whose client hangs up leaves the queue, and a
 process's memory limit leaves over the data it loaded, and off when the
 process has no memory limit. That limit is `GOMEMLIMIT` when it is set,
 else seven tenths of the container's (cgroup v2 `memory.max`), which
-`serve` then sets as its soft memory limit. A single item (`GET
+`serve` then sets as its soft memory limit. `auto` is measured once, at
+startup; with no room left over the loaded data it is 1 byte, so every
+batch runs alone. What `serve` keeps after a batch, a stock source's
+score kept for its page, a stock file reloaded larger, is outside the
+budget: with large stock sources, set `--batch-memory` yourself. A single item (`GET
 /v1/decode/{vin}`, `GET /v1/translate`, `GET /v1/fit`, the MCP tools
 other than `acceptance`) is never queued.
+
+**Request limits.** A request has 30 s to send its headers and body, its
+headers in 10 s of them, and at most 64 KiB of headers. A body that has
+not arrived in time is answered `408` in plain text and its connection
+closed; headers over the limit get Go's own plain-text `431`. Neither is
+an RFC 9457 problem: the request was never read whole. An answer has no deadline,
+as a batch may wait its turn in the budget first.
 
 **Release.** Every response, refusals, `/mcp`, `/healthz` and the pages
 included, carries `Nitrovin-Release:
