@@ -134,6 +134,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -322,6 +325,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -653,6 +659,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -772,6 +781,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -1109,6 +1121,32 @@
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "The server's batches are at its memory budget, and this one found\nno room within its wait. Nothing was answered; send it again after\n`Retry-After` seconds, or send smaller batches.\n",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before sending the request again; the problem's `retry_after`.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "https://github.com/joshuasprow/nitrovin/blob/main/docs/api/README.md#busy",
+              "title": "Busy",
+              "status": 503,
+              "detail": "the server is busy with other batches: no room for this one within 20s; send it again after retry_after seconds, or send smaller batches",
+              "retry_after": 20
             }
           }
         }
@@ -1774,6 +1812,11 @@
           "pointer": {
             "type": "string",
             "description": "JSON Pointer into the request to the offending value, e.g. '/3/vin' for item 3 of a batch; on GET, '/<query parameter>' or '/vin'."
+          },
+          "retry_after": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "On a #busy problem alone: seconds to wait before sending the request again, as HTTP's Retry-After header says."
           }
         }
       },

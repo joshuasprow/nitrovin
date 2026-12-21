@@ -347,6 +347,11 @@
         "pointer": {
           "type": "string",
           "description": "JSON Pointer into the request to the offending value, e.g. '/3/vin' for item 3 of a batch; on GET, '/<query parameter>' or '/vin'."
+        },
+        "retry_after": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "On a #busy problem alone: seconds to wait before sending the request again, as HTTP's Retry-After header says."
         }
       }
     },

@@ -279,6 +279,29 @@ the list. List every name a caller reaches the listener by, or that
 caller is refused. The public listener checks no `Host`. The why is
 [ADR 0032](../adr/0032-server-only-files-list-on-an-internal-listener.md).
 
+**Batches share a memory budget.** `serve` admits its batches, `POST
+/v1/decode`, `POST /v1/translate`, `POST /v1/fit`, `POST /v1/acceptance`,
+the MCP `acceptance` tool and the pages' scoring, against one budget of
+bytes for the whole process, both listeners included. Each batch is
+weighed by what it holds at its peak, by its items and their kind (a
+`full` decode weighs more than a plain one), and keeps its weight until
+its answer is written. A batch that fits runs at once; one that does not
+waits its turn, first come first served, behind at most 31 others. One
+that finds no room within its wait, 20 s unless `--batch-wait` (or
+`NITROVIN_BATCH_WAIT`) says otherwise, or that finds the queue full, is
+refused `503` `#busy` with `Retry-After`; nothing of it was answered, so
+it can be sent again as it is. A batch heavier than the whole budget
+runs alone. A batch whose client hangs up leaves the queue, and a
+`POST /v1/decode` already running stops within 64 VINs. `--batch-memory <size>` (or
+`NITROVIN_BATCH_MEMORY`) sets the budget, as `GOMEMLIMIT` spells sizes
+(`512MiB`); `0` turns it off; `auto`, the default, is half of what the
+process's memory limit leaves over the data it loaded, and off when the
+process has no memory limit. That limit is `GOMEMLIMIT` when it is set,
+else seven tenths of the container's (cgroup v2 `memory.max`), which
+`serve` then sets as its soft memory limit. A single item (`GET
+/v1/decode/{vin}`, `GET /v1/translate`, `GET /v1/fit`, the MCP tools
+other than `acceptance`) is never queued.
+
 **Release.** Every response, refusals, `/mcp`, `/healthz` and the pages
 included, carries `Nitrovin-Release:
 <decoder_version>/<data_month>/<artifact_hash>`: the release answering,
@@ -300,9 +323,11 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
 | <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |
+| <a id="busy"></a>`#busy` | 503 | On `serve`, a batch found no room in the batch budget within its wait, or found the queue full ([HTTP](#http)); `retry_after` and the `Retry-After` header say how many seconds to wait before sending it again |
 
 The full URI is
 `https://github.com/joshuasprow/nitrovin/blob/main/docs/api/README.md#<fragment>`.
+A `#busy` problem alone carries `retry_after`, a whole number of seconds.
 
 ## stdio (`nitrovin stdio`)
 
@@ -374,6 +399,9 @@ description an assistant reads, schemas and annotations) are
   Problem as compact JSON, with stdio's `type` URIs and `status`, and `pointer`
   into the arguments (`/vin`, `/to/0`). It has no `structuredContent`. JSON-RPC errors
   are only for MCP faults, such as an unknown tool or a malformed request.
+  On `serve`'s `/mcp`, an `acceptance` that found no room in the batch
+  budget ([HTTP](#http)) is a `#busy` refusal whose `retry_after` says
+  when to call again.
 - **Annotations:** read-only, not destructive, idempotent, closed-world.
 - **The descriptions are static.** They name neither the data month nor
   the loaded vocabularies or catalog, so `--data` and `--vocab` never
