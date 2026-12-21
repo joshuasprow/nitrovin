@@ -290,7 +290,9 @@ waits its turn, first come first served, behind at most 31 others. One
 that finds no room within its wait, 20 s unless `--batch-wait` (or
 `NITROVIN_BATCH_WAIT`) says otherwise, or that finds the queue full, is
 refused `503` `#busy` with `Retry-After`; nothing of it was answered, so
-it can be sent again as it is. A batch heavier than the whole budget
+it can be sent again as it is. With `--cors`, the refusal exposes
+`Retry-After` to the calling page's script
+(`Access-Control-Expose-Headers`). A batch heavier than the whole budget
 runs alone. A batch whose client hangs up leaves the queue, and a
 `POST /v1/decode` already running stops within 64 VINs. `--batch-memory <size>` (or
 `NITROVIN_BATCH_MEMORY`) sets the budget, as `GOMEMLIMIT` spells sizes
@@ -327,7 +329,9 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 
 The full URI is
 `https://github.com/joshuasprow/nitrovin/blob/main/docs/api/README.md#<fragment>`.
-A `#busy` problem alone carries `retry_after`, a whole number of seconds.
+A `#busy` problem alone carries `retry_after`, a whole number of seconds,
+the member nitrovin.app's Worker gives its own `503` too
+([`#restarting`](../../deploy/cloudflare/README.md#restarting)).
 
 ## stdio (`nitrovin stdio`)
 
