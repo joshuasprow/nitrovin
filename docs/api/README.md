@@ -177,6 +177,17 @@ the yard's lane, `/vocab`, `/ui/inventory`, `/ui/vocabularies`,
 pages' forms). All are outside the contract, not in `openapi.yaml`, and
 may change.
 
+**`POST /v1/decode` streams its answer** (#465): it checks every item
+first, so a refusal (`400`, its `pointer` naming the item) is answered
+before any decode, and then sends the decodes as it makes them, holding
+one at a time. The bytes are the same JSON array as ever. An answer of
+up to 32 KiB is sent whole, with `Content-Length`; a larger one is sent
+chunked, without it, from its first 32 KiB on. A fault in nitrovin
+(`#internal`) after those first bytes cannot become a `500`: the
+connection is cut instead, so the body ends short of its closing `]`
+and does not parse. Treat a body that does not parse, or a connection
+cut mid-answer, as a failed request and send it again.
+
 **Translate, list and fit** ([Translation](#translation-translate),
 [Listing](#listing-list), [Fit](#fit-fit)) carry the same request objects:
 
@@ -335,7 +346,7 @@ status is 200. A refusal is an RFC 9457 `application/problem+json` body whose
 | <a id="forbidden"></a>`#forbidden` | 403 | On `serve`'s internal listener, a `Host` it does not allow ([HTTP](#http)) |
 | <a id="not-found"></a>`#not-found` | 404 | No such route |
 | <a id="method-not-allowed"></a>`#method-not-allowed` | 405 | The route exists; the method does not (`Allow` lists the methods) |
-| <a id="internal"></a>`#internal` | 500 | A fault in nitrovin |
+| <a id="internal"></a>`#internal` | 500 | A fault in nitrovin; on `POST /v1/decode`, one after its first 32 KiB cuts the connection instead ([HTTP](#http)) |
 | <a id="busy"></a>`#busy` | 503 | On `serve`, a batch found no room in the batch budget within its wait, or found the queue full ([HTTP](#http)); `retry_after` and the `Retry-After` header say how many seconds to wait before sending it again |
 
 The full URI is

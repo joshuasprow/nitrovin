@@ -68,7 +68,10 @@ paths:
         length and order. The wall clock is read once for the whole request;
         an item's `now` overrides it for that item. Any invalid item refuses
         the whole request with 400, its `pointer` naming the item
-        (`/3/vin`).
+        (`/3/vin`), before any item is decoded. The decodes are sent as they
+        are made: an answer over 32 KiB is chunked, without
+        `Content-Length`, and a fault after its first 32 KiB cuts the
+        connection, leaving a body that does not parse, instead of a 500.
       requestBody:
         required: true
         content:
