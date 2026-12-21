@@ -107,32 +107,70 @@ const batchCheck = 64
 // DecodeBatchContext is DecodeBatch, given up with ctx's error once ctx
 // is done: a batch whose client hung up stops holding memory and CPU.
 func (d *Decoder) DecodeBatchContext(ctx context.Context, reqs []contract.Request) ([]contract.Decode, error) {
+	out := make([]contract.Decode, 0, len(reqs))
+	err := d.DecodeEach(ctx, reqs, func(_ int, dec contract.Decode) error {
+		out = append(out, dec)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DecodeEach decodes requests in order as DecodeBatchContext does, but
+// hands each decode to each as it is made, with its index, instead of
+// keeping them: it holds one decode at a time, so an answer can be
+// written as it is decoded (#465). It checks every request before it
+// decodes any, so a refusal, a *contract.Problem whose pointer names the
+// request ("/3/vin"), comes before each is first called. It stops at the
+// first fault, with a *contract.Problem whose pointer names the request,
+// at ctx's error once ctx is done, or at an error each returns, with that
+// error.
+func (d *Decoder) DecodeEach(ctx context.Context, reqs []contract.Request, each func(i int, dec contract.Decode) error) error {
+	for i := range reqs {
+		if err := reqs[i].Validate(); err != nil {
+			return atItem(i, err)
+		}
+	}
 	now := time.Now()
-	out := make([]contract.Decode, len(reqs))
 	for i, req := range reqs {
 		if i%batchCheck == 0 {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		if req.Now.IsZero() {
 			req.Now = now
 		}
-		dec, err := d.decode(req)
+		dec, err := d.project(req)
 		if err != nil {
-			p := *contract.AsProblem(err)
-			p.Pointer = fmt.Sprintf("/%d%s", i, p.Pointer)
-			return nil, &p
+			return atItem(i, err)
 		}
-		out[i] = dec
+		if err := each(i, dec); err != nil {
+			return err
+		}
 	}
-	return out, nil
+	return nil
+}
+
+// atItem is err as a *contract.Problem whose pointer names request i of
+// a batch.
+func atItem(i int, err error) *contract.Problem {
+	p := *contract.AsProblem(err)
+	p.Pointer = fmt.Sprintf("/%d%s", i, p.Pointer)
+	return &p
 }
 
 func (d *Decoder) decode(req contract.Request) (contract.Decode, error) {
 	if err := req.Validate(); err != nil {
 		return contract.Decode{}, err
 	}
+	return d.project(req)
+}
+
+// project is decode of a request Validate has accepted.
+func (d *Decoder) project(req contract.Request) (contract.Decode, error) {
 	req.Now = req.Now.UTC().Truncate(time.Second)
 	p, err := d.engine.Project(req.VIN, req.ModelYear, req.Now)
 	if err != nil {

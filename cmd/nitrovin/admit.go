@@ -150,18 +150,28 @@ func (g *admission) queued() int {
 // heap (GOGC=5, GODEBUG=gctrace=1) over the heap after load, the
 // decoder's index built whole (about 21 MiB), on the data month's
 // artifact with the seed and the demo set (pkg/ui/demo) loaded. A decode
-// held 10 MiB, a full decode 38 MiB, whatever its shape; a translation 2
-// MiB, 6 MiB with five vocabularies in to; a fit 3 MiB, and 0.5 KiB more
+// batch's answer is streamed (api.decodeStream), so it holds its
+// requests, decodeFlush bytes of answer and the decode at hand: 64
+// 1,000-item batches at once held 0.25 MiB each, plain, and 0.22 to 0.34
+// MiB, full, whatever the shape (each held 10 and 38 MiB when its answer
+// was marshalled whole); a translation 2 MiB, 6 MiB with five
+// vocabularies in to; a fit 3 MiB, and 0.5 KiB more
 // for each stock row it answers, up to its limit (a yard of 5,000 rows
 // a fit's 1,000 items each matched: 54 MiB at limit 100); an acceptance
 // of 1,000 to 10,000 rows 2 to 7 MiB, its answer 1.5 KiB a row, which
 // MCP holds three times.
 const (
-	decodeCost     = 13 << 10
-	fullDecodeCost = 48 << 10
-	translateCost  = 8 << 10
-	fitCost        = 4 << 10
-	fitRowCost     = 640
+	// decodeStreamCost is a decode batch's whatever its items: its
+	// decodeFlush buffer, and the decode it is writing and that
+	// decode's JSON, a full one's included; decodeCost and
+	// fullDecodeCost an item of it, its request and what each decode
+	// leaves until the next.
+	decodeStreamCost = 64 << 10
+	decodeCost       = 320
+	fullDecodeCost   = 448
+	translateCost    = 8 << 10
+	fitCost          = 4 << 10
+	fitRowCost       = 640
 	// acceptanceRowCost is a row of the page an acceptance decodes and
 	// scores at once; acceptanceMemoCost is contract's acceptanceMemo,
 	// what it keeps across pages, whose decodes a page's rows may all
@@ -182,9 +192,10 @@ const (
 	fitCandidateRows = 10
 )
 
-// decodeBatchCost is a POST /v1/decode's weight.
+// decodeBatchCost is a POST /v1/decode's weight, held until its answer
+// is written.
 func decodeBatchCost(reqs []contract.Request) int64 {
-	var n int64
+	n := int64(decodeStreamCost)
 	for _, r := range reqs {
 		if r.Full {
 			n += fullDecodeCost

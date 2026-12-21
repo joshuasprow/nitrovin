@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -327,11 +328,6 @@ type loaded struct {
 
 func (l loaded) Info() contract.Info { return l.Translator.Info() }
 
-// DecodeBatch is the decoder's DecodeBatchContext.
-func (l loaded) DecodeBatch(ctx context.Context, reqs []contract.Request) ([]contract.Decode, error) {
-	return l.Decoder.DecodeBatchContext(ctx, reqs)
-}
-
 // Release is the data's release, as the pages name it: its decoder
 // version, data month and artifact hash (ui.Release).
 func (l loaded) Release() string { return ui.Release(l.LoadInfo()) }
@@ -393,9 +389,10 @@ type decodeService interface {
 	// there is none to name.
 	Release() string
 	Decode(contract.Request) (contract.Decode, error)
-	// DecodeBatch is nitrovin.Decoder's DecodeBatchContext: given up
-	// with ctx's error once ctx is done.
-	DecodeBatch(context.Context, []contract.Request) ([]contract.Decode, error)
+	// DecodeEach is nitrovin.Decoder's: every request checked first,
+	// then each decode handed over as it is made, given up with ctx's
+	// error once ctx is done.
+	DecodeEach(ctx context.Context, reqs []contract.Request, each func(int, contract.Decode) error) error
 	Translate(contract.TranslateRequest) (contract.Translation, error)
 	TranslateBatch([]contract.TranslateRequest) ([]contract.Translation, error)
 	List(contract.ListRequest) (contract.List, error)
@@ -655,16 +652,85 @@ func (a *api) decodeBatch(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, contract.AsProblem(err))
 		return
 	}
-	defer release()
-	decs, err := a.d.DecodeBatch(r.Context(), reqs)
-	if r.Context().Err() != nil {
+	defer release() // after the answer is written: the stream holds it
+	a.decodeStream(r.Context(), w, reqs)
+}
+
+// decodeFlush is the bytes of a POST /v1/decode answer held before they
+// are sent: an answer this size or smaller goes whole, with its
+// Content-Length; a larger one goes chunked, these bytes at a time.
+const decodeFlush = 32 << 10
+
+// decodeStream answers POST /v1/decode with reqs' decodes, each written
+// as it is made (#465), so a batch holds one decode and decodeFlush bytes
+// of answer at a time, never the whole answer. The bytes are what
+// json.Marshal of the []contract.Decode writes. A refusal comes before
+// any decode, so it is answered as ever. A fault or a panic is a 500
+// until the first bytes are sent; after them the status is gone, so the
+// fault is logged and the connection cut (http.ErrAbortHandler), and the
+// client's body ends short of its closing ']'.
+func (a *api) decodeStream(ctx context.Context, w http.ResponseWriter, reqs []contract.Request) {
+	out := &committer{w: w}
+	buf := bufio.NewWriterSize(out, decodeFlush)
+	defer func() {
+		if !out.committed {
+			return // a panic is ServeHTTP's 500 to answer
+		}
+		if v := recover(); v != nil {
+			if v != http.ErrAbortHandler {
+				a.log.Printf("panic serving POST /v1/decode after its first bytes: %v\n%s", v, contract.PanicStack(v))
+				a.problemJSON(contract.NewProblem(contract.Internal, "", fmt.Sprint("panic: ", v)))
+			}
+			panic(http.ErrAbortHandler)
+		}
+	}()
+	buf.WriteByte('[')
+	err := a.d.DecodeEach(ctx, reqs, func(i int, dec contract.Decode) error {
+		b, err := json.Marshal(dec)
+		if err != nil {
+			return err
+		}
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		_, err = buf.Write(b)
+		return err // a write error: the client is gone
+	})
+	switch {
+	case ctx.Err() != nil || out.failed:
 		return // the client is gone: no one to answer
-	}
-	if err != nil {
+	case err != nil && !out.committed:
 		a.problem(w, contract.AsProblem(err))
 		return
+	case err != nil:
+		a.problemJSON(contract.AsProblem(err)) // logged: the status is sent
+		panic(http.ErrAbortHandler)
 	}
-	a.ok(w, decs)
+	buf.WriteString("]\n")
+	if !out.committed {
+		w.Header().Set("Content-Length", strconv.Itoa(buf.Buffered()))
+	}
+	buf.Flush() // an error means the client is gone: no one is left to tell
+}
+
+// committer is a 200 application/json answer, its status and headers
+// written before its first bytes, when committed turns true. failed is
+// a write's error: the client is gone.
+type committer struct {
+	w         http.ResponseWriter
+	committed bool
+	failed    bool
+}
+
+func (c *committer) Write(b []byte) (int, error) {
+	if !c.committed {
+		c.committed = true
+		c.w.Header().Set("Content-Type", "application/json")
+		c.w.WriteHeader(http.StatusOK)
+	}
+	n, err := c.w.Write(b)
+	c.failed = c.failed || err != nil
+	return n, err
 }
 
 // translate is GET /v1/translate, one request as dotted query parameters,

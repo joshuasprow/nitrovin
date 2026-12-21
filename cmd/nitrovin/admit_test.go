@@ -218,15 +218,15 @@ type stalledDecoder struct {
 
 func (stalledDecoder) Release() string { return "" }
 
-func (s stalledDecoder) DecodeBatch(_ context.Context, reqs []contract.Request) ([]contract.Decode, error) {
+func (s stalledDecoder) DecodeEach(context.Context, []contract.Request, func(int, contract.Decode) error) error {
 	s.started <- struct{}{}
 	<-s.finish
-	return make([]contract.Decode, len(reqs)), nil
+	return nil
 }
 
 func TestAdmissionClientGoneLeavesTheQueue(t *testing.T) {
 	d := stalledDecoder{faulty{}, make(chan struct{}, 2), make(chan struct{})}
-	g := newAdmission(decodeCost, time.Minute)
+	g := newAdmission(decodeBatchCost(make([]contract.Request, 1)), time.Minute)
 	a, err := newAPI(d, log.New(io.Discard, "", 0), io.Discard, "", g)
 	if err != nil {
 		t.Fatal(err)
