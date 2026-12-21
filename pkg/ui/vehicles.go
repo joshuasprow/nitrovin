@@ -890,7 +890,10 @@ type vehicleView struct {
 	UndecidedFrom int
 	ReadyAll      int
 	ReadyAllFig   *yardFig
-	Request       vehicleRequest
+	// One is a page that holds one vehicle of an inventory of vehicles:
+	// no count of one, each partner's state in a word (#521).
+	One     bool
+	Request vehicleRequest
 	// Demo marks the Demo Yard's vehicle, every value of it invented.
 	Demo bool
 	// Found is the search the parts with no VIN are narrowed to, "" for
@@ -926,6 +929,9 @@ type partnerCol struct {
 	Ready, Total int
 	Dollars      string
 	Fig          *yardFig
+	// Verdict, State and Why are the partner's state for a page that
+	// holds one vehicle (One), in the words its card says it in (#521).
+	Verdict, State, Why string
 }
 
 // nameKV is one field of an entry in a partner's vocabulary.
@@ -1195,11 +1201,16 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 	if p.Noun.Vehicles() {
 		of, priced = "Rows of "+label, ""
 	}
+	p.One = p.Noun.Vehicles() && p.Card.Parts == 1 && len(a.Rows) == 1
 	if vin != "" {
 		p.DecodeHref = "/v1/decode/" + url.PathEscape(vin)
 	}
 	for i, pr := range a.Profiles {
 		col := partnerCol{Name: pr.Name, Ready: pr.Parts.Accepted, Total: pr.Parts.Total}
+		if p.One {
+			d := newDots(a.Rows, i, func(int, contract.AcceptanceRowResult) string { return "" })[0]
+			col.Verdict, col.State, col.Why = d.Verdict, d.State, d.Why
+		}
 		var dollars *contract.Dollars
 		if pr.Dollars != nil {
 			col.Dollars = wholeMoney(pr.Dollars.Accepted) + " of " + wholeMoney(pr.Dollars.Total) + " list"

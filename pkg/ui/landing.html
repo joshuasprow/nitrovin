@@ -663,14 +663,14 @@ own: where a score past dotsCap links without a script. */}}
 <header class="vhead">
 <div>
 <h1>{{if .Card.VIN}}{{.Card.Label}}{{else}}Parts with no VIN{{end}}</h1>
-<p class="meta">{{with .Card.VIN}}<span class="vin">{{.}}</span> · {{end}}{{with .Decoded.Body}}{{.}} · {{end}}{{.Card.Parts}} {{.Noun.Of .Card.Parts}} in stock{{with .Locations}} at {{.}}{{end}}</p>
+<p class="meta">{{with .Card.VIN}}<span class="vin">{{.}}</span> · {{end}}{{with .Decoded.Body}}{{.}} · {{end}}{{if .One}}In stock{{else}}{{.Card.Parts}} {{.Noun.Of .Card.Parts}} in stock{{end}}{{with .Locations}} at {{.}}{{end}}</p>
 {{with .Found}}<p class="found">The {{$.Card.Parts}} of {{$.Of}} your search &#8220;{{.}}&#8221; found. <a href="{{$.All}}">See all {{$.Of}}</a></p>
 {{end}}{{if not .Card.VIN}}<p class="found">Each part is on a vehicle of its own, as its row names it; a row that names none says &#8220;no vehicle named&#8221;.</p>
 {{end}}</div>
 <div class="vhead-side">
-<p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> {{if .Noun.Vehicles}}{{.Noun.Of .Card.Parts}}{{else}}parts{{end}} ready for every partner: its request</span></button> <span>ready for every partner</span></p>
+{{if not .One}}<p class="allready"><button type="button" class="fig big" popovertarget="{{.ReadyAllFig.ID}}"><span class="n">{{.ReadyAll}}</span> <span class="of">of {{.Card.Parts}}</span><span class="vh"> {{if .Noun.Vehicles}}{{.Noun.Of .Card.Parts}}{{else}}parts{{end}} ready for every partner: its request</span></button> <span>ready for every partner</span></p>
 {{template "yard-fig" .ReadyAllFig}}
-{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode (JSON)</a></p>{{end}}
+{{end}}{{with .DecodeHref}}<p><a class="go-link" href="{{.}}">Its full decode (JSON)</a></p>{{end}}
 </div>
 </header>
 
@@ -684,7 +684,9 @@ own: where a score past dotsCap links without a script. */}}
 {{range .Partners}}<li>
 <span class="pname">{{.Name}}</span>
 <span class="calls">{{if not $.Card.VIN}}<span class="k">names each part&#8217;s own vehicle</span>{{else if .Vehicle}}<span class="k">calls it</span> {{range .Vehicle}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}{{else}}<span class="k">doesn&#8217;t know this vehicle yet</span>{{end}}</span>
-<span class="pready"><button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="n">{{.Ready}}</span> <span class="of">of {{.Total}} ready</span><span class="vh"> for {{.Name}}: its request</span></button>{{with .Dollars}} <span class="usd">{{.}}</span>{{end}}</span>
+{{if .State}}<p class="vstate pready"><button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vs-word">{{.State}}</span><span class="vh"> for {{.Name}}: its request</span></button>{{with .Why}} <span class="vs-why">{{.}}</span>{{end}}</p>
+{{else}}<span class="pready"><button type="button" class="fig" popovertarget="{{.Fig.ID}}"><span class="n">{{.Ready}}</span> <span class="of">of {{.Total}} ready</span><span class="vh"> for {{.Name}}: its request</span></button>{{with .Dollars}} <span class="usd">{{.}}</span>{{end}}</span>
+{{end}}
 {{template "yard-fig" .Fig}}
 </li>
 {{end}}</ul>
@@ -715,8 +717,8 @@ own: where a score past dotsCap links without a script. */}}
 </details></td>
 {{else}}{{range .Cells}}<td class="cell {{.Verdict}}">
 <span class="plabel">{{.Partner}}:</span>
-{{if eq .Verdict "accepted"}}<button type="button" class="verdict" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">Ready:</span></span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">its request</span></button>
-{{else}}<button type="button" class="verdict mark" popovertarget="{{.Fig.ID}}"><span class="st"><span class="vh">{{if eq .Verdict "dropped"}}After a fix{{else}}Can&#8217;t tell yet{{end}}: its request</span></span></button><a class="fixref" href="#fix-{{.FixN}}">Fix {{.FixN}}<span class="vh">: {{.Fix}}{{with .Why}}, {{.}}{{end}}</span></a>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
+{{if eq .Verdict "accepted"}}<button type="button" class="verdict" popovertarget="{{.Fig.ID}}"><span class="st">{{if $.One}}Ready{{else}}<span class="vh">Ready:</span>{{end}}</span> {{range .Names}}<span class="kv"><span class="kk">{{.Key}}</span> {{.Value}}</span> {{end}}<span class="vh">its request</span></button>
+{{else}}<button type="button" class="verdict mark" popovertarget="{{.Fig.ID}}"><span class="st">{{if $.One}}{{if eq .Verdict "dropped"}}After a fix{{else}}Can&#8217;t tell yet{{end}}<span class="vh">: its request</span>{{else}}<span class="vh">{{if eq .Verdict "dropped"}}After a fix{{else}}Can&#8217;t tell yet{{end}}: its request</span>{{end}}</span></button><a class="fixref" href="#fix-{{.FixN}}">Fix {{.FixN}}<span class="vh">: {{.Fix}}{{with .Why}}, {{.}}{{end}}</span></a>{{if .More}} <span class="more">+{{.More}} more</span>{{end}}
 {{end}}{{template "yard-fig" .Fig}}
 </td>
 {{end}}{{end}}</tr>

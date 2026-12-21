@@ -731,7 +731,10 @@ count. The states are the score's own verdicts, kept with it, so each
 partner's Ready vehicles are exactly its card's ready count, and its
 `{ }` request answers the same. The vehicle's page, its heading's
 link, says "This vehicle, in each partner's language" and counts its
-rows as vehicles. The vehicles stand by make, model and year as their VINs
+rows as vehicles. A page of one vehicle counts none (#521): no "0 of 1
+ready for every partner", no "1 vehicle in stock" (it reads "In
+stock"); each partner says its state in the same one word, its dot
+beside it and its fix under it. The vehicles stand by make, model and year as their VINs
 decode, then VIN; a partial VIN, or a VIN that decodes no make, after
 every vehicle named. Pages of 12 and the make select are as above, so
 11,745 vehicles are 979 pages, each of 12 cards. An inventory of parts
