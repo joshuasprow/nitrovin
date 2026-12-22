@@ -111,6 +111,7 @@ jobs:
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines,TestLandingSentWithout,TestLandingYardPartFields} "cmd/nitrovin "{TestLanding,TestLandingLanesShown,TestLandingLaneSwipe}
             "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "pkg/ui "{TestStory,TestParseStory,TestStoryStockSource} "cmd/nitrovin "{TestStoryPage,TestServeStory}
+            "pkg/ui "{TestDecoder,TestDecoderOldLinks,TestDecoderWordsFrom,TestDecoderFiles} "cmd/nitrovin "{TestDecoderPage,TestServeDecoder}
             "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}
             "pkg/ui "{TestVehiclesCap,TestVehiclePagePaged} "cmd/nitrovin TestVehicleCap"
             "cmd/nitrovin-epa "{TestBuild,TestEntry,TestCuratedLoadsClean}

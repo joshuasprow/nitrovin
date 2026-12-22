@@ -167,13 +167,16 @@ Routes, bodies and status codes are in [`openapi.yaml`](openapi.yaml):
 `GET /v1/vocabularies/{name}/entries`, `GET /v1/info`,
 `GET /v1/openapi.json`, `GET /healthz`, and `POST /mcp`, the MCP server
 below over Streamable HTTP. `GET /` (`HEAD` too) and `/ui/…` are pages for
-browsers (HTML; ADR 0013): `/` the landing (one part read lane by lane,
+browsers (HTML; ADR 0013): `/` the VIN decoder (a VIN, its vehicle, and
+the vehicle in every vocabulary loaded; ADR 0034), `/inventory` the
+landing (one part read lane by lane,
 each partner's ready count; ADR 0031), the sections its scripts redraw
 (`/ui/landing/…`), the Service Worker's `/sw.js`, and their assets under
-`/ui/r/<release>/`. Links to the pages before it move to `/` (`301`:
-`/?from.vin=…`, `/?vin=…`, `/ui/decode`, `/ui/translate` with the VIN in
-the yard's lane, `/vocab`, `/ui/inventory`, `/ui/vocabularies`,
-`/ui/files`), or are gone (`410`: `/ui/vocabularies/{name}` and the old
+`/ui/r/<release>/`. Links to the pages before them move (`301`: `/` with
+a query of the landing's, from when it was `/`, to `/inventory` with that
+query; `/?from.vin=…` and `/ui/decode` to `/` on the VIN they named;
+`/ui/translate`, `/vocab`, `/ui/inventory`, `/ui/vocabularies` and
+`/ui/files` to the landing), or are gone (`410`: `/ui/vocabularies/{name}` and the old
 pages' forms). All are outside the contract, not in `openapi.yaml`, and
 may change.
 
@@ -273,7 +276,7 @@ server-only rule there. The catalog names server-only files, and `of`
 naming one, or a server-only catalog, pages its entries or fitment lines
 as any other's ([Listing](#listing-list)). The paths, parameters and
 shapes are the same; only what is listed differs. It serves no page, no
-Service Worker and no file route (`/`, `/sw.js`, `/vocab` and `/ui/…`
+Service Worker and no file route (`/`, `/inventory`, `/sw.js`, `/vocab` and `/ui/…`
 are `#not-found`), so a server-only file never leaves it as a file, and
 it sends no CORS headers whatever `--cors` says. The choice is the
 listener's, never the request's: no header or parameter asks for it.

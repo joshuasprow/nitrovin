@@ -1,8 +1,12 @@
 ---
-status: accepted
+status: accepted; its address amended by ADR 0034
 ---
 
 # The page opens on one part read lane by lane, then each partner's readiness
+
+> **Amended.** ADR 0034 makes `/` the VIN decoder and moves this page, the
+> landing, to `/inventory`. Where the text below says `GET /` or "the
+> page", read the landing at its own address; the rest holds.
 
 `GET /` opens on one part of an inventory, handed **lane by lane**: the
 yard's lane holds the part as the yard writes it, and each partner's lane

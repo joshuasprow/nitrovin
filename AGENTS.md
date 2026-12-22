@@ -7,7 +7,7 @@ nitrovin is a Go port of NHTSA vPIC's Postgres procedure `vpic.spvindecode`: an 
 This file holds only what an agent can't find with one lookup. Pointers to the rest:
 - [CONTRIBUTING.md](CONTRIBUTING.md): ground rules, the oracle, the refresh, releases, CI paths.
 - [README.md](README.md): usage and data precedence.
-- [DESIGN.md](DESIGN.md): the map of the landing's look (ADR 0031). [docs/design/page.md](docs/design/page.md) holds it in full: the lanes, their states, the type scale, focus order, behaviour without JavaScript and contrast pairs.
+- [DESIGN.md](DESIGN.md): the map of the pages' look: the decoder, `/` (ADR 0034), and the landing, `/inventory` (ADR 0031). [docs/design/page.md](docs/design/page.md) holds it in full: the lanes, their states, the type scale, focus order, behaviour without JavaScript and contrast pairs.
 - [mise.toml](mise.toml)'s header: tool pins, how to bump them, and what is pinned outside mise.
 
 ## Architecture & Data Flow
@@ -50,7 +50,7 @@ flowchart LR
 | `pkg/contract` | Wire types, request parsers, `Problem`, `Null[T]`, `Translator`/`Fitter`: the code side of `docs/api/`. |
 | `pkg/nitrovin` | The public Go entry point: `Decoder`, `NewTranslator`, `TranslatorConfig`, `Version()`. |
 | `pkg/vocab`, `pkg/fitment`, `pkg/stock` | Vocabularies (faults, drift, compiled catalog, spine); the catalog `Reader`; stock `Source`s and the `stock/pg` connector. |
-| `pkg/ui` | The page, `/` (server-rendered; `landing.js`, `files.js`). Its Go API is the one `pkg/*` API that is not v1. |
+| `pkg/ui` | The pages: the VIN decoder, `/`, and the landing, `/inventory` (server-rendered; `landing.js`, `files.js`). Its Go API is the one `pkg/*` API that is not v1. |
 | `cmd/nitrovin` | The CLI and server, one file per subcommand. |
 | `cmd/nitrovin-sw`, `cmd/libnitrovin` | The js/wasm Service Worker; the C ABI (`-buildmode=c-shared`). |
 | `cmd/nitrovin-import`, `cmd/nitrovin-epa` | Offline builders for the artifact and the EPA vocabulary. |
@@ -174,7 +174,7 @@ gh issue list --search 'in:title "Deploy failed" OR in:title "Release failed" OR
 
 ## Design Changes
 
-A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind it, and the rest describes the landing (ADR 0031) and a deployer's story page (ADR 0033).
+A change to how a page looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind it, and the rest describes the landing, `/inventory` (ADR 0031), a deployer's story page (ADR 0033) and the decoder, `/` (ADR 0034).
 
 - **Write the reader's story before any structure.** A redesign starts as a paragraph in one reader's voice: who they are, named by what they do, what they saw, and what they would repeat to a colleague. Under it go that reader's questions in order, each answered by one thing on the page. The maintainer edits the paragraph before anything is drawn, and a section that answers none of the questions is not on the page. Redesigns briefed as a structure (a scoreboard, lanes, pages by role) were each reopened.
 - **A cold read checks words, not people.** A fresh agent, given only the first screen and one line on who it is, catches a term the page never explained. It does not say what a real audience will decide, and it never outvotes a story the maintainer built from real conversations.
@@ -183,7 +183,7 @@ A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), th
 - **Say what a change removes.** A redesign drops things: a switch, a link, a heading. List each one in the report and in the pull request, as a decision to review.
 - **Ask when a design word could mean two things.** Build the parts that are clear, and put the question once, with the reading taken and the reason against the other.
 - **Look at it full.** Before showing a change, load the Demo Yard (`serve --seed`), reorder the lanes so a long choice opens and filter it, open the part that needs its trim or engine, load a CSV in Your own files and map its columns, and look at 320, 390 and 1280 px in both colour schemes.
-- **An old URL keeps working.** Public links reach the page; a page removed answers `301` to where its content went, or `410 Gone` with a link to `/` when nothing took it (`pkg/ui/gone.go`), never a bare `404`.
+- **An old URL keeps working.** Public links reach the page; a page removed answers `301` to where its content went, or `410 Gone` with a link to the landing when nothing took it (`pkg/ui/gone.go`), never a bare `404`.
 - **A correction made twice becomes a rule.** Add it to page.md's ground rules, with what was sent back, in the pull request that fixes it.
 - **Every font size is a step of the type scale.** [page.md's "Type scale"](docs/design/page.md#type-scale) has six, each at least 1.25 times the one below; a new size is a new step, or none.
 - **DESIGN.md is a map and stays within 1,600 bytes.** Past that, the Impeccable skill's `doctor` reports `design-md-sprawl`, and its `context` carries only the files DESIGN.md names. Detail goes in docs/design/page.md. The map's headings "Colors", "Typography" and "Components" are the names `doctor` looks for (`design-md-coverage`), so they keep that spelling.

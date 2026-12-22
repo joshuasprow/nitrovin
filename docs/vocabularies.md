@@ -1409,15 +1409,17 @@ file again when it is asked for, and refuses with a 500 a file that
 changed on disk since it was loaded: restart `serve` to publish the new
 one.
 
-**In a browser**: `serve`'s page, `/`, reads an inventory one part at a
+**In a browser**: `serve`'s front page, `/`, is the VIN decoder: a VIN's
+vehicle, and its names in every vehicle vocabulary loaded, which are
+`/v1/translate`'s (ADR 0034). Its landing, `/inventory`, reads an
+inventory one part at a
 time in each partner's language, every partner's lane reading the yard's
-(ADR 0031). A VIN's names
-in every vocabulary loaded are `/v1/translate`'s; the page reads the
-vocabularies through a part's lanes. Older links to the VIN decoder
-(`/?from.vin=…`, `/?vin=…`, `/ui/decode`, `/ui/translate`) move to `/`
-(`301`) with the VIN in the yard's lane, `/vocab` to `/`, and the
-Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the page's
-**Your own files** (`/#files`); a vocabulary's entry list
+(ADR 0031), and reads the
+vocabularies through a part's lanes. Older links to a VIN decoder
+(`/?from.vin=…`, `/ui/decode`) move to `/` (`301`) on the VIN they named,
+`/ui/translate` and `/vocab` to the landing, and the
+Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the landing's
+**Your own files** (`/inventory#files`); a vocabulary's entry list
 (`/ui/vocabularies/<name>`) is gone (`410`): `GET
 /v1/vocabularies/<name>/entries` lists a server's file.
 
@@ -1437,7 +1439,7 @@ and so is a file with a fault, naming the file and line. Removing a file
 others link to is refused, naming them, with an offer to remove them all.
 A stored file that this release can no longer read, or that no longer
 links, is listed with its fault and can be removed. Once the browser
-holds a file, the worker answers `/` over the server's files and yours,
+holds a file, the worker answers `/inventory` over the server's files and yours,
 and leaves every other request to the server (for a VIN, the decode is
 `/v1/decode`'s). When the server moves to a new release, the worker steps
 aside: every page comes from the server, your files are paused, and the
@@ -1727,9 +1729,9 @@ the yard's own and map to none:
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
 **On the page**, a server that loaded the seed (`serve --seed`, or the
-files on `--vocab`) opens `/` on the Demo Yard (ADR 0031): one of its
+files on `--vocab`) opens `/inventory` on the Demo Yard (ADR 0031): one of its
 parts in each partner's words, each partner's ready count over all of it, and
-its vehicles (`/?demo=demo-yard`), with JavaScript or without. It scores
+its vehicles (`/inventory?demo=demo-yard`), with JavaScript or without. It scores
 the 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
 `demo-yard-codes` and `demo-interchange-parts`, and its vehicles through

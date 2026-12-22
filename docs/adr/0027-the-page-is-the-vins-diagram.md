@@ -9,7 +9,9 @@ status: superseded by ADR 0031
 > removes the plate's pages: `/?from.vin=…`, `/?vin=…`, `/ui/decode` and
 > `/ui/translate` move to `/` with the VIN in the yard's lane, and
 > part-number mode and the Vocabularies dialog are gone. The text below is
-> the decision as it was taken; none of it holds.
+> the decision as it was taken; none of it holds. ADR 0034 makes `/` a VIN
+> decoder again, with the translation as its output, and sends
+> `/?from.vin=…` there.
 
 `GET /`, nitrovin's one page for browsers, is the VIN decoder drawn as the
 VIN's diagram: a plate of 17 cells under six groups, a card for each group, and
