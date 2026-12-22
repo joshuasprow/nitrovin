@@ -43,7 +43,10 @@ func TestFixFirstParts(t *testing.T) {
 		}
 	}
 
-	// Its example opens the starter in the lanes, in their order.
+	// Its example opens the starter in the lanes, in their order. The
+	// page left is marked, so the wait is for the one the link opens:
+	// both have #part.
+	tb.left()
 	tb.do(chromedp.Click(chromedp.CSS(`#` + vin + ` ul.eg a`)))
 	tb.wait(`html:not([data-left]) #part`)
 	if at := tb.at(); !strings.HasPrefix(at, "/inventory?demo=demo-yard&row=423&lanes=") || !strings.HasSuffix(at, "#part") {
