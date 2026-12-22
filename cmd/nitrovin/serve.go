@@ -46,7 +46,7 @@ var openAPI []byte
 func init() {
 	register(command{
 		name:     "serve",
-		synopsis: "[--addr ADDR] [--internal-addr ADDR] [--internal-hosts NAMES] [--cors ORIGIN] [--seed]",
+		synopsis: "[--addr ADDR] [--internal-addr ADDR] [--internal-hosts NAMES] [--cors ORIGIN] [--seed] [--story FILE]",
 		summary:  "Serve the HTTP API (docs/api/openapi.yaml), MCP over Streamable HTTP at /mcp and a page for browsers at / on --addr, then :$PORT, then 127.0.0.1:8080, once the data has loaded.",
 		setup: func(fs *flag.FlagSet) func(*env, []string) error {
 			addr := fs.String("addr", "", "listen on `address` (default :$PORT when PORT is set, else 127.0.0.1:8080)")
@@ -57,9 +57,14 @@ func init() {
 			batchItems := fs.Int64("batch-items", defaultBatchItems, "how many VINs POST /v1/decode batches decode at once, beside the batch budget's bytes; one past it waits as for the budget, and 0 is no bound (default $NITROVIN_BATCH_ITEMS, else 8000)")
 			batchWait := fs.Duration("batch-wait", 20*time.Second, "how long a batch waits for room in the batch budget before it is refused 503 #busy with Retry-After (default $NITROVIN_BATCH_WAIT, else 20s)")
 			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
+			story := fs.String("story", "", "serve the deployer's story page at /ui/story from `file`, a JSON object naming the member that runs this instance and what it asks its network (ADR 0033; default $NITROVIN_STORY, else no such page)")
 			return func(e *env, args []string) error {
 				if len(args) > 0 {
 					return usageError("serve takes no arguments")
+				}
+				tale, err := readStory(flagOrEnv(fs, "story", *story, "NITROVIN_STORY", e.getenv))
+				if err != nil {
+					return usageError(err.Error())
 				}
 				if err := checkOrigin(*cors); err != nil {
 					return usageError(err.Error())
@@ -95,10 +100,28 @@ func init() {
 				if _, err := parseBudget(batch.memory); err != nil {
 					return usageError(err.Error())
 				}
-				return serve(e, listenAddr(*addr, e.getenv), in, *cors, batch)
+				return serve(e, listenAddr(*addr, e.getenv), in, *cors, batch, tale)
 			}
 		},
 	})
+}
+
+// readStory is the deployer's story in the file at path (ui.ParseStory),
+// nil when path is "". A file that cannot be read, or is no story,
+// refuses to start: a page a deployer asked for is never silently absent.
+func readStory(path string) (*ui.Story, error) {
+	if path == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("--story: %v", err)
+	}
+	s, err := ui.ParseStory(b)
+	if err != nil {
+		return nil, fmt.Errorf("--story %s: %v", path, err)
+	}
+	return &s, nil
 }
 
 // internalListener is serve's internal listener (#519, ADR 0032): its
@@ -219,7 +242,7 @@ type batchLimits struct {
 // to PostHog too, and so does the error it stops with. Its soft memory
 // limit is GOMEMLIMIT's, else 7/10 of its cgroup's (setMemoryLimit), and
 // its batches share the batch budget batch sets (admission, #465).
-func serve(e *env, addr string, internal internalListener, cors string, batch batchLimits) (err error) {
+func serve(e *env, addr string, internal internalListener, cors string, batch batchLimits, story *ui.Story) (err error) {
 	ph, err := newPostHog(e.getenv, e.stderr)
 	if err != nil {
 		return err
@@ -245,6 +268,9 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	}
 	handler.ph = ph
 	handler.items = newAdmission(batch.items, batch.wait)
+	if story != nil {
+		handler.ui.WithStory(*story)
+	}
 	handlers := []http.Handler{handler}
 	if internal.addr != "" {
 		h, err := handler.internalAPI(ph.logTo(e.stderr, severityWarn), internal.hosts)

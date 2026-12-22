@@ -1,0 +1,95 @@
+{{/* The story page (story.go, ADR 0033): a deployer's story for the
+network it is a member of. Five beats, one exhibit each: it is no rival,
+one part, the count, why the ids are invented, what the member asks.
+Each heading is its beat's answer, so the headings alone carry the
+argument. nitrovin's words name roles; every name is the deployer's. */}}
+{{define "story" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<a class="brand" href="/">nitrovin</a>
+<nav aria-label="Tools"><ul><li><a href="{{.Tool}}">Open the whole inventory</a></li></ul></nav>
+</header>
+<main id="main" class="story">
+<section class="st-open" aria-labelledby="st-h">
+<h1 id="st-h">A member&#8217;s inventory, checked before it reaches your feeds.</h1>
+<p class="lede">nitrovin is software that {{.Member}}, a member of your network, runs on its own side. It checks the member&#8217;s inventory against a partner&#8217;s rules before anything is sent.</p>
+<ul class="st-facts">
+<li>It is not a feed. It sends nothing to a marketplace, and replaces nothing you run.</li>
+{{if .ListsThrough}}<li>{{.Member}} already lists its parts through you. That stays as it is.</li>
+{{end}}{{if .Asks}}<li>It is here because {{.Member}} has something to ask you, at the end of this page.</li>
+{{end}}</ul>
+</section>
+{{if .Yard}}{{template "st-part" .}}
+{{end}}{{if .Card}}{{template "st-count" .}}
+{{end}}{{if .NoLicence}}{{template "st-gap" .}}
+{{end}}{{template "st-ask" .}}
+</main>
+<footer class="foot">{{template "version" .}}</footer>
+{{- end}}
+
+{{define "st-part" -}}
+<section class="st-beat" aria-labelledby="st-part-h">
+<h2 id="st-part-h">One {{.Yard.Noun.One}}, as the member writes it and as a partner reads it</h2>
+<p class="st-say">On the left is one {{.Yard.Noun.One}} from {{.Label}}{{if .Invented}}, an invented inventory that stands in for the member&#8217;s{{end}}. On the right is the same {{.Yard.Noun.One}} in a partner&#8217;s terms. Nobody retyped it.</p>
+<div class="st-pair">
+{{with .Yard}}<article class="st-side st-from" aria-labelledby="st-from-h">
+<h3 id="st-from-h">As the member writes it</h3>
+<dl>{{range .Inputs}}{{if .Value}}<div><dt>{{.Label}}</dt><dd class="code">{{.Value}}</dd>{{with .Hint}}<dd class="st-note">{{.}}</dd>{{end}}</div>
+{{end}}{{end}}</dl>
+</article>{{end}}
+{{with .Lane}}<p class="st-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
+<article class="st-side st-to" aria-labelledby="st-to-h">
+<h3 id="st-to-h">As a partner reads it</h3>
+<p class="st-who"><span class="code">{{.Name}}</span>{{with .Kind}}: {{.}}{{end}}.{{if $.MadeUp}} Its ids are invented.{{end}}</p>
+<dl>{{range .Slots}}<div><dt>{{.Label}}</dt>{{if .Choice}}<dd class="st-note">{{.Choice.What}}: needs the VIN to tell which</dd>{{else if .Gap}}<dd class="st-note">{{.Gap}}</dd>{{else}}<dd class="code">{{.Value}}</dd>{{with .Name}}<dd>{{.}}</dd>{{end}}{{end}}</div>
+{{end}}</dl>
+{{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.Lane.StateText}}</p>{{end}}
+</article>{{end}}
+</div>
+</section>
+{{- end}}
+
+{{define "st-count" -}}
+<section class="st-beat" aria-labelledby="st-count-h">
+{{with .Card}}{{if .Placeholder}}<h2 id="st-count-h">This inventory has not been scored yet</h2>
+<p class="st-say">nitrovin checks every {{.Noun.One}} against the partner&#8217;s rules once someone asks it to. <a href="{{$.Tool}}">Open the whole inventory</a> to score it.</p>
+{{else}}<h2 id="st-count-h">{{.Ready}} of {{.Total}} {{.Noun.Many}} would pass this partner&#8217;s rules today</h2>
+<p class="st-say">nitrovin checks every {{.Noun.One}} against the partner&#8217;s rules before anything leaves the member. The others wait on something in the member&#8217;s own records, or on an entry in a list the partner keeps.</p>
+<div class="st-count">
+<svg class="bar" role="img" aria-label="{{.Ready}} would pass today, {{.Held}} after a fix{{if .UnknownN}}, {{.Unknown}} not known yet{{end}}" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
+<rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
+<rect class="b-held" x="{{.Bar.HeldX}}" y="0" width="{{.Bar.Held}}" height="1"/>
+<rect class="b-unknown" x="{{.Bar.UnknownX}}" y="0" width="{{.Bar.Unknown}}" height="1"/>
+</svg>
+<ul class="st-legend">
+<li><span class="dot accepted" aria-hidden="true"></span><strong>{{.Ready}}</strong> would pass today</li>
+<li><span class="dot dropped" aria-hidden="true"></span><strong>{{.Held}}</strong> after a fix</li>
+{{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span><strong>{{.Unknown}}</strong> not known yet</li>{{end}}
+</ul>
+</div>{{end}}{{end}}
+</section>
+{{- end}}
+
+{{define "st-gap" -}}
+<section class="st-beat" aria-labelledby="st-gap-h">
+<h2 id="st-gap-h">The ids are invented, because the member holds no licence</h2>
+<p class="st-say">The ids a partner uses for parts and vehicles are licensed. {{.Member}} holds no licence for them, so this page shows invented ones that mean nothing. The checking is real. The place where licensed ids go is empty.</p>
+<ul class="st-gap">
+<li class="st-inv"><strong>The invented ids</strong><span class="st-note">Made up to show the shape. They name nothing a partner sells against.</span></li>
+<li class="st-empty"><strong>Licensed part and vehicle ids</strong><span class="st-note">Not here. {{.Member}} holds no licence for them.</span></li>
+</ul>
+</section>
+{{- end}}
+
+{{define "st-ask" -}}
+<section class="st-beat st-ask" aria-labelledby="st-ask-h">
+{{if .Asks}}<h2 id="st-ask-h">What {{.Member}} asks</h2>
+{{with .First}}<p class="st-say"><strong>First:</strong> {{.}}</p>
+{{end}}{{with .Otherwise}}<p class="st-say"><strong>Otherwise:</strong> {{.}}</p>
+{{end}}{{else}}<h2 id="st-ask-h">Talk to {{.Whom}}{{if .People}} at {{.Member}}{{end}}</h2>
+{{end}}<p class="st-host">nitrovin is free and open source, under the MIT licence.{{with .Host}} {{$.Member}} runs this page on its own server, which its contractor, {{.}}, hosts.{{end}}</p>
+{{if .Contact}}<p class="st-do"><a class="st-cta" href="mailto:{{.Contact}}">Write to {{.Whom}}: {{.Contact}}</a></p>
+{{else if .Asks}}<p class="st-do"><strong class="st-talk">Talk to {{.Whom}}{{if .People}} at {{.Member}}{{end}}.</strong></p>
+{{end}}
+</section>
+{{- end}}
