@@ -1,5 +1,5 @@
 ---
-status: accepted; its scoreboard superseded by ADR 0031
+status: accepted; its scoreboard superseded by ADR 0031, its audiences amended by ADR 0034
 ---
 
 # The page opens on an inventory and its partners, and the VIN's diagram is a drill-down
@@ -9,6 +9,11 @@ status: accepted; its scoreboard superseded by ADR 0031
 > from a row): the page opens on one part read lane by lane, then each
 > partner's readiness. The audiences, acceptance and the rest stand; ADR
 > 0031 lists what holds.
+>
+> **Amended.** ADR 0034 puts a fourth reader first, someone with a VIN who
+> needs the vehicle in another system's terms, gives that reader `/`, and
+> moves the page this ADR describes to `/inventory`. The three audiences
+> below keep their order.
 
 `GET /` is written first for the people who decide whether nitrovin is
 integrated: owners of recycler businesses and their networks, then the

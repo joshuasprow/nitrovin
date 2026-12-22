@@ -101,7 +101,7 @@ func TestRowNoun(t *testing.T) {
 // model and year with the partial VINs last, a page at a time.
 func TestLotVehicles(t *testing.T) {
 	h, vins := lotServer(t)
-	body := get(t, h, "/?source=lot-yard&score=1")
+	body := get(t, h, "/inventory?source=lot-yard&score=1")
 	n := len(vins)
 	if !strings.Contains(body, fmt.Sprintf("All %d vehicles of stock source lot-yard", n)) {
 		t.Error("the scoreboards do not count the lot's vehicles")
@@ -143,7 +143,7 @@ func TestLotVehicles(t *testing.T) {
 	for page := 1; ; page++ {
 		s := sec
 		if page > 1 {
-			s = vehiclesOf(get(t, h, fmt.Sprintf("/?source=lot-yard&page=%d", page)))
+			s = vehiclesOf(get(t, h, fmt.Sprintf("/inventory?source=lot-yard&page=%d", page)))
 		}
 		pages++
 		for _, bad := range []string{`<span class="of">/1</span>`, " of 1 ready", "1 part<", `class="vscore"`, `class="dots"`} {

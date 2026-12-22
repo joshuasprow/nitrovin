@@ -8,8 +8,15 @@ web
 
 ## Users
 
-Three audiences, in this order (ADR 0030).
+Four audiences, in this order. The first has the front page, `/`
+(ADR 0034); the other three are ADR 0030's, in its order, and theirs is
+the landing, `/inventory`.
 
+- **Someone with a VIN who needs the vehicle in another system's terms.**
+  Nobody sent them, and they leave in ten seconds if the box does not
+  answer. They paste a VIN and want the vehicle, then the same vehicle in
+  each vocabulary, each saying where its words come from, and the request
+  that produced the page, to make themselves.
 - **Owners of recycler businesses, and of networks of them.** They hold an
   inventory export, not a VIN, from one yard system or merged from several.
   Their question is what that inventory becomes in each partner's language,
@@ -83,12 +90,16 @@ Success is:
 - A deployer runs `nitrovin serve` with its own vocabularies, catalog, stock
   sources and partner profiles, on its own instance, to the viewers it
   invites.
-- The browser surface is one page, `GET /` (`pkg/ui`): the landing. On an
+- The browser surface (`pkg/ui`) is two pages, and a third a deployer
+  turns on (ADR 0033). `GET /` is the VIN decoder: a VIN, the vehicle it
+  names, and the same vehicle in every vehicle vocabulary loaded
+  (ADR 0034). `GET /inventory` is the landing. On an
   inventory, the Demo Yard, a stock source or a visitor's file, and a
   partner's profile, it reads one part in every partner's words, each partner's ready
   count, and the inventory's vehicles (ADR 0031); with none, it says how
   to add one. The VIN plate, part-number mode, the inventory page and the
-  Vocabularies dialog are gone (#456); their links move to the landing.
+  Vocabularies dialog are gone (#456); their links move to the decoder or
+  the landing.
 - The inventory input is the landing's **Your own files**: a visitor's
   own CSV, kept in the browser, its columns mapped first. The seed's Demo
   Yard and a deployer's stock sources are the server's, one press away; a

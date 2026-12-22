@@ -1579,7 +1579,7 @@ func (sc *searchScope) search(query string) *searchView {
 	if q.Query == "" {
 		v.Asks = append(v.Asks, ask)
 		for _, e := range sc.examples {
-			v.Try = append(v.Try, searchOption{Type: "Example", Main: e, Fill: e, Href: homePath + "?" + withSearch(sc.input.query, e).Encode()})
+			v.Try = append(v.Try, searchOption{Type: "Example", Main: e, Fill: e, Href: landingPath + "?" + withSearch(sc.input.query, e).Encode()})
 		}
 	}
 	if q.FixFirst {
@@ -1788,7 +1788,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 			score := withSearch(input.query, "")
 			score.Del(searchParam)
 			score.Set(scoreParam, "1")
-			sc.scoreHref = homePath + "?" + score.Encode() + "#ready"
+			sc.scoreHref = landingPath + "?" + score.Encode() + "#ready"
 			sc.note = "Read the first " + count(sc.ix.scan) + " " + input.Rows.Many() + " of " + input.Label + " only. Score it to search every " + input.Rows.One() + ", and to see what to fix first."
 			if len(sc.ix.docs) < sc.ix.scan {
 				sc.note = ""
@@ -2199,7 +2199,7 @@ func searchNav(input *landingInput) (href, frag string) {
 		return "", ""
 	}
 	q := withSearch(input.query, "")
-	return homePath + "?" + q.Encode(), searchPath + "?" + input.query.Encode()
+	return landingPath + "?" + q.Encode(), searchPath + "?" + input.query.Encode()
 }
 
 // searchInput is the inventory q names for a search: as the landing

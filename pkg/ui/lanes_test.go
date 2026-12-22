@@ -68,7 +68,7 @@ func TestLanesFromYard(t *testing.T) {
 	for _, row := range rows {
 		r := a.Rows[slices.IndexFunc(a.Rows, func(r contract.AcceptanceRowResult) bool { return r.Row == row })]
 		for _, order := range orders {
-			body := get(t, h, "/?demo=demo-yard&row="+strconv.Itoa(row)+"&lanes="+url.QueryEscape("yard,"+strings.Join(order, ",")))
+			body := get(t, h, "/inventory?demo=demo-yard&row="+strconv.Itoa(row)+"&lanes="+url.QueryEscape("yard,"+strings.Join(order, ",")))
 			for i, p := range a.Profiles {
 				_, want := verdictState(r.Verdicts[i].Verdict)
 				seen[want] = true
@@ -94,7 +94,7 @@ func TestLanesPickUp(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
 	base := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-interchange,demo-aces-shaped,demo-ymm-marketplace"}}
-	body := get(t, h, "/?"+base.Encode())
+	body := get(t, h, "/inventory?"+base.Encode())
 	if strings.Contains(laneOf(body, "demo-interchange"), `name="link"`) {
 		t.Error("the first partner's lane, after the yard's, has a link")
 	}
@@ -108,7 +108,7 @@ func TestLanesPickUp(t *testing.T) {
 		q[k] = v
 	}
 	q.Set(linkParam, "demo-ymm-marketplace")
-	status, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
+	status, hdr, _ := response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	loc := hdr.Get("Location")
 	if status != http.StatusSeeOther || !strings.Contains(loc, "pickup=demo-ymm-marketplace") || !strings.Contains(loc, "linked=demo-ymm-marketplace") {
 		t.Fatalf("the marketplace's link: %d to %s", status, loc)
@@ -145,7 +145,7 @@ func TestLanesPickUp(t *testing.T) {
 	q = u.Query()
 	q.Del("linked")
 	q.Set(linkParam, "demo-ymm-marketplace")
-	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	again := get(t, h, hdr.Get("Location"))
 	if strings.Contains(hdr.Get("Location"), "pickup=") || stateOf(again, "demo-ymm-marketplace") != "Ready" || !strings.Contains(again, `data-live>demo-ymm-marketplace reads Your yard.</p>`) {
 		t.Errorf("the link pressed again: %s", hdr.Get("Location"))
@@ -156,12 +156,12 @@ func TestLanesPickUp(t *testing.T) {
 	q = u.Query()
 	q.Del("linked")
 	q.Set(moveParam, "demo-ymm-marketplace:1")
-	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	if loc := hdr.Get("Location"); strings.Contains(loc, "pickup=") {
 		t.Errorf("moved to the first partner's place, the lane keeps its pick-up: %s", loc)
 	}
 	// So does one named there by a link.
-	if b := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace&pickup=demo-ymm-marketplace"); strings.Contains(b, "Picked up") {
+	if b := get(t, h, "/inventory?demo=demo-yard&lanes=yard,demo-ymm-marketplace&pickup=demo-ymm-marketplace"); strings.Contains(b, "Picked up") {
 		t.Error("the first partner's lane is picked up from the yard's")
 	}
 }
@@ -176,7 +176,7 @@ func TestLanesPickUpWaits(t *testing.T) {
 	waits := regexp.MustCompile(`<p class="need">([^<]+)</p><p class="fix-do">Waits on a pick in `)
 	names := map[string]bool{"Vehicle": true, "Category": true, "Interchange number": true, "Part terminology id": true}
 	for _, row := range []string{"19", "20", "29"} {
-		body := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange,demo-ymm-marketplace")
+		body := get(t, h, "/inventory?demo=demo-yard&row="+row+"&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange,demo-ymm-marketplace")
 		for _, id := range []string{"demo-interchange", "demo-ymm-marketplace"} {
 			for _, m := range waits.FindAllStringSubmatch(laneOf(body, id), -1) {
 				if !names[m[1]] {
@@ -201,7 +201,7 @@ func TestLanesPickUpWaits(t *testing.T) {
 func TestLanesPicked(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	base := "/?demo=demo-yard&row=5"
+	base := "/inventory?demo=demo-yard&row=5"
 	body := get(t, h, base)
 	lane := laneOf(body, "demo-interchange")
 	before := stateOf(body, "demo-interchange")
@@ -265,7 +265,7 @@ func TestLanesPickOptions(t *testing.T) {
 		if pick != "" {
 			q.Set("pick.demo-aces-shaped.demo-aces-parts", pick)
 		}
-		lv, _, err := h.newLanes(httptest.NewRequest("GET", "/?"+q.Encode(), nil), q, input, a.Profiles, nil, homePath)
+		lv, _, err := h.newLanes(httptest.NewRequest("GET", "/inventory?"+q.Encode(), nil), q, input, a.Profiles, nil, landingPath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -304,9 +304,9 @@ func TestLanesOldLinks(t *testing.T) {
 		fields map[string]string
 		notice bool
 	}{
-		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-0128&f.vin=1GNAC2AA8FR100003", map[string]string{"part_code": "DEMO-TRN", "vin": "1GNAC2AA8FR100003"}, false},
-		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard,demo-interchange&f.part_terminology_id=DEMO-PT-0124&f.base_vehicle_id=DEMO-BV-1062&f.year=2017", map[string]string{"part_code": "DEMO-STR", "year": "2017", "make": "Ford", "model": "F-150"}, false},
-		{"/?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-9999", map[string]string{"part_code": "", "vin": ""}, true},
+		{"/inventory?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-0128&f.vin=1GNAC2AA8FR100003", map[string]string{"part_code": "DEMO-TRN", "vin": "1GNAC2AA8FR100003"}, false},
+		{"/inventory?demo=demo-yard&lanes=demo-aces-shaped,yard,demo-interchange&f.part_terminology_id=DEMO-PT-0124&f.base_vehicle_id=DEMO-BV-1062&f.year=2017", map[string]string{"part_code": "DEMO-STR", "year": "2017", "make": "Ford", "model": "F-150"}, false},
+		{"/inventory?demo=demo-yard&lanes=demo-aces-shaped,yard&f.part_terminology_id=DEMO-PT-9999", map[string]string{"part_code": "", "vin": ""}, true},
 	} {
 		body := get(t, h, c.target)
 		yard := laneOf(body, "yard")

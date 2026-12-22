@@ -15,7 +15,7 @@ import (
 
 // allLanes is every lane of the seed with pkg/ui's three more partners,
 // shown: seven partners, more than a row at 1280 px holds.
-const allLanes = "/?demo=demo-yard&lanes=yard,demo-interchange,demo-salvage-exchange,demo-aces-shaped,demo-regional-parts-locator,demo-ymm-marketplace,demo-ymm-wholesale,demo-aa-other-spine"
+const allLanes = "/inventory?demo=demo-yard&lanes=yard,demo-interchange,demo-salvage-exchange,demo-aces-shaped,demo-regional-parts-locator,demo-ymm-marketplace,demo-ymm-wholesale,demo-aa-other-spine"
 
 // TestLandingLanesShown (#468) runs the lanes with more partners than a
 // row holds, in Chrome: the default shows the yard's lane and three
@@ -42,7 +42,7 @@ func TestLandingLanesShown(t *testing.T) {
 	t.Run("JavaScript off", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, false)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("section.lanes")
 		if got := lanes(tb); got != shown {
 			t.Fatalf("the default lanes: %s; want %s", got, shown)
@@ -75,7 +75,7 @@ func TestLandingLanesShown(t *testing.T) {
 	t.Run("JavaScript on", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("html.js section.lanes")
 		if got := lanes(tb); got != shown {
 			t.Fatalf("the default lanes: %s; want %s", got, shown)

@@ -820,11 +820,11 @@ func TestBrowserPages(t *testing.T) {
 		return w.Code, w.Result().Header, w.Body.String()
 	}
 	status, _, body = form("name=classics")
-	if status != http.StatusConflict || !strings.Contains(body, `<li><span class="code">fleet</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">classics</span></li>`) || !strings.Contains(body, "Remove classics and fleet</button>") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/#files"`) {
+	if status != http.StatusConflict || !strings.Contains(body, `<li><span class="code">fleet</span> <span aria-hidden="true">&#8594;</span><span class="vh">links to</span> <span class="code">classics</span></li>`) || !strings.Contains(body, "Remove classics and fleet</button>") || !strings.Contains(body, `name="all" value="true"`) || !strings.Contains(body, `href="/inventory#files"`) {
 		t.Errorf("refused remove: %d\n%s", status, body)
 	}
 	status, hdr, _ := form("name=classics&all=true")
-	if status != http.StatusSeeOther || hdr.Get("Location") != "/#files" || len(l.Files()) != 0 {
+	if status != http.StatusSeeOther || hdr.Get("Location") != "/inventory#files" || len(l.Files()) != 0 {
 		t.Errorf("remove all: %d %v, %d files", status, hdr, len(l.Files()))
 	}
 
@@ -891,7 +891,7 @@ func TestServiceWorker(t *testing.T) {
 	if status, _, _ := response(t, h, "GET", testAssets+"/sw.wasm", nil); status != 404 {
 		t.Errorf("sw.wasm without a module: %d", status)
 	}
-	_, _, body := response(t, h, "GET", "/", nil)
+	_, _, body := response(t, h, "GET", "/inventory", nil)
 	if strings.Contains(body, `id="files"`) || strings.Contains(body, "data-worker") || strings.Contains(body, "Your own") {
 		t.Errorf("the page without a module:\n%s", body)
 	}
@@ -968,7 +968,7 @@ func TestServiceWorker(t *testing.T) {
 	if status != 200 || hdr.Get("Content-Type") != "application/wasm" || hdr.Get("Cache-Control") != immutable || body != "\x00asm" {
 		t.Errorf("sw.wasm: %d %v", status, hdr)
 	}
-	_, _, body = response(t, h, "GET", "/", nil)
+	_, _, body = response(t, h, "GET", "/inventory", nil)
 	if !strings.Contains(body, `data-worker="/sw.js"`) || !strings.Contains(body, "/files.js") || !strings.Contains(body, `<section class="own" id="files"`) {
 		t.Errorf("the page with a module:\n%s", body)
 	}

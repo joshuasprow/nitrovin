@@ -159,9 +159,18 @@ curl localhost:8080/v1/vocabularies
 curl 'localhost:8080/v1/vocabularies/vpic/entries?where.make=474&limit=5'
 ```
 
-Open the address in a browser. On a server with an inventory to show and
+Open the address in a browser. `/` is the VIN decoder: paste a VIN and
+the page answers with the vehicle as vPIC reports it, then the same
+vehicle in every vehicle vocabulary the server loaded, each saying where
+its words come from, and the `/v1/translate` request that produced it. A
+mistyped or a partial VIN (`*` for a character you lack) decodes too, its
+error codes said in words. It is one form and needs no JavaScript
+([ADR 0034](docs/adr/0034-the-front-page-is-the-vin-decoder-and-the-landing-has-its-own-address.md)).
+
+`/inventory` is the landing, "An inventory, partner by partner", one
+link from the decoder. On a server with an inventory to show and
 a partner's profile (`nitrovin serve --seed`, as the Docker image runs,
-or your own stock source and profiles), `/` is the landing: one part of
+or your own stock source and profiles), it is one part of
 the inventory in every partner's words, the yard's lane first and each
 partner's lane translating it, judged as that partner's count judges it;
 how many parts are ready to send to each partner, and what would make
@@ -171,17 +180,18 @@ between two lanes picks a lane up from the one before it, to show one
 partner's words read into another's. Every figure opens its `/v1` and MCP request
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
-A server with no inventory and no profile opens `/` on how to add one.
+A server with no inventory and no profile opens `/inventory` on how to add one.
 **Your own files**, on the same page, loads your inventory's CSV export
 and your partners' profiles into your browser: the page
 then reads your inventory the same way, and nothing of a row but its VIN,
 to be decoded, reaches the server. A server's stock source opens on its
 lanes and is scored only when you press **Score it**, since it may be a
-live connector. Older links to the VIN decoder (`/?from.vin=…`,
-`/?vin=…`, `/ui/decode`, `/ui/translate`) move to `/` with the VIN in the
-yard's lane. Everything works without JavaScript, but your own files need
-it. The page is not part of the API: it is not in the OpenAPI document and
-may change. A VIN's decode and its names in every vocabulary loaded are
+live connector. Older links keep working: one to the landing from when it
+was `/` (`/?demo=…`, `/?file=…`) moves to `/inventory` with its query, and
+one to an earlier VIN decoder (`/?from.vin=…`, `/ui/decode?vin=…`) to `/`
+on that VIN. Everything works without JavaScript, but your own files need
+it. The pages are not part of the API: they are not in the OpenAPI document
+and may change. A VIN's decode and its names in every vocabulary loaded are
 `/v1/decode` and `/v1/translate`.
 
 `POST /v1/decode` takes up to 1,000 requests and returns an array of

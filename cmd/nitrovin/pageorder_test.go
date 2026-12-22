@@ -30,7 +30,7 @@ func TestPageOrder(t *testing.T) {
 	t.Cleanup(srv.Close)
 	tb := newTab(t, path, srv.URL, true)
 	tb.window(1024, 768)
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait("section.lanes .lane-row")
 
 	if n := eval[int](tb, `document.querySelectorAll(".card .big").length`); n != 3 {
@@ -68,7 +68,7 @@ func TestPageOrder(t *testing.T) {
 	tb.until("See all at the whole list", `location.hash === "#fix-first" && Math.abs(document.getElementById("fix-first").getBoundingClientRect().top) < 40`)
 
 	// Priya's connection: the ACES-style partner's, partly reviewed.
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait("section.lanes .lane-row")
 	lane := `.lane[data-lane="demo-aces-shaped"]`
 	tb.do(chromedp.Click(chromedp.CSS(lane + " .how-btn")))
@@ -85,7 +85,7 @@ func TestPageOrder(t *testing.T) {
 	tb.audit("the ACES-style partner's connection, 1024 px")
 
 	tb.window(1280, 900)
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait("section.lanes .lane-row")
 	fits(1280)
 	if n := eval[int](tb, `document.querySelectorAll(".lane").length`); n != 4 {

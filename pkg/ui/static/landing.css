@@ -1012,3 +1012,69 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .st-do { margin: 1.5rem 0 0; }
 .lp a.st-cta { display: inline-flex; align-items: center; min-height: 48px; padding: .4rem 1.25rem; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
 .st-talk { font-size: var(--t-h4); }
+
+/* ---- The decoder (decoder.html, #527, ADR 0034) -----------------------
+   `/`: a box for a VIN, the vehicle it names beside the same vehicle in
+   each vocabulary, the request behind the page, one link to the landing.
+   No colour says anything here: an error code is said in words. */
+.dz { padding-block: clamp(.5rem, 2vw, 1.25rem) 3rem; }
+.dz-form { margin: 0; max-width: 46rem; }
+.dz-h { font-size: var(--t-h3); font-weight: 740; letter-spacing: -.02em; }
+.dz-h label { display: block; }
+.dz-lede { margin: .4rem 0 0; color: var(--muted); max-width: 60ch; }
+.dz-box { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+.dz-box input { flex: 1 1 16rem; min-width: 0; min-height: 56px; padding: .5rem .9rem; font: 600 var(--t-h4) var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; caret-color: var(--accent); }
+.dz-box input:hover { border-color: var(--muted); }
+.dz-box input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.lp .dz-box button { flex: 0 0 auto; min-height: 56px; padding-inline: 1.5rem; font-size: var(--t-body); }
+.dz-try { margin: 1.25rem 0 0; color: var(--muted); }
+.dz-ex { list-style: none; margin: .2rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.dz-ex a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; min-height: 44px; font-weight: 600; }
+.dz-exn { color: var(--ink); font-weight: 400; }
+
+/* The decode beside the table; under 60rem, above it. */
+.dz-split { display: grid; gap: 0 3rem; }
+@media (min-width: 60rem) {
+  .dz-split { grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); align-items: start; }
+}
+.dz-veh { margin-top: 1.5rem; min-width: 0; }
+.dz-name { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+.dz-facts { margin: .8rem 0 0; display: grid; gap: .3rem; }
+.dz-facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1rem; align-items: baseline; }
+.dz-facts dt { font-size: var(--t-small); color: var(--muted); }
+.dz-facts dd { margin: 0; font-weight: 600; }
+.dz-from { margin: .5rem 0 0; font-size: var(--t-small); color: var(--muted); max-width: 46rem; }
+/* What vPIC says of a mistyped or partial VIN, and a refusal: words in
+   a sunk box, no state's colour. */
+.dz-notes { margin: .8rem 0 0; padding: .75rem 1rem; max-width: 46rem; background: var(--sunk); border: 1px solid var(--line-strong); border-radius: 10px; }
+.dz-notes p { margin: 0; font-weight: 600; }
+.dz-notes ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.dz-notes li + li, .dz-notes ul + p { margin-top: .35rem; }
+.dz-code { color: var(--muted); font: var(--t-small) var(--mono); white-space: nowrap; }
+
+/* A row a vocabulary: its name, its words for the vehicle, each field
+   named, and where its words come from. */
+.dz-sec { margin-top: 1.75rem; min-width: 0; }
+.dz-sec h2, .dz-req h2 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; }
+.dz-table { width: 100%; margin-top: .6rem; border-collapse: collapse; border-top: 1px solid var(--line); }
+.dz-table th, .dz-table td { padding: .6rem 1.25rem .6rem 0; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--line); }
+.dz-table th:last-child, .dz-table td:last-child { padding-right: 0; }
+.dz-table thead th { font-size: var(--t-small); font-weight: 600; color: var(--muted); }
+.dz-table tbody th { font: 600 var(--t-body) var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.dz-entry { display: block; }
+.dk { font-size: var(--t-small); color: var(--muted); }
+.dv { margin-right: .75rem; font: 650 var(--t-body) var(--mono); overflow-wrap: anywhere; }
+.dz-none { display: block; color: var(--muted); }
+.dz-table td.dz-src { font-size: var(--t-small); font-weight: 600; }
+@media (max-width: 43.99rem) {
+  /* The table reads a vocabulary a block: its head is still read out. */
+  .dz-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dz-table tr { display: grid; gap: .2rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  .dz-table th, .dz-table td { padding: 0; border: 0; }
+}
+
+.dz-req { margin-top: 2.25rem; max-width: 60rem; }
+.dz-req pre { margin: .5rem 0 0; padding: .6rem .8rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; font-size: var(--t-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dz-own { margin: 1rem 0 0; max-width: 65ch; color: var(--muted); }
+.dz-more { margin: 1.25rem 0 0; }
+.dz-more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

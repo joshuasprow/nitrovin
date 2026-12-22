@@ -80,21 +80,21 @@ func get(t *testing.T, h http.Handler, target string) string {
 func TestLanding(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
-	status, hdr, body := response(t, h, "GET", "/", nil)
+	status, hdr, body := response(t, h, "GET", "/inventory", nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET /: %d\n%.600s", status, body)
 	}
 	checkHTMLOf(t, "the landing", hdr, Release(tr.Info()))
 	for _, want := range []string{
-		"<title>One inventory, every partner&#39;s language · nitrovin</title>",
+		"<title>An inventory, partner by partner · nitrovin</title>",
 		`<section class="lanes" id="part" aria-labelledby="part-h">`,
-		`<form class="chain" method="get" action="/#part" data-lanes`,
+		`<form class="chain" method="get" action="/inventory#part" data-lanes`,
 		`<section class="ready" id="ready" aria-labelledby="ready-h">`,
 		`<section class="vehicles" id="vehicles" aria-labelledby="veh-h">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
-		`<li><a href="/?demo=demo-yard" aria-current="page"><svg class="check"`,
+		`<li><a href="/inventory?demo=demo-yard" aria-current="page"><svg class="check"`,
 		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it, and every partner here, is invented</span></span></li>`,
-		`<li><a href="/#files">Your own files</a></li>`,
+		`<li><a href="/inventory#files">Your own files</a></li>`,
 		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
 		// What happens after Ready, and who the invented partners stand
@@ -109,7 +109,7 @@ func TestLanding(t *testing.T) {
 			t.Errorf("the landing lacks %s", want)
 		}
 	}
-	for _, gone := range []string{`"/?from.vin`, "/ui/inventory", "/ui/vocabularies", "vin-form", "plate"} {
+	for _, gone := range []string{`"/inventory?from.vin`, "/ui/inventory", "/ui/vocabularies", "vin-form", "plate"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("the landing names %s, of the pages that are gone", gone)
 		}
@@ -169,36 +169,43 @@ func TestLanding(t *testing.T) {
 		t.Error("/sw.js does not say the server opens / on its own inventory")
 	}
 
-	// A link to the plate, or to a page before the landing, moves to it
-	// for good, with the VIN it named in the yard lane and nothing else.
+	// A link to the plate, or to a page before the landing, moves for
+	// good to where what it meant went (ADR 0034): one that named a VIN
+	// to the decoder on that VIN, one that named a part number to the
+	// yard lane, and nothing else of its query.
 	for target, want := range map[string]string{
 		"/?from.vin=":                              "/",
-		"/?from.vin=1FTEW1EG7FFA12345":             "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
-		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
-		"/?vin=1FTEW1EG7FFA12345":                  "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
-		"/?from.fitment.number=X&surprise":         "/?f.interchange=X#lane0-interchange",
+		"/?from.vin=1FTEW1EG7FFA12345":             "/?vin=1FTEW1EG7FFA12345",
+		"/?from.vin=1FTEW1EG7FFA12345&part.id=ab":  "/?vin=1FTEW1EG7FFA12345",
+		"/?from.fitment.number=X&surprise":         "/inventory?f.interchange=X#lane0-interchange",
+		"/?from.fitment.number=X&from.vin=1FTEW1E": "/inventory?f.interchange=X&f.vin=1FTEW1E#lane0-vin",
 		"/?from.fitment.number=&surprise":          "/",
-		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?f.vin=1FTEW1EG7FFA12345#lane0-vin",
-		"/ui/translate?from.vin=JH4KA7561PC008269": "/?f.vin=JH4KA7561PC008269#lane0-vin",
-		"/vocab":                       "/",
-		"/ui/inventory?demo=demo-yard": "/?demo=demo-yard",
-		"/ui/inventory?source=demo-shelf&vehicle=demo-yard-vehicles&part_code=demo-yard-codes": "/?part_code=demo-yard-codes&source=demo-shelf&vehicle_vocabulary=demo-yard-vehicles",
-		"/ui/inventory?file=my+yard.csv": "/?file=my+yard.csv",
-		"/ui/inventory":                  "/#files",
-		"/ui/vocabularies":               "/#files",
-		"/ui/files":                      "/#files",
+		"/ui/decode?vin=1FTEW1EG7FFA12345":         "/?vin=1FTEW1EG7FFA12345",
+		"/ui/decode":                               "/",
+		"/ui/translate?from.vin=JH4KA7561PC008269": "/?vin=JH4KA7561PC008269",
+		"/ui/translate?from.vocabulary=x":          "/inventory",
+		"/vocab":                                   "/inventory",
+		"/ui/inventory?demo=demo-yard":             "/inventory?demo=demo-yard",
+		"/ui/inventory?source=demo-shelf&vehicle=demo-yard-vehicles&part_code=demo-yard-codes": "/inventory?part_code=demo-yard-codes&source=demo-shelf&vehicle_vocabulary=demo-yard-vehicles",
+		"/ui/inventory?file=my+yard.csv": "/inventory?file=my+yard.csv",
+		"/ui/inventory":                  "/inventory#files",
+		"/ui/vocabularies":               "/inventory#files",
+		"/ui/files":                      "/inventory#files",
 	} {
 		status, hdr, _ := response(t, h, "GET", target, nil)
 		if status != http.StatusMovedPermanently || hdr.Get("Location") != want {
 			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
-	// A key the landing does not read, a tracker's or a newer release's,
-	// is dropped for now only (302): the landing's own keys stay.
+	// A key a page does not read, a tracker's or a newer release's, is
+	// dropped for now only (302): the page's own keys stay.
 	for target, want := range map[string]string{
-		"/?source=demo-shelf&utm_source=x": "/?source=demo-shelf",
-		"/?fbclid=1&demo=demo-yard&row=3":  "/?demo=demo-yard&row=3",
-		"/?surprise":                       "/",
+		"/inventory?source=demo-shelf&utm_source=x": "/inventory?source=demo-shelf",
+		"/inventory?fbclid=1&demo=demo-yard&row=3":  "/inventory?demo=demo-yard&row=3",
+		"/inventory?surprise":                       "/inventory",
+		"/inventory?vin=1FTEW1EG7FFA12345":          "/inventory",
+		"/?surprise":                                "/",
+		"/?utm_source=x&vin=1FTEW1EG7FFA12345":      "/?vin=1FTEW1EG7FFA12345",
 	} {
 		status, hdr, _ := response(t, h, "GET", target, nil)
 		if status != http.StatusFound || hdr.Get("Location") != want {
@@ -207,14 +214,14 @@ func TestLanding(t *testing.T) {
 	}
 	// The fragment names the field the link came for, which the page
 	// rings.
-	if body := get(t, h, "/?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `<input id="lane0-vin" name="f.vin" value="1FTEW1EG7FFA12345"`) {
+	if body := get(t, h, "/inventory?f.vin=1FTEW1EG7FFA12345"); !strings.Contains(body, `<input id="lane0-vin" name="f.vin" value="1FTEW1EG7FFA12345"`) {
 		t.Error("a VIN moved to the yard lane is not in its field, #lane0-vin")
 	}
 	// The forms and a download of the pages that are gone, and a
 	// vocabulary's entries, are gone, whatever the method; the page says
 	// so in plain words, its status shown, and links Your own files, or,
 	// for a list, the landing.
-	for m, link := range map[string]string{"POST /ui/inventory/map": "/#files", "POST /ui/inventory/remove": "/#files", "POST /ui/files/remove": "/#files", "GET /ui/files/catalog": "/#files", "GET /ui/vocabularies/demo-yard-codes": "/"} {
+	for m, link := range map[string]string{"POST /ui/inventory/map": "/inventory#files", "POST /ui/inventory/remove": "/inventory#files", "POST /ui/files/remove": "/inventory#files", "GET /ui/files/catalog": "/inventory#files", "GET /ui/vocabularies/demo-yard-codes": "/inventory"} {
 		method, target, _ := strings.Cut(m, " ")
 		status, _, body := response(t, h, method, target, nil)
 		if status != http.StatusGone || !strings.Contains(body, `<a class="go-link" href="`+link+`">`) || !strings.Contains(body, `<p class="status"><span class="code-badge">410 Gone</span></p>`) || strings.Contains(body, "<h1>Gone</h1>") {
@@ -236,7 +243,7 @@ func TestLanding(t *testing.T) {
 	}
 	t.Cleanup(func() { bare.Close() })
 	plain := New(served{bare}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-	body = get(t, plain, "/")
+	body = get(t, plain, "/inventory")
 	for _, want := range []string{"<title>No inventory yet · nitrovin</title>", "No inventory to read yet", "Start the server with&#8230;", "<code>nitrovin serve --seed</code>", "<code>nitrovin serve --vocab profiles/ --vocab yard-stock.jsonl</code>", `id="files"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("with no inventory, / lacks %s", want)
@@ -262,7 +269,7 @@ func TestLanding(t *testing.T) {
 func TestLandingLanes(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	body := get(t, h, "/")
+	body := get(t, h, "/inventory")
 	if got, want := laneOrderOf(body), []string{"yard", "demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"}; !slices.Equal(got, want) {
 		t.Fatalf("the lanes: %q; want %q", got, want)
 	}
@@ -297,7 +304,7 @@ func TestLandingLanes(t *testing.T) {
 	}
 	q := u.Query()
 	q.Set(moveParam, "demo-interchange:right")
-	status, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
+	status, hdr, _ := response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	loc := hdr.Get("Location")
 	if status != http.StatusSeeOther || !strings.Contains(loc, "lanes=yard%2Cdemo-aces-shaped%2Cdemo-interchange%2Cdemo-ymm-marketplace") || !strings.Contains(loc, "moved=demo-interchange") {
 		t.Fatalf("Move right: %d to %s", status, loc)
@@ -345,23 +352,23 @@ func TestLandingLanes(t *testing.T) {
 	// stays the source; the yard's lane does not move, and an old link
 	// that names it later draws it first.
 	q.Set(moveParam, "demo-ymm-marketplace:0")
-	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	first := get(t, h, hdr.Get("Location"))
 	if got := laneOrderOf(first); !slices.Equal(got, []string{"yard", "demo-ymm-marketplace", "demo-interchange", "demo-aces-shaped"}) || !strings.Contains(laneOf(first, "yard"), `<p class="reads src">Source: type or paste the part</p>`) {
 		t.Fatalf("Move to the first place: %q", got)
 	}
 	q.Set(moveParam, "yard:right")
-	if _, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil); !strings.Contains(hdr.Get("Location"), "lanes=yard%2Cdemo-interchange%2Cdemo-aces-shaped%2Cdemo-ymm-marketplace") || strings.Contains(hdr.Get("Location"), "moved=yard") {
+	if _, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil); !strings.Contains(hdr.Get("Location"), "lanes=yard%2Cdemo-interchange%2Cdemo-aces-shaped%2Cdemo-ymm-marketplace") || strings.Contains(hdr.Get("Location"), "moved=yard") {
 		t.Errorf("Move the yard: to %s; want nothing moved", hdr.Get("Location"))
 	}
 	q.Del(moveParam)
-	if got := laneOrderOf(get(t, h, "/?demo=demo-yard&lanes=demo-interchange,yard,demo-aces-shaped")); !slices.Equal(got, []string{"yard", "demo-interchange", "demo-aces-shaped"}) {
+	if got := laneOrderOf(get(t, h, "/inventory?demo=demo-yard&lanes=demo-interchange,yard,demo-aces-shaped")); !slices.Equal(got, []string{"yard", "demo-interchange", "demo-aces-shaped"}) {
 		t.Errorf("an old link naming the yard second: %q", got)
 	}
 
 	// The leftmost lane's fields are the part: typed, it reads as its
 	// part type, and the lanes after it read it.
-	typed := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&f.part_code=DEMO-ALT")
+	typed := get(t, h, "/inventory?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&f.part_code=DEMO-ALT")
 	yard := laneOf(typed, "yard")
 	if !strings.Contains(yard, `name="f.part_code" value="DEMO-ALT"`) || !strings.Contains(yard, `>Reads as Alternator</p>`) {
 		t.Errorf("the typed part code\n%s", yard)
@@ -374,7 +381,7 @@ func TestLandingLanes(t *testing.T) {
 	// The interchange receiver picked up from the marketplace reads its
 	// category as many interchange numbers.
 	order := "yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped"
-	base := "/?demo=demo-yard&pickup=demo-interchange&lanes=" + order
+	base := "/inventory?demo=demo-yard&pickup=demo-interchange&lanes=" + order
 	long := laneOf(get(t, h, base), "demo-interchange")
 	m := regexp.MustCompile(`<label for="([^"]+)">Narrow the interchange numbers</label>\n(?s:.*?)-n">Showing all (\d+)</p>`).FindStringSubmatch(long)
 	if m == nil {
@@ -433,7 +440,7 @@ func TestLandingLanes(t *testing.T) {
 	// Lanes picked up in a chain, each with its choices: every element
 	// id stays the page's own.
 	for _, row := range []string{"1", "423"} {
-		page := get(t, h, "/?demo=demo-yard&row="+row+"&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange,demo-aces-shaped")
+		page := get(t, h, "/inventory?demo=demo-yard&row="+row+"&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange,demo-aces-shaped")
 		seen := map[string]bool{}
 		for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(page, -1) {
 			if seen[m[1]] {
@@ -448,19 +455,19 @@ func TestLandingLanes(t *testing.T) {
 
 	// What the query asks is checked before anything is scored.
 	for target, want := range map[string]int{
-		"/?demo=demo-yard&row=-1":                                       http.StatusBadRequest,
-		"/?demo=demo-yard&row=x":                                        http.StatusBadRequest,
-		"/?demo=demo-yard&row=2000":                                     http.StatusNotFound,
-		"/?demo=demo-yard&f.vin=" + strings.Repeat("A", maxLaneValue+1): http.StatusBadRequest,
-		"/?demo=demo-yard&filter.yard.demo-yard-codes=" + strings.Repeat("A", maxLaneValue+1): http.StatusBadRequest,
-		lanesPath + "?demo=demo-yard&f.part_code=" + strings.Repeat("A", maxLaneValue+1):      http.StatusBadRequest,
+		"/inventory?demo=demo-yard&row=-1":                                                             http.StatusBadRequest,
+		"/inventory?demo=demo-yard&row=x":                                                              http.StatusBadRequest,
+		"/inventory?demo=demo-yard&row=2000":                                                           http.StatusNotFound,
+		"/inventory?demo=demo-yard&f.vin=" + strings.Repeat("A", maxLaneValue+1):                       http.StatusBadRequest,
+		"/inventory?demo=demo-yard&filter.yard.demo-yard-codes=" + strings.Repeat("A", maxLaneValue+1): http.StatusBadRequest,
+		lanesPath + "?demo=demo-yard&f.part_code=" + strings.Repeat("A", maxLaneValue+1):               http.StatusBadRequest,
 	} {
 		if status, _, _ := response(t, h, "GET", target, nil); status != want {
 			t.Errorf("GET %.80s: %d; want %d", target, status, want)
 		}
 	}
 	// The last row is read directly.
-	if last := get(t, h, "/?demo=demo-yard&row=1999"); !strings.Contains(laneOf(last, "yard"), `name="f.stock_number"`) {
+	if last := get(t, h, "/inventory?demo=demo-yard&row=1999"); !strings.Contains(laneOf(last, "yard"), `name="f.stock_number"`) {
 		t.Error("row 1999 opens on no part")
 	}
 }
@@ -486,7 +493,7 @@ func TestLandingSource(t *testing.T) {
 		}
 		return now
 	}
-	body := get(t, h, "/?source=demo-yard-stock")
+	body := get(t, h, "/inventory?source=demo-yard-stock")
 	if got := laneOrderOf(body); len(got) != 4 || got[0] != "yard" {
 		t.Fatalf("the source's lanes: %q", got)
 	}
@@ -504,27 +511,27 @@ func TestLandingSource(t *testing.T) {
 			t.Errorf("%s, no part typed: not waiting for a part\n%s", lane, l)
 		}
 	}
-	if !strings.Contains(body, `<form class="score-ask" method="get" action="/#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`) ||
+	if !strings.Contains(body, `<form class="score-ask" method="get" action="/inventory#ready">`+"\n"+`<input type="hidden" name="source" value="demo-yard-stock">`+"\n"+`<input type="hidden" name="score" value="1">`) ||
 		!strings.Contains(body, `<select id="vocab-vehicle" name="vehicle_vocabulary">`) || !strings.Contains(body, `<button type="submit" class="go" aria-describedby="score-why">Score it</button>`) {
 		t.Errorf("a stock source's landing offers no Score it with its vocabulary choice:\n%s", body)
 	}
 	// Score it keeps the lanes as they stand: their order and the part
 	// typed.
-	if b := get(t, h, "/?source=demo-yard-stock&lanes=demo-interchange,yard&f.stock_number=DEMO-Y-01"); !strings.Contains(b, `<input type="hidden" name="f.stock_number" value="DEMO-Y-01">`) || !strings.Contains(b, `<input type="hidden" name="lanes" value="demo-interchange,yard">`) {
+	if b := get(t, h, "/inventory?source=demo-yard-stock&lanes=demo-interchange,yard&f.stock_number=DEMO-Y-01"); !strings.Contains(b, `<input type="hidden" name="f.stock_number" value="DEMO-Y-01">`) || !strings.Contains(b, `<input type="hidden" name="lanes" value="demo-interchange,yard">`) {
 		t.Error("Score it drops the lanes' order or the part typed")
 	}
-	if status, _, _ := response(t, h, "GET", "/?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
+	if status, _, _ := response(t, h, "GET", "/inventory?source=demo-yard-stock&row=0", nil); status != http.StatusBadRequest {
 		t.Errorf("a stock source's row: %d; want 400", status)
 	}
 	kept := url.Values{"source": {"demo-yard-stock"}}.Encode()
-	for _, m := range []string{"HEAD /?source=demo-yard-stock&score=1", "GET " + lanesPath + "?source=demo-yard-stock&score=1"} {
+	for _, m := range []string{"HEAD /inventory?source=demo-yard-stock&score=1", "GET " + lanesPath + "?source=demo-yard-stock&score=1"} {
 		method, target, _ := strings.Cut(m, " ")
 		if status, _, _ := response(t, h, method, target, nil); status != http.StatusOK || h.kept.get(kept) != nil {
 			t.Errorf("%s: %d, and it scored the source; want 200 and no score", m, status)
 		}
 	}
 
-	status, hdr, body := response(t, h, "GET", "/?source=demo-yard-stock&score=1", nil)
+	status, hdr, body := response(t, h, "GET", "/inventory?source=demo-yard-stock&score=1", nil)
 	if status != http.StatusOK || hdr.Get("X-Robots-Tag") != "noindex, nofollow" {
 		t.Errorf("the scored source: %d, X-Robots-Tag %q; want 200 and noindex, nofollow", status, hdr.Get("X-Robots-Tag"))
 	}
@@ -550,7 +557,7 @@ func TestLandingSource(t *testing.T) {
 	// request, the vehicle's rows through the source's vocabularies,
 	// never the whole source's.
 	bodies := regexp.MustCompile(`with <a href="(`+regexp.QuoteMeta(stockRequestPath)+`[^"]*)">this body</a>`).FindAllStringSubmatch(body, -1)
-	runs := regexp.MustCompile(`<a class="go-link" href="(/\?[^"]*vehicle=[^"]*#dev)">Run it`).FindAllStringSubmatch(body, -1)
+	runs := regexp.MustCompile(`<a class="go-link" href="(/inventory\?[^"]*vehicle=[^"]*#dev)">Run it`).FindAllStringSubmatch(body, -1)
 	if len(bodies) == 0 || strings.Contains(body, `with this body:`) || len(runs) != len(bodies) {
 		t.Errorf("the vehicle cards' requests: %d served, inline %v, %d link their commands; want served, never inline, each linking them", len(bodies), strings.Contains(body, `with this body:`), len(runs))
 	} else {
@@ -598,7 +605,7 @@ func TestLandingSource(t *testing.T) {
 	if m := regexp.MustCompile(`<option value="([^"]+)">[^<]+ \(\d+\)</option>`).FindStringSubmatch(body); m == nil {
 		t.Error("the scored source draws no make")
 	} else {
-		target := "/?" + (url.Values{"source": {"demo-yard-stock"}, "make": {m[1]}}).Encode() + "#vehicles"
+		target := "/inventory?" + (url.Values{"source": {"demo-yard-stock"}, "make": {m[1]}}).Encode() + "#vehicles"
 		if page := get(t, h, target); !strings.Contains(page, took) || !strings.Contains(page, `<li class="vcard">`) {
 			t.Errorf("%s: not the vehicles of the score kept", target)
 		}
@@ -608,7 +615,7 @@ func TestLandingSource(t *testing.T) {
 	}
 	// Ten minutes on, the score kept says the source may have changed.
 	h.clock = func() time.Time { return time.Date(2026, 12, 17, 14, 13, 30, 0, time.UTC) }
-	if page := get(t, h, "/?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago</span>`) || !strings.Contains(page, `<span class="stale-t">, may have changed</span>`) {
+	if page := get(t, h, "/inventory?source=demo-yard-stock"); !strings.Contains(page, `<p class="took stale">`) || !strings.Contains(page, `<span class="ago">11 min ago</span>`) || !strings.Contains(page, `<span class="stale-t">, may have changed</span>`) {
 		t.Error("a score 11 minutes old does not say the source may have changed")
 	}
 }
@@ -620,8 +627,8 @@ func TestLandingSource(t *testing.T) {
 func TestLandingVehicles(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
-	body := get(t, h, "/")
-	cards := regexp.MustCompile(`<h3><a href="(/\?vehicle=[^"]+)">([^<]+)</a></h3>`).FindAllStringSubmatch(body, -1)
+	body := get(t, h, "/inventory")
+	cards := regexp.MustCompile(`<h3><a href="(/inventory\?vehicle=[^"]+)">([^<]+)</a></h3>`).FindAllStringSubmatch(body, -1)
 	if len(cards) != cardsPage {
 		t.Fatalf("%d vehicle cards; want %d", len(cards), cardsPage)
 	}
@@ -629,7 +636,7 @@ func TestLandingVehicles(t *testing.T) {
 		t.Errorf("%d cards with dot rows; want %d", n, cardsPage)
 	}
 	href := html.UnescapeString(cards[0][1])
-	vin := strings.TrimPrefix(href, "/?vehicle=")
+	vin := strings.TrimPrefix(href, "/inventory?vehicle=")
 	page := get(t, h, href)
 	if !strings.Contains(page, "<h1>"+cards[0][2]+"</h1>") {
 		t.Errorf("%s: no heading %s", href, cards[0][2])
@@ -667,7 +674,7 @@ func TestLandingVehicles(t *testing.T) {
 
 	// Each part opens in the lanes: its row, the yard's lane holding its
 	// stock number.
-	parts := regexp.MustCompile(`<a class="word" href="(/\?demo=demo-yard&amp;row=(\d+)#part)">`).FindAllStringSubmatch(page, -1)
+	parts := regexp.MustCompile(`<a class="word" href="(/inventory\?demo=demo-yard&amp;row=(\d+)#part)">`).FindAllStringSubmatch(page, -1)
 	if len(parts) != len(req.Rows) {
 		t.Fatalf("%s: %d parts link to the lanes; want %d", href, len(parts), len(req.Rows))
 	}
@@ -689,7 +696,7 @@ func TestLandingVehicles(t *testing.T) {
 	if len(rows) != 3 || rows[0][1] != "demo-interchange" || rows[0][2] != "2" || rows[1][1] != "demo-aces-shaped" || rows[1][2] != "3" || rows[2][2] != "4" {
 		t.Errorf("a card's rows: %q; want the lanes' order, numbered 2 to 4", rows)
 	}
-	moved := get(t, h, "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped")
+	moved := get(t, h, "/inventory?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped")
 	if m := regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">2</span>`).FindStringSubmatch(moved); m == nil || m[1] != "demo-ymm-marketplace" {
 		t.Errorf("after a move, a card's first row: %q; want the marketplace's, lane 2", m)
 	}
@@ -718,7 +725,7 @@ func TestLandingVehicles(t *testing.T) {
 	if mk == nil {
 		t.Fatal("no make to filter by")
 	}
-	mk[1] = "/?make=" + url.QueryEscape(mk[1]) + "#vehicles"
+	mk[1] = "/inventory?make=" + url.QueryEscape(mk[1]) + "#vehicles"
 	only := get(t, h, mk[1])
 	if !strings.Contains(only, mk[2]+` vehicles <span class="count">`+mk[3]+`</span>`) {
 		t.Errorf("%s: not %s's %s vehicles", mk[1], mk[2], mk[3])
@@ -738,7 +745,7 @@ func TestLandingVehicles(t *testing.T) {
 func TestLandingSentWithout(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
-	body := get(t, h, "/?demo=demo-yard&row=4")
+	body := get(t, h, "/inventory?demo=demo-yard&row=4")
 	if !strings.Contains(laneOf(body, "yard"), "Stock number DEMO-24002-03") {
 		t.Fatal("row 4 is not the right fender")
 	}
@@ -772,7 +779,7 @@ func TestLandingSentWithout(t *testing.T) {
 func TestLandingYardPartFields(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, true)
-	body := get(t, h, "/?source=demo-yard-stock&part_code=demo-yard-codes&f.interchange=73760&f.stock_number=HV416214")
+	body := get(t, h, "/inventory?source=demo-yard-stock&part_code=demo-yard-codes&f.interchange=73760&f.stock_number=HV416214")
 	yard := laneOf(body, "yard")
 	for _, want := range []string{
 		`<label for="lane0-interchange">Interchange number</label>`,
@@ -815,7 +822,7 @@ func TestLandingReasons(t *testing.T) {
 		return contract.AcceptanceReason{}
 	}
 	// A mirror the yard has not graded, which the marketplace needs.
-	body := get(t, h, "/?demo=demo-yard&row=19")
+	body := get(t, h, "/inventory?demo=demo-yard&row=19")
 	grade := fixOf("demo-ymm-marketplace", "grade")
 	// The lane leads the rule with the field it needs; the card says the
 	// field after the fix.
@@ -855,7 +862,7 @@ func TestLandingUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.landingScore(httptest.NewRequest("GET", "/", nil), input, 0)
+	s, err := h.landingScore(httptest.NewRequest("GET", "/inventory", nil), input, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -867,8 +874,8 @@ func TestLandingUnread(t *testing.T) {
 	profiles[i].Vocabularies.Parts.Name = "demo-gone-parts"
 	profiles[i].Vocabularies.Vehicles.Name = "demo-gone-vehicles"
 	q := url.Values{"demo": {demoYard}, lanesParam: {"yard,demo-aces-shaped,demo-ymm-marketplace,demo-interchange"}, pickupParam: {"demo-ymm-marketplace"}}
-	r := httptest.NewRequest("GET", "/?"+q.Encode(), nil)
-	lv, _, err := h.newLanes(r, q, input, profiles, s.row, homePath)
+	r := httptest.NewRequest("GET", "/inventory?"+q.Encode(), nil)
+	lv, _, err := h.newLanes(r, q, input, profiles, s.row, landingPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -896,7 +903,7 @@ func TestLandingUnread(t *testing.T) {
 	ghost.Name = "demo-ghost"
 	ghost.Vocabularies.Vehicles.Name = "vpic"
 	q.Set(lanesParam, "yard,demo-ghost")
-	lv, _, err = h.newLanes(httptest.NewRequest("GET", "/?"+q.Encode(), nil), q, input, append(slices.Clone(profiles), ghost), s.row, homePath)
+	lv, _, err = h.newLanes(httptest.NewRequest("GET", "/inventory?"+q.Encode(), nil), q, input, append(slices.Clone(profiles), ghost), s.row, landingPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -935,7 +942,7 @@ func TestLandingLongValue(t *testing.T) {
 	if _, err := l.LoadInventory("long.csv", b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, h, "/?file=long.csv&row=0")
+	body := get(t, h, "/inventory?file=long.csv&row=0")
 	yard := laneOf(body, "yard")
 	if strings.Contains(yard, `name="f.location"`) || !strings.Contains(yard, "Location too long to carry") {
 		t.Fatalf("a 310-byte location: carried, or not said\n%s", yard)
@@ -948,7 +955,7 @@ func TestLandingLongValue(t *testing.T) {
 	if q.Get("file") != "long.csv" || q.Get("f.stock_number") == "" {
 		t.Fatalf("the form's fields: %v", q)
 	}
-	for _, target := range []string{"/?" + q.Encode(), lanesPath + "?" + q.Encode()} {
+	for _, target := range []string{"/inventory?" + q.Encode(), lanesPath + "?" + q.Encode()} {
 		if status, _, page := response(t, h, "GET", target, nil); status != http.StatusOK {
 			t.Errorf("the form sent again to %.40s: %d\n%.400s", target, status, page)
 		}
@@ -965,8 +972,8 @@ func TestLibraryLanding(t *testing.T) {
 	if _, err := l.LoadInventory("my-yard.csv", demoYardBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	mine := get(t, h, "/?file=my-yard.csv")
-	demo := get(t, server, "/?demo=demo-yard")
+	mine := get(t, h, "/inventory?file=my-yard.csv")
+	demo := get(t, server, "/inventory?demo=demo-yard")
 	figures := regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`)
 	if got, want := figures.FindAllString(mine, -1), figures.FindAllString(demo, -1); len(got) != 3 || !slices.Equal(got, want) {
 		t.Errorf("the browser's figures %q; want the server's %q", got, want)
@@ -974,7 +981,7 @@ func TestLibraryLanding(t *testing.T) {
 	if got := laneOrderOf(mine); len(got) != 4 || got[0] != "yard" {
 		t.Errorf("the file's lanes: %q", got)
 	}
-	if !strings.Contains(mine, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`) {
+	if !strings.Contains(mine, `<a href="/inventory?file=my-yard.csv" aria-current="page" title="your file, in this browser">`) {
 		t.Error("the landing does not name the file")
 	}
 	// Nothing on it sends the file, or its name, to the server: its
@@ -988,8 +995,8 @@ func TestLibraryLanding(t *testing.T) {
 	}
 	// A bare / in the browser opens on the visitor's file, with the
 	// server's Demo Yard a press away.
-	home := get(t, h, "/")
-	for _, want := range []string{`<a href="/?demo=demo-yard">The Demo Yard</a>`, `<a href="/?file=my-yard.csv" aria-current="page" title="your file, in this browser">`} {
+	home := get(t, h, "/inventory")
+	for _, want := range []string{`<a href="/inventory?demo=demo-yard">The Demo Yard</a>`, `<a href="/inventory?file=my-yard.csv" aria-current="page" title="your file, in this browser">`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the browser's / lacks %s", want)
 		}
@@ -1069,12 +1076,12 @@ func TestLandingSourceChoice(t *testing.T) {
 	cards := func(target string) []string {
 		return regexp.MustCompile(`<span class="vh">[0-9,]+ of [0-9,]+ parts ready to send</span>`).FindAllString(get(t, h, target), -1)
 	}
-	bound := "/?source=yard-own&part_code=" + demoYardVocabularies["part_code"] + "&interchange=" + demoYardVocabularies["interchange"] + "&vehicle_vocabulary=" + demoYardVocabularies["vehicle"] + "&score=1"
+	bound := "/inventory?source=yard-own&part_code=" + demoYardVocabularies["part_code"] + "&interchange=" + demoYardVocabularies["interchange"] + "&vehicle_vocabulary=" + demoYardVocabularies["vehicle"] + "&score=1"
 	want := cards(bound)
-	if got := cards("/?source=yard-own&score=1"); len(want) == 0 || !slices.Equal(got, want) {
+	if got := cards("/inventory?source=yard-own&score=1"); len(want) == 0 || !slices.Equal(got, want) {
 		t.Errorf("the source alone scores %q; want the bound link's %q", got, want)
 	}
-	body := get(t, h, "/?source=yard-own")
+	body := get(t, h, "/inventory?source=yard-own")
 	for _, sel := range []string{`<option value="` + demoYardVocabularies["part_code"] + `" selected>`, `<option value="` + demoYardVocabularies["interchange"] + `" selected>`} {
 		if !strings.Contains(body, sel) {
 			t.Errorf("the choice does not show %s", sel)
@@ -1089,7 +1096,7 @@ func TestLandingSourceChoice(t *testing.T) {
 func TestLandingInventedMixed(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	if body := get(t, h, "/"); strings.Contains(body, ` · invented</p>`) || !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
+	if body := get(t, h, "/inventory"); strings.Contains(body, ` · invented</p>`) || !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
 		t.Error("every partner invented: a lane or a card says so, or the intro does not")
 	}
 
@@ -1121,7 +1128,7 @@ func TestLandingInventedMixed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { tr.Close() })
-	mixed := get(t, New(served{tr}, log.New(io.Discard, "", 0)), "/")
+	mixed := get(t, New(served{tr}, log.New(io.Discard, "", 0)), "/inventory")
 	for lane, invented := range map[string]bool{"demo-interchange": true, "demo-aces-shaped": true, "demo-ymm-marketplace": false} {
 		if got := strings.Contains(laneOf(mixed, lane), ` · invented</p>`); got != invented {
 			t.Errorf("real and invented partners mixed: %s's lane says invented %v; want %v", lane, got, invented)
@@ -1157,7 +1164,7 @@ func manyServer(t *testing.T, d *nitrovin.Decoder) *Handler {
 func TestLandingLanesShown(t *testing.T) {
 	d := embedded(t)
 	h := manyServer(t, d)
-	body := get(t, h, "/")
+	body := get(t, h, "/inventory")
 	if got, want := laneOrderOf(body), []string{"yard", "demo-interchange", "demo-salvage-exchange", "demo-aces-shaped"}; !slices.Equal(got, want) {
 		t.Fatalf("the default lanes: %q; want %q", got, want)
 	}
@@ -1199,7 +1206,7 @@ func TestLandingLanesShown(t *testing.T) {
 	}
 	q := u.Query()
 	q.Set(dropParam, "demo-salvage-exchange")
-	status, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
+	status, hdr, _ := response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	loc := hdr.Get("Location")
 	if status != http.StatusSeeOther || !strings.Contains(loc, "lanes=yard%2Cdemo-interchange%2Cdemo-aces-shaped#part") {
 		t.Fatalf("Remove: %d to %s", status, loc)
@@ -1211,13 +1218,13 @@ func TestLandingLanesShown(t *testing.T) {
 	q.Del(dropParam)
 	// Adding a lane shown already changes nothing, and says nothing.
 	q.Set(addParam, "demo-interchange")
-	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	same := get(t, h, hdr.Get("Location"))
 	if got := laneOrderOf(same); !slices.Equal(got, laneOrderOf(body)) || strings.Contains(same, " is added") {
 		t.Errorf("adding a lane shown already: %q, or it is said to be added", got)
 	}
 	q.Set(addParam, "demo-ymm-wholesale")
-	_, hdr, _ = response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ = response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	added := get(t, h, hdr.Get("Location"))
 	if got := laneOrderOf(added); got[len(got)-1] != "demo-ymm-wholesale" || len(got) != 5 {
 		t.Errorf("after Add: %q", got)
@@ -1228,7 +1235,7 @@ func TestLandingLanesShown(t *testing.T) {
 
 	// A lane on another spine: no translation is asked across spines, and
 	// the gap says why in words.
-	other := get(t, h, "/?demo=demo-yard&row=1&lanes=yard,demo-aa-other-spine,demo-interchange")
+	other := get(t, h, "/inventory?demo=demo-yard&row=1&lanes=yard,demo-aa-other-spine,demo-interchange")
 	lane := laneOf(other, "demo-aa-other-spine")
 	if !strings.Contains(lane, "Your yard writes it on demo-part-types; demo-other-parts maps onto demo-other-part-types, and no list bridges them") {
 		t.Errorf("the lane on another spine\n%s", lane)
@@ -1302,7 +1309,7 @@ func howOf(body, id string) string {
 // lane that reads the yard's reads it wherever it stands.
 func TestLandingConnection(t *testing.T) {
 	h, _ := seedServer(t, embedded(t), false)
-	body := get(t, h, "/")
+	body := get(t, h, "/inventory")
 	if strings.Contains(laneOf(body, "yard"), `class="how-btn"`) || howOf(body, "yard") != "" {
 		t.Error("the source lane, which reads none, has a connection")
 	}
@@ -1339,12 +1346,12 @@ func TestLandingConnection(t *testing.T) {
 	// the yard's; picked up, it reads the ACES-shaped lane, whose VIN way
 	// starts at the yard's own square.
 	q := url.Values{"lanes": {"yard,demo-interchange,demo-aces-shaped,demo-ymm-marketplace"}, moveParam: {"demo-interchange:right"}}
-	_, hdr, _ := response(t, h, "GET", "/?"+q.Encode(), nil)
+	_, hdr, _ := response(t, h, "GET", "/inventory?"+q.Encode(), nil)
 	moved := get(t, h, hdr.Get("Location"))
 	if inter := howOf(moved, "demo-interchange"); !strings.HasPrefix(inter, "How we made this connection | Close | From | Your yard |") {
 		t.Errorf("after the move, the interchange lane's connection\n%s", inter)
 	}
-	up := get(t, h, "/?demo=demo-yard&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange")
+	up := get(t, h, "/inventory?demo=demo-yard&lanes=yard,demo-aces-shaped,demo-interchange,demo-ymm-marketplace&pickup=demo-interchange")
 	inter := howOf(up, "demo-interchange")
 	for _, want := range []string{
 		"How we made this connection | Close | From | demo-aces-shaped |",

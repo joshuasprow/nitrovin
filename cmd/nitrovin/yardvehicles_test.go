@@ -67,7 +67,7 @@ func TestYardVehicles(t *testing.T) {
 	t.Cleanup(srv.Close)
 	tb := newTab(t, path, srv.URL, true)
 
-	tb.do(chromedp.Navigate(srv.URL + "/?source=lot-yard&score=1"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?source=lot-yard&score=1"))
 	tb.wait(`#vehicles .vcard`)
 	if got := eval[string](tb, `document.querySelector("#ready .sec-head > p").textContent`); !strings.HasPrefix(got, "All 23 vehicles of stock source lot-yard") {
 		t.Errorf("the scoreboards say %q", got)
@@ -103,7 +103,7 @@ func TestYardVehicles(t *testing.T) {
 	}
 
 	// The last page holds the partial VINs, after every vehicle named.
-	tb.do(chromedp.Navigate(srv.URL + "/?source=lot-yard&page=2#vehicles"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?source=lot-yard&page=2#vehicles"))
 	tb.wait(`#vehicles .vcard`)
 	vins := eval[[]string](tb, `[...document.querySelectorAll("#vehicles .vcard > .vin")].map(e => e.textContent)`)
 	if n := len(vins); n < 3 || len(vins[n-4]) != 17 || len(vins[n-3]) == 17 || len(vins[n-2]) == 17 || len(vins[n-1]) == 17 {
@@ -115,7 +115,7 @@ func TestYardVehicles(t *testing.T) {
 	tb.audit("the last page of an inventory of vehicles at 1280 px")
 
 	// The Demo Yard still counts parts.
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait(`#ready .card`)
 	if got := eval[string](tb, `document.querySelector("#ready .card .big .vh").textContent`); !strings.HasSuffix(got, " parts ready to send") {
 		t.Errorf("the Demo Yard's card says %q", got)

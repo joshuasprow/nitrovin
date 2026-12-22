@@ -1,10 +1,10 @@
 # The page's design
 
-`/` (`pkg/ui`) is the landing, the one page: one part in each partner's
-words, every lane reading the yard's, each partner's ready count, the
-inventory's vehicles, Your own files (ADR 0031).
-[docs/design/page.md](docs/design/page.md) describes it as built; this file
-is its map and stays within 1,600 bytes.
+`pkg/ui` draws `/`, the VIN decoder (ADR 0034), and `/inventory`, the
+landing: one part in each partner's words, each partner's ready count,
+the vehicles, Your own files (ADR 0031).
+[docs/design/page.md](docs/design/page.md) describes both as built; this
+file is its map and stays within 1,600 bytes.
 
 ## Rules
 
@@ -19,8 +19,8 @@ is its map and stays within 1,600 bytes.
 [Colour](docs/design/page.md#colour): custom properties on `:root` in
 [landing.css](pkg/ui/static/landing.css), light and dark. Colour says only
 readiness: green Ready, amber After a fix, grey Can't tell yet, blue a
-choice; each state has one word and one mark everywhere, reason codes only
-in a request popover. [Contrast pairs](docs/design/page.md#contrast-pairs).
+choice; each state has one word and one mark, reason codes only in a
+request popover. [Contrast pairs](docs/design/page.md#contrast-pairs).
 
 ## Typography
 
@@ -30,8 +30,8 @@ times the one below; the data face (monospace) for names and codes,
 
 ## Components
 
-Each is a section of page.md: the lane, the slot (a value, a gap, a choice
-and its filter), readiness and needs, the partner card, the vehicle card
-and its dots, the vehicle page, the request popover, the connection dialog,
-[the search palette](docs/design/page.md#the-search-palette),
+Each is a section of page.md: [the decoder](docs/design/page.md#the-decoder),
+the lane, the slot, readiness and needs, the partner card, the vehicle
+card and its dots, the vehicle page, the request popover, the connection
+dialog, [the search palette](docs/design/page.md#the-search-palette),
 [Your own files](docs/design/page.md#your-own-files) and the column map.

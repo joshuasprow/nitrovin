@@ -173,11 +173,11 @@ func demoYardRequest(t *testing.T, csvText []byte) contract.AcceptanceRequest {
 func TestInventoryInputs(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, true)
-	body := get(t, h, "/")
+	body := get(t, h, "/inventory")
 	for _, want := range []string{
-		`<li><a href="/?demo=demo-yard" aria-current="page"><svg class="check"`,
+		`<li><a href="/inventory?demo=demo-yard" aria-current="page"><svg class="check"`,
 		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a>`,
-		`<li><a href="/?source=demo-shelf" title="stock source on the server"><svg class="where"`,
+		`<li><a href="/inventory?source=demo-shelf" title="stock source on the server"><svg class="where"`,
 		`demo-shelf<span class="vh">, stock source on the server</span></a></li>`,
 		`demo-yard-stock<span class="vh">, stock source on the server</span></a></li>`,
 		`Your own CSV</a></li>`,
@@ -190,20 +190,20 @@ func TestInventoryInputs(t *testing.T) {
 	if strings.Contains(body, `id="own-csv"`) || strings.Contains(body, `type="file"`) {
 		t.Error("the server draws a file loader, which needs the worker")
 	}
-	body = get(t, h, "/?source=demo-yard-stock")
+	body = get(t, h, "/inventory?source=demo-yard-stock")
 	if !strings.Contains(body, `<select id="vocab-part-code"`) && !strings.Contains(body, "Score it") {
 		t.Errorf("a stock source's landing offers no score\n%s", body)
 	}
-	status, _, body := response(t, h, "GET", "/?file=yard.csv", nil)
+	status, _, body := response(t, h, "GET", "/inventory?file=yard.csv", nil)
 	if status != http.StatusNotFound || !strings.Contains(body, "kept in your browser") {
 		t.Errorf("a visitor's file on the server: %d\n%s", status, body)
 	}
 
 	bare := demoPages(t, false).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-	if body := get(t, bare, "/"); strings.Contains(body, "demo=demo-yard") {
+	if body := get(t, bare, "/inventory"); strings.Contains(body, "demo=demo-yard") {
 		t.Error("a server without the seed offers the Demo Yard")
 	}
-	status, _, body = response(t, bare, "GET", "/?demo=demo-yard", nil)
+	status, _, body = response(t, bare, "GET", "/inventory?demo=demo-yard", nil)
 	if status != http.StatusNotFound || !strings.Contains(body, "loaded the seed") {
 		t.Errorf("the Demo Yard without the seed: %d\n%s", status, body)
 	}
@@ -217,7 +217,7 @@ func TestInventoryInputs(t *testing.T) {
 func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
-	body := get(t, h, "/?demo=demo-yard")
+	body := get(t, h, "/inventory?demo=demo-yard")
 	if !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
 		t.Error("the Demo Yard is not said invented")
 	}
@@ -316,7 +316,7 @@ func TestLibraryInventory(t *testing.T) {
 			t.Errorf("the column map says %q, which is said once elsewhere", gone)
 		}
 	}
-	_, _, demo := response(t, server, "GET", "/?demo=demo-yard", nil)
+	_, _, demo := response(t, server, "GET", "/inventory?demo=demo-yard", nil)
 	sameScoreboards(t, "the browser's file", scoreboardOf(t, "the browser's file", body), scoreboardOf(t, "the server's Demo Yard", demo))
 	if regexp.MustCompile(`curl[^<]*(my-yard|` + regexp.QuoteMeta(landingRequestPath) + `)`).MatchString(body) {
 		t.Error("the landing on a visitor's file offers a command that sends it, or its name")

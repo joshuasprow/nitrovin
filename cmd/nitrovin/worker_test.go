@@ -299,7 +299,7 @@ func TestWorker(t *testing.T) {
 
 	tb := newTab(t, path, srv.URL, true)
 	// The page starts no worker until Load your own files is pressed.
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait("#files")
 	if state := eval[string](tb, `new Promise(resolve => setTimeout(() => resolve(document.getElementById("files").dataset.state || ""), 500))`); state != "" ||
 		!eval[bool](tb, `navigator.serviceWorker.getRegistration("/").then(r => r === undefined)`) {
@@ -327,12 +327,12 @@ func TestWorker(t *testing.T) {
 	// draws what a server with the same files draws: the server never
 	// sees it.
 	since := len(wire.all())
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.waitState("ready")
-	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" }) {
+	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/inventory" }) {
 		t.Error("/, files stored: the server answered it; want the worker")
 	}
-	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, same, srv.URL, "/")); got != want {
+	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, same, srv.URL, "/inventory")); got != want {
 		t.Errorf("the worker's landing differs from the server's\nworker: %s\nserver: %s", got, want)
 	}
 
@@ -345,7 +345,7 @@ func TestWorker(t *testing.T) {
 	if n := tb.count("#own-csv"); n != 0 {
 		t.Errorf("hard reload: a file input with no worker to take the files")
 	}
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 
 	// A load the worker never finishes (stopped mid-load) gives up after
@@ -355,7 +355,7 @@ func TestWorker(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	tb.stopWorkers()
 	tb.waitPrefix("#own-told", "Nothing was loaded: The load stalled")
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 	if got := storedNames(tb); !slices.Equal(got, []string{"fleet", "listing", "parts"}) {
 		t.Errorf("after a stalled load: stored files %q; want fleet, listing, parts", got)
@@ -391,7 +391,7 @@ func TestWorker(t *testing.T) {
 	// installs beside the one in control and waits for this page to
 	// close, and the old one keeps answering. It is no new release, so the
 	// header offers no update.
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.waitState("ready")
 	wire.mu.Lock()
 	wire.swTail = "// the same release, other bytes\n"

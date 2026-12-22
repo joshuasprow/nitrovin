@@ -620,7 +620,7 @@ and `cmd/nitrovin/mcp-tools.json` are generated copies of the files in
 `docs/api/`; tests fail when they drift (`-update-openapi`,
 `go generate ./cmd/nitrovin`).
 
-`pkg/ui` is the page for browsers, `/` and everything under `/ui`
+`pkg/ui` is the pages for browsers, `/`, `/inventory` and everything under `/ui`
 ([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)),
 which `serve` hands those paths to (and `/sw.js`) and the browser's
 Service Worker runs too, so it reaches its data through interfaces
@@ -632,8 +632,9 @@ error has its real status and is the one error page, whose foot names
 the release answering, as the landing's does: its version, linked to its
 GitHub release when it is a tagged one, and the data month. Every
 response names its release in the `Nitrovin-Release` header
-(`ui.ReleaseHeader`). The layout loads `landing.css`, `landing.js` and
-`files.js` from `/ui/r/<release>/` (`ui.Release`: decoder version, data
+(`ui.ReleaseHeader`). The layout loads `landing.css`, and for every page
+but the decoder, which needs no script, `landing.js`, `files.js` and
+`search.js`, from `/ui/r/<release>/` (`ui.Release`: decoder version, data
 month and artifact hash, the Worker's cache key), immutable for a year.
 Beside them `/ui/r/<release>/` publishes what the Service Worker needs of
 the server: the spine bundle (`ui.SpinePath`, asked of the `Backend`
@@ -645,9 +646,23 @@ walks the routes, the errors, the assets and the published files;
 `TestUI` and `TestServePublished` in `cmd/nitrovin` the same through
 `serve`.
 
+The decoder (`decoder.go`, `decoder.html`; ADR 0034) is `/`: one GET
+form (`vin`), and for a VIN its decode (the `Backend`'s) beside one
+translation to every vehicle vocabulary loaded but the server-only ones,
+each row saying where its words come from (`wordsFrom`: vPIC, EPA's file
+as the binary carries it, the seed built in, else the server's own). A
+mistyped or partial VIN is a `200` with its error codes in words; only a
+VIN over 17 characters is refused. It is the server's page alone: the
+browser's module has no decoder (`decoder_wasm.go`), and `worker.js`
+leaves `/` to the network. `TestDecoder`, `TestDecoderOldLinks`,
+`TestDecoderWordsFrom` and `TestDecoderFiles` (`pkg/ui`) hold its states,
+its rows and the old links; `TestServeDecoder` and `TestDecoderPage`
+(`cmd/nitrovin`) run it through `serve` and in Chrome without JavaScript,
+axe auditing each state at 1280, 390 and 320 px.
+
 The landing (`landing.go`, `lanes.go`, `vehicles.go`, `inventory.go`,
 `files.go`, `landing.html`, `landing.css`, `landing.js`, `files.js`; ADR
-0031) is `/`: one part read lane by lane, each partner's ready count, and
+0031) is `/inventory`, where it moved from `/` (ADR 0034): one part read lane by lane, each partner's ready count, and
 the inventory's vehicles, over the server's Demo Yard or stock source, or
 a visitor's file. A server with no inventory and no profile opens on how
 to add one. docs/design/page.md describes it. Its lanes are one GET form
@@ -675,25 +690,31 @@ part; `TestLanding` (`cmd/nitrovin`) runs it in Chrome with JavaScript and
 without, axe auditing each state at 1280, 390 and 320 px.
 
 The pages before the landing (#456) still answer, since public links to
-them exist (`gone.go`). The plate (`/?from.vin=…`, `/?vin=…`,
-`/ui/decode`, `/ui/translate`) moves to the landing for good (`301`) with
-its VIN in the yard lane (`/?f.vin=…#part`), part-number mode and any
-other query the landing does not read to `/`, `/vocab` to `/`, an
+them exist (`gone.go`, `page.go`'s `oldLink`). A link to the landing from
+when it was `/` (any query with a key of the landing's) moves to
+`/inventory` for good (`301`), its query as it was. The plate and the
+decode page before it (`/?from.vin=…`, `/ui/decode?vin=…`,
+`/ui/translate?from.vin=…`) move to the decoder on the VIN they named;
+part-number mode (`/?from.fitment.number=…`) to the landing with the
+number in the yard lane (`/inventory?f.interchange=…#lane0-interchange`);
+`/ui/translate` and `/vocab` with no VIN to the landing, an
 inventory page (`/ui/inventory?…`) to the landing on the same inventory,
 and the Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the
-landing's own files (`/#files`). A vocabulary's entry list
+landing's own files (`/inventory#files`). A key a page does not read is
+dropped for now only (`302`). A vocabulary's entry list
 (`/ui/vocabularies/<name>`) and the old forms and download
 (`/ui/inventory/map`, `/ui/inventory/remove`, `/ui/files/remove`,
-`/ui/files/catalog`) are `410 Gone`, linking `/`: the page existed and
+`/ui/files/catalog`) are `410 Gone`, linking the landing: the page existed and
 went, which a `404` would not say. `GET /v1/vocabularies/<name>` lists a
 server's file's entries.
 
 The landing answers the same on the server and in the browser's Service
 Worker ([ADR 0013](docs/adr/0013-browser-vocabularies-in-a-service-worker.md)).
-The worker's config says whether the server opens `/` on an inventory of
+The worker's config says whether the server opens the landing on an inventory of
 its own (`landing`); the worker answers the landing on a visitor's file,
-and a bare `/` once the browser holds a file, and leaves everything else
-to the server. In the browser the landing answers from a `ui.Library`:
+a bare `/inventory` once the browser holds a file, and an old link to a
+file on `/` (`/?file=…`), which it moves to `/inventory`, and leaves everything else,
+the decoder included, to the server. In the browser the landing answers from a `ui.Library`:
 the release's spine bundle, the server's files linked from their
 published URLs, and the browser's own files in IndexedDB, each with its
 parsed index (`vocab.WriteIndex`, read back by `vocab.ReadIndex` instead

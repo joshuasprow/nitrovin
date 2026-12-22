@@ -422,7 +422,7 @@ func (cp *cardPartner) drawParts(p contract.AcceptanceProfile, rows []contract.A
 	}
 	cp.Bar = &barView{Total: p.Parts.Total, Ready: p.Parts.Accepted, Held: p.Parts.Dropped, Unknown: p.Parts.Unknown, HeldX: p.Parts.Accepted, UnknownX: p.Parts.Accepted + p.Parts.Dropped}
 	q := vehiclePartsQuery(base, key, p.Name, 1)
-	cp.PartsHref, cp.PartsFrag = homePath+"?"+q, vehiclePartsPath+"?"+q
+	cp.PartsHref, cp.PartsFrag = landingPath+"?"+q, vehiclePartsPath+"?"+q
 }
 
 // PerPage is how many parts a page of a vehicle's parts lists.
@@ -581,7 +581,7 @@ func withVehicle(base url.Values, key string) url.Values {
 // vehicleHref is vehicle key's page, of the inventory base names (nil
 // for the Demo Yard).
 func vehicleHref(base url.Values, key string) string {
-	return homePath + "?" + withVehicle(base, key).Encode()
+	return landingPath + "?" + withVehicle(base, key).Encode()
 }
 
 // vehiclesOffered reports whether the landing shows the Demo Yard's
@@ -744,9 +744,9 @@ func (h *Handler) newVehicles(r *http.Request, q url.Values, set *vehicleSet) (*
 			v[k] = vs
 		}
 		if len(v) == 0 {
-			return homePath + "#vehicles"
+			return landingPath + "#vehicles"
 		}
-		return homePath + "?" + v.Encode() + "#vehicles"
+		return landingPath + "?" + v.Encode() + "#vehicles"
 	}
 	vv := &vehiclesView{Noun: set.noun, Make: q.Get(vehicleMakeParam), All: href(url.Values{}), NoVINHref: set.noVIN}
 	for k, vs := range set.base {
@@ -1074,7 +1074,7 @@ func (h *Handler) vehicle(r *http.Request, q url.Values) (view, error) {
 	}
 	card.Parts = len(g.Rows)
 	n := names[key]
-	p := &vehicleView{Nav: h.navOf(&info, demo), Back: homePath + "#vehicles", Card: card, Decoded: n, Demo: true, footView: footOf(&info)}
+	p := &vehicleView{Nav: h.navOf(&info, demo), Back: landingPath + "#vehicles", Card: card, Decoded: n, Demo: true, footView: footOf(&info)}
 	if find != "" {
 		p.Found, p.All, p.Of = find, vehicleHref(nil, key), len(all.Rows)
 	}
@@ -1148,7 +1148,7 @@ func (h *Handler) stockVehicle(r *http.Request, q url.Values) (view, error) {
 	n, v := names[key], st.vehicles[i]
 	g := &yardGroup{Key: key, VIN: key, Rows: make([]int, len(v.rows))}
 	info := h.info()
-	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: homePath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query, note: note}, g, codes), Decoded: n, footView: footOf(&info)}
+	p := &vehicleView{Noun: input.Rows, Nav: h.navOf(&info, input), Back: landingPath + "?" + input.query.Encode() + "#vehicles", Card: stockCard(a, input.query, n, &yardFigs{origin: requestOrigin(r), base: input.query, note: note}, g, codes), Decoded: n, footView: footOf(&info)}
 	// Each part opens in the lanes by its fields, as the source's parts
 	// do: a row of a source is never read again.
 	parts := make([]vehiclePart, len(v.rows))
@@ -1407,10 +1407,10 @@ func fillVehicle(p *vehicleView, q url.Values, a contract.Acceptance, skip map[s
 	// vehicle's.
 	at, end := pageOf(q, len(p.Parts), vehiclePartsPage)
 	if at > 0 {
-		p.Prev = homePath + "?" + withPage(q, at/vehiclePartsPage).Encode() + "#parts"
+		p.Prev = landingPath + "?" + withPage(q, at/vehiclePartsPage).Encode() + "#parts"
 	}
 	if end < len(p.Parts) {
-		p.Next = homePath + "?" + withPage(q, at/vehiclePartsPage+2).Encode() + "#parts"
+		p.Next = landingPath + "?" + withPage(q, at/vehiclePartsPage+2).Encode() + "#parts"
 	}
 	p.Parts, p.First, p.Last = p.Parts[at:end], at+1, end
 
@@ -1605,7 +1605,7 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 	v.Ready, v.Total, v.N, v.JQ = p.Parts.Accepted, p.Parts.Total, len(a.Rows), profileJQ(partner)+" | .parts | {accepted, total}"
 	for _, o := range a.Profiles {
 		if o.Name != partner {
-			v.Others = append(v.Others, partnerLink{o.Name, homePath + "?" + vehiclePartsQuery(base, key, o.Name, 1)})
+			v.Others = append(v.Others, partnerLink{o.Name, landingPath + "?" + vehiclePartsQuery(base, key, o.Name, 1)})
 		}
 	}
 	at, end := pageOf(q, v.N, vehiclePartsPage)
@@ -1613,7 +1613,7 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 	v.First, v.Last = at+1, end
 	link := func(n int) (string, string) {
 		q := vehiclePartsQuery(base, key, partner, n)
-		return homePath + "?" + q, vehiclePartsPath + "?" + q
+		return landingPath + "?" + q, vehiclePartsPath + "?" + q
 	}
 	if at > 0 {
 		v.Prev, v.PrevFrag = link(at / vehiclePartsPage)
@@ -1621,9 +1621,9 @@ func (h *Handler) vehicleParts(r *http.Request, q url.Values, frag bool) (view, 
 	if end < v.N {
 		v.Next, v.NextFrag = link(at/vehiclePartsPage + 2)
 	}
-	v.Back = homePath + "#vehicles"
+	v.Back = landingPath + "#vehicles"
 	if len(base) > 0 {
-		v.Back = homePath + "?" + base.Encode() + "#vehicles"
+		v.Back = landingPath + "?" + base.Encode() + "#vehicles"
 	}
 	if frag {
 		var b strings.Builder

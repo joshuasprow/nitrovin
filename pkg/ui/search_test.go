@@ -58,7 +58,7 @@ func searchOf(t *testing.T, h *Handler) *searchScope {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc, err := h.searchScopeOf(httptest.NewRequest("GET", "/", nil), input)
+	sc, err := h.searchScopeOf(httptest.NewRequest("GET", "/inventory", nil), input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestSearchMatcher(t *testing.T) {
 	if got := stocks(maria); len(got) != 2 || got[0] != "DEMO-24083-01" {
 		t.Fatalf("2017 F-150 starter: %q; want the starter with no VIN, not ready for one partner, first of 2", got)
 	}
-	if p := maria.Parts[0]; p.Summary != "Not ready for demo-aces-shaped" || p.Verdicts[0].Fix != "Add the VIN." || p.Href != "/?demo=demo-yard&row="+strconv.Itoa(row("DEMO-24083-01").Row)+"#part" {
+	if p := maria.Parts[0]; p.Summary != "Not ready for demo-aces-shaped" || p.Verdicts[0].Fix != "Add the VIN." || p.Href != "/inventory?demo=demo-yard&row="+strconv.Itoa(row("DEMO-24083-01").Row)+"#part" {
 		t.Errorf("Maria's part: %+v; want not ready for demo-aces-shaped, its fix to add the VIN, opening in the lanes", p)
 	}
 	// The same, in any order and spelling.
@@ -232,7 +232,7 @@ func TestSearchMatcher(t *testing.T) {
 		t.Errorf("160: %d parts, not read %q; want none found and it not read", v.PartsN, v.NotRead)
 	}
 	// A whole VIN lists its vehicle first, opening its page.
-	if v := sc.search(vin); !v.VehiclesFirst || v.VehiclesN != 1 || v.Vehicles[0].Href != "/?vehicle="+vin {
+	if v := sc.search(vin); !v.VehiclesFirst || v.VehiclesN != 1 || v.Vehicles[0].Href != "/inventory?vehicle="+vin {
 		t.Errorf("%s: vehicles first %v, %d vehicles; want its own, first, opening its page", vin, v.VehiclesFirst, v.VehiclesN)
 	}
 	// A word not read is said, and narrows nothing.
@@ -258,17 +258,17 @@ func TestSearchMatcher(t *testing.T) {
 	}
 	// What to fix first is #489's Fix first list, opening on the page.
 	first := sc.search("what should I fix first")
-	if len(first.Asks) != 1 || first.Asks[0].Href != "/?demo=demo-yard#fix-first" || len(first.Fixes) == 0 || first.PartsN != 0 {
+	if len(first.Asks) != 1 || first.Asks[0].Href != "/inventory?demo=demo-yard#fix-first" || len(first.Fixes) == 0 || first.PartsN != 0 {
 		t.Fatalf("what should I fix first: %+v; want its Ask opening #fix-first, and its fixes", first)
 	}
 	read, ids := readProfiles(ys.answer.Profiles, sc.skip, cardIDs(ys.answer.Profiles))
 	ff := newFixFirst(read, ids, ys.unknown)
-	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/?demo=demo-yard#"+ff.Yard[0].ID {
+	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/inventory?demo=demo-yard#"+ff.Yard[0].ID {
 		t.Errorf("the first fix: %+v; want Fix first's first, %q at #%s", f, ff.Yard[0].Fix, ff.Yard[0].ID)
 	}
 	// The API is an Ask opening Developers (#499).
 	for _, q := range []string{"api", "curl", "request.json", "what is the API"} {
-		if v := sc.search(q); len(v.Asks) != 1 || v.Asks[0].Href != "/?demo=demo-yard#"+searchDevID || v.PartsN != 0 || len(v.NotRead) != 0 {
+		if v := sc.search(q); len(v.Asks) != 1 || v.Asks[0].Href != "/inventory?demo=demo-yard#"+searchDevID || v.PartsN != 0 || len(v.NotRead) != 0 {
 			t.Errorf("%s: asks %+v, %d parts, not read %q; want its Ask opening Developers alone", q, v.Asks, v.PartsN, v.NotRead)
 		}
 	}
@@ -317,16 +317,16 @@ func TestSearchStopWords(t *testing.T) {
 }
 
 // TestSearchPage (#493): without a script, Search is a link to the
-// results page the server draws, GET /?find=, a form and the results a
+// results page the server draws, GET /inventory?find=, a form and the results a
 // section a kind, kept by no search engine; the palette's results come
 // from /ui/landing/search; the vehicles' own Find is gone, its links
 // moved to the search; a query past 256 bytes is refused.
 func TestSearchPage(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	landing := get(t, h, "/?demo=demo-yard")
+	landing := get(t, h, "/inventory?demo=demo-yard")
 	for _, want := range []string{
-		`<a class="search-btn" href="/?demo=demo-yard&amp;find=" aria-describedby="search-of">`,
+		`<a class="search-btn" href="/inventory?demo=demo-yard&amp;find=" aria-describedby="search-of">`,
 		`<dialog class="palette" id="palette" aria-labelledby="palette-h" data-frag="/ui/landing/search?demo=demo-yard">`,
 		`<input type="hidden" name="demo" value="demo-yard">`,
 		`role="combobox"`,
@@ -338,36 +338,36 @@ func TestSearchPage(t *testing.T) {
 	if strings.Contains(landing, `id="find-q"`) || !strings.Contains(landing, `<select id="find-make" name="make">`) {
 		t.Error("the vehicles keep their own Find, or lost the make")
 	}
-	if vp := get(t, h, "/?vehicle=1FTEW1EG9HF101477"); !strings.Contains(vp, `<a class="search-btn" href="/?demo=demo-yard&amp;find="`) {
+	if vp := get(t, h, "/inventory?vehicle=1FTEW1EG9HF101477"); !strings.Contains(vp, `<a class="search-btn" href="/inventory?demo=demo-yard&amp;find="`) {
 		t.Error("a vehicle's page has no Search")
 	}
 
-	status, hdr, page := response(t, h, "GET", "/?demo=demo-yard&find=2017+F-150+starter", nil)
+	status, hdr, page := response(t, h, "GET", "/inventory?demo=demo-yard&find=2017+F-150+starter", nil)
 	if status != http.StatusOK || hdr.Get("X-Robots-Tag") != "noindex, nofollow" {
 		t.Fatalf("the results page: %d, X-Robots-Tag %q", status, hdr.Get("X-Robots-Tag"))
 	}
 	for _, want := range []string{
 		"<title>2017 F-150 starter · Search the Demo Yard · nitrovin</title>",
 		`<h1>Search the Demo Yard</h1>`,
-		`<form class="sform" method="get" action="/" role="search" aria-label="Search the Demo Yard">`,
+		`<form class="sform" method="get" action="/inventory" role="search" aria-label="Search the Demo Yard">`,
 		`<input id="s-q" type="search" name="find" value="2017 F-150 starter"`,
 		`<h2 id="sr-parts">Parts <span class="count">2</span></h2>`,
-		`<li><a href="/?demo=demo-yard&amp;row=423#part">Starter Motor · 2017 Ford F-150<span class="vh">: read it lane by lane</span></a>`,
+		`<li><a href="/inventory?demo=demo-yard&amp;row=423#part">Starter Motor · 2017 Ford F-150<span class="vh">: read it lane by lane</span></a>`,
 		`<h2 id="sr-veh">Vehicles <span class="count">1</span></h2>`,
-		`<a href="/?vehicle=1FTEW1EG9HF101477">2017 FORD F-150</a>`,
+		`<a href="/inventory?vehicle=1FTEW1EG9HF101477">2017 FORD F-150</a>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the results page lacks %s", want)
 		}
 	}
-	if !strings.Contains(get(t, h, "/?demo=demo-yard&find=what+should+I+fix+first"), `<a href="/?demo=demo-yard#fix-first">What should I fix first?</a>`) {
+	if !strings.Contains(get(t, h, "/inventory?demo=demo-yard&find=what+should+I+fix+first"), `<a href="/inventory?demo=demo-yard#fix-first">What should I fix first?</a>`) {
 		t.Error("the results page's Ask does not open Fix first")
 	}
 	// The palette's results: one listbox, its options typed, the count
 	// said once.
 	frag := get(t, h, searchPath+"?demo=demo-yard&find=2017+F-150+starter")
 	if !strings.HasPrefix(frag, `<div class="pr" data-says="2 parts, 1 vehicle" data-options="4">`) || strings.Count(frag, `role="listbox"`) != 1 || strings.Count(frag, `role="option"`) != 4 ||
-		!strings.Contains(frag, `<a role="option" id="po-0" class="po po-part" href="/?demo=demo-yard&amp;row=423#part"`) {
+		!strings.Contains(frag, `<a role="option" id="po-0" class="po po-part" href="/inventory?demo=demo-yard&amp;row=423#part"`) {
 		t.Errorf("the palette's results:\n%s", frag)
 	}
 	if frag := get(t, h, searchPath+"?demo=demo-yard&find=zzqx"); strings.Contains(frag, `role="listbox"`) || !strings.Contains(frag, "Nothing to find in that.") {
@@ -375,14 +375,14 @@ func TestSearchPage(t *testing.T) {
 	}
 	// The vehicles' own Find moved to the search, for good.
 	for target, want := range map[string]string{
-		"/?demo=demo-yard&q=ford+f150&make=Ford&page=2": "/?demo=demo-yard&find=ford+f150",
-		"/?demo=demo-yard&q=&make=Ford":                 "/?demo=demo-yard&make=Ford#vehicles",
+		"/inventory?demo=demo-yard&q=ford+f150&make=Ford&page=2": "/inventory?demo=demo-yard&find=ford+f150",
+		"/inventory?demo=demo-yard&q=&make=Ford":                 "/inventory?demo=demo-yard&make=Ford#vehicles",
 	} {
 		if status, hdr, _ := response(t, h, "GET", target, nil); status != http.StatusMovedPermanently || hdr.Get("Location") != want {
 			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
 		}
 	}
-	if status, _, _ := response(t, h, "GET", "/?demo=demo-yard&find="+strings.Repeat("a", maxSearch+1), nil); status != http.StatusBadRequest {
+	if status, _, _ := response(t, h, "GET", "/inventory?demo=demo-yard&find="+strings.Repeat("a", maxSearch+1), nil); status != http.StatusBadRequest {
 		t.Errorf("a query past %d bytes: %d; want 400", maxSearch, status)
 	}
 }
@@ -434,7 +434,7 @@ func TestSearchStockBounded(t *testing.T) {
 	h.p = countRows{h.p, &rows}
 	// A plain visit reads a sample of the source once, to guess the
 	// vocabularies its rows are read through.
-	get(t, h, "/?source=big-stock")
+	get(t, h, "/inventory?source=big-stock")
 	rows.Store(0)
 
 	frag := get(t, h, searchPath+"?source=big-stock&find=BIG-0007")
@@ -447,11 +447,11 @@ func TestSearchStockBounded(t *testing.T) {
 	if frag := get(t, h, searchPath+"?source=big-stock&find=BIG-1400"); strings.Contains(frag, `class="code">BIG-1400</span>`) {
 		t.Error("the bounded search found a row past the rows it may read")
 	}
-	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/?score=1&amp;source=big-stock#ready"`) {
+	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?score=1&amp;source=big-stock#ready"`) {
 		t.Errorf("what to fix first, the source not scored: no Score it\n%s", frag)
 	}
 
-	get(t, h, "/?source=big-stock&score=1")
+	get(t, h, "/inventory?source=big-stock&score=1")
 	rows.Store(0)
 	frag = get(t, h, searchPath+"?source=big-stock&find=BIG-1400")
 	if n := rows.Load(); n != 0 {
@@ -460,7 +460,7 @@ func TestSearchStockBounded(t *testing.T) {
 	if !strings.Contains(frag, `class="code">BIG-1400</span>`) || strings.Contains(frag, "Read the first") {
 		t.Errorf("the scored source's search misses BIG-1400, or says it read only some\n%s", frag)
 	}
-	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/?source=big-stock#fix-first"`) && !strings.Contains(frag, `href="/?source=big-stock#ready"`) {
+	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?source=big-stock#fix-first"`) && !strings.Contains(frag, `href="/inventory?source=big-stock#ready"`) {
 		t.Errorf("what to fix first, the source scored: no link to the page's list\n%s", frag)
 	}
 }
@@ -487,7 +487,7 @@ func TestSearchBuildPanic(t *testing.T) {
 	h, _ := seedServer(t, d, true)
 	// A plain visit reads a sample of the source once, to guess its
 	// vocabularies, before the fault.
-	get(t, h, "/?source=demo-yard-stock")
+	get(t, h, "/inventory?source=demo-yard-stock")
 	var on atomic.Bool
 	on.Store(true)
 	h.p = panickyScan{h.p, &on}
@@ -537,8 +537,8 @@ func TestSearchStockIndexes(t *testing.T) {
 	}
 	t.Cleanup(func() { tr.Close() })
 	h := New(served{tr}, log.New(io.Discard, "", 0))
-	get(t, h, "/?source=stock-a&score=1")
-	get(t, h, "/?source=stock-b&score=1")
+	get(t, h, "/inventory?source=stock-a&score=1")
+	get(t, h, "/inventory?source=stock-b&score=1")
 	for range 3 {
 		for _, s := range []string{"stock-a", "stock-b"} {
 			if frag := get(t, h, searchPath+"?source="+s+"&find="+s+"-07"); !strings.Contains(frag, `class="code">`+strings.ToUpper(s)+`-07</span>`) && !strings.Contains(frag, `class="code">`+s+`-07</span>`) {
@@ -550,7 +550,7 @@ func TestSearchStockIndexes(t *testing.T) {
 		t.Errorf("searches alternating between two scores built %d indexes; want each once, 2", n)
 	}
 	// Scored again: the old score's index goes, the next search builds.
-	get(t, h, "/?source=stock-a&score=1")
+	get(t, h, "/inventory?source=stock-a&score=1")
 	h.stockIx.mu.Lock()
 	held := len(h.stockIx.by)
 	h.stockIx.mu.Unlock()
@@ -585,14 +585,14 @@ func TestSearchOwnFile(t *testing.T) {
 	}
 	gets, posts := len(s.gets), len(s.posts)
 	frag := get(t, h, searchPath+"?file=my-yard.csv&find=2017+F-150+starter")
-	if !strings.Contains(frag, `data-says="2 parts, 1 vehicle"`) || !strings.Contains(frag, "DEMO-24083-01") || !strings.Contains(frag, `href="/?file=my-yard.csv&amp;row=423#part"`) {
+	if !strings.Contains(frag, `data-says="2 parts, 1 vehicle"`) || !strings.Contains(frag, "DEMO-24083-01") || !strings.Contains(frag, `href="/inventory?file=my-yard.csv&amp;row=423#part"`) {
 		t.Errorf("the file's search misses Maria's starter\n%s", frag)
 	}
 	first := len(s.posts) - posts
 	for _, q := range []string{"HF101477", "DEMO-1601", "what should I fix first"} {
 		get(t, h, searchPath+"?file=my-yard.csv&find="+url.QueryEscape(q))
 	}
-	page := get(t, h, "/?file=my-yard.csv&find=chevy+tahoe")
+	page := get(t, h, "/inventory?file=my-yard.csv&find=chevy+tahoe")
 	if !strings.Contains(page, `<h1>Search my-yard.csv</h1>`) || !strings.Contains(page, ` · 2013 CHEVROLET Tahoe<span class="vh">: read it lane by lane</span>`) {
 		t.Error("the file's results page misses the Tahoe's parts")
 	}

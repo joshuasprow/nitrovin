@@ -20,7 +20,7 @@ const landingLanes = `[...document.querySelectorAll("form[data-lanes] .lane")].m
 // reordered is the Demo Yard's lanes with a long choice open: the
 // interchange receiver, picked up from the marketplace, reads its
 // category as many interchange numbers.
-const reordered = "/?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange"
+const reordered = "/inventory?demo=demo-yard&lanes=yard,demo-ymm-marketplace,demo-interchange,demo-aces-shaped&pickup=demo-interchange"
 
 // TestLanding (#430, #432, #487, ADR 0031) runs the landing in Chrome
 // against a server that loaded the seed (serve --seed), without
@@ -85,7 +85,7 @@ func TestLanding(t *testing.T) {
 	t.Run("JavaScript off", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, false)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("section.lanes")
 		audit(tb, "the landing", "section.lanes")
 		decode := tb.html(`[data-more] a:last-child`)
@@ -115,7 +115,7 @@ func TestLanding(t *testing.T) {
 			t.Errorf("after Go on with this pick: %s", s)
 		}
 
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(`[data-more] a:last-child`)))
 		tb.wait(`.lane.st-maybe[data-lane="demo-aces-shaped"] .choice-note`)
@@ -125,7 +125,7 @@ func TestLanding(t *testing.T) {
 		// ACES-shaped lane says so in its head, and a click on an option's
 		// words in a choice picks that option.
 		market := `.lane[data-lane="demo-ymm-marketplace"]`
-		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=1"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard&row=1"))
 		tb.wait(market)
 		tb.do(chromedp.Click(chromedp.CSS(market + ` button[name="link"]`)))
 		tb.wait(market + `.is-up button[name="link"][aria-pressed="true"]`)
@@ -145,13 +145,13 @@ func TestLanding(t *testing.T) {
 
 		// A fix's example part, its lanes saying why in each partner's
 		// words.
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("#p2-fixes .eg a")
 		tb.do(chromedp.Navigate(srv.URL + eval[string](tb, `new URL(document.querySelector("#p2-fixes .eg a").href).pathname + new URL(document.querySelector("#p2-fixes .eg a").href).search`)))
 		tb.wait(".lane .rules")
 		audit(tb, "a part opened from a fix, its reasons shown", ".lane .rules")
 
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(".vcard h3 a")))
 		tb.wait("table.matrix")
@@ -170,7 +170,7 @@ func TestLanding(t *testing.T) {
 	t.Run("a move on a phone", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(390, 800)
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("html.js section.lanes")
 		if eval[bool](tb, `matchMedia("(prefers-reduced-motion: reduce)").matches`) {
 			t.Fatal("the browser asks for reduced motion; want motion on")
@@ -192,7 +192,7 @@ func TestLanding(t *testing.T) {
 		for _, js := range []bool{false, true} {
 			tb := newTab(t, path, srv.URL, js)
 			tb.window(1280, 900)
-			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+			tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 			tb.wait("section.lanes")
 			for _, c := range [][2]string{
 				{`.lane[data-lane="demo-interchange"] .how-btn`, "how-lane1"},
@@ -216,7 +216,7 @@ func TestLanding(t *testing.T) {
 			}
 			lane := open(tb)
 			tb.until("a choice opened, the focus on its first option", `document.activeElement.matches('`+lane+` .opt:not([hidden]) input[type=radio]')`)
-			tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&row=5#part"))
+			tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard&row=5#part"))
 			tb.wait("html.js section.lanes")
 			tb.until("a link to #part", `document.activeElement.id === "part-h"`)
 			tb.do(chromedp.Click(chromedp.CSS(`.lane[data-lane="demo-interchange"] .how-btn`)))
@@ -230,7 +230,7 @@ func TestLanding(t *testing.T) {
 	t.Run("JavaScript on", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("html.js section.lanes")
 		// marked tells a redraw from a page: the page keeps the mark.
 		eval[bool](tb, `(window.marked = true)`)
@@ -361,7 +361,7 @@ func TestLanding(t *testing.T) {
 			t.Errorf("after Enter: at %s, or the page reloaded; want the pick %s", at, picked)
 		}
 
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("html.js section.lanes")
 		tb.do(chromedp.Click(chromedp.CSS(`[data-more] a:last-child`)))
 		tb.wait(`.lane.st-maybe[data-lane="demo-aces-shaped"] .choice-note`)
@@ -372,7 +372,7 @@ func TestLanding(t *testing.T) {
 		// Back and Forward (#432): Back from a fix's example part reopens
 		// the fix list, scrolled where it was; Forward opens the part
 		// again; a move in its lanes is a step Back undoes in place.
-		tb.do(chromedp.Navigate(srv.URL + "/"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 		tb.wait("html.js #p2-fixes > summary")
 		tb.do(chromedp.Click(chromedp.CSS("#p2-fixes > summary")))
 		tb.until("the fix list's fragment", `location.hash === "#p2-fixes" && document.getElementById("p2-fixes").open`)
@@ -425,7 +425,7 @@ func TestLanding(t *testing.T) {
 		// two places up (#432). A phone's lanes sit in a row, and
 		// TestLandingLaneSwipe runs them.
 		tb.window(744, 560)
-		tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+		tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 		tb.wait("html.js section.lanes")
 		eval[bool](tb, `(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').scrollIntoView({block: "center", behavior: "instant"}), true)`)
 		grip := eval[[]float64](tb, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.lane[data-lane="demo-ymm-marketplace"] .grip').getBoundingClientRect())`)

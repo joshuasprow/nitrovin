@@ -87,7 +87,7 @@ names people on it keeps the instance behind its own access control.
 
 - `/` is unchanged by this decision. That `/` becomes the VIN decoder,
   and the landing moves to its own address, is #527's other half and has
-  its own ADR when it is built.
+  its own ADR when it is built (ADR 0034).
 - ADR 0031's "the landing is the one page" no longer holds of an
   instance with a story: it has two.
 - The story is as fresh and as slow as the landing on the same

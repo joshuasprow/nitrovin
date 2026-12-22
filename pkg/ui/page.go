@@ -13,20 +13,37 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 )
 
-// GET / is nitrovin's one page for browsers: the landing (landing.go,
-// ADR 0031). A query naming from.… or vin is a link to a page that is
-// gone (#456): the VIN decoder's plate (/?from.vin=…), its part-number
-// mode (/?from.fitment.number=…) and the older forms before them. Such a
-// link moves to the landing for good (301), with the VIN it named in the
-// yard lane, where a VIN is decoded now, and nothing else of its query.
-// Any other key the landing does not read is dropped, by a 302 to the
-// same landing without it. The
-// pages before the landing, /ui/inventory, the Vocabularies dialog's
-// /ui/vocabularies and /ui/files, and the older /ui/decode, /ui/translate
-// and /vocab, move to it the same way, or answer 410 Gone with a link to
-// it (gone.go).
+// GET / is the VIN decoder (decoder.go, ADR 0034): a box for a VIN, the
+// vehicle it names, and the same vehicle in every vocabulary loaded. GET
+// /inventory is the landing (landing.go, ADR 0031), which was `/` until
+// the decoder took it.
+//
+// An old URL keeps working:
+//
+//   - `/` with a key of the landing's (/?demo=…, /?file=…, /?f.vin=…) is
+//     a link to the landing from when it was `/`: it moves to /inventory
+//     for good (301), its query as it was.
+//   - /?from.vin=… (ADR 0027's plate) and the older /ui/decode?vin=… named
+//     a VIN to decode: they move to the decoder on that VIN (301).
+//   - /?from.fitment.number=… (the plate's part-number mode) named a part:
+//     it moves to the landing, the number, and the VIN beside it, in the
+//     yard's lane (301), as before.
+//   - /ui/translate and /vocab, older still, translated a vocabulary's
+//     entry, which the landing's lanes do: with no VIN they move to the
+//     landing.
+//   - Any other key is dropped, by a 302 to the same page without it.
+//
+// The pages before the landing, /ui/inventory and the Vocabularies
+// dialog's /ui/vocabularies and /ui/files, move to the landing, or answer
+// 410 Gone with a link to it (gone.go).
 
-const homePath = "/"
+const (
+	// homePath is the decoder's address, and landingPath the landing's.
+	homePath    = "/"
+	landingPath = "/inventory"
+	// landingName is the landing's name where a page needs one.
+	landingName = "An inventory, partner by partner"
+)
 
 const (
 	repoURL = "https://github.com/joshuasprow/nitrovin"
@@ -39,26 +56,61 @@ const (
 	elementModelYear = 29
 )
 
-// home is GET /: the landing, or a link to a page that is gone moved to
-// it.
+// vinParam is the decoder's one query key.
+const vinParam = "vin"
+
+// errNoDecoder is the decoder asked of the browser's pages, which hold
+// none: a VIN's decode is the server's (ADR 0013), and worker.js leaves
+// `/` to the network.
+var errNoDecoder = &pageError{Status: http.StatusNotFound, Message: "The VIN decoder is the server's page: this browser's files hold no decoder."}
+
+// home is GET /: the decoder, or an old link moved to where its page
+// went.
 func (h *Handler) home(r *http.Request) (view, error) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return view{}, &pageError{Status: http.StatusBadRequest, Message: "The query string is malformed: " + err.Error() + "."}
 	}
 	if isOldLink(q) {
-		return view{location: oldLink(q), status: http.StatusMovedPermanently}, nil
+		return view{location: oldLink(q, homePath), status: http.StatusMovedPermanently}, nil
+	}
+	known := true
+	for k := range q {
+		if landingKey(k) {
+			// A link to the landing from when it was `/`: the same query
+			// on its own address.
+			return view{location: landingPath + "?" + r.URL.RawQuery, status: http.StatusMovedPermanently}, nil
+		}
+		known = known && k == vinParam
+	}
+	if !known {
+		// A key the decoder does not read, a tracker's or a newer
+		// release's: the same page without it, for now only (302), since
+		// a key added later must not stay redirected in a browser.
+		location := homePath
+		if q.Has(vinParam) {
+			location += "?" + url.Values{vinParam: {q.Get(vinParam)}}.Encode()
+		}
+		return view{location: location, status: http.StatusFound}, nil
+	}
+	return h.decoder(r, q)
+}
+
+// landingHome is GET /inventory: the landing.
+func (h *Handler) landingHome(r *http.Request) (view, error) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return view{}, &pageError{Status: http.StatusBadRequest, Message: "The query string is malformed: " + err.Error() + "."}
 	}
 	if !isLanding(q) {
-		// A key the landing does not read, a tracker's or a newer
-		// release's: the same landing without it, for now only (302),
-		// since a key added later must not stay redirected in a browser.
+		// A key the landing does not read: the same landing without it,
+		// for now only (302), as home drops one.
 		for k := range q {
 			if !landingKey(k) {
 				delete(q, k)
 			}
 		}
-		location := homePath
+		location := landingPath
 		if len(q) > 0 {
 			location += "?" + q.Encode()
 		}
@@ -68,48 +120,53 @@ func (h *Handler) home(r *http.Request) (view, error) {
 }
 
 // isOldLink is whether q is a link to the plate that is gone: it names a
-// VIN or a question as the plate (from.…) or the older form (vin) did.
+// VIN or a question as the plate did (from.…).
 func isOldLink(q url.Values) bool {
 	for k := range q {
-		if k == "vin" || strings.HasPrefix(k, "from.") {
+		if strings.HasPrefix(k, "from.") {
 			return true
 		}
 	}
 	return false
 }
 
-// oldLink is where a link to a page that is gone moves: the landing,
-// with the VIN it named, as the plate's from.vin or the old form's vin,
-// and part-number mode's number, in the yard lane, its fragment the
-// field it came for (the VIN's, else the number's), which the page rings.
-func oldLink(q url.Values) string {
+// oldLink is where a link to a page that is gone moves, from the query q
+// it carried to path. One that named a part number (part-number mode's)
+// meant a part: the landing, the number as an interchange number in the
+// yard's lane and the VIN beside it, its fragment the field it came for,
+// which the page rings. One that named a VIN alone (the plate's from.vin,
+// the old form's vin) meant a decode: the decoder on that VIN. One that
+// named neither goes to the decoder, or, from a page that translated an
+// entry (/ui/translate, /vocab), to the landing, whose lanes do.
+func oldLink(q url.Values, path string) string {
 	vin := strings.TrimSpace(q.Get("from.vin"))
 	if vin == "" {
-		vin = strings.TrimSpace(q.Get("vin"))
+		vin = strings.TrimSpace(q.Get(vinParam))
 	}
-	// Part-number mode's number is an interchange number in the yard lane.
+	if len(vin) > maxLaneValue {
+		vin = ""
+	}
 	number := strings.TrimSpace(q.Get("from.fitment.number"))
-	to := url.Values{}
-	if vin != "" && len(vin) <= maxLaneValue {
-		to.Set(fieldPrefix+"vin", vin)
-	}
-	if number != "" && len(number) <= maxLaneValue {
-		to.Set(fieldPrefix+"interchange", number)
-	}
-	if len(to) == 0 {
+	switch {
+	case number != "" && len(number) <= maxLaneValue:
+		to := url.Values{fieldPrefix + "interchange": {number}}
+		field := "interchange"
+		if vin != "" {
+			to.Set(fieldPrefix+"vin", vin)
+			field = "vin"
+		}
+		return landingPath + "?" + to.Encode() + "#lane0-" + field
+	case vin != "":
+		return homePath + "?" + url.Values{vinParam: {vin}}.Encode()
+	case path == homePath || path == decodeMovedPath:
 		return homePath
 	}
-	field := "interchange"
-	if to.Has(fieldPrefix + "vin") {
-		field = "vin"
-	}
-	return homePath + "?" + to.Encode() + "#lane0-" + field
+	return landingPath
 }
 
-// moved answers an old page whose links move to the landing for good
-// (oldLink).
+// moved answers an old page whose links move for good (oldLink).
 func (h *Handler) moved(r *http.Request) (view, error) {
-	return view{location: oldLink(r.URL.Query()), status: http.StatusMovedPermanently}, nil
+	return view{location: oldLink(r.URL.Query(), r.URL.Path), status: http.StatusMovedPermanently}, nil
 }
 
 // releaseTag matches a release's version, which is its tag; pseudoVersion

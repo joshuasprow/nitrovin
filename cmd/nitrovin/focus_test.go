@@ -24,7 +24,7 @@ func TestLandingFocus(t *testing.T) {
 	srv := httptest.NewServer(seededServer(t, nil))
 	t.Cleanup(srv.Close)
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait(".vcard .vscore")
 	focused := func() string {
 		return eval[string](tb, `(e => e ? (e.closest("[id]")?.id ?? "") + " " + e.tagName.toLowerCase() + "." + e.className : "")(document.activeElement)`)

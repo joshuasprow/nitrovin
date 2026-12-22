@@ -52,7 +52,7 @@ func TestStory(t *testing.T) {
 		t.Fatalf("GET %s with no story: %d, want 404", storyPath, status)
 	}
 
-	landing := get(t, h, "/?demo=demo-yard")
+	landing := get(t, h, "/inventory?demo=demo-yard")
 	m := regexp.MustCompile(`(?s)<h3 id="p\d+-h" class="code">demo-interchange</h3>.*?<span class="n">([\d,]+)</span>`).FindStringSubmatch(landing)
 	if m == nil {
 		t.Fatal("the landing has no card for demo-interchange")
@@ -85,7 +85,7 @@ func TestStory(t *testing.T) {
 		"<strong>Otherwise:</strong> We keep our own, and license the ids.",
 		"nitrovin is free and open source, under the MIT licence. Example Recycling runs this page on its own server, which its contractor, Example Hosting, hosts.",
 		`<a class="st-cta" href="mailto:partners@example.org">Write to the parts desk: partners@example.org</a>`,
-		`<a href="/?demo=demo-yard">Open the whole inventory</a>`,
+		`<a href="/inventory?demo=demo-yard">Open the whole inventory</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the story lacks %s", want)
@@ -131,7 +131,7 @@ func TestStoryStockSource(t *testing.T) {
 		t.Fatal("the story scored the source")
 	}
 
-	landing := get(t, h, "/?"+source+"&score=1")
+	landing := get(t, h, "/inventory?"+source+"&score=1")
 	m := regexp.MustCompile(`(?s)<h3 id="p\d+-h" class="code">demo-interchange</h3>.*?<span class="n">([\d,]+)</span> <span class="of">/ ([\d,]+)</span>`).FindStringSubmatch(landing)
 	if m == nil {
 		t.Fatal("the scored source has no card for demo-interchange")
@@ -143,7 +143,7 @@ func TestStoryStockSource(t *testing.T) {
 
 	h.WithStory(Story{Member: "Example Recycling", Inventory: source + "&f.part_code=DEMO-ALT&f.vin=1GNAC2AA8FR100003", Partner: "demo-interchange"})
 	body = get(t, h, storyPath)
-	for _, want := range []string{`id="st-part-h"`, `<dd class="code">DEMO-ALT</dd>`, `<dd class="code">1GNAC2AA8FR100003</dd>`, `<span class="code">demo-interchange</span>`, `href="/?f.part_code=DEMO-ALT&amp;f.vin=1GNAC2AA8FR100003&amp;source=demo-yard-stock"`} {
+	for _, want := range []string{`id="st-part-h"`, `<dd class="code">DEMO-ALT</dd>`, `<dd class="code">1GNAC2AA8FR100003</dd>`, `<span class="code">demo-interchange</span>`, `href="/inventory?f.part_code=DEMO-ALT&amp;f.vin=1GNAC2AA8FR100003&amp;source=demo-yard-stock"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the story over a source, a part named, lacks %s", want)
 		}

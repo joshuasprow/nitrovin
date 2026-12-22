@@ -91,7 +91,7 @@ func TestVehicleCap(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(seededServer(t, nil, capStock(t, 450, 5)))
 	t.Cleanup(srv.Close)
-	landing := srv.URL + "/?source=cap-yard&score=1#vehicles"
+	landing := srv.URL + "/inventory?source=cap-yard&score=1#vehicles"
 
 	tb := newTab(t, path, srv.URL, true)
 	tb.do(chromedp.Navigate(landing))
@@ -132,7 +132,7 @@ func TestVehicleCap(t *testing.T) {
 	if !eval[bool](tb, first) {
 		t.Error("Next's first part does not take the focus")
 	}
-	if at := tb.at(); at != "/?source=cap-yard&score=1#vehicles" {
+	if at := tb.at(); at != "/inventory?source=cap-yard&score=1#vehicles" {
 		t.Errorf("Next left the landing for %s", at)
 	}
 	tb.do(chromedp.KeyEvent(kb.Escape))
@@ -162,7 +162,7 @@ func TestVehicleCap(t *testing.T) {
 	off.wait(link)
 	off.do(chromedp.Click(chromedp.CSS(link)))
 	off.wait(`main.vplist`)
-	if at := off.at(); !strings.HasPrefix(at, "/?") || !strings.Contains(at, "partner=demo-interchange") || !strings.Contains(at, "vehicle=") {
+	if at := off.at(); !strings.HasPrefix(at, "/inventory?") || !strings.Contains(at, "partner=demo-interchange") || !strings.Contains(at, "vehicle=") {
 		t.Errorf("the score's link: at %s", at)
 	}
 	if n := off.count(`main.vplist ol.vparts > li`); n != 100 {

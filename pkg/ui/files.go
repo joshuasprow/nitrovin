@@ -210,10 +210,10 @@ func (h *Handler) removeFiles(r *http.Request) (view, error) {
 	}
 	err := h.lib.Remove(r.PostForm["name"], r.PostForm.Get("all") == "true")
 	if refusal, ok := errors.AsType[*removeRefusal](err); ok {
-		return view{title: "Remove " + strings.Join(refusal.Names, ", "), template: "own-refused", data: removeRefused{refusal, homePath + "#" + filesID}, status: http.StatusConflict}, nil
+		return view{title: "Remove " + strings.Join(refusal.Names, ", "), template: "own-refused", data: removeRefused{refusal, landingPath + "#" + filesID}, status: http.StatusConflict}, nil
 	}
 	if err != nil {
 		return view{}, err
 	}
-	return view{location: homePath + "#" + filesID, status: http.StatusSeeOther}, nil
+	return view{location: landingPath + "#" + filesID, status: http.StatusSeeOther}, nil
 }

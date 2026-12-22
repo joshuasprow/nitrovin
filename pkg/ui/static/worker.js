@@ -9,7 +9,7 @@
 //   file's bytes are ever sent to the server. A yard stock file's VINs
 //   alone go to the server's POST /v1/decode, once, as it loads.
 // - A visitor's inventory file (#429) reaches it the same way, and stays
-//   in IndexedDB. The landing on it (/?file=<name>), and its column map's
+//   in IndexedDB. The landing on it (/inventory?file=<name>), and its column map's
 //   and removal's forms, are the module's alone, and an outdated worker
 //   never sends them to the server either (kept): they name a file only
 //   this browser holds. So are the forms that remove the browser's other
@@ -17,16 +17,21 @@
 //   open old page could still send: the module answers them as gone.
 //   Scoring a visitor's file sends the server its VINs, to POST
 //   /v1/decode, and no row.
-// - The landing (/, pkg/ui's landing.go) is the server's when the server
-//   opens / on an inventory of its own (config.landing): it scores the
-//   server's Demo Yard or stock against the server's profiles. On a
-//   visitor's file (file=) it is the module's, and so is a bare / once
+// - The landing (/inventory, pkg/ui's landing.go) is the server's when
+//   the server opens it on an inventory of its own (config.landing): it
+//   scores the server's Demo Yard or stock against the server's profiles.
+//   On a visitor's file (file=) it is the module's, and so is a bare
+//   /inventory once
 //   this browser holds an inventory file: it opens on that file, its
 //   choices linking the other files and the server's Demo Yard. On a
 //   server with no landing of its own, the landing is the module's once
 //   this browser holds any file, its redraws too; else the server's,
 //   which says how to add an inventory. The panel of the browser's files
 //   (/ui/landing/files) is the module's.
+// - The decoder (/, ADR 0034) is the server's: the module has no decoder,
+//   so / goes to the network. The landing was at / before it: an old link
+//   to a visitor's file there (/?file=<name>) is the module's, which
+//   moves it to /inventory, so the file's name never reaches the server.
 // - An old link to the inventory page (/ui/inventory?…) moves to the
 //   landing here, as the server moves it, so a file's name in it never
 //   reaches the server.
@@ -181,7 +186,7 @@ self.addEventListener('install', (e) => {
   // URL naming a file of this browser's, its entry's fields in the query.
   // A static route to the fetch handler is the opt-out.
   if (e.addRoutes && self.URLPattern) {
-    e.waitUntil(e.addRoutes(['/', '/ui/*'].map((pathname) => ({ condition: { urlPattern: new URLPattern({ pathname }) }, source: 'fetch-event' }))));
+    e.waitUntil(e.addRoutes(['/', '/inventory', '/ui/*'].map((pathname) => ({ condition: { urlPattern: new URLPattern({ pathname }) }, source: 'fetch-event' }))));
   }
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.concat(config.files.map((f) => f.url)))));
 });
@@ -264,7 +269,10 @@ function boot() {
 // The landing; and serverOnly, whether the server holds a file it keeps
 // to itself (#440): never published, so the landing's answers are the
 // server's, but for a visitor's inventory file.
-const PAGE = '/';
+const PAGE = '/inventory';
+// HOME is the decoder, the server's page (ADR 0034); the landing was there
+// before it, so a link to a visitor's file may still name it.
+const HOME = '/';
 const serverOnly = (config.server_only || []).length > 0;
 // OWN is the worker's panel; KEPT the forms that name a file only this
 // browser holds: the landing's, and those of the pages before it, which
@@ -318,7 +326,9 @@ self.addEventListener('fetch', (e) => {
   // A request naming a visitor's file stays here whatever else its query
   // holds (a tracker's key, say): the module drops what the landing does
   // not read, and the file's name never reaches the server.
-  const names = (url.pathname === PAGE || LANDING_PATHS.includes(url.pathname)) && url.searchParams.has('file');
+  // An old link to it on `/`, from when the landing was there, too: the
+  // module moves it to the landing.
+  const names = (url.pathname === PAGE || url.pathname === HOME || LANDING_PATHS.includes(url.pathname)) && url.searchParams.has('file');
   if (KEPT.includes(url.pathname) || names) {
     e.respondWith(kept(e.request, () => serve(e.request)));
     return;
@@ -328,7 +338,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (landing && config.landing) {
-    // A bare / opens on the visitor's own file once this browser holds
+    // A bare /inventory opens on the visitor's own file once this browser holds
     // one, as the module draws it, with the server's Demo Yard and the
     // other files a press away; else the landing is the server's.
     if (url.pathname === PAGE && url.search === '') {

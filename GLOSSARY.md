@@ -721,6 +721,13 @@ by one thing on the page. Agreed before any layout (AGENTS.md, "Design
 Changes").
 _Avoid_: persona, user journey, narrative
 
+**Decoder page**:
+nitrovin's front page, `/` (ADR 0034): a box for a VIN, the vehicle it
+names as vPIC reports it, and the same vehicle in every vehicle
+**vocabulary** loaded, each saying where its words come from. The
+**landing**, which was `/` before it, is at `/inventory`.
+_Avoid_: plate (ADR 0027's page, gone), VIN lookup, home page
+
 **Story page**:
 A deployer's page at `/ui/story` (ADR 0033): what one member of a network
 of recyclers says to that network about the instance it runs, over its

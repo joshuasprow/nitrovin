@@ -161,10 +161,10 @@ func fixesOf(body string) (parts []int, examples [][]string) {
 // the score kept, or a 404 that names the source and says to score it.
 func TestShelfVehicleParts(t *testing.T) {
 	h, _ := shelfServer(t)
-	if status, _, body := response(t, h, http.MethodGet, "/?source=shelf&vehicle=1N4AL3AP8DC101466", nil); status != http.StatusNotFound || !strings.Contains(body, "No score of stock source shelf is kept: score it on the page first.") || strings.Contains(body, "Demo Yard") {
+	if status, _, body := response(t, h, http.MethodGet, "/inventory?source=shelf&vehicle=1N4AL3AP8DC101466", nil); status != http.StatusNotFound || !strings.Contains(body, "No score of stock source shelf is kept: score it on the page first.") || strings.Contains(body, "Demo Yard") {
 		t.Errorf("a vehicle of a source not scored: %d\n%.600s", status, body)
 	}
-	body := get(t, h, "/?source=shelf&score=1")
+	body := get(t, h, "/inventory?source=shelf&score=1")
 
 	// Every fix names its first parts, up to three: the mirrors with no
 	// side and the parts of an unplaced code lie past the first page.
@@ -211,8 +211,8 @@ func TestShelfVehicleParts(t *testing.T) {
 	}
 	for _, want := range []string{
 		"<h1>" + label + "</h1>",
-		`<p class="back"><a href="/?part_code=demo-yard-codes&amp;source=shelf#vehicles">All vehicles</a></p>`,
-		`<a class="word" href="/?f.`,
+		`<p class="back"><a href="/inventory?part_code=demo-yard-codes&amp;source=shelf#vehicles">All vehicles</a></p>`,
+		`<a class="word" href="/inventory?f.`,
 		`<p><code>POST /v1/acceptance</code> with <a href="` + stockRequestPath + `?`,
 	} {
 		if !strings.Contains(pg, want) {
@@ -223,7 +223,7 @@ func TestShelfVehicleParts(t *testing.T) {
 		t.Errorf("%s says it is the Demo Yard's", page)
 	}
 	// So does a search's Vehicle.
-	if found := get(t, h, "/?part_code=demo-yard-codes&source=shelf&find="+vin); !strings.Contains(found, `href="`+html.EscapeString(page)+`"`) {
+	if found := get(t, h, "/inventory?part_code=demo-yard-codes&source=shelf&find="+vin); !strings.Contains(found, `href="`+html.EscapeString(page)+`"`) {
 		t.Errorf("a search of %s does not open its page, %s", vin, page)
 	}
 	words := regexp.MustCompile(`<a class="word" href="[^"]*">([^<]*)<span class="vh">`).FindAllStringSubmatch(pg, -1)
@@ -257,7 +257,7 @@ func TestShelfVehicleParts(t *testing.T) {
 	// A vehicle the score lacks is a 404 that names the source's score,
 	// never the Demo Yard.
 	for _, target := range []string{
-		"/?source=shelf&vehicle=1N4AL3AP8DC101466XX",
+		"/inventory?source=shelf&vehicle=1N4AL3AP8DC101466XX",
 		vehiclePartsPath + "?source=shelf&vehicle=NOPE&partner=demo-aces-shaped",
 		stockRequestPath + "?source=shelf&vehicle=NOPE",
 	} {
@@ -275,7 +275,7 @@ func shelfWords(t *testing.T, h *Handler, query, vin string) (words, listed map[
 	t.Helper()
 	words, listed = map[string]bool{}, map[string]bool{}
 	for page := 1; page <= 3; page++ {
-		pg := get(t, h, "/?"+query+"&vehicle="+vin+"&page="+strconv.Itoa(page))
+		pg := get(t, h, "/inventory?"+query+"&vehicle="+vin+"&page="+strconv.Itoa(page))
 		for _, w := range regexp.MustCompile(`<a class="word" href="[^"]*">([^<]*)<span class="vh">`).FindAllStringSubmatch(pg, -1) {
 			words[html.UnescapeString(w[1])] = true
 		}
@@ -298,7 +298,7 @@ func TestShelfPartNames(t *testing.T) {
 	h, vins := shelfServer(t)
 
 	const codes = "part_code=demo-part-codes&source=shelf"
-	get(t, h, "/?"+codes+"&score=1")
+	get(t, h, "/inventory?"+codes+"&score=1")
 	words, listed := shelfWords(t, h, codes, vins[0])
 	for _, got := range []map[string]bool{words, listed} {
 		if !got["Alternator"] || !got["DEMO-ROT"] || got["Brake Rotor, Front"] || got["Brake Rotor, Rear"] {
@@ -309,7 +309,7 @@ func TestShelfPartNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc, err := h.searchScopeOf(httptest.NewRequest(http.MethodGet, "/", nil), input)
+	sc, err := h.searchScopeOf(httptest.NewRequest(http.MethodGet, "/inventory", nil), input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestShelfPartNames(t *testing.T) {
 	}
 
 	const none = "part_code=&source=shelf"
-	body := get(t, h, "/?"+none+"&score=1")
+	body := get(t, h, "/inventory?"+none+"&score=1")
 	words, listed = shelfWords(t, h, none, vins[0])
 	for _, got := range []map[string]bool{words, listed} {
 		for w := range got {
@@ -359,7 +359,7 @@ func mustInputs(t *testing.T, h *Handler) inventoryInputs {
 // and the choice of vocabularies names each by its fields' labels.
 func TestShelfVerdictNames(t *testing.T) {
 	h, vins := shelfServer(t)
-	body := get(t, h, "/?source=shelf&score=1")
+	body := get(t, h, "/inventory?source=shelf&score=1")
 	for _, want := range []string{"demo-aces-parts (Part terminology id)", "demo-aces-vehicles (Base vehicle id)", "demo-ymm-vehicles (Make, Model)"} {
 		if !strings.Contains(body, want+"</option>") {
 			t.Errorf("the choice of vocabularies offers no %q", want)
@@ -369,7 +369,7 @@ func TestShelfVerdictNames(t *testing.T) {
 		t.Errorf("the choice of vocabularies names a field by its key: %s", m)
 	}
 
-	pg := get(t, h, "/?source=shelf&vehicle="+vins[0])
+	pg := get(t, h, "/inventory?source=shelf&vehicle="+vins[0])
 	typed := regexp.MustCompile(`<span class="plabel">demo-typed:</span>\n<button type="button" class="verdict" popovertarget="[^"]*"><span class="st"><span class="vh">Ready:</span></span> <span class="kv"><span class="kk">([^<]*)</span> ([^<]*)</span> <span class="vh">its request</span>`).FindAllStringSubmatch(pg, -1)
 	if len(typed) == 0 {
 		t.Fatalf("no part of %s is ready for demo-typed", vins[0])
@@ -422,8 +422,8 @@ func TestShelfSearchNames(t *testing.T) {
 		{"source=shelf", []string{"Alternator", "Radiator", "Door Mirror", "DEMO-SEAT", "DEMO-ROT"}},
 		{"part_code=&source=shelf", []string{"DEMO-ALT", "DEMO-RAD", "DEMO-MIR", "DEMO-SEAT", "DEMO-ROT"}},
 	} {
-		body := get(t, h, "/?"+tc.query+"&score=1")
-		found := get(t, h, "/?"+tc.query+"&find="+stock)
+		body := get(t, h, "/inventory?"+tc.query+"&score=1")
+		found := get(t, h, "/inventory?"+tc.query+"&find="+stock)
 		names := parts.FindAllStringSubmatch(found, -1)
 		if len(names) == 0 {
 			t.Fatalf("%s: a search of %s finds no part:\n%.2000s", tc.query, stock, found)

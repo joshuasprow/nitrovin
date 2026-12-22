@@ -79,8 +79,8 @@ func TestServeSeed(t *testing.T) {
 			resp.Body.Close()
 			return resp.StatusCode, string(body)
 		}
-		_, page := get("/")
-		status, _ = get("/?demo=demo-yard")
+		_, page := get("/inventory")
+		status, _ = get("/inventory?demo=demo-yard")
 		return strings.Contains(page, `<input type="hidden" name="demo" value="demo-yard">`), status
 	}
 	names := func(info contract.Info) []string {

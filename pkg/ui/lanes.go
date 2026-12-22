@@ -1208,7 +1208,7 @@ func (h *Handler) newLanes(r *http.Request, q url.Values, input *landingInput, p
 		return nil, "", err
 	}
 	all := allOrder(c.order, list)
-	lv = &lanesView{Noun: input.Rows, Action: homePath + "#part", Href: homePath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
+	lv = &lanesView{Noun: input.Rows, Action: landingPath + "#part", Href: landingPath + "?" + c.query(input, src).Encode(), Order: strings.Join(c.order, ","), All: strings.Join(all, ",")}
 	for _, id := range all[len(c.order):] {
 		s := c.specs[id]
 		lv.Add = append(lv.Add, laneAdd{ID: s.ID, Name: s.Name, Kind: s.Kind})

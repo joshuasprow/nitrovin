@@ -54,7 +54,7 @@ func TestUnreadPartnerAccepting(t *testing.T) {
 	}
 	t.Cleanup(func() { tr.Close() })
 	h := New(served{tr}, log.New(io.Discard, "", 0))
-	body := get(t, h, "/?demo=demo-yard")
+	body := get(t, h, "/inventory?demo=demo-yard")
 	if strings.Contains(body, `class="unread"`) {
 		t.Error("a partner that accepts parts is under Can't read this inventory")
 	}
@@ -187,7 +187,7 @@ func TestFixFirstPlain(t *testing.T) {
 		}
 	}
 
-	body := get(t, h, "/?demo=demo-yard")
+	body := get(t, h, "/inventory?demo=demo-yard")
 	first := fixFirstOf(body)
 	for _, s := range []string{"to check", "typo", "Add or correct"} {
 		if strings.Contains(first[:strings.Index(first, "Only the partner")], s) {
@@ -196,7 +196,7 @@ func TestFixFirstPlain(t *testing.T) {
 	}
 	// Its count opens the page of its parts; its examples, by name, open
 	// in the lanes.
-	if !strings.HasPrefix(vin.ID, "ff-vin-") || !strings.Contains(first, `<a href="/?demo=demo-yard&amp;fix=`+vin.ID+`"><strong>17</strong> parts`) {
+	if !strings.HasPrefix(vin.ID, "ff-vin-") || !strings.Contains(first, `<a href="/inventory?demo=demo-yard&amp;fix=`+vin.ID+`"><strong>17</strong> parts`) {
 		t.Error("Add the VIN.'s count opens no page of its parts")
 	}
 	if !strings.Contains(first, `>Starter Motor · 2017 Ford F-150 · DEMO-24083-01</a>`) {
@@ -205,15 +205,15 @@ func TestFixFirstPlain(t *testing.T) {
 	if strings.Contains(first, `data-card=`) {
 		t.Error("a Fix first row still leads back to a card's sentence")
 	}
-	list := get(t, h, "/?demo=demo-yard&fix="+vin.ID)
-	if n := strings.Count(list, `<p class="osub">`); n != 17 || !strings.Contains(list, "Starter Motor · 2017 Ford F-150") || !strings.Contains(list, `href="/?demo=demo-yard&amp;row=423#part"`) {
+	list := get(t, h, "/inventory?demo=demo-yard&fix="+vin.ID)
+	if n := strings.Count(list, `<p class="osub">`); n != 17 || !strings.Contains(list, "Starter Motor · 2017 Ford F-150") || !strings.Contains(list, `href="/inventory?demo=demo-yard&amp;row=423#part"`) {
 		t.Errorf("Add the VIN.'s parts: %d listed; want its 17, the starter among them, each opening in the lanes", n)
 	}
-	if status, _, page := response(t, h, "GET", "/?demo=demo-yard&fix=ff-2", nil); status != http.StatusNotFound || !strings.Contains(page, "have changed since the link was made") {
+	if status, _, page := response(t, h, "GET", "/inventory?demo=demo-yard&fix=ff-2", nil); status != http.StatusNotFound || !strings.Contains(page, "have changed since the link was made") {
 		t.Errorf("a fix Fix first no longer holds (a place in an old ranking): %d; want 404, saying so", status)
 	}
 	// A page far past the last is the last, never a negative one.
-	if page := get(t, h, "/?demo=demo-yard&fix="+vin.ID+"&page=9223372036854775807"); !strings.Contains(page, "<p>1–17 of 17</p>") && strings.Count(page, `<p class="osub">`) != 17 {
+	if page := get(t, h, "/inventory?demo=demo-yard&fix="+vin.ID+"&page=9223372036854775807"); !strings.Contains(page, "<p>1–17 of 17</p>") && strings.Count(page, `<p class="osub">`) != 17 {
 		t.Error("a huge page of Add the VIN.'s parts is not its last")
 	}
 
@@ -229,13 +229,13 @@ func TestFixFirstPlain(t *testing.T) {
 			}
 		}
 	}
-	if page := get(t, h, "/?vehicle=9A100637"); !strings.Contains(page, "Correct the VIN, or map the vehicle") {
+	if page := get(t, h, "/inventory?vehicle=9A100637"); !strings.Contains(page, "Correct the VIN, or map the vehicle") {
 		t.Error("a partial VIN's vehicle page does not say to correct the VIN")
 	}
 
 	// A part with no interchange number gets one fix for it, in its lane
 	// and its search result alike.
-	lane := get(t, h, "/?demo=demo-yard&row=5")
+	lane := get(t, h, "/inventory?demo=demo-yard&row=5")
 	lane = lane[strings.Index(lane, `<section class="lanes"`):strings.Index(lane, `id="fix-first"`)]
 	if n := strings.Count(lane, "interchange number"); strings.Contains(lane, "typo") || strings.Contains(lane, "to check") || !strings.Contains(lane, "Look up the part&#39;s interchange number and add it.") {
 		t.Errorf("DEMO-24002-04's lanes: a blank interchange number got another fix (%d mentions)", n)
@@ -258,17 +258,17 @@ func TestFixFirstPlain(t *testing.T) {
 func TestNoVINParts(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	page := get(t, h, "/?vehicle=no-vin")
+	page := get(t, h, "/inventory?vehicle=no-vin")
 	if strings.Contains(page, "calls it") || !strings.Contains(page, `<span class="pveh">2017 Ford F-150</span>`) || !strings.Contains(page, `<span class="pveh">2008 Honda Odyssey</span>`) {
 		t.Error("the parts with no VIN do not each name their own vehicle")
 	}
 	sc := searchOf(t, h)
 	one := sc.search("2017 F-150 starter")
-	if one.NoVINOpt == nil || one.NoVINOpt.Href != "/?demo=demo-yard&row=423#part" {
+	if one.NoVINOpt == nil || one.NoVINOpt.Href != "/inventory?demo=demo-yard&row=423#part" {
 		t.Errorf("2017 F-150 starter's part with no VIN: %+v; want the one part, in the lanes", one.NoVINOpt)
 	}
 	many := sc.search("2017 F-150")
-	if many.NoVINOpt == nil || many.NoVINOpt.Href != "/?vehicle=no-vin&find=2017+F-150" {
+	if many.NoVINOpt == nil || many.NoVINOpt.Href != "/inventory?vehicle=no-vin&find=2017+F-150" {
 		t.Fatalf("2017 F-150's parts with no VIN: %+v; want the page of them, narrowed to the search", many.NoVINOpt)
 	}
 	found := get(t, h, many.NoVINOpt.Href)
@@ -313,7 +313,7 @@ func TestFixFirstVINOnly(t *testing.T) {
 	if _, err := l.LoadInventory("vins.csv", b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, h, "/?file=vins.csv")
+	body := get(t, h, "/inventory?file=vins.csv")
 	first := fixFirstOf(body)
 	if !strings.Contains(first, ">Transmission · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
 		t.Errorf("Fix first names no part with a VIN by its type and its decode\n%.2000s", first)
@@ -323,7 +323,7 @@ func TestFixFirstVINOnly(t *testing.T) {
 		t.Fatal("Fix first lists no fix")
 	}
 	for _, id := range ids {
-		list := get(t, h, "/?file=vins.csv&fix="+id[1])
+		list := get(t, h, "/inventory?file=vins.csv&fix="+id[1])
 		for _, li := range regexp.MustCompile(`(?s)<li><a href="[^"]*">([^<]*)<span class="vh">.*?<p class="osub">(.*?)</p>`).FindAllStringSubmatch(list, -1) {
 			if hasVIN := strings.Contains(li[2], "VIN <span"); hasVIN == strings.HasSuffix(li[1], "· no vehicle named") {
 				t.Errorf("%s: %q, VIN %v", id[1], li[1], hasVIN)

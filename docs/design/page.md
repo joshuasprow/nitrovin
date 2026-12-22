@@ -1,6 +1,8 @@
-# The landing as built
+# The pages as built
 
-`GET /` is the **landing** (ADR 0031), nitrovin's one page: one part of an
+`GET /` is the **decoder** (ADR 0034; [The decoder](#the-decoder), at the
+end). `GET /inventory` is the **landing** (ADR 0031), which was `/` before
+it and which the rest of this file describes: one part of an
 inventory in each partner's words, every partner's **lane** reading the
 yard's, then each partner's **ready count**, then a card per vehicle with
 a dot per part, then **Your own files**; the header's **Search** finds a
@@ -41,7 +43,7 @@ look, ADR 0027's, is described in
 - **The worker draws what only the browser holds.** On a server with an
   inventory of its own the landing is the server's answer
   (`workerConfig.Landing`); on a visitor's file (`file=`) the browser's
-  worker draws it, and a bare `/` too once the browser holds a file. A
+  worker draws it, and a bare `/inventory` too once the browser holds a file. A
   visitor's file is never uploaded, and nothing on its landing sends it
   or its name. Its request body (`request.json?file=`) is built by the
   worker in the browser, a link the visitor saves; the commands beside
@@ -115,8 +117,8 @@ look, ADR 0027's, is described in
 
 One column, at most 80 rem wide, in this order:
 
-1. **The header**: the name, which links to `/`, then Search (the
-   search palette), Your own files (`/#files`), API, and Update now once
+1. **The header**: the name, which links to `/`, the decoder, then Search (the
+   search palette), Your own files (`/inventory#files`), API, and Update now once
    a new release's worker waits.
 2. **The intro**: the page's one clause of what nitrovin does that the
    heading does not say, then the inventories, a chip each (the Demo
@@ -178,11 +180,12 @@ One column, at most 80 rem wide, in this order:
    release line; its status is a small badge in the data face ("404 Not
    Found"), its heading plain words ("There is nothing here").
 
-A link to the plate that named a VIN (`/?from.vin=`) lands on
-`/?f.vin=…#lane0-vin`: the VIN in the yard lane's field, brought into
-view below the lane's head, with a brief accent ring (2.4 s; a still
-ring under reduced motion). Part-number mode's number lands the same way
-in `#lane0-interchange`.
+A link to the plate's part-number mode (`/?from.fitment.number=`) lands
+on `/inventory?f.interchange=…#lane0-interchange`: the number in the yard
+lane's field, brought into view below the lane's head, with a brief
+accent ring (2.4 s; a still ring under reduced motion). A VIN named
+beside it lands the same way in `#lane0-vin`. A link that named a VIN
+alone (`/?from.vin=`) lands on the decoder.
 
 From 69 rem the lanes sit in a row, each at least as wide as its foot on
 one row (four 44 px controls, their gaps, the lane's padding: about 15
@@ -537,7 +540,7 @@ the search say the same fix for the same part, and a part never gets a
 second fix in other words for the field one already asks for.
 
 Each fix opens its parts. Its count is a link to the page of them all
-(`/?…&fix=ff-vin-1a2b3c4d`): each part by name, its vehicle and stock
+(`/inventory?…&fix=ff-vin-1a2b3c4d`): each part by name, its vehicle and stock
 number, every partner's state and fix, a page of 100 at a time, a part
 held back for two partners listed once; the page says Fix first's figure
 is the most for any one partner. Up to three of them follow the fix by
@@ -634,7 +637,7 @@ a partner card's bar is, and its count in words ("412 of 450 ready"),
 the button's name as short as before; the section's lede adds "past 20
 parts, a bar of them". Its parts list is not in the page. Without a
 script the row is a link to the list as a page of its own
-(`/?…&vehicle=<VIN>&partner=<name>`): the vehicle, the partner's figure,
+(`/inventory?…&vehicle=<VIN>&partner=<name>`): the vehicle, the partner's figure,
 the same list for each other partner, and the parts 100 at a time, as a
 fix's parts page pages them. landing.js makes the link the button that
 opens the row's popover, which fetches the first 100 from
@@ -660,7 +663,7 @@ Finding a vehicle by its VIN, year, make or model is the header's Search;
 a link to the section's own search before it (`q=`) moves there for good
 (`301`, `?find=`).
 
-A vehicle's page (`/?vehicle=<VIN>`, or `no-vin`) holds its parts in every
+A vehicle's page (`/inventory?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner. A part
 ready for every partner is one cell, a filled dot a partner and "Ready
 for all 3" (the partners named in hidden text), a `details` that opens
@@ -677,12 +680,12 @@ vehicle is the partners' list above), and a part's yard facts are one
 run of words. Under 48 rem each part is a card: the header is gone for
 the eye and a screen reader alike, and each cell starts with its
 partner's name. Each part's name links to its row in
-the lanes (`/?demo=demo-yard&row=<n>#part`), or, on a stock source, to
+the lanes (`/inventory?demo=demo-yard&row=<n>#part`), or, on a stock source, to
 its fields (`f.`), at least 44 px high. Past 100 parts the table draws
 100 at a time, Previous and Next under it (`page=`, to `#parts`). Then
 the fixes that would make more of it ready, what a partner can't tell
 yet, and the page's request in full: the whole vehicle's, on every page.
-A stock source's vehicle (`/?source=<name>&vehicle=<VIN>`) has the same
+A stock source's vehicle (`/inventory?source=<name>&vehicle=<VIN>`) has the same
 page, its card's heading and a search's Vehicle open it, read from the
 score kept as its card is, never the source: its rows sent as the card
 sends them, its parts opening in the lanes by their fields, its request
@@ -772,7 +775,7 @@ each part is a 44 px link to its lanes.
 
 ## The search palette
 
-**Search** in the header is a link to the results page (`/?find=` on the
+**Search** in the header is a link to the results page (`/inventory?find=` on the
 inventory shown) that `search.js` makes a button (`aria-haspopup`
 `dialog`, its shortcut shown beside it, "Ctrl K" or "⌘K", from 30 rem).
 It, Ctrl or Cmd K anywhere, and `/` when the focus is in no field open
@@ -992,7 +995,7 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
 
 ## Without JavaScript
 
-- The lanes are one GET form to `/#part`. Translate sends the yard's
+- The lanes are one GET form to `/inventory#part`. Translate sends the yard's
   fields; the two move buttons send `move=`, which redirects to the
   moved chain; a lane's link sends `link=`, which redirects with the lane
   picked up or put back; Go on with this pick sends a pick; Narrow sends
@@ -1050,3 +1053,59 @@ answer, so the headings alone carry the argument.
   drives.
 - **Colour** is the landing's: the bar's and the state's pairs are the
   partner card's (Contrast pairs).
+
+## The decoder
+
+`/` (ADR 0034, [decoder.html](../../pkg/ui/decoder.html),
+[decoder.go](../../pkg/ui/decoder.go)). One reader: someone with a VIN
+who needs the vehicle in another system's terms, whom nobody sent, and
+who leaves in ten seconds if the box does not answer. Each thing on the
+page answers one of that reader's five questions, in order.
+
+| The reader asks | What answers it |
+| --- | --- |
+| What is this? | the box, "Decode a VIN", and the vehicle's name under it, `--t-h2` |
+| Is it right? | year, make, model and engine as vPIC reports them, a row each, and one line naming vPIC and the data month |
+| What does "translation" mean? | a table beside the decode: a row a vocabulary, its words for the vehicle with each field named, and where its words come from |
+| Can I use it myself? | the one request behind the page, `curl` to `/v1/translate`, and a sentence: free, offline, one binary, which month |
+| What about parts, or a whole inventory? | one link to the landing |
+
+- **Five beats and nothing else.** No header navigation, no search, no
+  chips, no popover, no foot. A thing that answers none of the five
+  questions is not on this page: the landing grew by answering every
+  reader at once.
+- **One form, no script.** The box is a GET form (`vin`), the page the
+  server's answer for the URL. Its layout links the stylesheet alone:
+  `landing.js`, `files.js` and `search.js` are not loaded.
+- **The first screen.** At 1280 by 900 the box, the decode and the whole
+  table are above the fold: the decode is a column 21 rem wide, the table
+  the rest. Under 60 rem the table goes below the decode; under 44 rem a
+  row is a block, its head hidden but read out.
+- **Empty**, the page is the box, a clause of what it answers, two
+  example VINs as links, and the request for the first of them.
+- **A mistyped or a partial VIN decodes.** The page is `200`, the vehicle
+  as far as the VIN names it, and each error code in a sentence with its
+  number ("Its check digit, position 9, is 6 where the other sixteen
+  characters call for 5", "Error code 1"), in a sunk box. It is never
+  drawn as a failure, and takes no state's colour: colour says readiness,
+  and this page has none to say. Only a VIN too long to be one is refused
+  (`400`), in the same box, with the form.
+- **Where a vocabulary's words come from** is one of four phrases:
+  "Public data, NHTSA's vPIC"; "Public data, EPA's fuel economy data",
+  for EPA's vocabulary as the binary carries it; "Invented for the demo",
+  for a file of the seed built in; "This server's own file", for any
+  other. vPIC's row is first. A vocabulary that lacks the vehicle says
+  "Not in this vocabulary"; one with more than three entries shows three
+  and counts the rest.
+- **A server-only vocabulary is not on the page**, in the table or the
+  request (ADR 0032).
+- **Type:** `--t-h3` for the box's label, which is the page's `h1`;
+  `--t-h4` for the VIN in the box and the two section heads; `--t-h2` for
+  the vehicle; `--t-body` for values; `--t-small` for field names, hints,
+  the request and where words come from. Names, values and the VIN are in
+  the data face.
+- **Controls:** the box and its button are 56 px high; the example links
+  and the last link 44 px.
+- **Focus order:** the skip link, the name, the box (focused on the empty
+  page), Decode, the example links or a suggested VIN's link, the API's
+  link, the landing's link.

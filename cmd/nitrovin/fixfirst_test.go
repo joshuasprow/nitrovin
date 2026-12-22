@@ -92,7 +92,7 @@ func TestFixFirst(t *testing.T) {
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
 	t.Cleanup(srv.Close)
 	profiles := demoAcceptance(t, srv.URL)
-	page := string(httpGet(t, srv.URL+"/?demo=demo-yard"))
+	page := string(httpGet(t, srv.URL+"/inventory?demo=demo-yard"))
 	at := strings.Index(page, `<div class="first" id="fix-first" tabindex="-1">`)
 	if at < 0 {
 		t.Fatal("the landing has no fix-first list")
@@ -296,7 +296,7 @@ func TestCardCommands(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
 	t.Cleanup(srv.Close)
-	page := string(httpGet(t, srv.URL+"/?demo=demo-yard"))
+	page := string(httpGet(t, srv.URL+"/inventory?demo=demo-yard"))
 	cards := regexp.MustCompile(`(?s)<div class="pop" id="api-(p\d+)" popover.*?</div>\n</article>`).FindAllStringSubmatch(page, -1)
 	if len(cards) != 3 {
 		t.Fatalf("%d cards' API calls; want 3", len(cards))

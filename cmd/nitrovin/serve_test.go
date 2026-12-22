@@ -1342,6 +1342,8 @@ func TestServeCORS(t *testing.T) {
 
 		{method: "GET", target: "/", status: 200},
 		{method: "GET", target: "/?from.vin=1HGCM82633A004352", status: 200},
+		{method: "GET", target: "/?vin=1HGCM82633A004352", status: 200},
+		{method: "GET", target: "/inventory", status: 200},
 		{method: "GET", target: "/healthz", status: 200},
 		{method: "OPTIONS", target: "/healthz", header: preflight, status: 405},
 		{method: "GET", target: "/v2/info", status: 404},
