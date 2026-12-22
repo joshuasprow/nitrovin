@@ -713,6 +713,20 @@ Each state has that one word on the lanes, the cards, their legend and a
 vehicle's page (#487).
 _Avoid_: passing, valid, approved, ready after a fix, needs trim or engine
 
+**Reader's story**:
+The paragraph a page is designed from: one reader, named by what they do,
+saying in their own voice what they saw and what they would repeat to a
+colleague. Its **beats** are that reader's questions in order, each answered
+by one thing on the page. Agreed before any layout (AGENTS.md, "Design
+Changes").
+_Avoid_: persona, user journey, narrative
+
+**Cold read**:
+A fresh agent, given only a page's first screen and one line on who it is,
+saying what the page is, who it is for and which words it was never given.
+It checks words, never what a real audience will decide.
+_Avoid_: user test, usability review
+
 **Lane**:
 One language on the landing (ADR 0031): the yard's, or a **partner**'s
 **profile**, holding one part in that language. Every partner's lane reads
