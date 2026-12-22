@@ -721,6 +721,13 @@ by one thing on the page. Agreed before any layout (AGENTS.md, "Design
 Changes").
 _Avoid_: persona, user journey, narrative
 
+**Story page**:
+A deployer's page at `/ui/story` (ADR 0033): what one member of a network
+of recyclers says to that network about the instance it runs, over its
+own inventory. Its names and what it asks come from the deployer's
+**story file** (`serve --story`); nitrovin's words on it name roles.
+_Avoid_: pitch page, about page, landing
+
 **Cold read**:
 A fresh agent, given only a page's first screen and one line on who it is,
 saying what the page is, who it is for and which words it was never given.

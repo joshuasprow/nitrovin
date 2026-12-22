@@ -1,0 +1,100 @@
+---
+status: accepted
+---
+
+# A deployer's story is a page of its own instance, behind a setting
+
+`serve --story <file>` (or `NITROVIN_STORY`) serves a **story page** at
+`/ui/story` ([#527](https://github.com/joshuasprow/nitrovin/issues/527)).
+The file is a JSON object the deployer writes: who runs the instance,
+whom to write to, which inventory and which partner the page shows, and
+what the deployer asks. With no story file there is no such page, and the
+public site carries none.
+
+The page is written for one reader: someone at a network of recyclers who
+builds the feeds its members' inventory goes out through, and who expects
+a pitch for something the network already does. It tells them, in five
+beats, one exhibit each:
+
+1. **This is no rival.** A member's own side: it sends nothing.
+2. **One part**, as the member writes it and as one partner reads it.
+3. **The count:** how much of the inventory would pass that partner's
+   rules today.
+4. **Why the ids are invented**, where the member holds no licence.
+5. **What the member asks**, in the member's words, and whom to write to.
+
+## Why
+
+The landing (ADR 0030, ADR 0031) grew to answer several readers at once,
+and a visitor met words they were never given before they learned what
+nitrovin does. The maintainer's decision in #527 gives each reader a page:
+`/` for someone with a VIN, the landing for an inventory and its partners,
+and this page for what one deployer says to its own audience.
+
+That last story cannot be nitrovin's. Its facts are one deployer's: its
+name, that it is a member of a network, what it holds a licence for, what
+it wants. A vendor-neutral page that argued one deployer's case would be
+wrong for every other deployer, and the repository's rule is that public
+text names no deployer.
+
+## The rule
+
+**nitrovin's words name roles; every name and every ask is the
+deployer's.** The template says "a member", "your network", "a partner".
+The story file supplies the member's name, its people, a contact, its
+host, and the two sentences of what it asks. A claim that is the
+deployer's to make is a member of the file, off unless set:
+`lists_through_network` (the member already lists through the network)
+and `no_licence` (the member holds no licence for a partner's ids, so the
+ones shown are invented).
+
+**The page draws nothing the landing does not.** Its part, its lane and
+its count are the landing's own view of the story's inventory, cut down
+to one partner. It scores nothing itself: over a stock source it reads
+the kept score, and says so when there is none. A stock source has no
+first row, so its story names the part to show by its fields.
+
+**A story file that is wrong refuses to start.** An unknown member of the
+object, a missing `member`, a contact that is no address, or an
+`inventory` that names anything but an inventory and a part of it is a
+usage error, exit 2. A page a deployer wrote is never served short
+without a word.
+
+**No sign-in of its own.** nitrovin knows nothing about who calls it
+(ADR 0032). The page is as reachable as the instance: a deployer that
+names people on it keeps the instance behind its own access control.
+
+## Considered options
+
+- **The story as the public front page.** Rejected: one deployer's case
+  in a vendor-neutral product, and a negotiation's terms on a public
+  site.
+- **A page in the deployer's own repository that calls `/v1`.** It could
+  name anyone with no setting. Rejected for now: it needs a second thing
+  to build, serve and keep in step with the landing's figures, where
+  this page reads them from the same view. It remains the way out if a
+  story outgrows the file.
+- **Free text for the whole page** (a Markdown file the deployer writes).
+  Rejected: the exhibits are the point, and they are figures the server
+  computes; free text around them would drift from them.
+- **Names from flags, one each.** Rejected: nine values, two of them
+  sentences, read better as one file a deployer keeps beside its
+  vocabularies.
+- **Showing the page to signed-in visitors only.** Rejected with
+  ADR 0032: nitrovin trusts nothing a request carries.
+
+## Consequences
+
+- `/` is unchanged by this decision. That `/` becomes the VIN decoder,
+  and the landing moves to its own address, is #527's other half and has
+  its own ADR when it is built.
+- ADR 0031's "the landing is the one page" no longer holds of an
+  instance with a story: it has two.
+- The story is as fresh and as slow as the landing on the same
+  inventory, since it builds the landing's view first.
+- The page is told for one kind of reader. A deployer with another
+  audience gets no page from this; a second kind of story is a new
+  template, not a new setting.
+- `pkg/ui`'s `Story`, `ParseStory` and `Handler.WithStory` are new. The
+  package's API is not v1, and the Service Worker's handler has no story.
+- The page is marked `noindex`.

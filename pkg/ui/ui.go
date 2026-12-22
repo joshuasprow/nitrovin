@@ -218,6 +218,9 @@ type Handler struct {
 	// worker is the Service Worker's module, nil on the server when it
 	// has none and in the browser.
 	worker *Worker
+	// tale is the deployer's story, served at /ui/story (story.go); nil for
+	// none, and always nil in the browser.
+	tale *Story
 	// offer is the vocabulary the page offers to load into the browser,
 	// EPA's, nil for none; on the server, read on first need.
 	offer func() *Offer

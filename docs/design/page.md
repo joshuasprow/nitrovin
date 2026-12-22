@@ -1014,3 +1014,39 @@ ease-out; Score it again's ↻ turns, once a second, only while it reads;
 the ring on a field an old link came for fades in and out over 2.4 s.
 Under `prefers-reduced-motion` none of them animate. Under
 `forced-colors` the marks and dots take `CanvasText`.
+
+## The story page
+
+`/ui/story` (ADR 0033), served only where a deployer's story file names
+one. One reader: someone at the network the deployer is a member of. Each
+section answers that reader's next question, and its heading is the
+answer, so the headings alone carry the argument.
+
+| The reader asks | The section | Its exhibit |
+| --- | --- | --- |
+| Is this a rival? | the opening, `--t-h1` | three lines: it is not a feed; the member already lists through the network (`lists_through_network`); it has something to ask |
+| What does it do? | One part | two panels and an arrow: the yard's lane's fields, then one partner's slots and its state |
+| Is the data any good? | The count | the card's bar and its three figures; "not scored yet" over a stock source with no kept score |
+| Why are the ids invented? | The gap (`no_licence`) | a filled tile beside a dashed, empty one |
+| What do they want? | The ask, on the surface colour | First and Otherwise in the deployer's words, one line on the licence and the host, and one button |
+
+- **Five sections, one exhibit each, and nothing else.** A thing that
+  answers none of the reader's five questions is not on this page: it was
+  written after the landing grew to answer every reader at once.
+- **It shows one partner.** No chips, no other lanes, no fixes, no
+  vehicles, no search: those are the landing, one link away ("Open the
+  whole inventory", in the header).
+- **Type:** `--t-h1` for the heading, `--t-h2` for each section's,
+  `--t-h4` for a section's sentence and a panel's values, `--t-body` for
+  lists, `--t-small` for labels and notes.
+- **Width:** 62 rem. The panels sit side by side from 44 rem and stack
+  below it, the arrow turning down.
+- **The button** is the only filled control: `mailto:` the contact,
+  `--accent-ink` on `--accent`, at least 48 px high, its text wrapping
+  inside it at 320 px. With no contact it is a sentence, not a button.
+- **Focus order:** the skip link, the brand, "Open the whole inventory",
+  the button.
+- **Without JavaScript** the page is whole: it has no control a script
+  drives.
+- **Colour** is the landing's: the bar's and the state's pairs are the
+  partner card's (Contrast pairs).

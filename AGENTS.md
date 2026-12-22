@@ -174,7 +174,7 @@ gh issue list --search 'in:title "Deploy failed" OR in:title "Release failed" OR
 
 ## Design Changes
 
-A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind it, and the rest describes the landing (ADR 0031), the one page.
+A change to how `/` looks follows [docs/design/page.md](docs/design/page.md), the file [DESIGN.md](DESIGN.md) maps: its ["Ground rules"](docs/design/page.md#ground-rules) bind it, and the rest describes the landing (ADR 0031) and a deployer's story page (ADR 0033).
 
 - **Write the reader's story before any structure.** A redesign starts as a paragraph in one reader's voice: who they are, named by what they do, what they saw, and what they would repeat to a colleague. Under it go that reader's questions in order, each answered by one thing on the page. The maintainer edits the paragraph before anything is drawn, and a section that answers none of the questions is not on the page. Redesigns briefed as a structure (a scoreboard, lanes, pages by role) were each reopened.
 - **A cold read checks words, not people.** A fresh agent, given only the first screen and one line on who it is, catches a term the page never explained. It does not say what a real audience will decide, and it never outvotes a story the maintainer built from real conversations.

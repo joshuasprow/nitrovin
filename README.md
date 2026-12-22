@@ -206,7 +206,10 @@ server-side callers, where `list` also pages server-only files; never let
 a browser or a guest reach it. It answers only `localhost`, loopback IPs
 and the names `--internal-hosts <name,…>` (or `NITROVIN_INTERNAL_HOSTS`)
 lists as `Host`, anything else `403`, so list every name your callers use
-([The internal listener](docs/api/README.md#http)). Batches (`POST`
+([The internal listener](docs/api/README.md#http)). `--story <file>` (or
+`NITROVIN_STORY`) adds a page at `/ui/story` that explains your instance
+to the network you are a member of ([A story page](#a-story-page)).
+Batches (`POST`
 `/v1/decode`, `/v1/translate`, `/v1/fit`, `/v1/acceptance`, and MCP's
 `acceptance`) share one memory budget: one that finds no room within
 `--batch-wait` (20 s) is refused `503` with `Retry-After`, so a burst
@@ -245,6 +248,52 @@ Sending runs beside the requests in batches, about once a second, and never
 delays or fails one: a full queue drops (and says so on stderr), and so
 does a send that fails. A bad host or properties stop `serve` from
 starting.
+
+#### A story page
+
+A recycler that runs nitrovin can explain its instance to the network it
+is a member of, on a page at `/ui/story`
+([ADR 0033](docs/adr/0033-a-deployers-story-is-a-page-of-its-own-instance.md)).
+The page shows one part of your inventory as you write it and as one
+partner reads it, how much of the inventory would pass that partner's
+rules today, and what you ask. nitrovin's words on it name roles; every
+name and every ask comes from your story file:
+
+```sh
+nitrovin serve --story story.json     # or NITROVIN_STORY=story.json
+```
+
+```json
+{
+  "member": "Example Recycling",
+  "people": "the parts desk",
+  "contact": "partners@example.org",
+  "host": "Example Hosting",
+  "inventory": "source=shelf&part_code=parts",
+  "partner": "aces-shaped",
+  "lists_through_network": true,
+  "no_licence": true,
+  "first": "Build the ordering side with you.",
+  "otherwise": "We keep our own, and license the ids."
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `member` | Who runs the instance, as the network knows it. Required. |
+| `people`, `contact` | Whom to write to, and their email address. |
+| `host` | Who hosts the instance for the member, when someone else does. |
+| `inventory` | The inventory the page shows, as the landing's address names it (`demo=demo-yard`, or `source=<stock source>` with its vocabulary choices). A stock source has no first row, so name the part too: open it on the landing and copy the `f.` fields of its address (`&f.part_code=ALT&f.vin=…`). Default: the landing's own first. |
+| `partner` | The profile the page reads the inventory in. Default: the first the landing scores. |
+| `lists_through_network` | Says that the member already lists its parts through the network. |
+| `no_licence` | Says that the member holds no licence for a partner's ids, so the ones shown are invented. |
+| `first`, `otherwise` | What the member asks, and what it does if the answer is no: a sentence each. |
+
+A member the file misspells, a contact that is no address or an
+`inventory` that names anything else stops `serve`, exit 2. Over a stock
+source the page scores nothing: it reads the score the landing keeps, and
+says "not scored yet" until someone scores it there. nitrovin signs nobody
+in: a page that names people belongs behind your own access control.
 
 ### stdio (JSON lines)
 
