@@ -140,9 +140,9 @@ func (h *Handler) story(r *http.Request) (view, error) {
 		// ParseStory read it: unreachable
 		panic(err)
 	}
-	s := &storyView{Story: *h.tale, Tool: homePath, footView: footOf(&info)}
+	s := &storyView{Story: *h.tale, Tool: landingPath, footView: footOf(&info)}
 	if len(q) > 0 {
-		s.Tool = homePath + "?" + q.Encode()
+		s.Tool = landingPath + "?" + q.Encode()
 	}
 	out := view{title: s.Member + "'s inventory, checked before it reaches your feeds", template: "story", data: s, robots: true}
 	v, err := h.landingWith(r, q, nil)

@@ -113,7 +113,7 @@ func TestWorkerUpdate(t *testing.T) {
 
 	// The foot of server h's page, which names its release, as this browser parses it.
 	foot := func(tb *tab, h http.Handler) string {
-		return eval[string](tb, `new DOMParser().parseFromString(`+jsString(pageHTML(t, h, srv.URL, "/"))+`, "text/html").querySelector("footer").outerHTML`)
+		return eval[string](tb, `new DOMParser().parseFromString(`+jsString(pageHTML(t, h, srv.URL, "/inventory"))+`, "text/html").querySelector("footer").outerHTML`)
 	}
 	served := func(since int, target string) bool {
 		return slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == target })
@@ -121,7 +121,7 @@ func TestWorkerUpdate(t *testing.T) {
 	drawn := `#files[data-drawn="browser"]`
 
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 
 	// A tab with no worker hears of a deploy when it is shown again: Update
 	// now shows in the header and reloads the page, which is then the
@@ -140,7 +140,7 @@ func TestWorkerUpdate(t *testing.T) {
 		t.Errorf("after Update now with no worker: data-update %q; want none", got)
 	}
 	dep.current.Store(old)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait(`#files[data-release="` + ui.Release(oldInfo) + `"]`)
 	tb.ownFiles()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{filepath.Join(fixture, "fleet.jsonl")}))
@@ -149,9 +149,9 @@ func TestWorkerUpdate(t *testing.T) {
 	// The old release's worker draws the landing over fleet; its foot is
 	// the server's: nitrovin v0.3.2, linked to its release.
 	since := len(wire.all())
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait(drawn)
-	if served(since, "/") {
+	if served(since, "/inventory") {
 		t.Fatal("/: the server answered it; want the worker, fleet is the browser's")
 	}
 	if got, want := eval[string](tb, `document.querySelector("footer").outerHTML`), foot(tb, old); got != want ||
@@ -166,15 +166,15 @@ func TestWorkerUpdate(t *testing.T) {
 
 	// The landing, which the old worker drew while the files were stored,
 	// is the next release's now, the server's.
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait("#files")
-	if !served(since, "/") {
+	if !served(since, "/inventory") {
 		t.Error("/ after the deploy: the old worker answered it; want the server")
 	}
 	if got := attributes(tb, "#files"); len(got) != 1 || got[0]["data-release"] != ui.Release(nextInfo) {
 		t.Errorf("/ after the deploy: #files %v; want the page of %s", got, ui.Release(nextInfo))
 	}
-	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, next, srv.URL, "/")); got != want {
+	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, next, srv.URL, "/inventory")); got != want {
 		t.Errorf("/ after the deploy: the page differs from the next release's\npage: %s\nserver: %s", got, want)
 	}
 	if got := foot(tb, next); !strings.Contains(got, `<a href="https://github.com/joshuasprow/nitrovin/releases/tag/v0.3.3">v0.3.3</a>`) ||
@@ -200,7 +200,7 @@ func TestWorkerUpdate(t *testing.T) {
 	// A request naming a file only this browser holds is refused in words
 	// by the worker itself: it never reaches the server (#429).
 	refused := eval[[]string](tb, `Promise.all([
-		fetch("/?file=secret-yard.csv"),
+		fetch("/inventory?file=secret-yard.csv"),
 		fetch("/ui/landing/inventory/map", {method: "POST", body: new URLSearchParams({file: "secret-yard.csv"})}),
 		fetch("/ui/landing/inventory/remove", {method: "POST", body: new URLSearchParams({file: "secret-yard.csv"})}),
 		fetch("/ui/inventory/map", {method: "POST", body: new URLSearchParams({file: "secret-yard.csv"})}),
@@ -239,7 +239,7 @@ func TestWorkerUpdate(t *testing.T) {
 	})`); got != ui.Release(nextInfo) {
 		t.Errorf("after Update now: the worker in control is of %s; want %s", got, ui.Release(nextInfo))
 	}
-	if served(since, "/") {
+	if served(since, "/inventory") {
 		t.Error("after Update now: the server answered /; want the next release's worker, files stored")
 	}
 	tb.wait("#own-stored")
@@ -247,7 +247,7 @@ func TestWorkerUpdate(t *testing.T) {
 		t.Errorf("after Update now: stored files %q; want fleet", got)
 	}
 	same, _ := releaseServer(t, module, "v0.3.3", classics, filepath.Join(fixture, "fleet.jsonl"))
-	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, same, srv.URL, "/")); got != want {
+	if got, want := mainHTML(tb), mainAs(tb, mainOf(t, same, srv.URL, "/inventory")); got != want {
 		t.Errorf("/ after Update now: the worker's page differs from the server's\nworker: %s\nserver: %s", got, want)
 	}
 	if got, want := eval[string](tb, `document.querySelector("footer").outerHTML`), foot(tb, next); got != want {
@@ -271,9 +271,9 @@ func TestWorkerUpdate(t *testing.T) {
 		t.Errorf("after the old release's stray answer: data-update %q; want none", got)
 	}
 	since = len(wire.all())
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait(drawn)
-	if served(since, "/") {
+	if served(since, "/inventory") {
 		t.Error("/ after the old release's stray answer: the server answered it; want the worker again")
 	}
 

@@ -278,6 +278,9 @@ type view struct {
 	// raw is a body answered as it is, of type rawType, in no template.
 	raw     []byte
 	rawType string
+	// plain is a page that needs no script: its layout links the
+	// stylesheet alone (the decoder).
+	plain bool
 	// robots asks search engines to neither keep the page nor follow its
 	// links (X-Robots-Tag).
 	robots bool
@@ -619,7 +622,9 @@ type layout struct {
 	// Assets is the path of the release's assets, "" for a page that
 	// links none.
 	Assets string
-	Body   template.HTML
+	// Scripts is whether the page loads the landing's scripts.
+	Scripts bool
+	Body    template.HTML
 }
 
 // apiDocs is the API's documentation for the build that answers info: at
@@ -642,7 +647,7 @@ func (h *Handler) render(w http.ResponseWriter, info *contract.Info, v view) {
 	if err := tpl.ExecuteTemplate(&body, v.template, v.data); err != nil {
 		panic(fmt.Errorf("template %s: %w", v.template, err))
 	}
-	page := layout{Title: v.title, Body: template.HTML(body.String())}
+	page := layout{Title: v.title, Scripts: !v.plain, Body: template.HTML(body.String())}
 	if info != nil {
 		page.Assets = assetsPath(Release(*info))
 	}

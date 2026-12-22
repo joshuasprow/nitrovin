@@ -27,7 +27,7 @@ func TestFixFirstParts(t *testing.T) {
 	srv := httptest.NewServer(seededServer(t, nil))
 	t.Cleanup(srv.Close)
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait(`#fix-first .first-yard`)
 	vin := eval[string](tb, `[...document.querySelectorAll("#fix-first li.fix")].find(li => li.querySelector(".fix-do").textContent === "Add the VIN.").id`)
 	if vin == "" {
@@ -46,12 +46,12 @@ func TestFixFirstParts(t *testing.T) {
 	// Its example opens the starter in the lanes, in their order.
 	tb.do(chromedp.Click(chromedp.CSS(`#` + vin + ` ul.eg a`)))
 	tb.wait(`html:not([data-left]) #part`)
-	if at := tb.at(); !strings.HasPrefix(at, "/?demo=demo-yard&row=423&lanes=") || !strings.HasSuffix(at, "#part") {
+	if at := tb.at(); !strings.HasPrefix(at, "/inventory?demo=demo-yard&row=423&lanes=") || !strings.HasSuffix(at, "#part") {
 		t.Errorf("Add the VIN.'s example: at %s; want the starter in the lanes", at)
 	}
 
 	// Its count opens the page of its 17 parts.
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard#fix-first"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard#fix-first"))
 	tb.wait(`#` + vin + ` .fix-n a`)
 	tb.do(chromedp.Click(chromedp.CSS(`#` + vin + ` .fix-n a`)))
 	tb.wait(`main.flist`)
@@ -69,11 +69,11 @@ func TestFixFirstParts(t *testing.T) {
 	tb.audit("the page of a fix's parts at 390 px")
 
 	// A search's parts with no VIN, each on its own vehicle.
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard&find=2017+F-150"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard&find=2017+F-150"))
 	tb.wait(`.sr-novin a`)
 	tb.do(chromedp.Click(chromedp.CSS(`.sr-novin a`)))
 	tb.wait(`main.vpage .found`)
-	if at := tb.at(); at != "/?vehicle=no-vin&find=2017+F-150" {
+	if at := tb.at(); at != "/inventory?vehicle=no-vin&find=2017+F-150" {
 		t.Errorf("2017 F-150's parts with no VIN: at %s", at)
 	}
 	n := tb.count(`.matrix tbody tr`)

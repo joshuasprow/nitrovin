@@ -967,7 +967,7 @@ func (h *Handler) inventoryMap(r *http.Request) (view, error) {
 
 // inventoryFileHref is the landing on a visitor's file.
 func inventoryFileHref(name string) string {
-	return homePath + "?" + url.Values{"file": {name}}.Encode()
+	return landingPath + "?" + url.Values{"file": {name}}.Encode()
 }
 
 // inventoryRemove is POST /ui/landing/inventory/remove: the visitor's
@@ -984,7 +984,7 @@ func (h *Handler) inventoryRemove(r *http.Request) (view, error) {
 	if err := h.lib.RemoveInventory(r.PostForm.Get("file")); err != nil {
 		return view{}, err
 	}
-	return view{location: homePath + "#" + filesID, status: http.StatusSeeOther}, nil
+	return view{location: landingPath + "#" + filesID, status: http.StatusSeeOther}, nil
 }
 
 // serverFiles are the server's files as the handler knows them: its own

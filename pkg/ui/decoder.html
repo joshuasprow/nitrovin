@@ -1,0 +1,53 @@
+{{/* The decoder (decoder.go, #527, ADR 0034): `/`. One GET form and the
+server's answer for it, in five beats and nothing else: the box and the
+vehicle, the decode as vPIC reports it with its data month, the same
+vehicle in each vocabulary with where its words come from, the request
+behind the page, one link to the landing. It needs no script, and its
+layout links the stylesheet alone. A mistyped or partial VIN decodes: its
+error codes are said in words, never drawn as a failure. */}}
+{{define "decoder" -}}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<a class="brand" href="/">nitrovin</a>
+</header>
+<main id="main" class="dz">
+<form class="dz-form" method="get" action="/">
+<h1 class="dz-h"><label for="vin">Decode a VIN</label></h1>
+{{if not .D}}<p class="dz-lede">The vehicle it names, then the same vehicle in every vocabulary this site carries.</p>
+{{end}}<div class="dz-box"><input id="vin" name="vin" value="{{.VIN}}" aria-describedby="vin-hint" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"{{if not .VIN}} autofocus{{end}}><button type="submit">Decode</button></div>
+<p class="hint" id="vin-hint">17 characters. A partial VIN decodes too: type * for a character you lack.</p>
+</form>
+{{with .Refusal}}<p class="dz-notes" role="status">{{.}}</p>
+{{end}}{{with .Examples}}<p class="dz-try">Or try an invented one:</p>
+<ul class="dz-ex">{{range .}}<li><a href="{{.Href}}"><span class="code">{{.VIN}}</span> <span class="dz-exn">{{.Name}}</span></a></li>
+{{end}}</ul>
+{{end}}
+{{with .D}}<div class="dz-split">
+<section class="dz-veh" aria-labelledby="dz-name">
+<h2 id="dz-name" class="dz-name">{{.Name}}</h2>
+<dl class="dz-facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+<p class="dz-from">As vPIC reports it: NHTSA’s public vehicle data, {{$.Month}}.{{if not .Notes}} {{.Status}}{{end}}</p>
+{{if .Notes}}<div class="dz-notes">
+<p>{{.Status}}</p>
+<ul>{{range .Notes}}<li>{{.Words}} <span class="dz-code">Error code {{.Code}}</span></li>{{end}}</ul>
+{{with .Suggested}}<p>vPIC suggests <a class="code" href="{{$.D.SuggestedHref}}">{{.}}</a>.</p>{{end}}
+</div>
+{{end}}</section>
+<section class="dz-sec" aria-labelledby="dz-voc-h">
+<h2 id="dz-voc-h">The same vehicle in each vocabulary</h2>
+<table class="dz-table">
+<thead><tr><th scope="col">Vocabulary</th><th scope="col">Its words for this vehicle</th><th scope="col">Where its words come from</th></tr></thead>
+<tbody>{{range $.Rows}}<tr><th scope="row">{{.Name}}</th><td>{{range .Entries}}<span class="dz-entry">{{range .Fields}}<span class="dk">{{.Label}}</span> <span class="dv">{{.Value}}</span> {{end}}</span>{{end}}{{if .More}}<span class="dz-none">and {{.More}} more</span>{{end}}{{with .None}}<span class="dz-none">{{.}}</span>{{end}}{{with .Unsure}}<span class="dz-none">{{.}}</span>{{end}}</td><td class="dz-src">{{.Source}}</td></tr>
+{{end}}</tbody>
+</table>
+</section>
+</div>
+{{end}}
+<section class="dz-req" aria-labelledby="dz-req-h">
+<h2 id="dz-req-h">{{if .Example}}The request this page makes{{else}}The request behind this page{{end}}</h2>
+<pre><code>{{.Curl}}</code></pre>
+<p class="dz-own">Free, and it runs offline: one binary that carries one month of vPIC, NHTSA’s public vehicle data. This one carries {{.Month}} (<span class="code">{{.MonthCode}}</span>). The engine is in <span class="code">/v1/decode</span>: see <a href="{{.APIDocs}}">the API</a>.</p>
+</section>
+<p class="dz-more"><a href="{{.Landing}}">The same for a whole inventory of parts</a></p>
+</main>
+{{- end}}

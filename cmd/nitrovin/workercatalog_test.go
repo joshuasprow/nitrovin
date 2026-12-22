@@ -37,7 +37,7 @@ func TestWorkerCatalog(t *testing.T) {
 	withCatalog := httptest.NewServer(vocabServer(t, &module, fitment))
 	t.Cleanup(withCatalog.Close)
 	tb := newTab(t, path, withCatalog.URL, true)
-	tb.do(chromedp.Navigate(withCatalog.URL + "/"))
+	tb.do(chromedp.Navigate(withCatalog.URL + "/inventory"))
 	tb.ownFiles()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{catalog}))
 	tb.waitPrefix("#own-told", "Nothing was compiled: This server has a catalog, parts-catalog; one catalog per nitrovin")
@@ -46,7 +46,7 @@ func TestWorkerCatalog(t *testing.T) {
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
 	tb = newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-jsonl"), []string{filepath.Join(fitment, "catalog-models.jsonl")}))
@@ -61,7 +61,7 @@ func TestWorkerCatalog(t *testing.T) {
 	}
 
 	// It survives a reload.
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 	if got := storedNames(tb); !slices.Equal(got, []string{"catalog-models", "parts-catalog"}) {
 		t.Errorf("after a reload: stored %q", got)

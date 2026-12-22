@@ -94,7 +94,7 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 	}
 	v.First, v.Last = at+1, at+len(v.Items)
 	link := func(page int) string {
-		return homePath + "?" + withPage(q, page).Encode()
+		return landingPath + "?" + withPage(q, page).Encode()
 	}
 	if at > 0 {
 		v.Prev = link(at / fixListPage)

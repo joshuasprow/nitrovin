@@ -328,7 +328,7 @@ func TestBatchesAreAdmitted(t *testing.T) {
 	// cannot; once there is room it scores it: the refusal is not kept.
 	page := func() (int, string) {
 		w := httptest.NewRecorder()
-		public.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost/?demo=demo-yard", nil))
+		public.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost/inventory?demo=demo-yard", nil))
 		return w.Code, w.Body.String()
 	}
 	const busy = "the server is busy with other batches"

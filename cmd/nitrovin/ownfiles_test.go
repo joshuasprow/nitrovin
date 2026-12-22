@@ -48,7 +48,7 @@ func TestOwnFiles(t *testing.T) {
 
 	// Without JavaScript: the section, its words, no input.
 	off := newTab(t, path, srv.URL, false)
-	off.do(chromedp.Navigate(srv.URL + "/#files"))
+	off.do(chromedp.Navigate(srv.URL + "/inventory#files"))
 	off.wait("#files")
 	section := off.html("#files")
 	for _, want := range []string{"Your own files", "never uploads it", "Only an inventory’s VINs go to the server, to be decoded.", "need JavaScript"} {
@@ -65,7 +65,7 @@ func TestOwnFiles(t *testing.T) {
 	}
 
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/#files"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory#files"))
 	tb.wait("#own-open")
 	if got := eval[string](tb, `document.documentElement.dataset.update || ""`); got != "" || tb.count("#update-now:not([hidden])") != 1 ||
 		eval[string](tb, `getComputedStyle(document.querySelector(".top li.update")).visibility`) != "hidden" {

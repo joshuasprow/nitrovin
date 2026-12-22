@@ -148,7 +148,7 @@ func TestStockRowsAgree(t *testing.T) {
 				t.Fatal(err)
 			}
 			query := input.query.Encode()
-			get(t, h, "/?"+query+"&score=1")
+			get(t, h, "/inventory?"+query+"&score=1")
 			st := h.kept.get(query)
 			if st == nil {
 				t.Fatal("the source's score is not kept")
@@ -189,7 +189,7 @@ func TestStockRowsAgree(t *testing.T) {
 			// The cards, every page of them.
 			seen := 0
 			for page := 1; page <= len(truth); page++ {
-				sec := html.UnescapeString(vehiclesOf(get(t, h, fmt.Sprintf("/?%s&page=%d", query, page))))
+				sec := html.UnescapeString(vehiclesOf(get(t, h, fmt.Sprintf("/inventory?%s&page=%d", query, page))))
 				cards := strings.Split(sec, `<li class="vcard">`)[1:]
 				for _, card := range cards {
 					m := regexp.MustCompile(`<p class="vin">([^<]*)</p>`).FindStringSubmatch(card)
@@ -263,7 +263,7 @@ func TestStockRowsAgree(t *testing.T) {
 			for vin, rows := range byVIN {
 				var cells [][]string
 				for page := 1; ; page++ {
-					body := get(t, h, "/?"+query+"&"+url.Values{vehicleParam: {vin}, vehiclePageParam: {fmt.Sprint(page)}}.Encode())
+					body := get(t, h, "/inventory?"+query+"&"+url.Values{vehicleParam: {vin}, vehiclePageParam: {fmt.Sprint(page)}}.Encode())
 					for _, tr := range strings.Split(body, "<tr>\n")[2:] {
 						if strings.Contains(tr, `<td class="cell accepted all"`) {
 							cells = append(cells, []string{"all"})
@@ -312,7 +312,7 @@ func TestStockRowsAgree(t *testing.T) {
 			every := "&" + url.Values{lanesParam: {strings.Join(append([]string{yardLane}, partners...), ",")}}.Encode()
 			for k := range truth {
 				href := input.fieldsHref(openFields(truth[k]), specs)
-				lanes := html.UnescapeString(get(t, h, lanesPath+strings.TrimPrefix(href, homePath)+every))
+				lanes := html.UnescapeString(get(t, h, lanesPath+strings.TrimPrefix(href, landingPath)+every))
 				for _, p := range partners {
 					at := strings.Index(lanes, `data-lane="`+p+`"`)
 					if at < 0 {

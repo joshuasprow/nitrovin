@@ -280,7 +280,7 @@ document.addEventListener("click", (e) => {
     } catch (err) {
       if (err.name === "AbortError") return;
       // The page answers what the section could not: go there.
-      location.replace("/?" + p.toString() + "#part");
+      location.replace("/inventory?" + p.toString() + "#part");
       return;
     }
     if (n !== seq) return;

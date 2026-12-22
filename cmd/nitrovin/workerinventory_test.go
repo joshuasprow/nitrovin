@@ -131,7 +131,7 @@ func TestWorkerInventory(t *testing.T) {
 	srv := httptest.NewServer(wire)
 	t.Cleanup(srv.Close)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?demo=demo-yard", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/inventory?demo=demo-yard", nil))
 	byServer := landingScoreboard(t, "the server's Demo Yard", rec.Body.String())
 	if len(byServer) != 3 {
 		t.Fatalf("the server scored the Demo Yard against %d profiles; want the seed's 3", len(byServer))
@@ -142,39 +142,56 @@ func TestWorkerInventory(t *testing.T) {
 	tb := newTab(t, path, srv.URL, true)
 	// The landing (#430) opens on the Demo Yard; its Your own CSV leads to
 	// its own files, where a file loads.
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait("section.lanes")
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="#files"]`)))
 	tb.ownFiles()
 	tb.left()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{mine}))
 	tb.wait(`html:not([data-left]) #columns`)
-	if at := tb.at(); at != "/?file=my-yard.csv#columns" {
+	if at := tb.at(); at != "/inventory?file=my-yard.csv#columns" {
 		t.Fatalf("after the pick: at %s", at)
 	}
 	// Home, with a file held: the worker opens / on the file (#430),
 	// its choices the Demo Yard and the file, and the server never
 	// draws it.
 	since := len(wire.all())
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait("section.lanes")
-	if s := tb.html(".choices"); !strings.Contains(s, `href="/?file=my-yard.csv" aria-current="page"`) || !strings.Contains(s, `href="/?demo=demo-yard"`) {
+	if s := tb.html(".choices"); !strings.Contains(s, `href="/inventory?file=my-yard.csv" aria-current="page"`) || !strings.Contains(s, `href="/inventory?demo=demo-yard"`) {
 		t.Errorf("/ with a file held:\n%s", s)
 	}
-	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/" || strings.HasPrefix(r.target, "/ui/landing/") }) {
+	if slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool {
+		return r.target == "/inventory" || strings.HasPrefix(r.target, "/ui/landing/")
+	}) {
 		t.Error("/ with a file held: the server drew it; want the worker")
 	}
-	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
-	tb.wait(`.choices a[href="/?demo=demo-yard"][aria-current]`)
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/inventory?demo=demo-yard"]`)))
+	tb.wait(`.choices a[href="/inventory?demo=demo-yard"][aria-current]`)
 	// A link naming the file with a key the landing does not read, a
 	// tracker's, stays in the browser: the worker drops the key, and the
 	// server never sees the request (checked with the rest below).
-	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv&utm_source=y"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?file=my-yard.csv&utm_source=y"))
 	tb.wait("#columns")
-	if at := tb.at(); !strings.HasPrefix(at, "/?file=my-yard.csv") || strings.Contains(at, "utm_source") {
-		t.Errorf("/?file=my-yard.csv&utm_source=y: at %s; want /?file=my-yard.csv", at)
+	if at := tb.at(); !strings.HasPrefix(at, "/inventory?file=my-yard.csv") || strings.Contains(at, "utm_source") {
+		t.Errorf("/inventory?file=my-yard.csv&utm_source=y: at %s; want /?file=my-yard.csv", at)
 	}
+	// An old link to the file on /, where the landing was (ADR 0034),
+	// stays in the browser too: the worker moves it to /inventory.
 	tb.do(chromedp.Navigate(srv.URL + "/?file=my-yard.csv"))
+	tb.wait("#columns")
+	if at := tb.at(); !strings.HasPrefix(at, "/inventory?file=my-yard.csv") {
+		t.Errorf("/?file=my-yard.csv, an old link: at %s; want /inventory?file=my-yard.csv", at)
+	}
+	// The decoder is the server's, with the worker in control: the
+	// module has none.
+	since = len(wire.all())
+	tb.do(chromedp.Navigate(srv.URL + "/?vin=1FTEW1EG5FF100212"))
+	tb.wait("main.dz .dz-table tbody tr")
+	if !slices.ContainsFunc(wire.all()[since:], func(r wireRequest) bool { return r.target == "/?vin=1FTEW1EG5FF100212" }) {
+		t.Error("/?vin=…, with the worker in control: the server did not draw the decoder")
+	}
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?file=my-yard.csv"))
 	tb.wait("#columns")
 	header := eval[[]string](tb, `[...document.querySelectorAll(".cols .col-h")].map(l => l.textContent)`)
 	got := columns(tb)
@@ -247,7 +264,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.dropFiles(next)
 	tb.wait(`html:not([data-left]) #inventory-read`)
 	tb.waitText("#inventory-read", "100 rows read")
-	if got := columns(tb); tb.at() != "/?file=next-week.csv#columns" || got[price] != "" {
+	if got := columns(tb); tb.at() != "/inventory?file=next-week.csv#columns" || got[price] != "" {
 		t.Errorf("the same header at %s: price %q; want the map kept", tb.at(), got[price])
 	}
 
@@ -278,10 +295,10 @@ func TestWorkerInventory(t *testing.T) {
 	tb.left()
 	tb.do(chromedp.Click(chromedp.CSS(`#own-inventories li:has(a[href*="next-week.csv"]) form button`)))
 	tb.wait(`html:not([data-left]) #files`)
-	if at := tb.at(); at != "/#files" {
+	if at := tb.at(); at != "/inventory#files" {
 		t.Errorf("after Remove: at %s; want /#files", at)
 	}
-	if status := eval[int](tb, `fetch("/?file=next-week.csv").then(r => r.status)`); status != 404 {
+	if status := eval[int](tb, `fetch("/inventory?file=next-week.csv").then(r => r.status)`); status != 404 {
 		t.Errorf("the removed file's page: %d; want 404", status)
 	}
 
@@ -300,7 +317,7 @@ func TestWorkerInventory(t *testing.T) {
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{vins}))
 	tb.wait(`html:not([data-left]) #inventory-read`)
 	tb.waitText("#inventory-read", "2 rows read")
-	if got := columns(tb); tb.at() != "/?file=my-yard.csv#columns" || !slices.Equal(got, []string{"vin"}) {
+	if got := columns(tb); tb.at() != "/inventory?file=my-yard.csv#columns" || !slices.Equal(got, []string{"vin"}) {
 		t.Errorf("a list of VINs at %s: placed %q; want one column of VINs", tb.at(), got)
 	}
 	maps := eval[int](tb, `new Promise((resolve, reject) => {
@@ -318,8 +335,8 @@ func TestWorkerInventory(t *testing.T) {
 	// The file's landing's links to the server's pages say nothing of the
 	// file in a Referer.
 	tb.left()
-	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/?demo=demo-yard"]`)))
-	tb.wait(`html:not([data-left]) .choices a[href="/?demo=demo-yard"][aria-current]`)
+	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="/inventory?demo=demo-yard"]`)))
+	tb.wait(`html:not([data-left]) .choices a[href="/inventory?demo=demo-yard"][aria-current]`)
 
 	// Nothing of a row reached the server: only VINs, to be decoded, and
 	// never a page or a form naming a file, nor a file's name anywhere
@@ -360,7 +377,7 @@ func TestWorkerInventory(t *testing.T) {
 	// Without JavaScript: the Demo Yard is the server's, and the own
 	// files say a visitor's file needs JavaScript.
 	off := newTab(t, path, srv.URL, false)
-	off.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	off.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	off.wait(".cards")
 	if got := landingScoreboard(t, "without JavaScript", off.html("main")); !slices.Equal(got, byServer) {
 		t.Error("the Demo Yard without JavaScript is not the server's")
@@ -410,11 +427,11 @@ func TestWorkerInventoryOutdated(t *testing.T) {
 		t.Fatal(err)
 	}
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{mine}))
 	tb.wait("#inventory-read")
-	page := "/?file=" + name + ".csv"
+	page := "/inventory?file=" + name + ".csv"
 	if at := tb.at(); at != page+"#columns" {
 		t.Fatalf("after the pick: at %s; want %s#columns", at, page)
 	}
@@ -488,7 +505,7 @@ func TestWorkerInventoryScale(t *testing.T) {
 		return l
 	})
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 	start := time.Now()
 	tb.left()

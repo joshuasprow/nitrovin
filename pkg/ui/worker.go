@@ -35,7 +35,7 @@ const workerCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; con
 
 // needsBrowser is what the server says of the browser's own files.
 const needsBrowser = "Files you load are kept in your browser (IndexedDB) and read there by WebAssembly in a Service Worker, so they are never uploaded: " +
-	"this needs JavaScript, and a page the Service Worker controls. This server holds none of them. Open / and its Your own files to load files."
+	"this needs JavaScript, and a page the Service Worker controls. This server holds none of them. Open /inventory and its Your own files to load files."
 
 // catalog is what is loaded, vPIC first.
 func (h *Handler) catalog() ([]contract.CatalogEntry, error) {
@@ -115,7 +115,7 @@ type workerConfig struct {
 	DataMonth      string       `json:"data_month"`
 	ArtifactHash   string       `json:"artifact_hash"`
 	Files          []workerFile `json:"files"`
-	// Landing is whether the server opens / on an inventory of its own
+	// Landing is whether the server opens the landing on an inventory of its own
 	// (landingOffered): the landing is then the server's answer, but for
 	// a visitor's file.
 	Landing bool `json:"landing,omitempty"`

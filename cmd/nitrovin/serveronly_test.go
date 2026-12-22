@@ -416,7 +416,7 @@ func TestServeInternalListener(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/", "/sw.js", "/vocab", "/ui/vocabularies/part-codes"} {
+	for _, path := range []string{"/", "/inventory", "/sw.js", "/vocab", "/ui/vocabularies/part-codes"} {
 		if a := get(internal + path); a.status != 404 || !strings.Contains(a.header.Get("Content-Type"), "problem+json") {
 			t.Errorf("internal %s: %d %s; want a 404 problem", path, a.status, a.header.Get("Content-Type"))
 		}

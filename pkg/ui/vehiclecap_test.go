@@ -104,7 +104,7 @@ func TestVehiclesCap(t *testing.T) {
 		sizes = append(sizes, 450)
 	}
 	h := capServer(t, sizes)
-	body := get(t, h, "/?source=cap-yard&score=1")
+	body := get(t, h, "/inventory?source=cap-yard&score=1")
 	sec := vehiclesOf(body)
 	if sec == "" {
 		t.Fatal("the scored source draws no vehicles")
@@ -116,7 +116,7 @@ func TestVehiclesCap(t *testing.T) {
 	if dots := strings.Count(sec, `class="dot `); dots > 3+rows*2*dotsCap {
 		t.Errorf("the section draws %d dots for %d rows; want at most %d a row, and its list's", dots, rows, dotsCap)
 	}
-	if n := strings.Count(sec, `<a class="vscore" href="/?`); rows == 0 || n != rows {
+	if n := strings.Count(sec, `<a class="vscore" href="/inventory?`); rows == 0 || n != rows {
 		t.Errorf("%d of %d rows link to their parts' page; want every row of a vehicle of 450", n, rows)
 	}
 	if strings.Contains(sec, `class="vp-why"`) || strings.Contains(sec, `<span class="dots"`) {
@@ -142,7 +142,7 @@ func TestVehiclesCap(t *testing.T) {
 		t.Fatalf("the row's popover holds no parts to fetch")
 	}
 	frag := html.UnescapeString(pop[1])
-	if u, f := strings.TrimPrefix(page, "/?"), strings.TrimPrefix(frag, vehiclePartsPath+"?"); u != f || !strings.HasPrefix(frag, vehiclePartsPath+"?") {
+	if u, f := strings.TrimPrefix(page, "/inventory?"), strings.TrimPrefix(frag, vehiclePartsPath+"?"); u != f || !strings.HasPrefix(frag, vehiclePartsPath+"?") {
 		t.Errorf("the row's page %s and its list %s are not one query", page, frag)
 	}
 
@@ -175,7 +175,7 @@ func TestVehiclesCap(t *testing.T) {
 		next = ""
 		if m := regexp.MustCompile(`<a href="([^"]+)" data-frag="([^"]+)" rel="next">Next</a>`).FindStringSubmatch(list); m != nil {
 			next = html.UnescapeString(m[2])
-			if want := strings.Replace(next, vehiclePartsPath+"?", "/?", 1); html.UnescapeString(m[1]) != want {
+			if want := strings.Replace(next, vehiclePartsPath+"?", "/inventory?", 1); html.UnescapeString(m[1]) != want {
 				t.Errorf("Next's page %s; want %s", m[1], want)
 			}
 		}
@@ -193,10 +193,10 @@ func TestVehiclesCap(t *testing.T) {
 	p := get(t, h, page)
 	for _, want := range []string{
 		`<main id="main" class="spage vplist">`,
-		`<p class="back"><a href="/?interchange=`,
+		`<p class="back"><a href="/inventory?interchange=`,
 		fmt.Sprintf(`%d of 450 ready for <span class="code">%s</span>`, num(4), partner),
 		`<ol class="vparts" start="1" data-count="Parts 1–100 of 450">`,
-		`<p class="vp-others">The same parts for <a href="/?`,
+		`<p class="vp-others">The same parts for <a href="/inventory?`,
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("%s: no %s", page, want)
@@ -204,7 +204,7 @@ func TestVehiclesCap(t *testing.T) {
 	}
 
 	// At the cap, the row is dots and its list; one past it, a bar.
-	last := get(t, h, "/?source=cap-yard&page=2")
+	last := get(t, h, "/inventory?source=cap-yard&page=2")
 	sec2 := vehiclesOf(last)
 	cards := strings.Split(sec2, `<li class="vcard">`)
 	if len(cards) != 3 || !strings.Contains(cards[1], "21 parts") || !strings.Contains(cards[2], "20 parts") {
@@ -262,9 +262,9 @@ func TestVehiclePagePaged(t *testing.T) {
 	if n <= vehiclePartsPage {
 		t.Fatalf("%s has %d parts; want more than a page", vin, n)
 	}
-	body := get(t, h, "/?demo=demo-yard")
+	body := get(t, h, "/inventory?demo=demo-yard")
 	sec := vehiclesOf(body)
-	if !strings.Contains(sec, `<a class="vscore" href="/?partner=`) || !strings.Contains(sec, "&amp;vehicle="+vin+`" data-pop="`) {
+	if !strings.Contains(sec, `<a class="vscore" href="/inventory?partner=`) || !strings.Contains(sec, "&amp;vehicle="+vin+`" data-pop="`) {
 		t.Errorf("%s, %d parts, draws no bar linking its parts", vin, n)
 	}
 	pg := get(t, h, vehicleHref(nil, vin))
@@ -272,14 +272,14 @@ func TestVehiclePagePaged(t *testing.T) {
 		t.Errorf("its page draws %d parts; want %d", got, vehiclePartsPage)
 	}
 	next := hrefOf(pg, "Next")
-	if want := "/?page=2&vehicle=" + vin + "#parts"; next != want {
+	if want := "/inventory?page=2&vehicle=" + vin + "#parts"; next != want {
 		t.Fatalf("its page's Next: %q; want %q", next, want)
 	}
 	pg2 := get(t, h, next)
 	if got := strings.Count(pg2, `<th scope="row" class="c-part">`); got != n-vehiclePartsPage || !strings.Contains(pg2, fmt.Sprintf("<p>101–%d of %d</p>", n, n)) {
 		t.Errorf("its page 2 draws %d parts; want %d, numbered from 101", got, n-vehiclePartsPage)
 	}
-	if hrefOf(pg2, "Previous") != "/?vehicle="+vin+"#parts" {
+	if hrefOf(pg2, "Previous") != "/inventory?vehicle="+vin+"#parts" {
 		t.Errorf("page 2's Previous: %q", hrefOf(pg2, "Previous"))
 	}
 	fixes := func(s string) string {
@@ -300,8 +300,8 @@ func TestVehiclePagePaged(t *testing.T) {
 	// Demo Yard vehicle.
 	for _, target := range []string{
 		vehiclePartsPath + "?file=mine.csv&vehicle=" + vin + "&partner=demo-interchange",
-		"/?file=mine.csv&vehicle=" + vin + "&partner=demo-interchange",
-		"/?file=mine.csv&vehicle=" + vin,
+		"/inventory?file=mine.csv&vehicle=" + vin + "&partner=demo-interchange",
+		"/inventory?file=mine.csv&vehicle=" + vin,
 	} {
 		if status, _, _ := response(t, h, http.MethodGet, target, nil); status != http.StatusNotFound {
 			t.Errorf("%s: %d; want 404", target, status)

@@ -18,9 +18,11 @@ it makes (#429). docs/design/page.md describes it. */}}
 <title>{{.Title}} · nitrovin</title>
 {{- if .Assets}}
 <link rel="stylesheet" href="{{.Assets}}/landing.css">
+{{- if .Scripts}}
 <script src="{{.Assets}}/landing.js" defer></script>
 <script src="{{.Assets}}/files.js" defer></script>
 <script src="{{.Assets}}/search.js" defer></script>
+{{- end}}
 {{- end}}
 </head>
 <body class="lp">
@@ -36,7 +38,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <nav aria-label="Tools">
 <ul>
 {{with .Search}}<li class="search-li">{{template "search-btn" $}}</li>
-{{end}}{{if .Files}}<li><a href="/#files">Your own files</a></li>
+{{end}}{{if .Files}}<li><a href="/inventory#files">Your own files</a></li>
 {{end}}<li><a href="{{.APIDocs}}">API</a></li>
 {{if .Files}}<li class="update"><button type="button" id="update-now">Update now</button></li>
 {{end}}
@@ -151,7 +153,7 @@ its words hidden), its name, and its parts as a badge. */}}
 {{/* score-ask is a stock source's Score it: a GET form of the source's
 own query and score, which reads the source whole once. */}}
 {{define "score-ask" -}}
-<form class="score-ask" method="get" action="/#ready">
+<form class="score-ask" method="get" action="/inventory#ready">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}{{with .Choice}}<div class="vocabs">
 {{template "vocab-choice" .}}
@@ -167,7 +169,7 @@ visitor's own time and marks once the source may have changed, and the
 same form, a round button that turns while it reads. Without a script
 the time is the server's, in UTC. */}}
 {{define "score-again" -}}
-<form class="score-ask again" method="get" action="/#ready">
+<form class="score-ask again" method="get" action="/inventory#ready">
 {{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="took-row">
 <button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
@@ -618,7 +620,7 @@ own: where a score past dotsCap links without a script. */}}
 {{if .Noun.Vehicles}}<p>Each vehicle, partner by partner: ready, after a fix, or can&#8217;t tell yet, and the fix. By make, model and year; partial VINs, and VINs that name no vehicle, last.</p>
 {{else}}<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line{{with .Barred}}; past {{.}} parts, a bar of them{{end}}.</p>{{end}}
 </div>
-<form class="find" method="get" action="/#vehicles" aria-label="Vehicles by make">
+<form class="find" method="get" action="/inventory#vehicles" aria-label="Vehicles by make">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="field"><label for="find-make">Make</label>
 <select id="find-make" name="make"><option value=""{{if not .Make}} selected{{end}}>All makes ({{.Vehicles}})</option>

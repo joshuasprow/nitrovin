@@ -576,7 +576,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.EscapedPath()
-	if path == "/" || path == "/vocab" || path == "/sw.js" || path == "/ui" || strings.HasPrefix(path, "/ui/") {
+	if path == "/" || path == "/inventory" || path == "/vocab" || path == "/sw.js" || path == "/ui" || strings.HasPrefix(path, "/ui/") {
 		if a.internal {
 			a.problem(w, contract.NewProblem(contract.NotFound, "", "no route "+path+": the internal listener serves no page"))
 			return

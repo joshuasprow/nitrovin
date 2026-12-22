@@ -69,7 +69,7 @@ func TestSearchPalette(t *testing.T) {
 	srv := httptest.NewServer(seededServer(t, nil))
 	t.Cleanup(srv.Close)
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
 	tb.wait(`a.search-btn[role="button"][aria-haspopup="dialog"]`)
 	open := `#palette[open]`
 	shut := func() {
@@ -137,7 +137,7 @@ func TestSearchPalette(t *testing.T) {
 	tb.left()
 	tb.press("Enter", "Enter", 13, "\r", noModifier)
 	tb.wait(`html:not([data-left]) #part`)
-	if at := tb.at(); at != "/?demo=demo-yard&row=423#part" {
+	if at := tb.at(); at != "/inventory?demo=demo-yard&row=423#part" {
 		t.Errorf("Enter on Maria's starter: at %s; want the part in the lanes", at)
 	}
 	if got := eval[string](tb, `document.getElementById("lane0-interchange").value`); got != "DEMO-1601" {
@@ -161,7 +161,7 @@ func TestSearchPalette(t *testing.T) {
 	})`); got != "fix-first" {
 		t.Errorf("what should I fix first: the focus is on %q; want Fix first", got)
 	}
-	if at := tb.at(); at != "/?demo=demo-yard#fix-first" {
+	if at := tb.at(); at != "/inventory?demo=demo-yard#fix-first" {
 		t.Errorf("what should I fix first: at %s; want the page's Fix first", at)
 	}
 
@@ -192,7 +192,7 @@ func TestSearchPalette(t *testing.T) {
 	})`); got != "Close" {
 		t.Errorf("api: the focus is on %q; want Developers' Close", got)
 	}
-	if at := tb.at(); at != "/?demo=demo-yard#api-dev" {
+	if at := tb.at(); at != "/inventory?demo=demo-yard#api-dev" {
 		t.Errorf("api: at %s; want the page's Developers", at)
 	}
 	tb.audit("Developers opened from the palette")
@@ -228,7 +228,7 @@ func TestSearchOwnFileInBrowser(t *testing.T) {
 	t.Cleanup(srv.Close)
 	mine := writeYard(t, t.TempDir(), "my-yard.csv", 1, nil)
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.wait("section.lanes")
 	tb.still()
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="#files"]`)))
@@ -247,7 +247,7 @@ func TestSearchOwnFileInBrowser(t *testing.T) {
 	tb.left()
 	tb.press("Enter", "Enter", 13, "\r", noModifier)
 	tb.wait(`html:not([data-left]) #part`)
-	if at := tb.at(); at != "/?file=my-yard.csv&row=423#part" {
+	if at := tb.at(); at != "/inventory?file=my-yard.csv&row=423#part" {
 		t.Errorf("Enter on Maria's starter in the file: at %s; want the part in the file's lanes", at)
 	}
 	for _, r := range wire.all()[since:] {

@@ -33,7 +33,7 @@ func TestWorkerServerOnly(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	tb := newTab(t, path, srv.URL, true)
-	tb.do(chromedp.Navigate(srv.URL + "/"))
+	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
 	tb.ownFiles()
 	if state := eval[string](tb, `navigator.serviceWorker.getRegistration("/").then(r => r && r.active ? r.active.state : "none")`); state != "activated" {
 		t.Errorf("the worker beside server-only files: %q; want activated", state)

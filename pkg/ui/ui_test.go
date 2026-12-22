@@ -253,7 +253,7 @@ func TestVersion(t *testing.T) {
 		info := testInfo
 		info.DecoderVersion = version
 		h := New(backend{info: info}, log.New(io.Discard, "", 0)).WithWorker(Worker{Module: []byte("\x00asm"), Exec: []byte("// go")})
-		for _, target := range []string{"/", "/ui/nothing"} {
+		for _, target := range []string{"/inventory", "/ui/nothing"} {
 			_, hdr, body := response(t, h, "GET", target, nil)
 			// The release is the foot's.
 			_, foot, _ := strings.Cut(body, `<footer class="foot">`)

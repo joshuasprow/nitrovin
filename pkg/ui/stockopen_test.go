@@ -39,9 +39,9 @@ func TestStockPartOpens(t *testing.T) {
 	}
 	t.Cleanup(func() { tr.Close() })
 	h := New(served{tr}, log.New(io.Discard, "", 0))
-	body := get(t, h, "/?source=demo-vin-shelf&vehicle_vocabulary=demo-vehicles&score=1")
+	body := get(t, h, "/inventory?source=demo-vin-shelf&vehicle_vocabulary=demo-vehicles&score=1")
 	opened := map[string]url.Values{}
-	for _, m := range regexp.MustCompile(`<a href="(/\?[^"]*f\.stock_number=[^"]*)"`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`<a href="(/inventory\?[^"]*f\.stock_number=[^"]*)"`).FindAllStringSubmatch(body, -1) {
 		u, err := url.Parse(html.UnescapeString(m[1]))
 		if err != nil {
 			t.Fatal(err)

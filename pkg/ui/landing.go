@@ -20,7 +20,7 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
-// The landing (#430, ADR 0031): GET / opens on one part of an inventory
+// The landing (#430, ADR 0031; at /inventory since ADR 0034): GET /inventory opens on one part of an inventory
 // handed lane to lane, each lane a partner's language reading the lane to
 // its left (lanes.go), then each partner's readiness over the whole
 // inventory, each count opening what holds the rest back, then the
@@ -372,7 +372,7 @@ func (in *landingInput) href(row int) string {
 	if row >= 0 {
 		q.Set(landingRowParam, strconv.Itoa(row))
 	}
-	s := homePath
+	s := landingPath
 	if e := q.Encode(); e != "" {
 		s += "?" + e
 	}
@@ -809,7 +809,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		return view{}, err
 	}
 	lv := &landingView{Input: input, Nav: h.navOf(&info, input), Files: h.ownFilesOf(info), footView: footOf(&info)}
-	v := view{title: "One inventory, every partner's language", template: "landing", data: lv}
+	v := view{title: landingName, template: "landing", data: lv}
 	if input == nil {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
 		lv.Empty = &emptyView{Docs: repoURL + "/blob/" + ref + "/docs/vocabularies.md"}
@@ -1033,7 +1033,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	} else if row != nil {
 		at = slices.IndexFunc(rows, func(r contract.AcceptanceRowResult) bool { return r.Row == row.Row })
 	}
-	lanes, loc, err := h.newLanes(r, q, input, s.profiles, row, homePath)
+	lanes, loc, err := h.newLanes(r, q, input, s.profiles, row, landingPath)
 	if err != nil {
 		return view{}, err
 	}
@@ -1108,7 +1108,7 @@ func vehicleFindMoved(q url.Values) string {
 		to.Set(searchParam, find)
 		frag = ""
 	}
-	loc := homePath
+	loc := landingPath
 	if e := to.Encode(); e != "" {
 		loc += "?" + e
 	}
@@ -1145,7 +1145,7 @@ func (in *landingInput) fieldsHref(f map[string]string, specs []*laneSpec) strin
 			q[k] = v
 		}
 	}
-	return homePath + "?" + q.Encode()
+	return landingPath + "?" + q.Encode()
 }
 
 // openFields are the fields a stock row opens in the lanes with: its
@@ -1196,7 +1196,7 @@ func tookText(d time.Duration) string {
 	return strconv.FormatFloat(d.Seconds(), 'f', 1, 64) + " s"
 }
 
-// landingOffered reports whether the server opens / on its own inventory:
+// landingOffered reports whether the server opens the landing on its own inventory:
 // it loaded a profile, and the Demo Yard or a stock source to score.
 // worker.js then sends the landing to the server (workerConfig.Landing),
 // but for a visitor's file, which only the browser holds.
@@ -1214,7 +1214,7 @@ func (h *Handler) landingOffered() bool {
 func (h *Handler) landingChoices(in inventoryInputs, cur *landingInput) ([]landingChoice, error) {
 	var out []landingChoice
 	if in.DemoYard {
-		c := landingChoice{Label: "The Demo Yard", Href: homePath + "?demo=" + demoYard, Current: cur.query.Get("demo") == demoYard}
+		c := landingChoice{Label: "The Demo Yard", Href: landingPath + "?demo=" + demoYard, Current: cur.query.Get("demo") == demoYard}
 		if h.yard != nil {
 			y, err := h.theYard()
 			if err != nil {
@@ -1225,10 +1225,10 @@ func (h *Handler) landingChoices(in inventoryInputs, cur *landingInput) ([]landi
 		out = append(out, c)
 	}
 	for _, s := range in.Sources {
-		out = append(out, landingChoice{Label: s.Name, Where: "server", Hint: "stock source on the server", Href: homePath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
+		out = append(out, landingChoice{Label: s.Name, Where: "server", Hint: "stock source on the server", Href: landingPath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
 	}
 	for _, f := range in.Files {
-		out = append(out, landingChoice{Label: f.Name, Where: "browser", Hint: "your file, in this browser", Count: count(f.Rows), Href: homePath + "?" + url.Values{"file": {f.Name}}.Encode(), Current: cur.query.Get("file") == f.Name})
+		out = append(out, landingChoice{Label: f.Name, Where: "browser", Hint: "your file, in this browser", Count: count(f.Rows), Href: landingPath + "?" + url.Values{"file": {f.Name}}.Encode(), Current: cur.query.Get("file") == f.Name})
 	}
 	return out, nil
 }

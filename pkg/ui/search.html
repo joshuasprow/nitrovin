@@ -16,7 +16,7 @@ below it, a live region that says their count once. Its form is the
 results page's, for Enter with nothing highlighted. */}}
 {{define "palette" -}}
 <dialog class="palette" id="palette" aria-labelledby="palette-h" data-frag="{{.SearchFrag}}">
-<form class="palette-form" method="get" action="/" role="search" aria-labelledby="palette-h">
+<form class="palette-form" method="get" action="/inventory" role="search" aria-labelledby="palette-h">
 {{range .SearchHidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<h2 class="palette-h" id="palette-h">Search {{.SearchOf}}</h2>
 <div class="palette-row">
@@ -98,7 +98,7 @@ a page without a script. */}}
 <main id="main" class="spage">
 <p class="back"><a href="{{.Home}}">Back to {{.Label}}</a></p>
 <h1>Search {{.Label}}</h1>
-<form class="sform" method="get" action="/" role="search" aria-label="Search {{.Label}}">
+<form class="sform" method="get" action="/inventory" role="search" aria-label="Search {{.Label}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<label for="s-q">A part, a vehicle or a fix</label>
 <div class="srow"><input id="s-q" type="search" name="find" value="{{.Query}}" aria-describedby="s-help" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="VIN, vehicle, part or number">

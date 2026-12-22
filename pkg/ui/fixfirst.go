@@ -498,7 +498,7 @@ func fixListHref(input *landingInput, id string) string {
 		q[k] = v
 	}
 	q.Set(fixParam, id)
-	return homePath + "?" + q.Encode()
+	return landingPath + "?" + q.Encode()
 }
 
 // rowVehicle is the vehicle fields name in words, its year, make and

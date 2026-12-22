@@ -79,7 +79,7 @@ func TestPagesReadLoadInfo(t *testing.T) {
 	}
 	srv := httptest.NewServer(a)
 	t.Cleanup(srv.Close)
-	for _, path := range []string{"/", "/sw.js", "/ui/no-such-page"} {
+	for _, path := range []string{"/", "/inventory", "/sw.js", "/ui/no-such-page"} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
