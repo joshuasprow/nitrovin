@@ -278,8 +278,9 @@ func (e *env) decoder() (*nitrovin.Decoder, error) {
 
 // translator loads the data, then the vocabularies beside it: every
 // --vocab, or else $NITROVIN_VOCAB, and with serve's --seed the seed
-// built in, after them, each of its files but one a file there is named
-// like (vocab.OpenWith). A fault in a file is an internal problem naming
+// built in and EPA's vocabulary when the binary carries it (seedWithEPA),
+// after them, each of its files but one a file there is named like
+// (vocab.OpenWith). A fault in a file is an internal problem naming
 // the flag or variable, the file and the line; drift is written to
 // stderr, one vocab.Finding per line, and served. A connector's stock
 // file (ADR 0020) reads its DSN from the environment variable it names,
@@ -310,6 +311,9 @@ func (e *env) load() (*nitrovin.Translator, error) {
 		from += " with " + e.seed
 		var seed []*vocab.File
 		if seed, err = ui.Seed(); err == nil {
+			seed, err = seedWithEPA(seed, embeddedEPA(), d.Info().DataMonth)
+		}
+		if err == nil {
 			files, err = vocab.OpenWith(seed, paths...)
 		}
 	} else {
@@ -324,6 +328,12 @@ func (e *env) load() (*nitrovin.Translator, error) {
 	}
 	e.loaded = append(e.loaded, t)
 	for _, f := range t.Drift() {
+		// EPA's vocabulary is the binary's own, and its several hundred
+		// model-year findings are nothing a deployer can fix: /v1/info
+		// counts them, and the start says none.
+		if f.File == epaSeedPath {
+			continue
+		}
 		writeFinding(e.stderr, f)
 	}
 	return t, nil

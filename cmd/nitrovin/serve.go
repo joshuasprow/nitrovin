@@ -56,7 +56,7 @@ func init() {
 			batchMemory := fs.String("batch-memory", "", "the batch budget: the bytes batches (POST /v1/decode, /v1/translate, /v1/fit and /v1/acceptance, MCP's acceptance, the pages' scoring) hold at once, a `size` as GOMEMLIMIT spells one (512MiB); 0 for none; auto for half of what the soft memory limit (GOMEMLIMIT, else 7/10 of the cgroup's memory.max) leaves over the loaded data, none without a limit (default $NITROVIN_BATCH_MEMORY, else auto)")
 			batchItems := fs.Int64("batch-items", defaultBatchItems, "how many VINs POST /v1/decode batches decode at once, beside the batch budget's bytes; one past it waits as for the budget, and 0 is no bound (default $NITROVIN_BATCH_ITEMS, else 8000)")
 			batchWait := fs.Duration("batch-wait", 20*time.Second, "how long a batch waits for room in the batch budget before it is refused 503 #busy with Retry-After (default $NITROVIN_BATCH_WAIT, else 20s)")
-			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
+			seed := fs.Bool("seed", false, "load the seed built in, as --vocab pkg/ui/demo/seed with the demo set's spine, vocabularies and extension set, and EPA's vocabulary when this binary carries it, after the files --vocab or $NITROVIN_VOCAB name; a file of theirs named like one of the seed's takes its place (default $NITROVIN_SEED, true or false)")
 			story := fs.String("story", "", "serve the deployer's story page at /ui/story from `file`, a JSON object naming the member that runs this instance and what it asks its network (ADR 0033; default $NITROVIN_STORY, else no such page)")
 			return func(e *env, args []string) error {
 				if len(args) > 0 {
@@ -384,7 +384,8 @@ func (l loaded) SpineBundle() ([]byte, error) {
 
 // File is loaded file name's bytes, read again from its path: they are
 // not kept, and a browser asks for them once a release. A file of the
-// seed's is the binary's own (ui.SeedData). Bytes that are not the ones
+// seed's is the binary's own (ui.SeedData), as EPA's vocabulary is when
+// --seed loaded it (epaSeedPath). Bytes that are not the ones
 // loaded are refused, so the URL naming their blake3 never serves others.
 func (l loaded) File(name string) ([]byte, error) {
 	for _, f := range l.LoadInfo().Vocabularies {
@@ -392,6 +393,9 @@ func (l loaded) File(name string) ([]byte, error) {
 			continue
 		}
 		data, ok := ui.SeedData(f.Path)
+		if !ok && f.Path == epaSeedPath {
+			data, ok = embeddedEPA(), true
+		}
 		if !ok {
 			var err error
 			if data, err = os.ReadFile(f.Path); err != nil {
