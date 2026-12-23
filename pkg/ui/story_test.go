@@ -34,6 +34,22 @@ func demoStory(t *testing.T) Story {
 	return s
 }
 
+// TestPossessive: the story's title owns the inventory by the member's
+// name, and a member whose name is a possessive already gets no second
+// one ("Smith's's").
+func TestPossessive(t *testing.T) {
+	for name, want := range map[string]string{
+		"Example Recycling": "Example Recycling's",
+		"Parts Plus":        "Parts Plus'",
+		"Smith's":           "Smith's",
+		"Smith’s":           "Smith’s",
+	} {
+		if got := possessive(name); got != want {
+			t.Errorf("possessive(%q) = %q; want %q", name, got, want)
+		}
+	}
+}
+
 // TestParseStory (ADR 0033): a deployer's story file is a JSON object
 // with a member; a misspelt member of it, a contact that is no address,
 // an inventory that names anything but an inventory, parts that are
