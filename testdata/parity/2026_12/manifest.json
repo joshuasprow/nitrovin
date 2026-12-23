@@ -1,0 +1,14 @@
+{
+  "month": "2026_12",
+  "dump_bytes": 71390101,
+  "dump_sha256": "36a55a681013c95c51b2f8d5fececd9a3ac74c4df5b184d6aedd9b7622dc73c8",
+  "oracle": "freshened",
+  "now": "2026-12-23T02:33:46Z",
+  "server": "17.12 (Debian 17.12-1.pgdg13+1)",
+  "collate": "C",
+  "ctype": "en_US.utf8",
+  "corpus_sha256": "b47bf4e172b5c6d11738086dcbdd685e4177946944d7d5e164c13a1401040569",
+  "vin_count": 641,
+  "answer_rows": 26731,
+  "answer_key_sha256": "fefdf303bdc70d9083075267a28d4b9fc74bdad386c6c9896a9900a47184040f"
+}

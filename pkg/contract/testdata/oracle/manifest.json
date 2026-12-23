@@ -1,16 +1,16 @@
 {
-  "month": "2026_11",
-  "dump_bytes": 70331920,
-  "dump_sha256": "9a1deb13f952c673a813b639bae9be92e7881cd4afdc8f274332d8cf3cd49f61",
+  "month": "2026_12",
+  "dump_bytes": 71390101,
+  "dump_sha256": "36a55a681013c95c51b2f8d5fececd9a3ac74c4df5b184d6aedd9b7622dc73c8",
   "oracle": "freshened",
-  "now": "2026-11-14T17:41:22Z",
+  "now": "2026-12-23T02:33:46Z",
   "vins": "testdata/oracle/sample-vins.tsv",
   "vins_sha256": "e0fc857f61099c117c905a750cb4958559194e7948a341748380bb5fc461799d",
   "vin_count": 28,
-  "answer_rows": 1257,
-  "answer_key_sha256": "c27007401e7511e5b537287b3d2662183a2a89a373e49b31f5abfa6d8e578b22",
-  "server": "17.11 (Debian 17.11-1.pgdg13+2)",
+  "answer_rows": 1260,
+  "answer_key_sha256": "10ddf2e56010fc26095216e8a76c84d7c4ef26384cb7401479e78adc910d90a4",
+  "server": "17.12 (Debian 17.12-1.pgdg13+1)",
   "collate": "C",
   "ctype": "en_US.utf8",
-  "cut_from": "testdata/parity/2026_11/answer-key.csv"
+  "cut_from": "testdata/parity/2026_12/answer-key.csv"
 }
