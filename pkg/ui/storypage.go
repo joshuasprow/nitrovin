@@ -76,8 +76,9 @@ type storyPair struct {
 	// Action is the form's address, and Live the address story.js asks
 	// for the pair alone.
 	Action, Live string
-	// Parts are the part codes to choose from; none, and Part is shown
-	// as it is written, with Reads, what the member's part vocabulary
+	// Parts are the part codes to choose from, by name; Part is the one
+	// chosen, written out under them. With none to choose from, Part is
+	// the inventory's, with Reads, what the member's part vocabulary
 	// reads it as, in the yard lane's words.
 	Parts       []storyPart
 	Part, Reads string
@@ -86,12 +87,10 @@ type storyPair struct {
 	VIN      string
 	Examples []storyExample
 	// Vehicle is the year, make and model the VIN decodes to, "" for no
-	// VIN; Status and Notes what its decode says is wrong with it, as
-	// the decoder says it, none for a clean one; Refusal why it was not
-	// decoded at all.
+	// VIN; Note the one thing its decode says of it, a sentence, "" for
+	// a clean one; Refusal why it was not decoded at all.
 	Vehicle string
-	Status  string
-	Notes   []string
+	Note    string
 	Refusal string
 	// Lane is the partner's lane, nil when the page reads no partner;
 	// MadeUp whether its ids are invented: the profile's own word, or
@@ -129,9 +128,12 @@ type storyAsk struct {
 }
 
 // storyAsk reads r's part and VIN over the story's inventory; nil when
-// the story has no part to show. The part and the VIN are the story
-// inventory's own (its fields, else the landing's first row) until the
-// query names others, and no other field of the row reaches the lanes.
+// the story has no part to show: it lists none, and its inventory names
+// no part code. The part and the VIN are the story inventory's own (its
+// fields, else the landing's first row) until the query names others; a
+// story that lists parts opens on the first of them when the inventory's
+// is none of them, so its pair always shows. No other field of the row
+// reaches the lanes.
 // It scores nothing: the Demo Yard's score is kept while the server
 // runs, and a stock source's is read only when kept.
 func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
@@ -187,7 +189,8 @@ func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
 		}
 	}
 	part, vin := strings.TrimSpace(fields.Get(fieldPrefix+"part_code")), strings.TrimSpace(fields.Get(fieldPrefix+"vin"))
-	if part == "" && vin == "" {
+	if part == "" && len(tale.Parts) == 0 {
+		// Nothing to choose and nothing written: a VIN alone is no part.
 		return nil, nil
 	}
 	switch {
@@ -247,13 +250,7 @@ func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
 			p.Refusal, a.status, read = words, status, ""
 		} else {
 			d := decoderDecodeOf(dec, tr, h.info().Elements, link)
-			p.Vehicle, p.named = d.Name, vinName(tr) != ""
-			if len(d.Notes) > 0 {
-				p.Status = d.Status
-				for _, n := range d.Notes {
-					p.Notes = append(p.Notes, n.Words)
-				}
-			}
+			p.Vehicle, p.named, p.Note = d.Name, vinName(tr) != "", storyVINNote(dec, d.Notes)
 		}
 	}
 
@@ -274,6 +271,42 @@ func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
 		}
 	}
 	return a, nil
+}
+
+// storyVINNote is the one thing the decode of a VIN says of it, in a
+// sentence, "" for a whole VIN that decodes clean: the decoder page
+// lists every error code, and this card has room for the one that
+// matters most. A partial VIN says how much of it there is, and what
+// that costs; a whole one says the decoder's sentence for a character
+// out of place, else an unknown maker, else a year that is no year,
+// else a check digit that does not hold, else whatever vPIC says first.
+func storyVINNote(dec contract.Decode, notes []decoderNote) string {
+	by := map[int]string{}
+	for _, n := range notes {
+		by[n.Code] = n.Words
+	}
+	given := len(dec.VIN) - strings.Count(dec.VIN, "*")
+	if len(dec.VIN) < contract.MaxVINChars || given < len(dec.VIN) {
+		s := fmt.Sprintf("A partial VIN: %d of %d characters", given, contract.MaxVINChars)
+		switch {
+		case by[7] != "":
+			return s + ", and vPIC lists no manufacturer for " + dec.WMI + "."
+		case by[11] != "":
+			return s + ", so the year is not known."
+		}
+		return s + "."
+	}
+	for _, code := range []int{400, 7, 11, 1} {
+		if w := by[code]; w != "" {
+			// The decoder's sentence, without what it adds after it.
+			first, _, _ := strings.Cut(w, ". ")
+			return strings.TrimSuffix(first, ".") + "."
+		}
+	}
+	if len(notes) > 0 {
+		return notes[0].Words
+	}
+	return ""
 }
 
 // read is the pair given its two lanes, the yard's and the partner's (or

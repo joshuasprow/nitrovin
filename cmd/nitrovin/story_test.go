@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chromedp/cdproto/accessibility"
 	"github.com/chromedp/chromedp"
 
 	"github.com/joshuasprow/nitrovin/pkg/ui"
@@ -128,6 +131,85 @@ func TestStoryPage(t *testing.T) {
 	}
 }
 
+// liveRegion is a live region as Chrome's accessibility tree has it: the
+// DOM node it is, its role, its aria-live and aria-atomic, and its text,
+// which is what a screen reader is told when it changes.
+type liveRegion struct {
+	node         int64
+	role, live   string
+	atomic, busy bool
+	text         string
+}
+
+// liveRegions are the page's live region roots, from Chrome's
+// accessibility tree (Accessibility.getFullAXTree), with no script and no
+// assistive tool: the tree is what a screen reader reads.
+func (tb *tab) liveRegions() []liveRegion {
+	tb.t.Helper()
+	var tree accessibility.GetFullAXTreeResult
+	tb.call(func(ctx context.Context) (err error) {
+		tree, err = chromedp.Call(ctx, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
+		return err
+	})
+	by := map[accessibility.NodeID]*accessibility.Node{}
+	for _, n := range tree.Nodes {
+		by[n.NodeID] = n
+	}
+	word := func(v *accessibility.Value) string {
+		if v == nil {
+			return ""
+		}
+		var s string
+		if json.Unmarshal(v.Value, &s) != nil {
+			// A boolean or a number, as it is written.
+			return string(v.Value)
+		}
+		return s
+	}
+	var text func(n *accessibility.Node) string
+	text = func(n *accessibility.Node) string {
+		if word(n.Role) == "StaticText" {
+			return word(n.Name)
+		}
+		var s string
+		for _, id := range n.ChildIDs {
+			if c := by[id]; c != nil {
+				s += text(c)
+			}
+		}
+		return s
+	}
+	// A node inside a live region is live too: the region is the one
+	// whose parent is not.
+	regions := map[accessibility.NodeID]liveRegion{}
+	for _, n := range tree.Nodes {
+		r := liveRegion{node: int64(n.BackendDOMNodeID), role: word(n.Role)}
+		for _, p := range n.Properties {
+			switch p.Name {
+			case accessibility.PropertyNameLive:
+				r.live = word(p.Value)
+			case accessibility.PropertyNameAtomic:
+				r.atomic = word(p.Value) == "true"
+			case accessibility.PropertyNameBusy:
+				r.busy = word(p.Value) == "true"
+			}
+		}
+		if r.live != "" && r.live != "off" {
+			r.text = text(n)
+			regions[n.NodeID] = r
+		}
+	}
+	var out []liveRegion
+	for _, n := range tree.Nodes {
+		if r, ok := regions[n.NodeID]; ok {
+			if _, inside := regions[n.ParentID]; !inside {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
 // TestStoryPageLive (ADR 0033's amendment) runs the story's one part in
 // Chrome over the Demo Yard's story (pkg/ui/testdata/story). With
 // JavaScript, a part chosen, an example VIN pressed and a VIN typed each
@@ -180,6 +262,20 @@ func TestStoryPageLive(t *testing.T) {
 	tb.do(chromedp.Navigate(srv.URL + "/ui/story"))
 	tb.wait("html.js #st-to .state.ok")
 	steps := eval[int](tb, `history.length`)
+	// The page has one live region, polite and atomic, there and empty
+	// before anything changes: a region added with its text, or replaced
+	// by a redraw, is told to nobody.
+	before := tb.liveRegions()
+	if len(before) != 1 || before[0].live != "polite" || !before[0].atomic || before[0].text != "" {
+		t.Fatalf("the live regions as the page opens: %+v; want one, polite, atomic and empty", before)
+	}
+	said := func(step, want string) {
+		t.Helper()
+		got := tb.liveRegions()
+		if len(got) != 1 || got[0].node != before[0].node || got[0].live != "polite" || !got[0].atomic || got[0].text != want {
+			t.Errorf("%s: the live regions are %+v; want the one the page opened with (node %d), saying %q", step, got, before[0].node, want)
+		}
+	}
 	if n := eval[int](tb, `document.scripts.length`); n != 1 {
 		t.Errorf("the story page loads %d scripts; want story.js alone", n)
 	}
@@ -191,11 +287,18 @@ func TestStoryPageLive(t *testing.T) {
 	if got := eval[string](tb, at); got != "/ui/story?part=DEMO-ALT&vin=1GNAC2AA8FR100003" {
 		t.Errorf("a part chosen: the address is %s", got)
 	}
+	if got := tb.html("#st-code"); !strings.Contains(got, `<dd class="code">DEMO-ALT</dd>`) {
+		t.Errorf("a part chosen: its code is %s", got)
+	}
+	// It translates still, so nothing is said: the select says its own
+	// option, and the same verdict again would be noise.
+	said("a part chosen, the verdict the same", "")
 
 	// An example VIN fills the box, which takes the focus, and redraws.
 	tb.do(chromedp.Click(chromedp.CSS(`#st-vins a[data-vin="1C6RR7LT1RS101519"]`)))
 	tb.until("an example VIN", `!!document.querySelector("#st-to .state.wait")`)
 	tb.waitText("#st-live", "Not in the partner’s list. The partner’s list has no base vehicle id for the 2024 Ram 1500.")
+	said("an example VIN", "Not in the partner’s list. The partner’s list has no base vehicle id for the 2024 Ram 1500.")
 	if got := eval[string](tb, focused); got != "st-vin=1C6RR7LT1RS101519" {
 		t.Errorf("an example VIN: the focus is on %s", got)
 	}
@@ -216,6 +319,9 @@ func TestStoryPageLive(t *testing.T) {
 	tb.do(chromedp.SendKeys(chromedp.CSS("#st-vin"), "1gnac2aa"))
 	tb.until("a VIN typed", `!!document.querySelector("#st-to .state.maybe") && document.querySelector("#st-to").textContent.includes("One of 5 base vehicle ids")`)
 	tb.waitText("#st-live", "Can’t tell yet. The partner’s list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which.")
+	// The region holds the verdict and its reason, not the card: no id,
+	// no partner's name, nothing of the member's side.
+	said("a VIN typed", "Can’t tell yet. The partner’s list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which.")
 	if got := eval[string](tb, focused); got != "st-vin=1gnac2aa" {
 		t.Errorf("a VIN typed: the focus is on %s", got)
 	}
@@ -260,6 +366,9 @@ func TestStoryPageLive(t *testing.T) {
 	}
 	if got := plain.html("#st-to"); !strings.Contains(got, "DEMO-PT-0124") || !strings.Contains(got, "2018 Tesla Model 3") {
 		t.Errorf("the form sent: %s", got)
+	}
+	if got := plain.html("#st-code"); !strings.Contains(got, `<dd class="code">DEMO-STR</dd>`) {
+		t.Errorf("the form sent: its part code is %s", got)
 	}
 	audit(plain, "the form sent without JavaScript")
 }

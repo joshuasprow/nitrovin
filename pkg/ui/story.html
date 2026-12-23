@@ -32,25 +32,29 @@ which story.js makes live. */}}
 {{define "st-part" -}}
 <section class="st-beat" aria-labelledby="st-part-h">
 <h2 id="st-part-h">One {{.Pair.Noun.One}}, as the member writes it and as a partner reads it</h2>
-<p class="st-say">On the left is one {{.Pair.Noun.One}} from {{.Label}}{{if .Invented}}, an invented inventory that stands in for the member&#8217;s{{end}}. On the right is the same {{.Pair.Noun.One}} in a partner&#8217;s terms. Nobody retyped it.</p>
+{{if .Pair.Parts}}<p class="st-say">Pick a part and type a VIN on the left. On the right is the same part in a partner&#8217;s terms. Nobody retyped it.{{if .Invented}} The parts are from {{.Label}}, an invented inventory that stands in for the member&#8217;s.{{end}}</p>
+{{else}}<p class="st-say">On the left is one {{.Pair.Noun.One}} from {{.Label}}{{if .Invented}}, an invented inventory that stands in for the member&#8217;s{{end}}. Type a VIN for it. On the right is the same {{.Pair.Noun.One}} in a partner&#8217;s terms. Nobody retyped it.</p>
+{{end}}
 {{template "st-pair" .Pair}}
 </section>
 {{- end}}
 
 {{/* The pair of cards, which /ui/story/pair answers alone: story.js
-swaps in the parts of it that the form's two fields change (st-vins,
-st-veh, st-arrow, st-to), never the fields themselves, and says the
-verdict in st-live. */}}
+swaps in the parts of it that the form's two fields change (st-code,
+st-vins, st-veh, st-arrow, st-to), never the fields themselves, and says
+the verdict in st-live, which is never swapped: a live region replaced
+says nothing. */}}
 {{define "st-pair" -}}
 <div class="st-pair" id="st-pair">
 <article class="st-side st-from" aria-labelledby="st-from-h">
 <h3 id="st-from-h">As the member writes it</h3>
 <form method="get" action="{{.Action}}" data-story="{{.Live}}">
-{{if .Parts}}<p class="st-field"><label for="st-part">{{.Noun.Title}}</label><select id="st-part" name="part" autocomplete="off">{{range .Parts}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></p>
-{{else if .Part}}<dl><div><dt>Part code</dt><dd class="code">{{.Part}}</dd>{{with .Reads}}<dd class="st-note">{{.}}</dd>{{end}}</div></dl>
+{{if .Parts}}<p class="st-field"><label for="st-part">Part</label><select id="st-part" name="part" autocomplete="off">{{range .Parts}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></p>
+<dl class="st-code" id="st-code"><div><dt>Part code</dt><dd class="code">{{.Part}}</dd></div></dl>
+{{else}}<dl><div><dt>Part code</dt><dd class="code">{{.Part}}</dd>{{with .Reads}}<dd class="st-note">{{.}}</dd>{{end}}</div></dl>
 {{end}}<p class="st-field"><label for="st-vin">VIN</label><span class="st-box"><input id="st-vin" name="vin" value="{{.VIN}}" aria-describedby="st-veh" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit">Translate</button></span></p>
 {{if .Examples}}<ul class="st-vins" id="st-vins" aria-label="Example VINs">{{range .Examples}}<li><a class="code" href="{{.Href}}" data-vin="{{.VIN}}">{{.VIN}}</a></li>{{end}}</ul>
-{{end}}<div class="st-veh" id="st-veh">{{if .Refusal}}<p class="st-note">{{.Refusal}}</p>{{else if .Vehicle}}<dl><div><dt>Decodes to</dt><dd>{{.Vehicle}}</dd></div></dl>{{if .Notes}}<p class="st-note">{{.Status}}</p><ul class="st-notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}{{else}}<p class="st-note">No VIN yet.</p>{{end}}</div>
+{{end}}<div class="st-veh" id="st-veh">{{if .Refusal}}<p class="st-note">{{.Refusal}}</p>{{else if .Vehicle}}<dl><div><dt>Decodes to</dt><dd>{{.Vehicle}}</dd></div></dl>{{with .Note}}<p class="st-note">{{.}}</p>{{end}}{{else}}<p class="st-note">No VIN yet.</p>{{end}}</div>
 </form>
 </article>
 {{with .Lane}}<p class="st-arrow" id="st-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
@@ -62,7 +66,7 @@ verdict in st-live. */}}
 <p class="state {{$.State}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{with $.Why}}
 <p class="st-why">{{.}}</p>{{end}}
 </article>{{end}}
-<p class="vh" id="st-live" aria-live="polite"></p>
+<p class="vh" id="st-live" aria-live="polite" aria-atomic="true"></p>
 </div>
 {{- end}}
 

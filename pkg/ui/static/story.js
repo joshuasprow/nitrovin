@@ -7,19 +7,20 @@
 //   the VIN box redraws it debounced, as the landing's lanes are, from
 //   /ui/story/pair: the page's pair for the same query, without the
 //   page around it. A partial VIN decodes, so every pause asks;
-// - only what the two fields change is swapped (the example links, what
-//   the VIN decodes to, the partner's card): the fields keep the focus
-//   and what is in them;
+// - only what the two fields change is swapped (the part's code, the
+//   example links, what the VIN decodes to, the partner's card): the
+//   fields keep the focus and what is in them;
 // - an example VIN fills the box and redraws, with no page load;
 // - the address follows (history.replaceState), so a reload or a link
 //   gives the same pair, and Back never walks back keystroke by
 //   keystroke;
-// - the verdict is said, politely, when it changes.
+// - the verdict and its reason are said, politely, when they change, in
+//   a live region that is on the page from the start and never swapped.
 "use strict";
 
 (() => {
   const DEBOUNCE = 300;
-  const SWAPPED = ["st-vins", "st-veh", "st-arrow", "st-to"];
+  const SWAPPED = ["st-code", "st-vins", "st-veh", "st-arrow", "st-to"];
   const pair = document.getElementById("st-pair");
   const form = pair && pair.querySelector("form[data-story]");
   const live = document.getElementById("st-live");

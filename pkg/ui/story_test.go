@@ -109,7 +109,7 @@ func TestStory(t *testing.T) {
 		`<main id="main" class="story">`,
 		"nitrovin is software that Example Recycling, a member of your network, runs on its own side.",
 		"Example Recycling already lists its parts through you.",
-		"On the left is one part from the Demo Yard, an invented inventory that stands in for the member&#8217;s.",
+		"On the left is one part from the Demo Yard, an invented inventory that stands in for the member&#8217;s. Type a VIN for it. On the right is the same part in a partner&#8217;s terms. Nobody retyped it.",
 		`<span class="code">demo-interchange</span>`,
 		" Its ids are invented.",
 		card + " of 2,000 parts would pass this partner&#8217;s rules today",
@@ -140,7 +140,7 @@ func TestStory(t *testing.T) {
 			t.Errorf("the story with no parts lacks %s", want)
 		}
 	}
-	for _, gone := range []string{"<select", `name="part"`, "st-vins"} {
+	for _, gone := range []string{"<select", `name="part"`, "st-vins", "Pick a part"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("the story with no parts or VINs has %s", gone)
 		}
@@ -191,6 +191,7 @@ func TestStoryLive(t *testing.T) {
 	for _, want := range []string{
 		`<form method="get" action="/ui/story#st-part-h" data-story="/ui/story/pair">`,
 		`<label for="st-part">Part</label><select id="st-part" name="part" autocomplete="off"><option value="DEMO-ENG">Engine Assembly</option><option value="DEMO-TRN" selected>Transmission</option><option value="DEMO-ALT">Alternator</option><option value="DEMO-STR">Starter Motor</option><option value="DEMO-ECM">Engine Control Module</option></select>`,
+		`</select></p>` + "\n" + `<dl class="st-code" id="st-code"><div><dt>Part code</dt><dd class="code">DEMO-TRN</dd></div></dl>`,
 		`<input id="st-vin" name="vin" value="1GNAC2AA8FR100003"`,
 		`<button type="submit">Translate</button>`,
 		`<a class="code" href="/ui/story?part=DEMO-TRN&amp;vin=1C6RR7LT1RS101519#st-part-h" data-vin="1C6RR7LT1RS101519">`,
@@ -211,6 +212,10 @@ func TestStoryLive(t *testing.T) {
 	if !strings.Contains(body, "/story.js\" defer></script>") || strings.Contains(body, "/landing.js") {
 		t.Error("the story loads story.js alone")
 	}
+	// The beat says what the card offers, never that its part is a row.
+	if want := "<p class=\"st-say\">Pick a part and type a VIN on the left. On the right is the same part in a partner&#8217;s terms. Nobody retyped it. The parts are from the Demo Yard, an invented inventory that stands in for the member&#8217;s.</p>"; !strings.Contains(body, want) || strings.Contains(body, "On the left is one part") {
+		t.Errorf("the story with parts lacks %s", want)
+	}
 
 	for _, c := range []struct {
 		name, query string
@@ -218,18 +223,22 @@ func TestStoryLive(t *testing.T) {
 		want, gone  []string
 	}{
 		{"another part and vehicle", "part=DEMO-ALT&vin=5YJ3E1EA3JF100747", 200,
-			[]string{`<option value="DEMO-ALT" selected>Alternator</option>`, `value="5YJ3E1EA3JF100747"`, "<dd>2018 Tesla Model 3</dd>", `<dd class="code">DEMO-PT-0103</dd><dd>Alternator</dd>`, "Tesla Model 3</dd>", `<p class="state ok">`, `href="/ui/story?part=DEMO-ALT&amp;vin=1GNAC2AA#st-part-h"`},
+			[]string{`<option value="DEMO-ALT" selected>Alternator</option>`, `<dt>Part code</dt><dd class="code">DEMO-ALT</dd>`, `value="5YJ3E1EA3JF100747"`, "<dd>2018 Tesla Model 3</dd>", `<dd class="code">DEMO-PT-0103</dd><dd>Alternator</dd>`, "Tesla Model 3</dd>", `<p class="state ok">`, `href="/ui/story?part=DEMO-ALT&amp;vin=1GNAC2AA#st-part-h"`},
 			[]string{"DEMO-TRN\" selected", "DEMO-PT-0128", "Tahoe", "1GNAC2AA8FR100003\" aria", "st-why"}},
 		{"a vehicle the partner does not list", "part=DEMO-ALT&vin=1C6RR7LT1RS101519", 200,
 			[]string{"<dd>2024 Ram 1500</dd>", `<dd class="code">DEMO-PT-0103</dd>`, `<dt>Base vehicle id</dt><dd class="st-note">Not listed</dd>`, `<p class="state wait"><span class="dot" aria-hidden="true"></span>Not in the partner’s list</p>`, `<p class="st-why">The partner’s list has no base vehicle id for the 2024 Ram 1500.</p>`},
 			[]string{"DEMO-BV-", "Translates"}},
 		{"a partial VIN the partner lists several for", "part=DEMO-ECM&vin=1GNAC2AA", 200,
-			[]string{"<dd>Chevrolet Tahoe</dd>", "A partial VIN, 8 of 17 characters", `<dd class="st-note">One of 5 base vehicle ids</dd>`, `<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`, `<p class="st-why">The partner’s list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which.</p>`},
+			[]string{"<dd>Chevrolet Tahoe</dd>", `</dl><p class="st-note">A partial VIN: 8 of 17 characters, so the year is not known.</p></div>`, `<dd class="st-note">One of 5 base vehicle ids</dd>`, `<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`, `<p class="st-why">The partner’s list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which.</p>`},
 			[]string{"DEMO-BV-", "Pick one", "<details", "<fieldset", "Translates"}},
 		{"a mistyped VIN decodes", "part=DEMO-ALT&vin=1GNAC2AA8FR100004", 200,
-			[]string{"<dd>2015 Chevrolet Tahoe</dd>", "Its check digit, position 9, is 8 where the other sixteen characters call for", `<p class="state ok">`}, nil},
+			[]string{"<dd>2015 Chevrolet Tahoe</dd>", `</dl><p class="st-note">Its check digit, position 9, is 8 where the other sixteen characters call for X: one of them is probably mistyped.</p></div>`, `<p class="state ok">`}, nil},
+		{"a character no VIN holds, which outranks the check digit", "part=DEMO-ALT&vin=1GNAC2AA8FR10000O", 200,
+			[]string{`</dl><p class="st-note">It holds a character that cannot be where it is: position 17 is O.</p></div>`}, []string{"check digit", "never appear"}},
 		{"a VIN of no maker", "part=DEMO-ALT&vin=ZZ", 200,
-			[]string{"<dd>No vehicle named</dd>", `<p class="state maybe">`, "The VIN names no vehicle yet"}, []string{"Not in the partner’s list"}},
+			[]string{"<dd>No vehicle named</dd>", `</dl><p class="st-note">A partial VIN: 2 of 17 characters, and vPIC lists no manufacturer for ZZ.</p></div>`, `<p class="state maybe">`, "The VIN names no vehicle yet"}, []string{"Not in the partner’s list"}},
+		{"a partial VIN with its year", "part=DEMO-ALT&vin=1GNAC2AA*FR", 200,
+			[]string{"<dd>2015 Chevrolet Tahoe</dd>", `</dl><p class="st-note">A partial VIN: 10 of 17 characters.</p></div>`, `<p class="state ok">`}, nil},
 		{"no VIN", "part=DEMO-ALT&vin=", 200,
 			[]string{`value=""`, "No VIN yet.", `<dd class="code">DEMO-PT-0103</dd>`, `<p class="state maybe">`, "There is no VIN to read the vehicle from."}, []string{"Tahoe"}},
 		{"a VIN too long, refused as the decoder refuses it", "part=DEMO-ALT&vin=1GNAC2AA8FR1000031234", 400,
@@ -315,6 +324,30 @@ func TestStoryStockSource(t *testing.T) {
 			t.Errorf("the story over a source, a part named, lacks %s", want)
 		}
 	}
+	// An inventory that names neither a part code nor a VIN: a story
+	// with no parts has nothing honest to show, and shows no pair; one
+	// that lists parts opens on the first of them, with no VIN.
+	bare := Story{Member: "Example Recycling", Inventory: source + "&part_code=demo-yard-codes&f.interchange=DEMO-12186", Partner: "demo-interchange"}
+	h.WithStory(bare)
+	if body := get(t, h, storyPath); strings.Contains(body, `id="st-part-h"`) || strings.Contains(body, "DEMO-12186</d") {
+		t.Errorf("a story with no parts, over an inventory that names no part code, shows a pair:\n%s", pairOf(body))
+	}
+	if status, _, _ := response(t, h, "GET", storyPairPath+"?vin=1GNAC2AA8FR100003", nil); status != http.StatusNotFound {
+		t.Errorf("its pair, a VIN asked: %d, want 404", status)
+	}
+	bare.Parts = []string{"DEMO-STR", "DEMO-ALT"}
+	h.WithStory(bare)
+	pair := pairOf(get(t, h, storyPath))
+	for _, want := range []string{`<option value="DEMO-STR" selected>Starter Motor</option>`, `<dt>Part code</dt><dd class="code">DEMO-STR</dd>`, `name="vin" value=""`, "No VIN yet.", `<p class="state maybe"><span class="dot" aria-hidden="true"></span>Can’t tell yet</p>`, "There is no VIN to read the vehicle from."} {
+		if !strings.Contains(pair, want) {
+			t.Errorf("a story with parts, over an inventory that names no part code, lacks %s\n%s", want, pair)
+		}
+	}
+	if from, _, _ := strings.Cut(pair, `id="st-arrow"`); strings.Contains(from, "DEMO-12186") || strings.Contains(from, "Interchange") {
+		t.Errorf("the member's card shows the interchange number:\n%s", from)
+	}
+	h.WithStory(Story{Member: "Example Recycling", Inventory: source + "&f.part_code=DEMO-ALT&f.vin=1GNAC2AA8FR100003", Partner: "demo-interchange"})
+
 	// A live change over a stock source reads the kept score at most:
 	// it never scores the source.
 	kept := h.kept.get(source)
