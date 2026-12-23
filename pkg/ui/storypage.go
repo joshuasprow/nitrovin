@@ -160,6 +160,19 @@ type storyAsk struct {
 	fit      *contract.FitRequest
 }
 
+// possessive is name as an owner: "Example Recycling's", "Parts Plus'",
+// and a name that is one already ("Smith's", a business called that) as
+// it stands.
+func possessive(name string) string {
+	switch {
+	case strings.HasSuffix(name, "'s"), strings.HasSuffix(name, "’s"):
+		return name
+	case strings.HasSuffix(name, "s"):
+		return name + "'"
+	}
+	return name + "'s"
+}
+
 // storyAsk reads r's part and VIN over the story's inventory; nil when
 // the story has no part to show: it lists none, and its inventory names
 // no part code. The part and the VIN are the story inventory's own (its
@@ -503,7 +516,7 @@ func (h *Handler) story(r *http.Request) (view, error) {
 	if len(q) > 0 {
 		s.Tool = landingPath + "?" + q.Encode()
 	}
-	out := view{title: s.Member + "'s inventory, checked before it reaches your feeds", template: "story", data: s, robots: true, plain: true, script: "story.js"}
+	out := view{title: possessive(s.Member) + " inventory, checked before it reaches your feeds", template: "story", data: s, robots: true, plain: true, script: "story.js"}
 	if a != nil {
 		q, out.status = a.q, a.status
 	}
