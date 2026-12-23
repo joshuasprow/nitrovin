@@ -1071,6 +1071,34 @@ answer, so the headings alone carry the argument.
     | whole, of no maker vPIC lists; then a year code that is none; then a check digit that does not hold | the decoder's sentence for the first of these that applies |
     | whole and clean | none |
 
+  - Under that, on an instance that loaded a catalog, one line more
+    (ADR 0033's second amendment): the **interchange numbers** the
+    catalog lists for the part on that vehicle, in the data face, and how
+    many parts the instance's shelf holds under them. It is the
+    instance's own `fit`, the answer `/v1/fit` gives, for the part types
+    the member's part vocabulary maps the part code to and the VIN as
+    typed, asked once for each pair drawn and kept nowhere. Its label is
+    the landing's word for the column, "Interchange number", plural for
+    several. Three numbers are written out and the rest counted. A
+    number never breaks across lines.
+
+    | The fit says | The line |
+    | --- | --- |
+    | fitments, and the story's inventory is a shelf whose sources all answered | "Interchange number `DEMO-6011` · 7 in stock" |
+    | more than three numbers | "Interchange numbers `DEMO-6031`, `DEMO-6032`, `DEMO-6033` and 2 more · 3 in stock" |
+    | fitments, nothing on the shelf under them | "Interchange number `DEMO-6021` · none in stock" |
+    | fitments, and no shelf asked (the Demo Yard, a yard source) or a source that did not answer | the numbers alone |
+    | the catalog has the vehicle and lists no number for the part (`no-fitment`) | "Interchange number", then, as a note: "The catalog lists none for this part on this vehicle." |
+    | no catalog loaded (`no-catalog`: the seed), a vehicle the catalog does not have (`no-vehicle`), a VIN or a part code that names nothing (`unknown`), no VIN, a VIN refused, a part code mapped to no part type | no line, and nothing in its place |
+
+    The count is the shelf rows the fit totals under every number, the
+    ones past the third included, across every shelf source the instance
+    loads. A source that does not answer costs the line its count, never
+    the page. The line shows no price, stock number, grade, location or
+    any other field of a row, and no catalog's name. It is the catalog's
+    numbers for the part chosen, never the inventory row's own
+    interchange number, which is still on neither card.
+
   The section's sentence says what the card offers: "Pick a part and type
   a VIN on the left. On the right is the same part in a partner's terms.
   Nobody retyped it.", then, over an invented inventory, that the parts
@@ -1111,7 +1139,8 @@ answer, so the headings alone carry the argument.
   VIN decodes, so every pause asks. An example VIN fills the box, which
   takes the focus. The answer is `/ui/story/pair`, the pair alone, which
   builds two lanes and no card, vehicle or count; the script swaps in the
-  example links, what the VIN decodes to, the arrow and the partner's
+  example links, what the VIN decodes to with the interchange numbers
+  under it, the arrow and the partner's
   card, with the part's code, never the two fields, so the box keeps the
   focus and every character. The address follows by
   `history.replaceState`, so a reload or a link gives the same pair and
@@ -1120,12 +1149,15 @@ answer, so the headings alone carry the argument.
   `aria-atomic="true"`), which is on the page, empty, from the start and
   is never among what is swapped: a live region replaced says nothing.
   It is written only when the state or its sentence changes, so a pause
-  that changes neither is silent.
+  that changes neither is silent. The interchange numbers and the count
+  are never said there; they are part of what describes the VIN box
+  (`aria-describedby`), with what the VIN decodes to.
   Translate is hidden once the script runs (`.js`): Enter still sends the
   form, to the script.
 - **Type:** `--t-h1` for the heading, `--t-h2` for each section's,
   `--t-h4` for a section's sentence and the partner's ids, `--t-body` for
-  lists, the two fields, what the VIN decodes to and a state's sentence,
+  lists, the two fields, what the VIN decodes to, the interchange numbers
+  and a state's sentence,
   `--t-small` for labels, notes and the example VINs.
 - **Width:** 62 rem. The panels sit side by side from 44 rem and stack
   below it, the arrow turning down.

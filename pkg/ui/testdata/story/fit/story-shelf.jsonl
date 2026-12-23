@@ -1,0 +1,11 @@
+{"format":1,"kind":"stock","name":"story-shelf","version":"1","source":"shelf","as_of":"2026-12-01","catalog":"story-catalog","release":"STORY-1","fields":["stock_number","part_code","price","grade","row"]}
+{"id":"ST-01","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-01","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-1"}}
+{"id":"ST-02","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-02","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-2"}}
+{"id":"ST-03","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-03","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-3"}}
+{"id":"ST-04","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-04","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-4"}}
+{"id":"ST-05","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-05","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-5"}}
+{"id":"ST-06","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-06","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-6"}}
+{"id":"ST-07","location":"demo-north","type":"alternator","number":"DEMO-6011","fields":{"stock_number":"DEMO-SN-07","part_code":"DEMO-ALT","price":"125.00","grade":"A","row":"R-7"}}
+{"id":"ST-08","location":"demo-north","type":"mirror","number":"DEMO-6031","fields":{"stock_number":"DEMO-SN-08","part_code":"DEMO-MIR","price":"125.00","grade":"A","row":"R-8"}}
+{"id":"ST-09","location":"demo-north","type":"mirror","number":"DEMO-6031","fields":{"stock_number":"DEMO-SN-09","part_code":"DEMO-MIR","price":"125.00","grade":"A","row":"R-9"}}
+{"id":"ST-10","location":"demo-north","type":"mirror","number":"DEMO-6034","fields":{"stock_number":"DEMO-SN-10","part_code":"DEMO-MIR","price":"125.00","grade":"A","row":"R-10"}}

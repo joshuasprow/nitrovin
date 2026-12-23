@@ -266,8 +266,12 @@ is a member of, on a page at `/ui/story`
 ([ADR 0033](docs/adr/0033-a-deployers-story-is-a-page-of-its-own-instance.md)).
 The page shows one part as you write it, a part and a VIN the reader can
 change, and as one partner reads it, how much of the inventory would
-pass that partner's rules today, and what you ask. nitrovin's words on it
-name roles; every name and every ask comes from your story file:
+pass that partner's rules today, and what you ask. With a catalog loaded,
+the part also says the interchange numbers it fits under for that VIN
+and, over a shelf stock source, how many are in stock: the answer
+`/v1/fit` gives, and no price or other field of a row. nitrovin's words
+on the page name roles; every name and every ask comes from your story
+file:
 
 ```sh
 nitrovin serve --story story.json     # or NITROVIN_STORY=story.json

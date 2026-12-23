@@ -4,7 +4,8 @@ is no rival, one part, the count, why the ids are invented, what the
 member asks. Each heading is its beat's answer, so the headings alone
 carry the argument. nitrovin's words name roles; every name is the
 deployer's. The one part is a GET form of a part and a VIN (st-pair),
-which story.js makes live. */}}
+which story.js makes live; under its vehicle, the interchange numbers the
+instance's own fit gives for the two (storyFit). */}}
 {{define "story" -}}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
@@ -54,7 +55,7 @@ says nothing. */}}
 {{else}}<dl><div><dt>Part code</dt><dd class="code">{{.Part}}</dd>{{with .Reads}}<dd class="st-note">{{.}}</dd>{{end}}</div></dl>
 {{end}}<p class="st-field"><label for="st-vin">VIN</label><span class="st-box"><input id="st-vin" name="vin" value="{{.VIN}}" aria-describedby="st-veh" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit">Translate</button></span></p>
 {{if .Examples}}<ul class="st-vins" id="st-vins" aria-label="Example VINs">{{range .Examples}}<li><a class="code" href="{{.Href}}" data-vin="{{.VIN}}">{{.VIN}}</a></li>{{end}}</ul>
-{{end}}<div class="st-veh" id="st-veh">{{if .Refusal}}<p class="st-note">{{.Refusal}}</p>{{else if .Vehicle}}<dl><div><dt>Decodes to</dt><dd>{{.Vehicle}}</dd></div></dl>{{with .Note}}<p class="st-note">{{.}}</p>{{end}}{{else}}<p class="st-note">No VIN yet.</p>{{end}}</div>
+{{end}}<div class="st-veh" id="st-veh">{{if .Refusal}}<p class="st-note">{{.Refusal}}</p>{{else if .Vehicle}}<dl><div><dt>Decodes to</dt><dd>{{.Vehicle}}</dd></div>{{with .Fit}}<div class="st-fit"><dt>Interchange number{{if .Many}}s{{end}}</dt>{{if .Numbers}}<dd>{{range $i, $n := .Numbers}}{{if $i}}, {{end}}<span class="code">{{$n}}</span>{{end}}{{if .More}} and {{.More}} more{{end}}{{with .Stock}} · {{.}}{{end}}</dd>{{else}}<dd class="st-note">The catalog lists none for this part on this vehicle.</dd>{{end}}</div>{{end}}</dl>{{with .Note}}<p class="st-note">{{.}}</p>{{end}}{{else}}<p class="st-note">No VIN yet.</p>{{end}}</div>
 </form>
 </article>
 {{with .Lane}}<p class="st-arrow" id="st-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
