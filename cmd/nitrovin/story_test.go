@@ -372,3 +372,85 @@ func TestStoryPageLive(t *testing.T) {
 	}
 	audit(plain, "the form sent without JavaScript")
 }
+
+// TestStoryPageFit (ADR 0033's second amendment) runs the story page in
+// Chrome against a server that loaded a catalog and a stock file
+// (pkg/ui/testdata/story/fit). The member's card says the interchange
+// numbers the part fits under and what is in stock; a part chosen and a
+// VIN typed redraw that line with the rest of the card, and none of it
+// is said in the live region, which holds the verdict alone. axe audits
+// each line at 1280, 390 and 320 px in both colour schemes, and at no
+// width does the page scroll sideways. CI (CI set) needs the browser.
+func TestStoryPageFit(t *testing.T) {
+	path := chromePath()
+	if path == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("no Chrome or Chromium to run the story page in: set NITROVIN_CHROME")
+		}
+		t.Skip("no Chrome or Chromium: set NITROVIN_CHROME to run the story page in a browser")
+	}
+	fixtureData(t)
+	s, err := ui.ParseStory([]byte(`{"member":"Example Recycling","partner":"demo-aces-shaped","inventory":"source=story-shelf&part_code=demo-part-codes&f.part_code=DEMO-ALT&f.vin=1FTEW1EG7FFA12345","parts":["DEMO-ALT","DEMO-STR","DEMO-MIR","DEMO-4X4"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := seededServer(t, nil, filepath.Join("..", "..", "pkg", "ui", "testdata", "story", "fit"))
+	h.(*api).ui.WithStory(s)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	tb := newTab(t, path, srv.URL, true)
+	tb.window(1280, 900)
+	tb.do(chromedp.Navigate(srv.URL + "/ui/story"))
+	tb.wait("html.js #st-to .state.ok")
+	line := func() string {
+		return eval[string](tb, `(e => e ? e.textContent : "")(document.querySelector("#st-veh .st-fit"))`)
+	}
+	check := func(state, want string) {
+		t.Helper()
+		if got := line(); got != want {
+			t.Errorf("%s: the line is %q; want %q", state, got, want)
+		}
+		if got := eval[string](tb, `document.querySelector("#st-live").textContent`); strings.Contains(got, "nterchange") || strings.Contains(got, "in stock") || strings.Contains(got, "DEMO-60") {
+			t.Errorf("%s: the live region says the line: %q", state, got)
+		}
+		for _, w := range [][2]int64{{1280, 900}, {390, 844}, {320, 640}} {
+			tb.window(w[0], w[1])
+			what := "the story page, " + state + ", " + itoa(w[0])
+			tb.audit(what)
+			if over := eval[int](tb, `document.documentElement.scrollWidth - document.documentElement.clientWidth`); over > 0 {
+				t.Errorf("%s: scrolls sideways by %d px", what, over)
+			}
+		}
+		tb.window(1280, 900)
+	}
+	choose := func(code string) {
+		t.Helper()
+		eval[bool](tb, `(s => { s.value = "`+code+`"; return s.dispatchEvent(new Event("change", {bubbles: true})); })(document.querySelector("#st-part"))`)
+		tb.until(code+" chosen", `document.querySelector("#st-code").textContent.includes("`+code+`") && !document.querySelector("#st-pair").hasAttribute("aria-busy")`)
+	}
+	check("a number in stock", "Interchange numberDEMO-6011 · 7 in stock")
+	choose("DEMO-MIR")
+	check("five numbers", "Interchange numbersDEMO-6031, DEMO-6032, DEMO-6033 and 2 more · 3 in stock")
+	choose("DEMO-STR")
+	check("none in stock", "Interchange numberDEMO-6021 · none in stock")
+	choose("DEMO-4X4")
+	check("no number listed", "Interchange numberThe catalog lists none for this part on this vehicle.")
+
+	// A vehicle the catalog does not have: the line goes, and nothing
+	// stands in for it.
+	eval[bool](tb, `(document.querySelector("#st-vin").select(), true)`)
+	tb.do(chromedp.SendKeys(chromedp.CSS("#st-vin"), "1GNAC2AA8FR100003"))
+	tb.until("a VIN typed", `document.querySelector("#st-veh").textContent.includes("Tahoe")`)
+	if got := tb.html("#st-veh"); strings.Contains(got, "st-fit") || strings.Contains(got, "nterchange") {
+		t.Errorf("a vehicle the catalog does not have: %s", got)
+	}
+	if got := eval[string](tb, `document.activeElement.id`); got != "st-vin" {
+		t.Errorf("a VIN typed: the focus is on %s", got)
+	}
+	tb.mu.Lock()
+	if len(tb.thrown) > 0 {
+		t.Errorf("thrown: %q", tb.thrown)
+	}
+	tb.mu.Unlock()
+}

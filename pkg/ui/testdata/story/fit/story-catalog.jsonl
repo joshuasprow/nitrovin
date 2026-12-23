@@ -1,0 +1,9 @@
+{"format":1,"kind":"catalog","name":"story-catalog","version":"1","release":"STORY-1","spine":"demo-part-types","vehicles":"demo-vehicles"}
+{"fitment":{"type":"alternator","number":"DEMO-6011"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"starter","number":"DEMO-6021"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"mirror","number":"DEMO-6031"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"mirror","number":"DEMO-6032"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"mirror","number":"DEMO-6033"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"mirror","number":"DEMO-6034"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"mirror","number":"DEMO-6035"},"applications":[{"vehicle":{"make":"Ford","model":"F150"},"first":2015,"last":2020,"options":""}]}
+{"fitment":{"type":"transfer-case","number":"DEMO-6041"},"applications":[{"vehicle":{"make":"Chevrolet","model":"Silverado 1500"},"first":2014,"last":2018,"options":""}]}

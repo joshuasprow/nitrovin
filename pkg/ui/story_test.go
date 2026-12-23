@@ -1,11 +1,21 @@
 package ui
 
 import (
+	"cmp"
+	"context"
+	"io"
+	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
+	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
 // demoStory is testdata/story/demo-yard.json: a story over the Demo
@@ -358,3 +368,192 @@ func TestStoryStockSource(t *testing.T) {
 		t.Fatal("a live change scored the source again")
 	}
 }
+
+// fitCounted is served, counting the fits the pages ask of it.
+type fitCounted struct {
+	served
+	fits *atomic.Int32
+}
+
+func (s fitCounted) Fit(ctx context.Context, req contract.FitRequest) (contract.Fit, error) {
+	s.fits.Add(1)
+	return s.served.Fit(ctx, req)
+}
+
+// fitStory is the server's pages over the demo set and the seed with
+// testdata/story/fit in place of the demo set's catalog and stock: an
+// invented catalog of a few numbers for one truck, and a stock file of
+// the parts a shelf holds under some of them; beside them the files of
+// more, directories of testdata/story. The story is told over the stock
+// file, or over source when it names another. fits counts the fits asked.
+func fitStory(t *testing.T, source string, more ...string) (h *Handler, fits *atomic.Int32) {
+	t.Helper()
+	// A deployment loads one catalog: the demo set's files are named one
+	// by one, without its catalog and the stock on it.
+	var paths []string
+	for _, f := range seedFiles(t, false) {
+		paths = append(paths, f.Path)
+	}
+	paths = append(paths, "testdata/story/fit")
+	for _, m := range more {
+		paths = append(paths, filepath.Join("testdata/story", m))
+	}
+	files, err := vocab.Open(paths...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(embedded(t), files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tr.Close)
+	fits = new(atomic.Int32)
+	h = New(fitCounted{served{tr}, fits}, log.New(io.Discard, "", 0))
+	h.WithStory(Story{Member: "Example Recycling", Partner: "demo-aces-shaped",
+		Inventory: "source=" + cmp.Or(source, "story-shelf") + "&part_code=demo-part-codes&f.part_code=DEMO-ALT&f.vin=" + fitTruck,
+		Parts:     []string{"DEMO-ALT", "DEMO-STR", "DEMO-MIR", "DEMO-4X4", "DEMO-SEAT"}})
+	return h, fits
+}
+
+// fitTruck is a VIN of the truck testdata/story/fit's numbers fit, and
+// fitOther one of a vehicle its catalog does not have.
+const (
+	fitTruck = "1FTEW1EG7FFA12345"
+	fitOther = "1GNAC2AA8FR100003"
+)
+
+// TestStoryFit (ADR 0033's second amendment): the member's card says,
+// for the part and the VIN, the interchange numbers the instance's
+// catalog lists and how many parts its shelf holds under them, from one
+// fit, asked only when a pair is drawn. It writes out three numbers and
+// counts the rest, says so when none is in stock and when the catalog
+// lists no number, and is silent where the catalog has nothing to say. No
+// field of a stock row reaches the page, and the live answer is the
+// page's.
+func TestStoryFit(t *testing.T) {
+	h, fits := fitStory(t, "")
+	line := regexp.MustCompile(`<div class="st-fit">.*?</div>`)
+	for _, c := range []struct {
+		name, query, want string
+		// none is a part and a VIN that ask no fit.
+		none bool
+	}{
+		{"one number, and its count", "", `<div class="st-fit"><dt>Interchange number</dt><dd><span class="code">DEMO-6011</span> · 7 in stock</dd></div>`, false},
+		{"none in stock", "part=DEMO-STR", `<div class="st-fit"><dt>Interchange number</dt><dd><span class="code">DEMO-6021</span> · none in stock</dd></div>`, false},
+		{"five numbers: three, and the rest counted, with the stock under all five", "part=DEMO-MIR", `<div class="st-fit"><dt>Interchange numbers</dt><dd><span class="code">DEMO-6031</span>, <span class="code">DEMO-6032</span>, <span class="code">DEMO-6033</span> and 2 more · 3 in stock</dd></div>`, false},
+		{"a partial VIN that names the truck", "part=DEMO-ALT&vin=1FTEW1E", `<div class="st-fit"><dt>Interchange number</dt><dd><span class="code">DEMO-6011</span> · 7 in stock</dd></div>`, false},
+		{"a part the catalog lists no number of for the truck", "part=DEMO-4X4", `<div class="st-fit"><dt>Interchange number</dt><dd class="st-note">The catalog lists none for this part on this vehicle.</dd></div>`, false},
+		{"a vehicle the catalog does not have", "part=DEMO-ALT&vin=" + fitOther, "", false},
+		{"a part code on no part type", "part=DEMO-SEAT", "", true},
+		{"a VIN of no vehicle", "part=DEMO-ALT&vin=ZZ", "", false},
+	} {
+		asked := int32(1)
+		if c.none {
+			asked = 0
+		}
+		before := fits.Load()
+		body := get(t, h, storyPath+"?"+c.query)
+		pair := pairOf(body)
+		if got := line.FindString(pair); got != c.want {
+			t.Errorf("%s: the line is %q\nwant %q", c.name, got, c.want)
+		}
+		if n := fits.Load() - before; n != asked {
+			t.Errorf("%s: the page asked %d fits; want %d", c.name, n, asked)
+		}
+		for _, gone := range []string{"DEMO-SN-", "125.00", "R-1", "ST-0", "demo-north", "STORY-1", "story-catalog", "<dt>Grade", "<dt>Price"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s: the page has %q, of a stock row or the catalog", c.name, gone)
+			}
+		}
+		if c.want == "" && strings.Contains(pair, "Interchange") {
+			t.Errorf("%s: the pair names an interchange number:\n%s", c.name, pair)
+		}
+		// The line is under what the VIN decodes to, in what a live
+		// change swaps, and not in the region that is read out.
+		if veh, _, _ := strings.Cut(pair[strings.Index(pair, `id="st-veh"`):], "</form>"); c.want != "" && !strings.Contains(veh, `<dt>Decodes to</dt>`) || c.want != "" && !strings.Contains(veh, c.want) {
+			t.Errorf("%s: the line is not under what the VIN decodes to:\n%s", c.name, veh)
+		}
+		if live := get(t, h, storyPairPath+"?"+c.query); pairOf(live) != pair {
+			t.Errorf("%s: %s answers another pair than the page:\n%s", c.name, storyPairPath, live)
+		}
+		if n := fits.Load() - before; n != 2*asked {
+			t.Errorf("%s: the page and its live pair asked %d fits; want %d", c.name, n, 2*asked)
+		}
+	}
+
+	// No pair, no fit: no VIN to read, a VIN refused, a part the page
+	// does not offer, and a story that shows no part.
+	before := fits.Load()
+	for _, target := range []string{storyPath + "?part=DEMO-ALT&vin=", storyPairPath + "?part=DEMO-ALT&vin=", storyPairPath + "?vin=1FTEW1EG7FFA123451234", storyPath + "?part=DEMO-FND", storyPairPath + "?part=DEMO-FND&vin=" + fitTruck} {
+		if _, _, body := response(t, h, "GET", target, nil); strings.Contains(body, "Interchange number") {
+			t.Errorf("%s names an interchange number", target)
+		}
+	}
+	h.WithStory(Story{Member: "Example Recycling", Inventory: "source=story-shelf", Partner: "demo-aces-shaped"})
+	if body := get(t, h, storyPath); strings.Contains(body, `id="st-part-h"`) {
+		t.Error("a story over a source that names no part shows one")
+	}
+	response(t, h, "GET", storyPairPath+"?vin="+fitTruck, nil)
+	if n := fits.Load() - before; n != 0 {
+		t.Errorf("requests that draw no pair, or read no VIN, asked %d fits; want none", n)
+	}
+}
+
+// TestStoryFitUnavailable (ADR 0033's second amendment): a stock source
+// that does not answer costs the card its count, never the page or the
+// live pair: the numbers stand alone. Here the story's own source is a
+// connector with nothing to connect it, beside the stock file, and no
+// count is given short of it.
+func TestStoryFitUnavailable(t *testing.T) {
+	for _, source := range []string{"story-live", "story-shelf"} {
+		h, _ := fitStory(t, source, "down")
+		const want = `<div class="st-fit"><dt>Interchange number</dt><dd><span class="code">DEMO-6011</span></dd></div>`
+		for _, target := range []string{storyPath, storyPairPath + "?part=DEMO-ALT&vin=" + fitTruck} {
+			status, _, body := response(t, h, "GET", target, nil)
+			if status != http.StatusOK || !strings.Contains(body, want) || strings.Contains(body, "in stock") {
+				t.Errorf("over %s, %s: %d\n%s", source, target, status, pairOf(body))
+			}
+		}
+	}
+}
+
+// TestStoryFitNoCatalog (ADR 0033's second amendment): on an instance
+// with no catalog, the Demo Yard's and the public seed's, the fit is
+// asked and says so, and the pair is the one it was before the card
+// asked: no line, and nothing in its place.
+func TestStoryFitNoCatalog(t *testing.T) {
+	d := embedded(t)
+	h, tr := seedServer(t, d, false)
+	fits := new(atomic.Int32)
+	h = New(fitCounted{served{tr}, fits}, log.New(io.Discard, "", 0))
+	h.WithStory(demoStory(t))
+	plain := New(noFit{served{tr}}, log.New(io.Discard, "", 0))
+	plain.WithStory(demoStory(t))
+	for _, query := range []string{"", "part=DEMO-ALT&vin=5YJ3E1EA3JF100747", "part=DEMO-ECM&vin=1GNAC2AA"} {
+		pair := get(t, h, storyPairPath+"?"+query)
+		if strings.Contains(pair, "Interchange") || strings.Contains(pair, "st-fit") || strings.Contains(pair, "atalog") {
+			t.Errorf("?%s: the pair of an instance with no catalog speaks of one:\n%s", query, pair)
+		}
+		if want := get(t, plain, storyPairPath+"?"+query); pair != want {
+			t.Errorf("?%s: the pair differs from the one of pages that ask no fit:\n%s\nwant\n%s", query, pair, want)
+		}
+	}
+	if fits.Load() != 3 {
+		t.Errorf("3 pairs asked %d fits; want 3", fits.Load())
+	}
+}
+
+// noFit is served as pages that answer no fit: a Pages with no Fit.
+type noFit struct{ s served }
+
+func (n noFit) Info() contract.Info { return n.s.Info() }
+func (n noFit) Translate(req contract.TranslateRequest) (contract.Translation, error) {
+	return n.s.Translate(req)
+}
+func (n noFit) List(req contract.ListRequest) (contract.List, error) { return n.s.List(req) }
+func (n noFit) Acceptance(ctx context.Context, req contract.AcceptanceRequest) (contract.Acceptance, error) {
+	return n.s.Acceptance(ctx, req)
+}
+func (n noFit) Decode(req contract.Request) (contract.Decode, error) { return n.s.Decode(req) }
+func (n noFit) SpineBundle() ([]byte, error)                         { return n.s.SpineBundle() }
+func (n noFit) File(name string) ([]byte, error)                     { return n.s.File(name) }
