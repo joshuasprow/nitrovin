@@ -874,7 +874,9 @@ the one `go.mod` pins: a newer month, or the pinned month's dump re-touched
    VinSchema is reached, in files of at most 5,000.
 2. One `oracle.yml` job per file decodes it on stock and freshened Postgres;
    `TestParity -parity-run` gates each file, zero tolerance. Beside them,
-   `scripts/refresh.sh epa` downloads EPA's vehicles.csv, builds
+   `scripts/refresh.sh epa` downloads EPA's vehicles.csv (the Internet
+   Archive's newest copy when EPA's site does not answer; the report says
+   which), builds
    `epa-vehicles.jsonl` against the new artifact with `cmd/nitrovin-epa`,
    and runs `nitrovin vocab check` on it: a fault is red, drift is
    reported.

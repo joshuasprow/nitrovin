@@ -25,9 +25,14 @@
 #
 # epa downloads EPA's vehicles.csv.zip, builds epa-vehicles.jsonl from it
 # against <artifact> with cmd/nitrovin-epa, and runs `nitrovin vocab check`
-# on it with that artifact as the data. Into <out dir> it writes the
+# on it with that artifact as the data. When EPA's site does not answer, it
+# takes the Internet Archive's newest copy of the same file instead (#417:
+# the site answered 503 for ten days and held December's data month back),
+# and vehicles.json and the report say so; with no copy there either, it
+# fails. Into <out dir> it writes the
 # vocabulary, vehicles.json (the download's URL, size, SHA-256 and
-# Last-Modified), coverage.txt (the builder's summary), check.jsonl (the
+# Last-Modified, and archived, the copy's capture time, when it is one),
+# coverage.txt (the builder's summary), check.jsonl (the
 # findings) and result: "pass" when nothing faults, else "fail". Drift
 # (an id or qualifier the month lacks, from the built-in curated overrides)
 # is reported, never gated: loading serves it (ADR 0011).
@@ -58,6 +63,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DATA_MODULE=github.com/joshuasprow/nitrovin-data
 EPA_URL=https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip
+# The Internet Archive's captures of it that answered 200, newest last.
+EPA_ARCHIVE_INDEX="https://web.archive.org/cdx/search/cdx?url=${EPA_URL#https://}&filter=statuscode:200&fl=timestamp&limit=-1"
 
 die() { echo "refresh: $*" >&2; exit 1; }
 
@@ -133,11 +140,21 @@ cmd_epa() {
   # Built, not run with go run, which turns every exit status into 1.
   (cd "$ROOT" && go build -o "$tmp/" ./cmd/nitrovin-epa ./cmd/nitrovin)
 
-  curl -fsSL --retry 3 -D "$tmp/headers" -o "$tmp/vehicles.csv.zip" "$EPA_URL"
-  jq -n --arg url "$EPA_URL" --argjson bytes "$(wc -c <"$tmp/vehicles.csv.zip" | tr -d ' ')" \
+  local url=$EPA_URL archived=
+  if ! curl -fsSL --retry 3 -D "$tmp/headers" -o "$tmp/vehicles.csv.zip" "$EPA_URL"; then
+    echo "refresh: $EPA_URL did not answer; looking for the Internet Archive's newest copy" >&2
+    archived=$(curl -fsSL --retry 3 "$EPA_ARCHIVE_INDEX" | tr -d '\r' | grep -E '^[0-9]{14}$' | tail -n 1 || true)
+    [ -n "$archived" ] || die "EPA's vehicles.csv.zip: $EPA_URL did not answer, and the Internet Archive lists no copy"
+    # id_ is the capture's bytes as EPA served them, with no rewriting.
+    url="https://web.archive.org/web/${archived}id_/$EPA_URL"
+    curl -fsSL --retry 3 -D "$tmp/headers" -o "$tmp/vehicles.csv.zip" "$url"
+  fi
+  # The archive passes EPA's own Last-Modified on as x-archive-orig-last-modified.
+  jq -n --arg url "$url" --argjson bytes "$(wc -c <"$tmp/vehicles.csv.zip" | tr -d ' ')" \
     --arg sha256 "$(sha256 "$tmp/vehicles.csv.zip")" \
-    --arg last_modified "$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "last-modified:" { sub(/^[^:]*: */, ""); v = $0 } END { print v }')" \
-    '{$url, $bytes, $sha256, $last_modified}' >"$out/vehicles.json"
+    --arg last_modified "$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "last-modified:" || tolower($1) == "x-archive-orig-last-modified:" { sub(/^[^:]*: */, ""); v = $0 } END { print v }')" \
+    --arg archived "$archived" \
+    '{$url, $bytes, $sha256, $last_modified} + (if $archived == "" then {} else {$archived} end)' >"$out/vehicles.json"
 
   "$tmp/nitrovin-epa" -data "$artifact" -o "$out/epa-vehicles.jsonl" "$tmp/vehicles.csv.zip" 2>"$out/coverage.txt" ||
     { cat "$out/coverage.txt" >&2; die "cmd/nitrovin-epa failed"; }
@@ -168,7 +185,7 @@ epa_report() {
   if [ -r "$epa/epa-vehicles.jsonl" ] && [ -r "$epa/vehicles.json" ]; then
     jq -r --arg version "$(head -1 "$epa/epa-vehicles.jsonl" | jq -r .version)" \
       --argjson entries "$(($(wc -l <"$epa/epa-vehicles.jsonl") - 1))" \
-      '"`cmd/nitrovin-epa` built version `\($version)`, \($entries) entries, from EPA'\''s [`vehicles.csv.zip`](\(.url)) (\(.bytes) bytes, sha256 `\(.sha256)`, Last-Modified \(.last_modified)) and this month'\''s artifact. It is published with the data release, gated on `nitrovin vocab check` finding no fault; drift is reported, never gated (ADR 0011)."' \
+      '"`cmd/nitrovin-epa` built version `\($version)`, \($entries) entries, from EPA'\''s [`vehicles.csv.zip`](\(.url)) (\(.bytes) bytes, sha256 `\(.sha256)`, Last-Modified \(.last_modified)) and this month'\''s artifact." + (if .archived then " **EPA'\''s site did not answer: this is the Internet Archive'\''s copy of it, captured \(.archived[0:4])-\(.archived[4:6])-\(.archived[6:8]).**" else "" end) + " It is published with the data release, gated on `nitrovin vocab check` finding no fault; drift is reported, never gated (ADR 0011)."' \
       "$epa/vehicles.json"
     echo
   fi
