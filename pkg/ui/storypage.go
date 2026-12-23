@@ -4,6 +4,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
+	"github.com/joshuasprow/nitrovin/pkg/stock"
 )
 
 // The story page (ADR 0033), served only by a handler given a Story, and
@@ -29,7 +31,16 @@ const (
 	// storyPartAt is where the page opens once its form is sent: the
 	// part's section.
 	storyPartAt = "#st-part-h"
+	// storyFitNumbers is how many interchange numbers the member's card
+	// writes out; it counts the rest.
+	storyFitNumbers = 3
 )
+
+// fitPages is a Pages that also answers as /v1/fit does: the server's,
+// whose one Fit reads its stock sources once (ADR 0029).
+type fitPages interface {
+	Fit(context.Context, contract.FitRequest) (contract.Fit, error)
+}
 
 // WithStory gives the server's handler a deployer's story, which it then
 // serves at /ui/story. s is ParseStory's.
@@ -92,6 +103,9 @@ type storyPair struct {
 	Vehicle string
 	Note    string
 	Refusal string
+	// Fit is what the instance's catalog and stock say of the part on
+	// that vehicle, nil for nothing to say (storyFit).
+	Fit *storyFit
 	// Lane is the partner's lane, nil when the page reads no partner;
 	// MadeUp whether its ids are invented: the profile's own word, or
 	// the member's, who holds no licence for real ones.
@@ -114,17 +128,36 @@ type storyPart struct {
 
 type storyExample struct{ VIN, Href string }
 
+// storyFit is the member's card's one line from the instance's own fit
+// (ADR 0033's second amendment): the interchange numbers its catalog
+// lists for the part on the vehicle, the first storyFitNumbers of them
+// and how many More, and Stock, how many parts its shelf holds under
+// them, in words, "" when no stock was asked or a source did not answer.
+// No Numbers is a catalog that has the vehicle and lists none for the
+// part. Nothing else of a fitment or a stock row is carried.
+type storyFit struct {
+	Numbers []string
+	More    int
+	Stock   string
+}
+
+// Many is whether the line names more than one number.
+func (f *storyFit) Many() bool { return len(f.Numbers)+f.More > 1 }
+
 // storyAsk is what a request asks of the story's pair: the inventory,
 // its partners' profiles, the lanes' query (q) that draws the part and
 // the VIN asked for in the yard's lane and one partner's, and the pair as
 // far as the request alone says it. status is the decoder's for a VIN
-// refused, else 0.
+// refused, else 0. fit is the fit the member's card asks once its pair is
+// drawn, nil when there is none to ask: no VIN read, or a part code the
+// yard's lane reads through no part vocabulary.
 type storyAsk struct {
 	input    *landingInput
 	profiles []contract.AcceptanceProfile
 	q        url.Values
 	pair     *storyPair
 	status   int
+	fit      *contract.FitRequest
 }
 
 // storyAsk reads r's part and VIN over the story's inventory; nil when
@@ -215,14 +248,27 @@ func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
 	for _, ex := range tale.VINs {
 		p.Examples = append(p.Examples, storyExample{VIN: ex, Href: link(ex)})
 	}
+	var fitPart *contract.FitPart
 	if i := slices.IndexFunc(yard.Parts, func(v laneVocab) bool { return v.Row == "part_code" }); i >= 0 {
 		voc := yard.Parts[i]
-		for _, code := range tale.Parts {
-			sp := storyPart{Code: code, Name: code, Selected: code == part}
+		// reads is the part types code maps to, by name; "" for none.
+		reads := func(code string) string {
 			if tr, words := h.laneTranslate(entryQuery(voc.Name, map[string]string{voc.Fields[0]: code}, "")); words == "" && tr.From.Status == contract.FromMapped {
-				sp.Name = cmp.Or(spineNames(tr), code)
+				return spineNames(tr)
 			}
-			p.Parts = append(p.Parts, sp)
+			return ""
+		}
+		mapped := false
+		for _, code := range tale.Parts {
+			name := reads(code)
+			mapped = mapped || code == part && name != ""
+			p.Parts = append(p.Parts, storyPart{Code: code, Name: cmp.Or(name, code), Selected: code == part})
+		}
+		// The part types the fit asks for are the ones this vocabulary
+		// maps the part code to, as the card's name for it is; a code it
+		// maps to none asks nothing.
+		if mapped || len(tale.Parts) == 0 && reads(part) != "" {
+			fitPart = &contract.FitPart{Vocabulary: voc.Name, Entry: map[string]string{voc.Fields[0]: part}}
 		}
 	} else {
 		for _, code := range tale.Parts {
@@ -251,6 +297,14 @@ func (h *Handler) storyAsk(r *http.Request) (*storyAsk, error) {
 		} else {
 			d := decoderDecodeOf(dec, tr, h.info().Elements, link)
 			p.Vehicle, p.named, p.Note = d.Name, vinName(tr) != "", storyVINNote(dec, d.Notes)
+		}
+	}
+	if read != "" && fitPart != nil {
+		a.fit = &contract.FitRequest{From: contract.FitFrom{VIN: read}, Part: fitPart}
+		if input.holds == stock.Shelf {
+			// The story's inventory is a shelf: its parts under the
+			// numbers, and no field of any row.
+			a.fit.Stock, a.fit.StockFields = []string{contract.StockShelf}, []string{}
 		}
 	}
 
@@ -307,6 +361,58 @@ func storyVINNote(dec contract.Decode, notes []decoderNote) string {
 		return notes[0].Words
 	}
 	return ""
+}
+
+// storyFit asks a's fit, once, and gives the pair its line: the numbers
+// the catalog lists, and what the shelf holds under them. It is asked
+// only for a pair that is drawn, with r's context, so a live source is
+// bounded as /v1/fit's is, and nothing of it is kept. No line is no
+// error: no catalog, a vehicle or a part the catalog does not have, a
+// request the fit refuses. A source that did not answer costs the line
+// its count, never the page.
+func (h *Handler) storyFit(r *http.Request, a *storyAsk) error {
+	fp, ok := h.p.(fitPages)
+	if a.fit == nil || !ok {
+		return nil
+	}
+	fit, err := fp.Fit(r.Context(), *a.fit)
+	if err != nil {
+		_, _, fault := refusal(err)
+		return fault
+	}
+	switch fit.Status {
+	case contract.FitNoFitment:
+		a.pair.Fit = &storyFit{}
+		return nil
+	case contract.FitFound:
+	default:
+		return nil
+	}
+	f := &storyFit{More: fit.Total - len(fit.Candidates)}
+	held, counted := 0, len(a.fit.Stock) > 0 && f.More == 0
+	for _, c := range fit.Candidates {
+		switch n := c.Fitment.Number; {
+		case slices.Contains(f.Numbers, n):
+		case len(f.Numbers) < storyFitNumbers:
+			f.Numbers = append(f.Numbers, n)
+		default:
+			f.More++
+		}
+		if c.Shelf == nil || len(c.Shelf.Sources) == 0 || slices.ContainsFunc(c.Shelf.Sources, func(s contract.StockSource) bool { return s.Status != contract.StockAvailable }) {
+			counted = false
+			continue
+		}
+		held += c.Shelf.Total
+	}
+	switch {
+	case !counted:
+	case held == 0:
+		f.Stock = "none in stock"
+	default:
+		f.Stock = strconv.Itoa(held) + " in stock"
+	}
+	a.pair.Fit = f
+	return nil
 }
 
 // read is the pair given its two lanes, the yard's and the partner's (or
@@ -421,6 +527,9 @@ func (h *Handler) story(r *http.Request) (view, error) {
 	}
 	if a != nil && lv.Lanes != nil {
 		a.pair.read(lv.Lanes.Lanes)
+		if err := h.storyFit(r, a); err != nil {
+			return view{}, err
+		}
 		s.Pair = a.pair
 	}
 	return out, nil
@@ -428,8 +537,9 @@ func (h *Handler) story(r *http.Request) (view, error) {
 
 // storyPairSection is GET /ui/story/pair: the pair alone, for story.js
 // to swap in as the part or the VIN changes. It is the page's pair for
-// the same query, drawn from the same lanes, without the landing around
-// them: no card, no vehicle, no count is built for it. A VIN refused is
+// the same query, drawn from the same lanes and the same one fit (storyFit),
+// without the landing around them: no card, no vehicle, no count is
+// built for it. A VIN refused is
 // said in the pair, so its answer is 200 where the page's is the
 // decoder's status.
 func (h *Handler) storyPairSection(r *http.Request) (view, error) {
@@ -445,6 +555,9 @@ func (h *Handler) storyPairSection(r *http.Request) (view, error) {
 		return view{}, err
 	}
 	a.pair.read(lv.Lanes)
+	if err := h.storyFit(r, a); err != nil {
+		return view{}, err
+	}
 	var b strings.Builder
 	if err := tpl.ExecuteTemplate(&b, "st-pair", a.pair); err != nil {
 		return view{}, err
