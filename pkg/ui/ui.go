@@ -88,6 +88,7 @@ var static = func() map[string]asset {
 		"landing.js":  {"text/javascript; charset=utf-8", read("landing.js")},
 		"files.js":    {"text/javascript; charset=utf-8", read("files.js")},
 		"search.js":   {"text/javascript; charset=utf-8", read("search.js")},
+		"story.js":    {"text/javascript; charset=utf-8", read("story.js")},
 		"compile.js":  {"text/javascript; charset=utf-8", read("compile.js")},
 		"disk.js":     {"text/javascript; charset=utf-8", read("disk.js")},
 		"worker.js":   {"text/javascript; charset=utf-8", read("worker.js")},
@@ -281,6 +282,9 @@ type view struct {
 	// plain is a page that needs no script: its layout links the
 	// stylesheet alone (the decoder).
 	plain bool
+	// script is the one script a plain page loads, by its file's name
+	// (story.js); "" for none.
+	script string
 	// robots asks search engines to neither keep the page nor follow its
 	// links (X-Robots-Tag).
 	robots bool
@@ -624,7 +628,9 @@ type layout struct {
 	Assets string
 	// Scripts is whether the page loads the landing's scripts.
 	Scripts bool
-	Body    template.HTML
+	// Script is the one script of a page that loads the landing's none.
+	Script string
+	Body   template.HTML
 }
 
 // apiDocs is the API's documentation for the build that answers info: at
@@ -647,7 +653,7 @@ func (h *Handler) render(w http.ResponseWriter, info *contract.Info, v view) {
 	if err := tpl.ExecuteTemplate(&body, v.template, v.data); err != nil {
 		panic(fmt.Errorf("template %s: %w", v.template, err))
 	}
-	page := layout{Title: v.title, Scripts: !v.plain, Body: template.HTML(body.String())}
+	page := layout{Title: v.title, Scripts: !v.plain, Script: v.script, Body: template.HTML(body.String())}
 	if info != nil {
 		page.Assets = assetsPath(Release(*info))
 	}

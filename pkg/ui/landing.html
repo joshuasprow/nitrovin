@@ -23,6 +23,9 @@ it makes (#429). docs/design/page.md describes it. */}}
 <script src="{{.Assets}}/files.js" defer></script>
 <script src="{{.Assets}}/search.js" defer></script>
 {{- end}}
+{{- with .Script}}
+<script src="{{$.Assets}}/{{.}}" defer></script>
+{{- end}}
 {{- end}}
 </head>
 <body class="lp">

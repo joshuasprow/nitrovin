@@ -98,3 +98,54 @@ names people on it keeps the instance behind its own access control.
 - `pkg/ui`'s `Story`, `ParseStory` and `Handler.WithStory` are new. The
   package's API is not v1, and the Service Worker's handler has no story.
 - The page is marked `noindex`.
+
+## Amendment (2026-12-22): the one part is a live translation of a part and a VIN
+
+The second beat showed one row of the inventory, every field of it, beside
+one partner's lane and that lane's readiness. It is now a form
+([#527](https://github.com/joshuasprow/nitrovin/issues/527)): the reader
+chooses a **part** and types a **VIN**, and the partner's card answers
+with its ids for them and one of three states: it translates, it cannot
+be told yet, or the partner's list has no entry.
+
+- **Two fields, and nothing else of the row.** `/ui/story?part=&vin=`
+  replaces the story inventory's part code and VIN and drops every other
+  part and vehicle field before the lanes are built. A row's interchange
+  number or its own make and model could contradict the part or the VIN
+  chosen, so they are on neither card.
+- **The parts are the deployer's to offer.** The story file's `parts`
+  lists eight part codes at most, shown by the name the member's part
+  vocabulary reads each as; a `part` outside it is refused. With none,
+  the part is the inventory's and only the VIN changes. `vins` lists
+  three example VINs at most. A list of parts that is empty, too long or
+  names a code twice, and a `vins` entry that is not shaped as a VIN, are
+  usage errors as the file's others are.
+- **A VIN is read as the decoder reads one** (ADR 0034): mistyped or
+  partial, it decodes, and the card says what its decode says of it; only
+  one too long to be a VIN is refused.
+- **The state is the translation's, not the partner's rules'.** A lane's
+  readiness judges a whole row against a profile: a grade, a price, a
+  position. The card has none of those, so the page draws its state from
+  the lane's slots instead: every slot filled, a slot with several
+  entries the VIN does not settle, or a slot nothing reached. The count
+  under it, the third beat, is still the partner's rules over the whole
+  inventory.
+- **A live change builds two lanes and nothing else.** `story.js`, the
+  page's one script, asks `/ui/story/pair` as the part or the VIN
+  changes: the yard's lane and one partner's, with no card, no vehicle
+  and no count. It scores nothing: the Demo Yard's score is kept while
+  the server runs, and a stock source's is read only if kept, once, as
+  the lanes read it (ADR 0029). On the Demo Yard it answers in under a
+  millisecond on a laptop, where the page, which still builds the
+  landing's view for its count, takes about three. Without JavaScript
+  the same form is a GET of the page.
+
+This amends "The page draws nothing the landing does not": the pair's two
+lanes are still the landing's lanes, built by the same code from the same
+query, but its state is the story's own reading of them. Considered and
+set aside: the lane's readiness with the grade and the price left on the
+card (two more things typed, and the complaint was a page that shows
+everything); a free part-code box (a code the vocabulary lacks makes the
+first thing a reader types a failure); swapping the whole pair from the
+page itself (the request then builds the landing's view, and the box
+loses its focus mid-word).

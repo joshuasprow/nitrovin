@@ -264,10 +264,10 @@ starting.
 A recycler that runs nitrovin can explain its instance to the network it
 is a member of, on a page at `/ui/story`
 ([ADR 0033](docs/adr/0033-a-deployers-story-is-a-page-of-its-own-instance.md)).
-The page shows one part of your inventory as you write it and as one
-partner reads it, how much of the inventory would pass that partner's
-rules today, and what you ask. nitrovin's words on it name roles; every
-name and every ask comes from your story file:
+The page shows one part as you write it, a part and a VIN the reader can
+change, and as one partner reads it, how much of the inventory would
+pass that partner's rules today, and what you ask. nitrovin's words on it
+name roles; every name and every ask comes from your story file:
 
 ```sh
 nitrovin serve --story story.json     # or NITROVIN_STORY=story.json
@@ -281,6 +281,8 @@ nitrovin serve --story story.json     # or NITROVIN_STORY=story.json
   "host": "Example Hosting",
   "inventory": "source=shelf&part_code=parts",
   "partner": "aces-shaped",
+  "parts": ["ALT", "STR", "ENG"],
+  "vins": ["1GNAC2AA8FR100003", "1GNAC2AA"],
   "lists_through_network": true,
   "no_licence": true,
   "first": "Build the ordering side with you.",
@@ -295,6 +297,8 @@ nitrovin serve --story story.json     # or NITROVIN_STORY=story.json
 | `host` | Who hosts the instance for the member, when someone else does. |
 | `inventory` | The inventory the page shows, as the landing's address names it (`demo=demo-yard`, or `source=<stock source>` with its vocabulary choices). A stock source has no first row, so name the part too: open it on the landing and copy the `f.` fields of its address (`&f.part_code=ALT&f.vin=…`). Default: the landing's own first. |
 | `partner` | The profile the page reads the inventory in. Default: the first the landing scores. |
+| `parts` | The part codes the reader can choose from, eight at most, each offered by the name your part vocabulary reads it as. Default: none, and the page shows the inventory's part with only its VIN to change. A list that is empty, or names a code twice, is refused. |
+| `vins` | Example VINs, three at most, linked under the VIN box. A partial VIN is one too. Default: none. |
 | `lists_through_network` | Says that the member already lists its parts through the network. |
 | `no_licence` | Says that the member holds no licence for a partner's ids, so the ones shown are invented. |
 | `first`, `otherwise` | What the member asks, and what it does if the answer is no: a sentence each. |

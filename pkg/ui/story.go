@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/joshuasprow/nitrovin/pkg/contract"
 )
 
-// storyPath is the story page's (ADR 0033), served only by a handler
-// given a Story.
-const storyPath = "/ui/story"
+// The most part codes and example VINs a Story may name.
+const (
+	maxStoryParts = 8
+	maxStoryVINs  = 3
+)
 
 // Story is a deployer's story page (ADR 0033): what one member of a
 // network of recyclers says to that network about the instance it runs,
@@ -45,6 +48,14 @@ type Story struct {
 	// answer is no, each a sentence; "" for none.
 	First     string `json:"first,omitempty"`
 	Otherwise string `json:"otherwise,omitempty"`
+	// Parts are the member's part codes the page's one part is chosen
+	// from, maxStoryParts at most, each offered by the name the member's
+	// part vocabulary reads it as; none, and the part is the inventory's
+	// and only its VIN can be changed.
+	Parts []string `json:"parts,omitempty"`
+	// VINs are example VINs the page links under its VIN box,
+	// maxStoryVINs at most; a partial one is a VIN too.
+	VINs []string `json:"vins,omitempty"`
 }
 
 // storyInventoryKeys are the landing's keys that name an inventory and
@@ -54,9 +65,10 @@ var storyInventoryKeys = map[string]bool{"demo": true, "source": true, "part_cod
 
 // ParseStory is the Story a deployer's file b holds, a JSON object of
 // Story's members: a member is required, a contact is an email address,
-// and an inventory names nothing but an inventory and a part of it. An
-// unknown member is refused, so that a misspelt one is not silently left
-// off the page.
+// an inventory names nothing but an inventory and a part of it, parts
+// are one to maxStoryParts part codes, each once, and vins at most
+// maxStoryVINs strings shaped as a VIN. An unknown member is refused, so
+// that a misspelt one is not silently left off the page.
 func ParseStory(b []byte) (Story, error) {
 	var s Story
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -82,103 +94,44 @@ func ParseStory(b []byte) (Story, error) {
 			return Story{}, fmt.Errorf(`"inventory" %q: %s names neither an inventory nor a part's field (want demo, source, part_code, interchange, vehicle_vocabulary or %s<field>)`, s.Inventory, k, fieldPrefix)
 		}
 	}
+	switch {
+	case s.Parts != nil && len(s.Parts) == 0:
+		return Story{}, fmt.Errorf(`"parts" is empty: name a part code, or leave it out`)
+	case len(s.Parts) > maxStoryParts:
+		return Story{}, fmt.Errorf(`"parts" names %d part codes: %d at most`, len(s.Parts), maxStoryParts)
+	}
+	for i, p := range s.Parts {
+		switch {
+		case strings.TrimSpace(p) != p || p == "" || len(p) > maxLaneValue:
+			return Story{}, fmt.Errorf(`"parts" %q: want a part code`, p)
+		case slices.Contains(s.Parts[:i], p):
+			return Story{}, fmt.Errorf(`"parts" names %q twice`, p)
+		}
+	}
+	if len(s.VINs) > maxStoryVINs {
+		return Story{}, fmt.Errorf(`"vins" names %d VINs: %d at most`, len(s.VINs), maxStoryVINs)
+	}
+	for _, v := range s.VINs {
+		if !vinShaped(v) {
+			return Story{}, fmt.Errorf(`"vins" %q: want a VIN, whole or partial: 1 to %d letters, digits and *`, v, contract.MaxVINChars)
+		}
+	}
 	return s, nil
 }
 
-// WithStory gives the server's handler a deployer's story, which it then
-// serves at /ui/story. s is ParseStory's.
-func (h *Handler) WithStory(s Story) *Handler {
-	h.tale = &s
-	h.routes[storyPath] = h.story
-	return h
-}
-
-// storyView is the story page: the deployer's Story, one part of its
-// inventory as the member writes it (Yard) and as one partner reads it
-// (Lane), and that partner's count over the whole inventory (Card).
-// Each is nil when the landing has none to give: no inventory, a stock
-// source with no part named, a partner with no lane.
-type storyView struct {
-	Story
-	// Label is the inventory's name in words and Invented whether its
-	// values are; Tool is the landing on it.
-	Label    string
-	Invented bool
-	Tool     string
-	Yard     *laneView
-	Lane     *laneView
-	Card     *partnerCard
-	footView
-}
-
-// MadeUp is whether the partner's ids on the page are invented: the
-// profile's own word, or the member's, who holds no licence for real
-// ones.
-func (v *storyView) MadeUp() bool {
-	return v.NoLicence || (v.Lane != nil && v.Lane.Invented) || (v.Card != nil && v.Card.Invented)
-}
-
-// Asks is whether the member asks anything.
-func (v *storyView) Asks() bool { return v.First != "" || v.Otherwise != "" }
-
-// Whom is whom to write to: the people named, else the member.
-func (v *storyView) Whom() string {
-	if v.People != "" {
-		return v.People
+// vinShaped reports whether s could be typed into a VIN box: 1 to
+// contract.MaxVINChars letters and digits, a * for a character not
+// known. A VIN that is mistyped is shaped as one, and decodes.
+func vinShaped(s string) bool {
+	if s == "" || len(s) > contract.MaxVINChars {
+		return false
 	}
-	return v.Member
-}
-
-// story is GET /ui/story: the landing's own view of the story's inventory,
-// cut down to one part in one partner's words and that partner's count.
-// It scores nothing the landing would not, and reads a stock source's
-// kept score as the landing does.
-func (h *Handler) story(r *http.Request) (view, error) {
-	info := h.info()
-	q, err := url.ParseQuery(h.tale.Inventory)
-	if err != nil {
-		// ParseStory read it: unreachable
-		panic(err)
-	}
-	s := &storyView{Story: *h.tale, Tool: landingPath, footView: footOf(&info)}
-	if len(q) > 0 {
-		s.Tool = landingPath + "?" + q.Encode()
-	}
-	out := view{title: s.Member + "'s inventory, checked before it reaches your feeds", template: "story", data: s, robots: true}
-	v, err := h.landingWith(r, q, nil)
-	if err != nil {
-		return view{}, err
-	}
-	lv, ok := v.data.(*landingView)
-	if !ok {
-		// The landing has no inventory to draw: the story is told
-		// without its exhibits.
-		return out, nil
-	}
-	if lv.Input != nil {
-		s.Label, s.Invented = lv.Input.Label, lv.Input.Invented
-	}
-	for i := range lv.Cards {
-		if c := &lv.Cards[i]; s.Card == nil && (s.Partner == "" || c.Name == s.Partner) {
-			s.Card = c
+	for _, c := range []byte(s) {
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '*':
+		default:
+			return false
 		}
 	}
-	if lv.Lanes != nil {
-		for i := range lv.Lanes.Lanes {
-			l := &lv.Lanes.Lanes[i]
-			switch {
-			case l.Source:
-				// A lane with nothing typed is no exhibit.
-				if slices.ContainsFunc(l.Inputs, func(in laneInput) bool { return in.Value != "" }) {
-					s.Yard = l
-				}
-			case s.Lane == nil && ((s.Card != nil && l.Name == s.Card.Name) || (s.Card == nil && (s.Partner == "" || l.Name == s.Partner))):
-				s.Lane = l
-			}
-		}
-	}
-	if s.Yard == nil {
-		s.Lane = nil
-	}
-	return out, nil
+	return true
 }

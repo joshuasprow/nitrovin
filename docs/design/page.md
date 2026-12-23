@@ -1028,7 +1028,7 @@ answer, so the headings alone carry the argument.
 | The reader asks | The section | Its exhibit |
 | --- | --- | --- |
 | Is this a rival? | the opening, `--t-h1` | three lines: it is not a feed; the member already lists through the network (`lists_through_network`); it has something to ask |
-| What does it do? | One part | two panels and an arrow: the yard's lane's fields, then one partner's slots and its state |
+| What does it do? | One part | two cards and an arrow: a part and a VIN to change, then one partner's ids for them and whether they translate |
 | Is the data any good? | The count | the card's bar and its three figures; "not scored yet" over a stock source with no kept score |
 | Why are the ids invented? | The gap (`no_licence`) | a filled tile beside a dashed, empty one |
 | What do they want? | The ask, on the surface colour | First and Otherwise in the deployer's words, one line on the licence and the host, and one button |
@@ -1039,18 +1039,117 @@ answer, so the headings alone carry the argument.
 - **It shows one partner.** No chips, no other lanes, no fixes, no
   vehicles, no search: those are the landing, one link away ("Open the
   whole inventory", in the header).
+- **The one part is a live translation** (ADR 0033's amendment;
+  [story.html](../../pkg/ui/story.html),
+  [storypage.go](../../pkg/ui/storypage.go),
+  [story.js](../../pkg/ui/static/story.js)). The member's card, "As the
+  member writes it", is a GET form of two fields and nothing else typed:
+  - **Part**, a `select` of the story file's `parts`, each by the name
+    the member's part vocabulary reads it as ("Alternator"). Directly
+    under it, labelled "Part code", is the chosen part's code in the data
+    face, as the partner's card shows an id above its name: the codes
+    mean something to this reader. It follows the select, live and after
+    the form is sent. A story with no `parts` shows its part code the
+    same way, with what it reads as, and only the VIN is a field.
+  - **VIN**, one box, in the data face, with **Translate** beside it. The
+    story file's `vins`, three at most, are links under it that set the
+    VIN and keep the part; none given, none shown. They are bare codes,
+    with no visible label: what each decodes to is the reader's to find.
+  - Under them, not a field: what the VIN **decodes to**, year, make and
+    model. A mistyped or a partial VIN decodes, as on the decoder, and the
+    card says the one thing that matters most of it, in one line and
+    never a list: the decoder page is where every error code is. Only a
+    VIN too long to be one is refused (the page `400`, the sentence in
+    the card). An empty box says "No VIN yet."
+
+    | The VIN | The line |
+    | --- | --- |
+    | partial, its year not among the characters | "A partial VIN: 8 of 17 characters, so the year is not known." |
+    | partial, of no maker vPIC lists | "A partial VIN: 2 of 17 characters, and vPIC lists no manufacturer for ZZ." |
+    | partial otherwise | "A partial VIN: 10 of 17 characters." |
+    | whole, a character out of place | the decoder's sentence: "It holds a character that cannot be where it is: position 17 is O." |
+    | whole, of no maker vPIC lists; then a year code that is none; then a check digit that does not hold | the decoder's sentence for the first of these that applies |
+    | whole and clean | none |
+
+  The section's sentence says what the card offers: "Pick a part and type
+  a VIN on the left. On the right is the same part in a partner's terms.
+  Nobody retyped it.", then, over an invented inventory, that the parts
+  are from it. With no `parts`: "On the left is one part from" the
+  inventory, "Type a VIN for it.", and the rest.
+
+  It opens on what the page showed before it was a form: the story
+  inventory's first row, or the fields its `inventory` names. When that
+  names no part code (a row with an interchange number alone, a stock
+  source with no part named), a story that lists `parts` still shows the
+  pair, on the first of them, with the row's VIN or none; a story that
+  lists none has nothing honest to show, and the section is left out, as
+  a VIN alone is no part.
+  `/ui/story?part=<code>&vin=<vin>` is the pair for another; a `part`
+  the story does not offer is the error page (`400`). Only the part code
+  and the VIN reach the lanes: the row's interchange number, OE number,
+  year, make, model, grade, price and location are on neither card, so
+  nothing there can contradict the part chosen.
+- **The partner's card says whether it translates, and nothing of
+  readiness.** It shows no grade and no price, so it gives no verdict on
+  a partner's rules. Its state is one of three, drawn from the lane's
+  slots (Slots), in the lanes' state colours:
+
+  | State | When | The sentence under it |
+  | --- | --- | --- |
+  | **Translates** (`ok`) | every slot holds one id | none |
+  | **Can't tell yet** (`maybe`) | a slot holds several ids the VIN does not settle, or the VIN names no vehicle yet, or there is none | "The partner's list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which." |
+  | **Not in the partner's list** (`wait`) | a slot nothing reached | "The partner's list has no base vehicle id for the 2024 Ram 1500." |
+
+  A slot with several ids says "One of 5 base vehicle ids" and offers no
+  pick; a slot nothing reached says the lane's own word ("Not listed").
+  One reason, the first gap's, else the first open choice's. There is no
+  Pick one, no popover and no "How we made this connection" on this
+  page.
+- **Live.** With `story.js`, the page's one script, choosing a part
+  redraws the partner's card at once, and typing in the VIN box redraws
+  it once the typing pauses, 300 ms as the lanes' fields do: a partial
+  VIN decodes, so every pause asks. An example VIN fills the box, which
+  takes the focus. The answer is `/ui/story/pair`, the pair alone, which
+  builds two lanes and no card, vehicle or count; the script swaps in the
+  example links, what the VIN decodes to, the arrow and the partner's
+  card, with the part's code, never the two fields, so the box keeps the
+  focus and every character. The address follows by
+  `history.replaceState`, so a reload or a link gives the same pair and
+  Back leaves the page. The state and its sentence, and nothing else of
+  the card, are said in one live region (`aria-live="polite"`,
+  `aria-atomic="true"`), which is on the page, empty, from the start and
+  is never among what is swapped: a live region replaced says nothing.
+  It is written only when the state or its sentence changes, so a pause
+  that changes neither is silent.
+  Translate is hidden once the script runs (`.js`): Enter still sends the
+  form, to the script.
 - **Type:** `--t-h1` for the heading, `--t-h2` for each section's,
-  `--t-h4` for a section's sentence and a panel's values, `--t-body` for
-  lists, `--t-small` for labels and notes.
+  `--t-h4` for a section's sentence and the partner's ids, `--t-body` for
+  lists, the two fields, what the VIN decodes to and a state's sentence,
+  `--t-small` for labels, notes and the example VINs.
 - **Width:** 62 rem. The panels sit side by side from 44 rem and stack
   below it, the arrow turning down.
 - **The button** is the only filled control: `mailto:` the contact,
   `--accent-ink` on `--accent`, at least 48 px high, its text wrapping
   inside it at 320 px. With no contact it is a sentence, not a button.
+- **Controls:** the select, the VIN box, Translate and each example VIN
+  are 44 px high.
 - **Focus order:** the skip link, the brand, "Open the whole inventory",
-  the button.
-- **Without JavaScript** the page is whole: it has no control a script
-  drives.
+  Part, VIN, Translate (without JavaScript), the example VINs, the
+  button. The partner's card holds nothing to focus.
+- **Without JavaScript** the page is whole: the two fields are a GET
+  form, Translate sends it, and the page that answers opens at the
+  part's section (`#st-part-h`) with the same pair the script would have
+  drawn.
+- **Removed from the member's card** when it became a form: the
+  interchange number, the OE number, the year, make and model as the
+  inventory writes them, the part code's "Reads as" note where there is
+  a select (the part's name is its option) and the VIN's "Decodes to" as
+  a note under a value. **From the partner's card:** the lane's readiness
+  (Ready, After a fix, Can't tell yet as a verdict on the partner's
+  rules) and "needs the VIN to tell which". **From the page:** the pair
+  itself, for a story with no `parts` whose inventory names no part
+  code.
 - **Colour** is the landing's: the bar's and the state's pairs are the
   partner card's (Contrast pairs).
 

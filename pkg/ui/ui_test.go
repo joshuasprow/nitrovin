@@ -281,6 +281,7 @@ func TestAssets(t *testing.T) {
 		"landing.js":  "text/javascript; charset=utf-8",
 		"files.js":    "text/javascript; charset=utf-8",
 		"search.js":   "text/javascript; charset=utf-8",
+		"story.js":    "text/javascript; charset=utf-8",
 		"disk.js":     "text/javascript; charset=utf-8",
 		"worker.js":   "text/javascript; charset=utf-8",
 	} {
