@@ -52,6 +52,8 @@ func decoderRows(t *testing.T, body string) map[string][2]string {
 // links the stylesheet and no script.
 func TestDecoder(t *testing.T) {
 	h := builtInSeed(t)
+	// The page names the data month it carries, whichever go.mod pins.
+	month := h.info().DataMonth
 	const form = `<form class="dz-form" method="get" action="/">`
 	const curl = `<pre><code>curl -s &#39;http://example.com/v1/translate?from.vin=`
 	const to = `&amp;to=demo-aces-vehicles&amp;to=demo-interchange-vehicles&amp;to=demo-vehicles&amp;to=demo-yard-vehicles&amp;to=demo-ymm-vehicles&#39;</code></pre>`
@@ -72,7 +74,7 @@ func TestDecoder(t *testing.T) {
 		`<a href="/?vin=5YJ3E1EA3JF100747"><span class="code">5YJ3E1EA3JF100747</span> <span class="dz-exn">2018 Tesla Model 3</span></a>`,
 		`The request this page makes</h2>`,
 		curl + "1FTEW1EG5FF100212" + to,
-		`This one carries November 2026 (<span class="code">2026_11</span>).`,
+		`This one carries ` + monthWords(month) + ` (<span class="code">` + month + `</span>).`,
 		`<p class="dz-more"><a href="/inventory">The same for a whole inventory of parts</a></p>`,
 	} {
 		if !strings.Contains(body, want) {
@@ -95,7 +97,7 @@ func TestDecoder(t *testing.T) {
 			want: []string{
 				`<h2 id="dz-name" class="dz-name">2015 Ford F-150</h2>`,
 				`<div><dt>Year</dt><dd>2015</dd></div><div><dt>Make</dt><dd>Ford</dd></div><div><dt>Model</dt><dd>F-150</dd></div><div><dt>Engine</dt><dd>3.5 L, 6 cylinders, V-Shaped, Gasoline</dd></div>`,
-				`As vPIC reports it: NHTSA’s public vehicle data, November 2026. A whole VIN, and its check digit holds.</p>`,
+				`As vPIC reports it: NHTSA’s public vehicle data, ` + monthWords(month) + `. A whole VIN, and its check digit holds.</p>`,
 				`The request behind this page</h2>`,
 				curl + "1FTEW1EG5FF100212" + to,
 			},

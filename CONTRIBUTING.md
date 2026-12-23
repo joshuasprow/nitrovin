@@ -121,9 +121,12 @@ same way, with its paths in `FILTERS` and a `gate` need, never with a
   `mise.toml`, `mise.lock`, `.github/actions/mise/` and the workflow
   itself. The tests that run the vocabulary fixture, the demo set or the
   EPA sample against the embedded month must pass, not skip, and so must
-  `TestModelYearsCounts`, whose counts are the pinned month's: on the
+  `TestModelYearsCounts`, whose counts are each month's own row: on the
   refresh's bump PR they fail it, naming the month, if the new month breaks
-  them ([the fixture](#vocabularies)).
+  them ([the fixture](#vocabularies)). A month with no row fails with what
+  it counted; add the row on `main` and re-run the refresh's failed jobs
+  (`gh run rerun <id> --failed`), since the refresh rewrites the bump's
+  branch.
 - `import.yml`, **Tests**, on `pkg/`, `cmd/`, `go.mod`, `go.sum`,
   `testdata/parity/`, `testdata/vocab/`, `scripts/oracle.sh`, in four
   jobs. *Changed paths* decides whether Postgres is needed. *Artifact*

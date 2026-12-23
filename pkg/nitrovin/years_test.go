@@ -11,9 +11,19 @@ import (
 	"github.com/joshuasprow/nitrovin/pkg/vocab"
 )
 
+// modelYearsCounts are a data month's model years as TestModelYearsCounts
+// counts them: models with years, unknown, with gaps, and the open bands
+// of all of them. A month's row is added before its bump, from the
+// failure a month with no row prints, so the bump's own checks pass
+// (#417: the refresh merges its bump only when every check on it does).
+var modelYearsCounts = map[string][5]int{
+	"2026_11": {31893, 551, 932, 12111, 41885},
+	"2026_12": {32093, 552, 940, 12034, 41959},
+}
+
 // TestModelYearsCounts: the embedded month's model years, measured as ADR
-// 0022 measured 2026_10's. The counts are the pinned month's; a bump that
-// changes them fails here, naming the month, and the bump updates them.
+// 0022 measured 2026_10's. The counts are each month's own; a bump to a
+// month with no row fails here, naming the month and what it counted.
 func TestModelYearsCounts(t *testing.T) {
 	d := embeddedDecoder(t)
 	known, unknown, gaps := 0, 0, 0
@@ -35,8 +45,13 @@ func TestModelYearsCounts(t *testing.T) {
 			open++
 		}
 	}
-	if known != 31893 || unknown != 551 || gaps != 932 || open != 12111 || bands != 41885 {
-		t.Errorf("data month %s: %d models with years, %d unknown, %d with gaps, %d of %d bands open; want 31893, 551, 932, 12111 of 41885", embedded.Month, known, unknown, gaps, open, bands)
+	got := [5]int{known, unknown, gaps, open, bands}
+	want, ok := modelYearsCounts[embedded.Month]
+	if !ok {
+		t.Fatalf("data month %s has no row in modelYearsCounts: it counts %d models with years, %d unknown, %d with gaps, %d of %d bands open", embedded.Month, known, unknown, gaps, open, bands)
+	}
+	if got != want {
+		t.Errorf("data month %s: %d models with years, %d unknown, %d with gaps, %d of %d bands open; want %d, %d, %d, %d of %d", embedded.Month, known, unknown, gaps, open, bands, want[0], want[1], want[2], want[3], want[4])
 	}
 }
 
