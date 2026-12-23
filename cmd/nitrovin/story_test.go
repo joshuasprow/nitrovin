@@ -87,8 +87,8 @@ func TestServeStory(t *testing.T) {
 }
 
 // TestStoryPage (ADR 0033) runs the story page in Chrome against a
-// server that loaded the seed, without JavaScript, which the page has no
-// use for, axe auditing it at 1280, 390 and 320 px in both colour
+// server that loaded the seed, without JavaScript, which the page needs
+// none of, axe auditing it at 1280, 390 and 320 px in both colour
 // schemes. At no width does the page scroll sideways. CI (CI set) needs
 // the browser.
 func TestStoryPage(t *testing.T) {
@@ -126,4 +126,140 @@ func TestStoryPage(t *testing.T) {
 	if got := tb.html(".st-do"); !strings.Contains(got, `href="mailto:partners@example.org"`) {
 		t.Errorf("the story's contact: %s", got)
 	}
+}
+
+// TestStoryPageLive (ADR 0033's amendment) runs the story's one part in
+// Chrome over the Demo Yard's story (pkg/ui/testdata/story). With
+// JavaScript, a part chosen, an example VIN pressed and a VIN typed each
+// redraw the partner's card in place, from /ui/story/pair: the address
+// follows without a new step of history, the VIN box keeps the focus and
+// what was typed, and the verdict is said in the live region. Without
+// it, the same form sent is the page for that part and VIN. axe audits
+// each verdict at 1280, 390 and 320 px in both colour schemes, and at no
+// width does the page scroll sideways. CI (CI set) needs the browser.
+func TestStoryPageLive(t *testing.T) {
+	path := chromePath()
+	if path == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("no Chrome or Chromium to run the story page in: set NITROVIN_CHROME")
+		}
+		t.Skip("no Chrome or Chromium: set NITROVIN_CHROME to run the story page in a browser")
+	}
+	fixtureData(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "pkg", "ui", "testdata", "story", "demo-yard.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ui.ParseStory(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := seededServer(t, nil)
+	h.(*api).ui.WithStory(s)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	const (
+		at      = `location.pathname + location.search`
+		focused = `document.activeElement.id + "=" + document.activeElement.value`
+	)
+	audit := func(tb *tab, state string) {
+		t.Helper()
+		for _, w := range [][2]int64{{1280, 900}, {390, 844}, {320, 640}} {
+			tb.window(w[0], w[1])
+			what := "the story page, " + state + ", " + itoa(w[0])
+			tb.audit(what)
+			if over := eval[int](tb, `document.documentElement.scrollWidth - document.documentElement.clientWidth`); over > 0 {
+				t.Errorf("%s: scrolls sideways by %d px", what, over)
+			}
+		}
+		tb.window(1280, 900)
+	}
+
+	tb := newTab(t, path, srv.URL, true)
+	tb.window(1280, 900)
+	tb.do(chromedp.Navigate(srv.URL + "/ui/story"))
+	tb.wait("html.js #st-to .state.ok")
+	steps := eval[int](tb, `history.length`)
+	if n := eval[int](tb, `document.scripts.length`); n != 1 {
+		t.Errorf("the story page loads %d scripts; want story.js alone", n)
+	}
+	audit(tb, "a part that translates")
+
+	// A part chosen redraws the partner's card at once.
+	eval[bool](tb, `(s => { s.value = "DEMO-ALT"; return s.dispatchEvent(new Event("change", {bubbles: true})); })(document.querySelector("#st-part"))`)
+	tb.until("a part chosen", `document.querySelector("#st-to").textContent.includes("DEMO-PT-0103")`)
+	if got := eval[string](tb, at); got != "/ui/story?part=DEMO-ALT&vin=1GNAC2AA8FR100003" {
+		t.Errorf("a part chosen: the address is %s", got)
+	}
+
+	// An example VIN fills the box, which takes the focus, and redraws.
+	tb.do(chromedp.Click(chromedp.CSS(`#st-vins a[data-vin="1C6RR7LT1RS101519"]`)))
+	tb.until("an example VIN", `!!document.querySelector("#st-to .state.wait")`)
+	tb.waitText("#st-live", "Not in the partner’s list. The partner’s list has no base vehicle id for the 2024 Ram 1500.")
+	if got := eval[string](tb, focused); got != "st-vin=1C6RR7LT1RS101519" {
+		t.Errorf("an example VIN: the focus is on %s", got)
+	}
+	if got := eval[string](tb, at); got != "/ui/story?part=DEMO-ALT&vin=1C6RR7LT1RS101519" {
+		t.Errorf("an example VIN: the address is %s", got)
+	}
+	if got := tb.html("#st-veh"); !strings.Contains(got, "2024 Ram 1500") {
+		t.Errorf("an example VIN decodes to: %s", got)
+	}
+	if got := tb.html("#st-vins"); !strings.Contains(got, `href="/ui/story?part=DEMO-ALT&amp;vin=1GNAC2AA#st-part-h"`) {
+		t.Errorf("the example links after a part chosen: %s", got)
+	}
+	audit(tb, "a vehicle not in the partner's list")
+
+	// A VIN typed redraws once the typing pauses; the box is never
+	// redrawn, so it keeps the focus and every character.
+	eval[bool](tb, `(document.querySelector("#st-vin").select(), true)`)
+	tb.do(chromedp.SendKeys(chromedp.CSS("#st-vin"), "1gnac2aa"))
+	tb.until("a VIN typed", `!!document.querySelector("#st-to .state.maybe") && document.querySelector("#st-to").textContent.includes("One of 5 base vehicle ids")`)
+	tb.waitText("#st-live", "Can’t tell yet. The partner’s list has 5 base vehicle ids this vehicle could be, and the VIN does not settle which.")
+	if got := eval[string](tb, focused); got != "st-vin=1gnac2aa" {
+		t.Errorf("a VIN typed: the focus is on %s", got)
+	}
+	if got := eval[string](tb, at); got != "/ui/story?part=DEMO-ALT&vin=1gnac2aa" {
+		t.Errorf("a VIN typed: the address is %s", got)
+	}
+	if got := eval[int](tb, `history.length`); got != steps {
+		t.Errorf("three changes made %d steps of history; want none", got-steps)
+	}
+	if got := tb.count("#st-to details, #st-to button, #st-to input, #st-to [popover]"); got != 0 {
+		t.Errorf("the partner's card has %d controls; want none", got)
+	}
+	audit(tb, "a VIN that cannot be told yet")
+	// The address is the pair: a reload draws it again.
+	tb.do(chromedp.Reload())
+	tb.wait("html.js #st-to .state.maybe")
+	if got := eval[string](tb, `document.querySelector("#st-part").value + " " + document.querySelector("#st-vin").value`); got != "DEMO-ALT 1gnac2aa" {
+		t.Errorf("the pair after a reload: %s", got)
+	}
+	if refused := eval[[]string](tb, `refused`); len(refused) > 0 {
+		t.Errorf("CSP refused: %q", refused)
+	}
+	tb.mu.Lock()
+	if len(tb.thrown) > 0 {
+		t.Errorf("thrown: %q", tb.thrown)
+	}
+	tb.mu.Unlock()
+
+	// Without JavaScript the form is sent, and the page answers.
+	plain := newTab(t, path, srv.URL, false)
+	plain.window(1280, 900)
+	plain.do(chromedp.Navigate(srv.URL + "/ui/story"))
+	plain.wait("#st-to .state.ok")
+	if !eval[bool](plain, `(document.querySelector("#st-part").value = "DEMO-STR") !== "" && (document.querySelector("#st-vin").value = "5YJ3E1EA3JF100747") !== ""`) {
+		t.Fatal("the form takes no part and VIN")
+	}
+	plain.do(chromedp.Click(chromedp.CSS(".st-box button")))
+	// The option the server drew chosen: the page the form asked for.
+	plain.wait(`#st-part option[value="DEMO-STR"][selected]`)
+	if got := eval[string](plain, at+` + location.hash`); got != "/ui/story?part=DEMO-STR&vin=5YJ3E1EA3JF100747#st-part-h" {
+		t.Errorf("the form sent: the page is %s", got)
+	}
+	if got := plain.html("#st-to"); !strings.Contains(got, "DEMO-PT-0124") || !strings.Contains(got, "2018 Tesla Model 3") {
+		t.Errorf("the form sent: %s", got)
+	}
+	audit(plain, "the form sent without JavaScript")
 }

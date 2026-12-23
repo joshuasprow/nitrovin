@@ -1,0 +1,14 @@
+{
+  "member": "Example Recycling",
+  "people": "the parts desk",
+  "contact": "partners@example.org",
+  "host": "Example Hosting",
+  "inventory": "demo=demo-yard",
+  "partner": "demo-aces-shaped",
+  "parts": ["DEMO-ENG", "DEMO-TRN", "DEMO-ALT", "DEMO-STR", "DEMO-ECM"],
+  "vins": ["1GNAC2AA8FR100003", "1C6RR7LT1RS101519", "1GNAC2AA"],
+  "lists_through_network": true,
+  "no_licence": true,
+  "first": "Build the ordering side with you.",
+  "otherwise": "We keep our own, and license the ids."
+}

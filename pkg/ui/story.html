@@ -1,8 +1,10 @@
-{{/* The story page (story.go, ADR 0033): a deployer's story for the
-network it is a member of. Five beats, one exhibit each: it is no rival,
-one part, the count, why the ids are invented, what the member asks.
-Each heading is its beat's answer, so the headings alone carry the
-argument. nitrovin's words name roles; every name is the deployer's. */}}
+{{/* The story page (story.go, storypage.go, ADR 0033): a deployer's
+story for the network it is a member of. Five beats, one exhibit each: it
+is no rival, one part, the count, why the ids are invented, what the
+member asks. Each heading is its beat's answer, so the headings alone
+carry the argument. nitrovin's words name roles; every name is the
+deployer's. The one part is a GET form of a part and a VIN (st-pair),
+which story.js makes live. */}}
 {{define "story" -}}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
@@ -19,7 +21,7 @@ argument. nitrovin's words name roles; every name is the deployer's. */}}
 {{end}}{{if .Asks}}<li>It is here because {{.Member}} has something to ask you, at the end of this page.</li>
 {{end}}</ul>
 </section>
-{{if .Yard}}{{template "st-part" .}}
+{{if .Pair}}{{template "st-part" .}}
 {{end}}{{if .Card}}{{template "st-count" .}}
 {{end}}{{if .NoLicence}}{{template "st-gap" .}}
 {{end}}{{template "st-ask" .}}
@@ -29,24 +31,39 @@ argument. nitrovin's words name roles; every name is the deployer's. */}}
 
 {{define "st-part" -}}
 <section class="st-beat" aria-labelledby="st-part-h">
-<h2 id="st-part-h">One {{.Yard.Noun.One}}, as the member writes it and as a partner reads it</h2>
-<p class="st-say">On the left is one {{.Yard.Noun.One}} from {{.Label}}{{if .Invented}}, an invented inventory that stands in for the member&#8217;s{{end}}. On the right is the same {{.Yard.Noun.One}} in a partner&#8217;s terms. Nobody retyped it.</p>
-<div class="st-pair">
-{{with .Yard}}<article class="st-side st-from" aria-labelledby="st-from-h">
+<h2 id="st-part-h">One {{.Pair.Noun.One}}, as the member writes it and as a partner reads it</h2>
+<p class="st-say">On the left is one {{.Pair.Noun.One}} from {{.Label}}{{if .Invented}}, an invented inventory that stands in for the member&#8217;s{{end}}. On the right is the same {{.Pair.Noun.One}} in a partner&#8217;s terms. Nobody retyped it.</p>
+{{template "st-pair" .Pair}}
+</section>
+{{- end}}
+
+{{/* The pair of cards, which /ui/story/pair answers alone: story.js
+swaps in the parts of it that the form's two fields change (st-vins,
+st-veh, st-arrow, st-to), never the fields themselves, and says the
+verdict in st-live. */}}
+{{define "st-pair" -}}
+<div class="st-pair" id="st-pair">
+<article class="st-side st-from" aria-labelledby="st-from-h">
 <h3 id="st-from-h">As the member writes it</h3>
-<dl>{{range .Inputs}}{{if .Value}}<div><dt>{{.Label}}</dt><dd class="code">{{.Value}}</dd>{{with .Hint}}<dd class="st-note">{{.}}</dd>{{end}}</div>
-{{end}}{{end}}</dl>
-</article>{{end}}
-{{with .Lane}}<p class="st-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
-<article class="st-side st-to" aria-labelledby="st-to-h">
+<form method="get" action="{{.Action}}" data-story="{{.Live}}">
+{{if .Parts}}<p class="st-field"><label for="st-part">{{.Noun.Title}}</label><select id="st-part" name="part" autocomplete="off">{{range .Parts}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></p>
+{{else if .Part}}<dl><div><dt>Part code</dt><dd class="code">{{.Part}}</dd>{{with .Reads}}<dd class="st-note">{{.}}</dd>{{end}}</div></dl>
+{{end}}<p class="st-field"><label for="st-vin">VIN</label><span class="st-box"><input id="st-vin" name="vin" value="{{.VIN}}" aria-describedby="st-veh" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit">Translate</button></span></p>
+{{if .Examples}}<ul class="st-vins" id="st-vins" aria-label="Example VINs">{{range .Examples}}<li><a class="code" href="{{.Href}}" data-vin="{{.VIN}}">{{.VIN}}</a></li>{{end}}</ul>
+{{end}}<div class="st-veh" id="st-veh">{{if .Refusal}}<p class="st-note">{{.Refusal}}</p>{{else if .Vehicle}}<dl><div><dt>Decodes to</dt><dd>{{.Vehicle}}</dd></div></dl>{{if .Notes}}<p class="st-note">{{.Status}}</p><ul class="st-notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}{{else}}<p class="st-note">No VIN yet.</p>{{end}}</div>
+</form>
+</article>
+{{with .Lane}}<p class="st-arrow" id="st-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
+<article class="st-side st-to" id="st-to" aria-labelledby="st-to-h">
 <h3 id="st-to-h">As a partner reads it</h3>
 <p class="st-who"><span class="code">{{.Name}}</span>{{with .Kind}}: {{.}}{{end}}.{{if $.MadeUp}} Its ids are invented.{{end}}</p>
-<dl>{{range .Slots}}<div><dt>{{.Label}}</dt>{{if .Choice}}<dd class="st-note">{{.Choice.What}}: needs the VIN to tell which</dd>{{else if .Gap}}<dd class="st-note">{{.Gap}}</dd>{{else}}<dd class="code">{{.Value}}</dd>{{with .Name}}<dd>{{.}}</dd>{{end}}{{end}}</div>
+<dl>{{range .Slots}}<div><dt>{{.Label}}</dt>{{if and .Choice (not .Choice.Picked)}}<dd class="st-note">One of {{.Choice.N}} {{.Choice.What}}</dd>{{else if .Gap}}<dd class="st-note">{{.Gap}}</dd>{{else}}<dd class="code">{{.Value}}</dd>{{with .Name}}<dd>{{.}}</dd>{{end}}{{end}}</div>
 {{end}}</dl>
-{{with .State}}<p class="state {{.}}"><span class="dot" aria-hidden="true"></span>{{$.Lane.StateText}}</p>{{end}}
+<p class="state {{$.State}}"><span class="dot" aria-hidden="true"></span>{{$.StateText}}</p>{{with $.Why}}
+<p class="st-why">{{.}}</p>{{end}}
 </article>{{end}}
+<p class="vh" id="st-live" aria-live="polite"></p>
 </div>
-</section>
 {{- end}}
 
 {{define "st-count" -}}
