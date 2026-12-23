@@ -149,3 +149,68 @@ everything); a free part-code box (a code the vocabulary lacks makes the
 first thing a reader types a failure); swapping the whole pair from the
 page itself (the request then builds the landing's view, and the box
 loses its focus mid-word).
+
+## Amendment (2026-12-22): the member's card says the interchange numbers the part fits under, and what is in stock
+
+The member's card showed a part code and a vehicle, and nothing a
+recycler does with the two. It now says one thing more, under what the
+VIN decodes to
+([#527](https://github.com/joshuasprow/nitrovin/issues/527)): the
+interchange numbers the instance's catalog lists for that part on that
+vehicle, and how many parts its shelf holds under them. That is the
+question the member's own counter answers all day, and the reader sees
+that the instance answers it from a part code and a VIN.
+
+- **The page asks `fit`, and nothing of its own.** The line is one fit
+  request (ADR 0018), the answer `/v1/fit` gives: from the VIN as typed,
+  for the part types the member's part vocabulary maps the part code to
+  (the vocabulary that names the part on the card), with the stock of
+  the shelf (ADR 0019) when the story's inventory is a shelf source.
+  The page computes no fitment and counts no row itself, so it cannot
+  disagree with the API. The server's pages reach it as an optional
+  method of what they answer from (`fitPages`, as `ListAll` is); `pkg/ui`
+  imports nothing new, and the Service Worker has no story.
+- **One fit for each pair drawn, and none otherwise.** The page and
+  `/ui/story/pair` ask it once, after the lanes are built, with the
+  request's context: a live source is bounded as it is under `/v1/fit`
+  (ADR 0020), and a reader who has gone stops the wait. A request that
+  draws no pair asks none: a part the page does not offer, a story with
+  no part, no VIN, a VIN refused, a part code on no part type. Nothing
+  is cached. The numbers and the count are of that one answer, so of
+  the stock files as one reload left them (ADR 0029). Over a catalog of
+  a few fitments and a stock file, the live pair answers in about 0.76
+  ms at the median and 0.91 ms at the 95th percentile on a laptop, where
+  the same pair without the fit takes 0.69 and 0.90. A connector's
+  lookup adds its own time, which this does not measure.
+- **What it shows.** The numbers, three written out and the rest
+  counted; then the rows the shelf holds under all of them, "7 in
+  stock" or "none in stock". The count stands only when every shelf
+  source answered and the answer holds every fitment: a source that is
+  unavailable, or no shelf asked, leaves the numbers alone, and never
+  fails the page or the pair.
+- **What it never shows.** A row's price, stock number, grade, location
+  or any other field: the request asks for none (`StockFields`, empty),
+  and the template writes none. The catalog's name, its release, a
+  fitment's note, its side, its applications and the vehicles a number
+  also fits. The stock held for the exact vehicle with no number
+  (`shelf_by_vehicle`), which is not under a number.
+- **When there is nothing to say, it says nothing.** No catalog (the
+  seed, so the public instance), a vehicle the catalog does not have, a
+  VIN or a part that names nothing: no line and nothing in its place,
+  and the pair's bytes are what they were. One case speaks: the catalog
+  has the vehicle and lists no number for the part, "The catalog lists
+  none for this part on this vehicle.", since a line that was there for
+  the last part and is gone for this one reads as a fault.
+- **It is not announced.** The live region still says the partner's
+  state and its reason only. The line is inside what a live change
+  swaps, under the vehicle, which describes the VIN box.
+
+The count is of every shelf source the instance loads, as `/v1/fit`
+totals them: a fit asks for a kind of stock, not a source. Considered and
+set aside: the number of the inventory's own row (it is one part's, and
+could contradict the part chosen, as the first amendment says); the
+stock rows themselves (a table, and the complaint was a page that shows
+everything); a count beside each number (three figures where the reader
+asked one question); reading the stock source from the page for the
+count (a second read of the stock in one request, which ADR 0029
+forbids, and a second answer that could disagree with `/v1/fit`).
