@@ -573,7 +573,8 @@ _Avoid_: sample data, fixture, example catalog
 What the showcase scores, in `pkg/ui/demo/seed`: the **Demo Yard** and three
 invented trading partners, each a profile and the vocabularies it speaks, on
 the demo set's spine. Built into the binary: `serve --seed` loads it, with the
-demo set's spine, vocabularies and extension set, as if named by `--vocab`.
+demo set's spine, vocabularies and extension set, as if named by `--vocab`,
+and EPA's vocabulary after it when the binary carries that.
 _Avoid_: sample partners, built-in vocabularies
 
 ### Partners

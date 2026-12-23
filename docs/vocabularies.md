@@ -1676,7 +1676,15 @@ catalog and stock stay out: the Demo Yard scores without them, and a
 server with a catalog keeps a visitor's own catalog out of the browser
 (one catalog per nitrovin). `/v1/info` lists each file with
 the path `embedded:pkg/ui/demo/…`, and `/ui/r/` publishes it as any file
-of the server's. The released image's command turns it on (`serve --addr
+of the server's. A binary that carries EPA's vocabulary (a release build:
+`scripts/epa.sh`) loads it with the seed too, as `epa-vehicles` at
+`embedded:cmd/nitrovin/sw/epa-vehicles.jsonl`: the one vocabulary of
+public data beside vPIC's own, so a seeded server shows a vehicle in
+words that are not invented
+([#527](https://github.com/joshuasprow/nitrovin/issues/527)). It loads
+only when it is of the data month served, a file of yours named
+`epa-vehicles` takes its place, and its model-year drift is counted in
+`/v1/info` but not written at the start. The released image's command turns it on (`serve --addr
 :8080 --seed`); `--seed=false` or `NITROVIN_SEED=false` leaves it off, and
 a server started with neither loads no seed profile.
 
