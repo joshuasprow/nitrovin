@@ -56,6 +56,7 @@ const maxDecoderEntries = 3
 
 // decoderView is the decoder page.
 type decoderView struct {
+	footView
 	APIDocs string
 	// VIN is the box's value, as typed.
 	VIN string
@@ -146,7 +147,7 @@ func (h *Handler) decoder(r *http.Request, q url.Values) (view, error) {
 	origin := requestOrigin(r)
 	href := func(vin string) string { return homePath + "?" + url.Values{vinParam: {vin}}.Encode() }
 	vin := strings.TrimSpace(q.Get(vinParam))
-	v := &decoderView{APIDocs: apiDocs(&info), VIN: vin, Landing: landingPath, Month: monthWords(info.DataMonth), MonthCode: info.DataMonth}
+	v := &decoderView{footView: footOf(&info).on(homePath), APIDocs: apiDocs(&info), VIN: vin, Landing: landingPath, Month: monthWords(info.DataMonth), MonthCode: info.DataMonth}
 	translation := func(vin string) url.Values {
 		tq := url.Values{"from.vin": {vin}}
 		for _, voc := range vocabs {

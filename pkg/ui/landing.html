@@ -967,4 +967,9 @@ that are gone included. */}}
 
 {{/* version is a foot's release: its version, linked to its release when
 it is one, and its data month. */}}
-{{define "version"}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>{{end}}
+{{/* version is a page's foot: the pages a visitor can go to, the one
+they are on as words, then the release (foot-release). */}}
+{{define "version"}}{{with .Pages}}<nav class="foot-nav" aria-label="Pages"><ul>{{range .}}<li>{{if .Current}}<span aria-current="page">{{.Label}}</span>{{else}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</li>{{end}}</ul></nav>
+{{end}}{{template "foot-release" .}}{{end}}
+
+{{define "foot-release"}}<small class="version">{{with .Version}}{{if $.VersionURL}}<a href="{{$.VersionURL}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}{{with .DataMonth}} · data {{.}}{{end}}</small>{{end}}

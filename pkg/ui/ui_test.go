@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -395,5 +396,74 @@ func TestPublished(t *testing.T) {
 func TestRelease(t *testing.T) {
 	if got, want := Release(testInfo), "v0.1.9-0.20261110120000-0123456789ab+dirty/2026_10/blake3:00ff"; got != want {
 		t.Errorf("Release %q; want %q", got, want)
+	}
+}
+
+// TestFootLinks (#543): every page's foot links the decoder, the
+// inventory's page and the API's documentation, the page a visitor is on
+// said as words and no link. A deployer's story page is linked from no
+// foot, and its own foot has no links.
+func TestFootLinks(t *testing.T) {
+	d := embedded(t)
+	h, _ := seedServer(t, d, false)
+	h.WithStory(Story{Member: "Example Recycling"})
+	item := regexp.MustCompile(`<li>(?:<span aria-current="page">([^<]+)</span>|<a href="([^"]+)">([^<]+)</a>)</li>`)
+	foot := func(body string) (links map[string]string, current string, ok bool) {
+		nav := regexp.MustCompile(`(?s)<footer class="foot">.*?<nav class="foot-nav" aria-label="Pages"><ul>(.*?)</ul></nav>`).FindStringSubmatch(body)
+		if nav == nil {
+			return nil, "", false
+		}
+		links = map[string]string{}
+		for _, m := range item.FindAllStringSubmatch(nav[1], -1) {
+			if m[1] != "" {
+				current = m[1]
+				continue
+			}
+			links[m[3]] = m[2]
+		}
+		return links, current, true
+	}
+	api := `https://github.com/joshuasprow/nitrovin/blob/`
+	for _, c := range []struct {
+		target, current string
+		status          int
+	}{
+		{"/", homeName, http.StatusOK},
+		{"/?vin=1FTEW1EG5FF100212", homeName, http.StatusOK},
+		{"/inventory", landingName, http.StatusOK},
+		{"/inventory?demo=demo-yard&" + searchParam + "=tahoe", "", http.StatusOK},
+		{"/inventory?demo=demo-yard&vehicle=1GNAC2AA8FR100003", "", http.StatusOK},
+		{"/inventory?demo=no-such-yard", "", http.StatusNotFound},
+	} {
+		status, _, body := response(t, h, "GET", c.target, nil)
+		if status != c.status {
+			t.Errorf("GET %s: %d, want %d", c.target, status, c.status)
+			continue
+		}
+		links, current, ok := foot(body)
+		if !ok {
+			t.Errorf("GET %s: its foot has no links", c.target)
+			continue
+		}
+		if current != c.current {
+			t.Errorf("GET %s: its foot says the visitor is on %q, want %q", c.target, current, c.current)
+		}
+		want := map[string]string{homeName: homePath, landingName: landingPath}
+		delete(want, c.current)
+		for label, href := range want {
+			if links[label] != href {
+				t.Errorf("GET %s: its foot links %q to %q, want %q", c.target, label, links[label], href)
+			}
+		}
+		if !strings.HasPrefix(links["API"], api) || len(links) != len(want)+1 {
+			t.Errorf("GET %s: its foot's links are %v; want the pages and the API's documentation", c.target, links)
+		}
+		if strings.Contains(body, `href="`+storyPath+`"`) {
+			t.Errorf("GET %s: it links the story page", c.target)
+		}
+	}
+	status, _, story := response(t, h, "GET", storyPath, nil)
+	if _, _, ok := foot(story); status != http.StatusOK || ok || !strings.Contains(story, `<footer class="foot"><small class="version">`) {
+		t.Errorf("GET %s: %d; its foot has the pages' links, or no release line", storyPath, status)
 	}
 }

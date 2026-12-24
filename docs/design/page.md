@@ -1240,3 +1240,17 @@ page answers one of that reader's five questions, in order.
 - **Focus order:** the skip link, the name, the box (focused on the empty
   page), Decode, the example links or a suggested VIN's link, the API's
   link, the landing's link.
+
+## The foot
+
+Every page ends in the same foot (#543), a top border over one row that
+wraps: the pages a visitor can go to, then the release line. The pages
+are a `nav` labelled "Pages", three in a row: the VIN decoder (`/`), the
+inventory's page (`/inventory`) and the API's documentation, each a 44 px
+link in the accent. The page the visitor is on is words in `--ink`, bold,
+with `aria-current="page"`, and no link: the decoder on `/`, the
+inventory's page on `/inventory`; a page reached from one of them (a
+search, a vehicle, an error) marks neither. The release line is the
+version, linked to its release when it is one, and the data month, in the
+data face and `--muted`. A deployer's story page is linked from no foot,
+and its own foot is the release line alone (ADR 0033).
