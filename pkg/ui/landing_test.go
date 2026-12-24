@@ -101,7 +101,7 @@ func TestLanding(t *testing.T) {
 		`<section class="fx-open" id="reason" aria-labelledby="reason-h" tabindex="-1">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
 		`<li><a href="/inventory?demo=demo-yard" aria-current="page"><svg class="check"`,
-		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it is invented</span></span></li>`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span> <span class="pill"><span aria-hidden="true">Invented</span><span class="vh">. Every value in it is invented</span></span></a></li>`,
 		`<li><a href="/inventory#files">Your own files</a></li>`,
 		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
@@ -1037,7 +1037,7 @@ func TestLandingInventedMixed(t *testing.T) {
 		return strings.Contains(body, `<span class="code">`+partner+`</span> <span class="pill">Invented</span>`)
 	}
 	body := get(t, h, "/inventory")
-	if !strings.Contains(body, `<span class="vh">Every value in it is invented</span>`) || strings.Contains(body, "every partner here") {
+	if !strings.Contains(body, `<span class="vh">. Every value in it is invented</span>`) || strings.Contains(body, "every partner here") {
 		t.Error("every partner invented: the inventory's pill does not say the inventory alone is invented")
 	}
 	for _, partner := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
