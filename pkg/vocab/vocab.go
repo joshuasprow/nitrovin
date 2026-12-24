@@ -149,11 +149,14 @@ type File struct {
 	// they are read from its database. Pin is what its header pins of
 	// those fields (#404): one or two of them, each in Fields, the first
 	// held at a print's leading edge and the second at its trailing
-	// edge; nil when it pins none.
+	// edge; nil when it pins none. Label is the words its header gives
+	// a page for the source, a file's or a connector's, as written: at
+	// most MaxLabel characters; "" when it gives none.
 	Holds        StockHolds
 	AsOf         string
 	StockCatalog string
 	Pin          []string
+	Label        string
 	// AcceptanceVehicle is how an acceptance reads a stock file's rows'
 	// vehicles (#466): its header's acceptance_vehicle, else
 	// AcceptanceVehicleCatalog.

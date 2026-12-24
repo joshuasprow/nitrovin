@@ -167,25 +167,23 @@ mistyped or a partial VIN (`*` for a character you lack) decodes too, its
 error codes said in words. It is one form and needs no JavaScript
 ([ADR 0034](docs/adr/0034-the-front-page-is-the-vin-decoder-and-the-landing-has-its-own-address.md)).
 
-`/inventory` is the landing, "An inventory, partner by partner", one
-link from the decoder. On a server with an inventory to show and
-a partner's profile (`nitrovin serve --seed`, as the Docker image runs,
-or your own stock source and profiles), it is one part of
-the inventory in every partner's words, the yard's lane first and each
-partner's lane translating it, judged as that partner's count judges it;
-how many parts are ready to send to each partner, and what would make
-more of them ready; and, on the Demo Yard, each vehicle's parts as a row
-of dots a partner. Type or paste a part into the yard's lane; the link
-between two lanes picks a lane up from the one before it, to show one
-partner's words read into another's. Every figure opens its `/v1` and MCP request
+`/inventory` is **Fix first**, one link from the decoder. On a server
+with an inventory to show and a partner's profile (`nitrovin serve
+--seed`, as the Docker image runs, or your own stock source and
+profiles), it says what is held back from each partner, and why: how
+many parts each partner would not take, how many of those wait on the
+yard's own records and how many on the partner, then the reasons, the
+largest in the yard's records open with the field to change and the
+parts it covers. A part opens a dialog that says what it holds in that
+field now
 ([ADR 0031](docs/adr/0031-the-page-opens-on-one-part-read-lane-by-lane.md)).
 
 A server with no inventory and no profile opens `/inventory` on how to add one.
 **Your own files**, on the same page, loads your inventory's CSV export
 and your partners' profiles into your browser: the page
 then reads your inventory the same way, and nothing of a row but its VIN,
-to be decoded, reaches the server. A server's stock source opens on its
-lanes and is scored only when you press **Score it**, since it may be a
+to be decoded, reaches the server. A server's stock source is scored
+only when you press **Score it**, since it may be a
 live connector. Older links keep working: one to the landing from when it
 was `/` (`/?demo=…`, `/?file=…`) moves to `/inventory` with its query, and
 one to an earlier VIN decoder (`/?from.vin=…`, `/ui/decode?vin=…`) to `/`

@@ -92,9 +92,6 @@ const (
 	searchScan = 1000
 	// maxSearch is the most bytes a query may hold.
 	maxSearch = 256
-	// searchDevID is the landing's Developers popover, which an Ask for
-	// the API opens.
-	searchDevID = "api-dev"
 )
 
 // compact is s upper-cased, every character but letters and digits
@@ -460,7 +457,7 @@ type rowFacts struct {
 }
 
 // namesOf are r's vehicle names, the first the one it was judged by, as
-// every list names it (vehicleOf): its decode, as the score read it; the
+// every list names it: its decode, as the score read it; the
 // vehicle its fields name, else a stock row's catalog vehicle, as
 // openFields opens it; then each partner's. year is the first's.
 func namesOf(r contract.AcceptanceRowResult, fields map[string]string) nameSet {
@@ -774,7 +771,7 @@ func (b *indexer) vehicleOf(d *searchDoc, rf rowFacts) {
 			addName(n)
 		}
 	}
-	// Its label is the page's lists' name for it (vehicleOf): the vehicle
+	// Its label is the page's lists' name for it: the vehicle
 	// it was judged by, its decode as the score read it, else its own
 	// vehicle and year, a stock row's catalog vehicle among them; with
 	// neither, the search says its VIN.
@@ -1454,15 +1451,19 @@ func (ix *searchIndex) find(q *searchQuery) []*searchDoc {
 // in the lanes, a vehicle's page (or its first part), the page of parts
 // with no VIN, the Fix first list; note says what the index leaves out.
 type searchScope struct {
-	ix          *searchIndex
-	input       *landingInput
-	partHref    func(d *searchDoc) string
+	ix       *searchIndex
+	input    *landingInput
+	partHref func(d *searchDoc) string
+	// partFields are the row fields a part holds, as its inventory has
+	// them.
+	partFields  func(d *searchDoc) map[string]string
 	vehicleHref func(vin string, first *searchDoc) string
 	noVIN       string
 	first       *fixFirstView
 	// fixHref is where Fix first is, "" for nowhere yet (a stock source
-	// not scored: scoreHref scores it).
+	// not scored: scoreHref scores it); apiDocs the API's documentation.
 	fixHref, scoreHref string
+	apiDocs            string
 	note               string
 	examples           []string
 	skip               map[string]string
@@ -1520,6 +1521,13 @@ type searchPart struct {
 	Noun                                         rowNoun
 	ID, Href, Part, Vehicle, Stock, VIN, Summary string
 	Verdicts                                     []searchVerdict
+	// PopID is its dialog's id (pop), "" for a part with none; Change
+	// the field its reason asks to change, as the part holds it now, and
+	// Fields the others it holds.
+	PopID  string
+	Change *partField
+	Fields []partField
+	fields map[string]string
 }
 
 // searchVerdict is one partner's verdict on a part, in the lanes' words.
@@ -1585,9 +1593,9 @@ func (sc *searchScope) search(query string) *searchView {
 	if q.FixFirst {
 		v.Asks = append(v.Asks, ask)
 	}
-	// Developers is on the landing wherever a partner scores the parts.
-	if q.API && len(ix.partners) > 0 {
-		v.Asks = append(v.Asks, searchOption{Type: "Ask", Main: "How do I call the API?", Sub: "Developers: this page’s request on /v1 and MCP, as curl and jq", Href: sc.input.href(-1) + "#" + searchDevID})
+	// The API's own pages say how to call it.
+	if q.API && sc.apiDocs != "" {
+		v.Asks = append(v.Asks, searchOption{Type: "Ask", Main: "How do I call the API?", Sub: "The API’s documentation: every request on /v1 and MCP", Href: sc.apiDocs})
 	}
 	if (q.FixFirst || len(q.fields) > 0) && sc.first != nil {
 		v.Fixes = sc.fixes(q)
@@ -1674,7 +1682,7 @@ func (sc *searchScope) search(query string) *searchView {
 
 // part is d as a result: each partner's verdict in the lanes' words.
 func (sc *searchScope) part(d *searchDoc) searchPart {
-	p := searchPart{Noun: sc.input.Rows, Href: sc.partHref(d), Part: d.part, Vehicle: d.label, Stock: d.stock, VIN: d.VIN}
+	p := searchPart{Noun: sc.input.Rows, Href: sc.partHref(d), Part: d.part, Vehicle: d.label, Stock: d.stock, VIN: d.VIN, fields: sc.partFields(d)}
 	if p.Noun.Vehicles() {
 		// A vehicle is named by itself, as its row names it.
 		p.Part, p.Vehicle = cmp.Or(d.label, unnamedVehicle(d.VIN)), ""
@@ -1722,7 +1730,7 @@ func (sc *searchScope) fixes(q *searchQuery) []searchOption {
 			sub += " · " + f.Dollars
 		}
 		sub += " · " + whose + strings.Join(names, ", ")
-		out = append(out, searchOption{Type: "Fix", Main: f.Fix, Sub: sub, Href: sc.input.href(-1) + "#" + f.ID})
+		out = append(out, searchOption{Type: "Fix", Main: f.Fix, Sub: sub, Href: reasonHref(sc.input, f.ID)})
 	}
 	for _, f := range sc.first.Yard {
 		add(f, "for ")
@@ -1748,12 +1756,21 @@ func withSearch(q url.Values, query string) url.Values {
 // searchScopeOf is input's search scope: its index, read as searchIndex
 // says by inventory, and how its results open.
 func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchScope, error) {
-	sc := &searchScope{input: input}
+	info := h.info()
+	sc := &searchScope{input: input, apiDocs: apiDocs(&info)}
 	specs, err := h.laneSpecs(input, nil)
 	if err != nil {
 		return nil, err
 	}
 	land := func(frag string) string { return input.href(-1) + "#" + frag }
+	// A part of rows the page holds: the Demo Yard's, a visitor's file's.
+	rowFields := func(d *searchDoc) map[string]string {
+		if i := int(d.row); i >= 0 && i < len(input.req.Rows) {
+			return input.req.Rows[i].Fields
+		}
+		return nil
+	}
+	sc.partFields = rowFields
 	switch {
 	case input.query.Get("demo") == demoYard:
 		ds, err := h.theDemoSearch()
@@ -1764,7 +1781,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		sc.partHref = func(d *searchDoc) string { return input.href(int(d.row)) + "#part" }
 		sc.vehicleHref = func(vin string, _ *searchDoc) string { return vehicleHref(nil, vin) }
 		sc.noVIN = vehicleHref(nil, noVIN)
-		sc.fixHref = land("fix-first")
+		sc.fixHref = land(reasonsID)
 		sc.examples = []string{"2017 F-150 starter", "chevy tahoe", "DEMO-1601", "what should I fix first"}
 	case input.stock():
 		st := h.kept.get(input.query.Encode())
@@ -1780,7 +1797,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 			sc.skip = unreadPartners(allSpecs, st.profiles)
 			read, readIDs := readProfiles(st.profiles, sc.skip, ids)
 			sc.first = newFixFirst(read, readIDs, st.unknown)
-			sc.fixHref = land("fix-first")
+			sc.fixHref = land(reasonsID)
 		} else {
 			if sc.ix, err = h.scanned(r, input); err != nil {
 				return nil, err
@@ -1788,7 +1805,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 			score := withSearch(input.query, "")
 			score.Del(searchParam)
 			score.Set(scoreParam, "1")
-			sc.scoreHref = landingPath + "?" + score.Encode() + "#ready"
+			sc.scoreHref = landingPath + "?" + score.Encode() + "#" + heldID
 			sc.note = "Read the first " + count(sc.ix.scan) + " " + input.Rows.Many() + " of " + input.Label + " only. Score it to search every " + input.Rows.One() + ", and to see what to fix first."
 			if len(sc.ix.docs) < sc.ix.scan {
 				sc.note = ""
@@ -1797,6 +1814,7 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		sc.partHref = func(d *searchDoc) string {
 			return input.fieldsHref(sc.ix.table.fields(sc.ix.rows[d.at]), specs) + "#part"
 		}
+		sc.partFields = func(d *searchDoc) map[string]string { return sc.ix.table.fields(sc.ix.rows[d.at]) }
 		// A vehicle of the kept score has its page; one read with no
 		// score opens its first part in the lanes.
 		sc.vehicleHref = func(_ string, d *searchDoc) string { return sc.partHref(d) }
@@ -1816,13 +1834,13 @@ func (h *Handler) searchScopeOf(r *http.Request, input *landingInput) (*searchSc
 		sc.skip = unreadPartners(allSpecs, profiles)
 		read, ids := readProfiles(profiles, sc.skip, cardIDs(profiles))
 		sc.first = newFixFirst(read, ids, ix.unknown)
-		sc.fixHref = land("fix-first")
+		sc.fixHref = land(reasonsID)
 		sc.partHref = func(d *searchDoc) string { return input.href(int(d.row)) + "#part" }
 		sc.vehicleHref = func(_ string, d *searchDoc) string { return sc.partHref(d) }
 	}
 	if sc.first == nil && sc.fixHref != "" && sc.scoreHref == "" {
-		// Nothing to fix: the Ask opens the cards.
-		sc.fixHref = land("ready")
+		// Nothing to fix: the Ask opens the partners' figures.
+		sc.fixHref = land(heldID)
 	}
 	return sc, nil
 }

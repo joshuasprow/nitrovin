@@ -1,6 +1,6 @@
 {{/* fix-list is the page of one fix's parts (fixlist.go): the fix as
 Fix first says it, then its parts a page at a time, each by name and
-vehicle, opening in the lanes, with every partner's state. No inline
+vehicle, opening its dialog (part-pop), with every partner's state. No inline
 script or style. */}}
 {{define "fix-list" -}}
 {{template "lp-top" .Nav}}
@@ -11,9 +11,7 @@ script or style. */}}
 <ul class="flist-for" aria-label="By partner">{{range .Fix.Partners}}<li><span class="code">{{.Name}}</span>: {{.Parts}} {{if eq .Parts "1"}}{{$.Fix.Noun.One}}{{else}}{{$.Fix.Noun.Many}}{{end}}{{with .Dollars}}, {{.}} at list price{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>
 {{end}}</ul>
 <section class="sres" aria-labelledby="fl-parts"><h2 id="fl-parts">Its {{.Fix.Noun.Many}} <span class="count">{{.N}}</span></h2>
-{{with .Items}}<ol class="sr-list sr-parts" start="{{$.First}}">{{range .}}<li><a href="{{.Href}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}<span class="vh">: read it lane by lane</span></a>
-<p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}} · {{.Summary}}</p>
-<ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}} <span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul></li>
+{{with .Items}}<ol class="fx-items" start="{{$.First}}">{{range .}}{{template "part-item" .}}
 {{end}}</ol>
 {{else}}<p class="pr-empty">No {{.Fix.Noun.One}} is listed under this fix.</p>
 {{end}}{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of {{.Fix.Noun.Many}}">

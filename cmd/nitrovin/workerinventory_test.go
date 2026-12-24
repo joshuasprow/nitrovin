@@ -26,25 +26,25 @@ const (
 	yardVehicles    = "demo-yard-vehicles"
 )
 
-// landingScoreboard is each partner card's figures on a landing's HTML,
-// a line a card, by the partner's name: ready, total, after a fix, and
-// the dollars ready, as the card says them.
+// landingScoreboard is each partner's row of Fix first on a landing's
+// HTML, a line a partner, by its name: held back, total, what waits on
+// the yard's records and on the partner, and the inventory's list price,
+// as the page says them.
 func landingScoreboard(t *testing.T, name, body string) []string {
 	t.Helper()
-	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span> <span class="of">/ ([0-9,]+)</span>.*?</span>([0-9,]+) after a fix</li>(.*?)</article>`)
-	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
-	// The list price in all is said once, for every card.
+	row := regexp.MustCompile(`<tr data-partner="([^"]+)">.*?<strong>([0-9,]+)</strong> <span class="of">of ([0-9,]+)</span></td><td class="num">([0-9,]+)</td><td class="num">([0-9,]+)</td></tr>`)
+	// The list price in all is said once, for every partner.
 	all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body)
 	var out []string
-	for _, m := range card.FindAllStringSubmatch(body, -1) {
+	for _, m := range row.FindAllStringSubmatch(body, -1) {
 		dollars := ""
-		if d := money.FindStringSubmatch(m[5]); d != nil && all != nil {
-			dollars = d[1] + " of " + all[1]
+		if all != nil {
+			dollars = "of " + all[1]
 		}
-		out = append(out, strings.Join(append(m[1:5], dollars), " "))
+		out = append(out, strings.Join(append(m[1:6], dollars), " "))
 	}
 	if len(out) == 0 {
-		t.Fatalf("%s: no partner card on the page", name)
+		t.Fatalf("%s: no partner's row on the page", name)
 	}
 	slices.Sort(out)
 	return out
@@ -103,8 +103,8 @@ func columns(tb *tab) []string {
 // and the seed. The Demo Yard's export, picked in the landing's own files
 // under another name, is kept in the browser and opens the landing on it,
 // its columns first, each placed as docs/vocabularies.md maps it, its
-// part vocabularies guessed from its values; the browser's cards are the
-// server's for the Demo Yard (#428's parity, in Chrome). A changed column
+// part vocabularies guessed from its values; the browser's rows of Fix
+// first are the server's for the Demo Yard (#428's parity, in Chrome). A changed column
 // map changes the score and is kept for the header: a reload, and a
 // later export with the same header, dropped on the section, find it.
 // Malformed and oversized files are refused, saying why. Nothing of a row
@@ -143,7 +143,7 @@ func TestWorkerInventory(t *testing.T) {
 	// The landing (#430) opens on the Demo Yard; its Your own CSV leads to
 	// its own files, where a file loads.
 	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
-	tb.wait("section.lanes")
+	tb.wait("section#reason")
 	tb.do(chromedp.Click(chromedp.CSS(`.choices a[href="#files"]`)))
 	tb.ownFiles()
 	tb.left()
@@ -157,7 +157,7 @@ func TestWorkerInventory(t *testing.T) {
 	// draws it.
 	since := len(wire.all())
 	tb.do(chromedp.Navigate(srv.URL + "/inventory"))
-	tb.wait("section.lanes")
+	tb.wait("section#reason")
 	if s := tb.html(".choices"); !strings.Contains(s, `href="/inventory?file=my-yard.csv" aria-current="page"`) || !strings.Contains(s, `href="/inventory?demo=demo-yard"`) {
 		t.Errorf("/ with a file held:\n%s", s)
 	}
@@ -208,15 +208,12 @@ func TestWorkerInventory(t *testing.T) {
 		return landingScoreboard(t, step, eval[string](tb, `document.getElementById("main").outerHTML`))
 	}
 	if inBrowser := answer("the browser's file"); !slices.Equal(inBrowser, byServer) {
-		t.Errorf("the browser's scoreboards\n%q\nwant the server's\n%q", inBrowser, byServer)
+		t.Errorf("the browser's partners' rows\n%q\nwant the server's\n%q", inBrowser, byServer)
 	}
-	// Developers offers the file's request body, built in this browser
-	// from its rows (#488); fetching it is the worker's, and the wire
-	// check below finds no request naming the file.
-	if href := eval[string](tb, `document.querySelector('#api-dev a[download="request.json"]')?.getAttribute("href") ?? ""`); href != "/ui/landing/request.json?file=my-yard.csv" {
-		t.Errorf("Developers on the file: request.json at %q", href)
-	}
-	// It answers the rows the cards count, a page of them (#499).
+	// The file's request body is built in this browser from its rows
+	// (#488); fetching it is the worker's, and the wire check below finds
+	// no request naming the file. It answers the rows the page counts, a
+	// page of them (#499).
 	if got := eval[string](tb, `fetch("/ui/landing/request.json?file=my-yard.csv").then(r => r.json()).then(b => b.rows.length + " rows, limit " + b.limit)`); got != "2000 rows, limit 1000" {
 		t.Errorf("the file's request.json, built in the browser: %s; want 2000 rows, limit 1000", got)
 	}
@@ -238,10 +235,11 @@ func TestWorkerInventory(t *testing.T) {
 	if got := columns(tb); got[price] != "" {
 		t.Errorf("after the map: price %q; want ignored", got[price])
 	}
-	for _, line := range answer("price ignored") {
-		if !strings.HasSuffix(line, " $0 ready of $0") {
-			t.Errorf("price ignored: %s; want $0", line)
-		}
+	if got := eval[[]string](tb, `[...document.querySelectorAll(".fx-of, #reasons .fx-n, #reason .fx-facts dd")].map(e => e.textContent).filter(s => /\$[1-9]/.test(s))`); len(got) > 0 {
+		t.Errorf("price ignored: the page says dollars: %q; want none", got)
+	}
+	if len(answer("price ignored")) != len(byServer) {
+		t.Errorf("price ignored: the page has not every partner's row")
 	}
 	tb.do(chromedp.Reload())
 	tb.wait("#columns")
@@ -378,7 +376,7 @@ func TestWorkerInventory(t *testing.T) {
 	// files say a visitor's file needs JavaScript.
 	off := newTab(t, path, srv.URL, false)
 	off.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
-	off.wait(".cards")
+	off.wait("table.fx-strip")
 	if got := landingScoreboard(t, "without JavaScript", off.html("main")); !slices.Equal(got, byServer) {
 		t.Error("the Demo Yard without JavaScript is not the server's")
 	}
@@ -510,7 +508,7 @@ func TestWorkerInventoryScale(t *testing.T) {
 	start := time.Now()
 	tb.left()
 	tb.do(chromedp.SetUploadFiles(chromedp.CSS("#own-csv"), []string{big}))
-	tb.wait(`html:not([data-left]) .cards`)
+	tb.wait(`html:not([data-left]) table.fx-strip`)
 	took := time.Since(start)
 	tb.waitText("#inventory-read", "10,000 rows read")
 	timing := eval[string](tb, `performance.getEntriesByType("navigation")[0].serverTiming.map(e => e.name + "=" + e.duration).join(" ")`)

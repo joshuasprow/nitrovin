@@ -139,7 +139,7 @@ func WriteIndex(w io.Writer, f *File) error {
 
 // stock writes a stock file's header fields and rows.
 func (e *indexWriter) stock(f *File) {
-	for _, s := range []string{string(f.Holds), f.AsOf, f.StockCatalog, f.Release, string(f.AcceptanceVehicle)} {
+	for _, s := range []string{string(f.Holds), f.AsOf, f.StockCatalog, f.Release, string(f.AcceptanceVehicle), f.Label} {
 		e.str(s)
 	}
 	e.strs(f.Pin)
@@ -449,6 +449,7 @@ func (d *indexReader) stock(f *File) {
 	f.StockCatalog = d.str()
 	f.Release = d.str()
 	f.AcceptanceVehicle = StockAcceptanceVehicle(d.str())
+	f.Label = d.str()
 	f.Pin = d.strs(nil)
 	if n, ok := d.count(); ok {
 		f.Stock = make([]StockRow, n)

@@ -671,6 +671,20 @@ that declares no `fields` still fills the columns another declares:
 none, the rotor `BR-2001`'s print has every shelf's condition and price
 in those columns.
 
+**The words for a source.** A stock header, a file's or a connector's,
+may carry `label`: the words a page uses for the source in a sentence,
+where the file's `name` reads as an identifier:
+
+```json
+{"format":1,"kind":"stock","name":"shelf-north","version":"2026.11.01","source":"shelf","as_of":"2026-11-01","catalog":"parts-catalog","label":"the north yard's shelf"}
+```
+
+It is at most 80 characters, not empty or all white space, with no
+control character and so no newline; any other `label`, or one in a
+header that is not stock's, is a fault at `/label`. `/v1/info` reports it
+as written, absent when the header has none, and no answer's rows
+change. In Go, it is the stock file's `vocab.File.Label`.
+
 **The vehicle an acceptance reads.** A shelf row with no number names
 the vehicle its part is filed under, which is not always the part's own:
 new aftermarket stock, or a used part whose donor VIN is unknown, is
@@ -1411,11 +1425,11 @@ one.
 
 **In a browser**: `serve`'s front page, `/`, is the VIN decoder: a VIN's
 vehicle, and its names in every vehicle vocabulary loaded, which are
-`/v1/translate`'s (ADR 0034). Its landing, `/inventory`, reads an
-inventory one part at a
-time in each partner's language, every partner's lane reading the yard's
-(ADR 0031), and reads the
-vocabularies through a part's lanes. Older links to a VIN decoder
+`/v1/translate`'s (ADR 0034). Its landing, `/inventory`, says what each
+partner holds back of an inventory and why (ADR 0031); the page of one
+part reads it in each partner's language, every partner's lane reading
+the yard's, and reads the vocabularies through the lanes. Older links to
+a VIN decoder
 (`/?from.vin=…`, `/ui/decode`) move to `/` (`301`) on the VIN they named,
 `/ui/translate` and `/vocab` to the landing, and the
 Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the landing's
@@ -1737,9 +1751,9 @@ the yard's own and map to none:
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
 **On the page**, a server that loaded the seed (`serve --seed`, or the
-files on `--vocab`) opens `/inventory` on the Demo Yard (ADR 0031): one of its
-parts in each partner's words, each partner's ready count over all of it, and
-its vehicles (`/inventory?demo=demo-yard`), with JavaScript or without. It scores
+files on `--vocab`) opens `/inventory` on the Demo Yard (ADR 0031): what
+each partner holds back of it, and the reasons
+(`/inventory?demo=demo-yard`), with JavaScript or without. It scores
 the 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
 `demo-yard-codes` and `demo-interchange-parts`, and its vehicles through

@@ -1,8 +1,7 @@
 # The page's design
 
-`pkg/ui` draws `/`, the VIN decoder (ADR 0034), and `/inventory`, the
-landing: one part in each partner's words, each partner's ready count,
-the vehicles, Your own files (ADR 0031).
+`pkg/ui` draws `/`, the VIN decoder (ADR 0034), and `/inventory`, Fix
+first: what is held back from each partner, and why (ADR 0031).
 [docs/design/page.md](docs/design/page.md) describes both as built; this
 file is its map and stays within 1,600 bytes.
 
@@ -10,7 +9,7 @@ file is its map and stays within 1,600 bytes.
 
 - [Ground rules](docs/design/page.md#ground-rules): CSP, no JavaScript
   needed, AA in both schemes.
-- [Composition](docs/design/page.md#composition): the sections, in order.
+- [Composition](docs/design/page.md#composition): one reader's questions.
 - [Focus order](docs/design/page.md#focus-order),
   [without JavaScript](docs/design/page.md#without-javascript).
 
@@ -31,7 +30,8 @@ times the one below; the data face (monospace) for names and codes,
 ## Components
 
 Each is a section of page.md: [the decoder](docs/design/page.md#the-decoder),
-the lane, the slot, readiness and needs, the partner card, the vehicle
-card and its dots, the vehicle page, the request popover, the connection
-dialog, [the search palette](docs/design/page.md#the-search-palette),
-[Your own files](docs/design/page.md#your-own-files) and the column map.
+[Fix first](docs/design/page.md#fix-first) (the partners' table, the
+reasons, the reason open, a part's dialog), the lane, the slot,
+readiness, the connection dialog, the vehicle page, the request popover,
+[the search palette](docs/design/page.md#the-search-palette),
+[Your own files](docs/design/page.md#your-own-files), the column map.

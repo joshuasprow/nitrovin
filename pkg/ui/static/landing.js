@@ -1,4 +1,4 @@
-// The landing's lanes, enhanced (pkg/ui's landing.html and lanes.go):
+// The lanes of one part's page, enhanced (pkg/ui's landing.html and lanes.go):
 // served from /ui/r/<release>/landing.js under script-src 'self'. Without
 // it the lanes are one GET form whose move buttons are submit buttons, and
 // the page works as it is. With it:
@@ -14,14 +14,11 @@
 //   which Back undoes and Forward makes again; typing replaces the step
 //   it is in (history.replaceState), so Back never walks back keystroke
 //   by keystroke;
-// - a partner card's open fix list is in the fragment (#p0-fixes), so
-//   Back from an example part opens it again where it was;
 // - a partner's lane drags by its grip, with the pointer or a finger,
 //   the yard's staying first; the move buttons stay the keyboard's way,
 //   and every move is announced;
-// - a lane's remove button, a partner in Add a partner, and a partner
-//   card's Show in lanes redraw in place too, each a step of its own,
-//   announced;
+// - a lane's remove button and a partner in Add a partner redraw in
+//   place too, each a step of its own, announced;
 // - from 69 rem the lanes scroll sideways: the side with more is faded,
 //   and a lane dragged near the row's edge scrolls the row;
 // - a long description's more shows the rest of it;
@@ -32,45 +29,8 @@
 //   says how many show; Down moves to the first shown, Escape clears it.
 "use strict";
 
-// The fix lists: the one opened last is the address's fragment, replaced
-// in place, so Back from one of its example parts reopens it, before the
-// browser restores the scroll, from the back/forward cache or not; a link
-// to the fragment opens it too. Every list is closed in the markup: the
-// fixes under the cards say what to do first. A list the visitor opens
-// takes the focus on its first fix, so the next step of a screen reader
-// is what opened.
-(() => {
-  const lists = document.querySelectorAll("details.why-not[id]");
-  if (!lists.length) return;
-  const open = () => {
-    const id = decodeURIComponent(location.hash.slice(1));
-    const d = id && document.getElementById(id);
-    if (d && d.matches("details.why-not")) d.open = true;
-  };
-  open();
-  addEventListener("hashchange", open);
-  addEventListener("popstate", open);
-  for (const d of lists) {
-    let was = d.open, pressed = false;
-    d.querySelector("summary").addEventListener("click", () => { pressed = true; });
-    d.addEventListener("toggle", () => {
-      if (d.open === was) return;
-      was = d.open;
-      const first = pressed && d.open && d.querySelector("li.fix");
-      pressed = false;
-      if (first) {
-        first.tabIndex = -1;
-        first.focus();
-      }
-      const at = decodeURIComponent(location.hash.slice(1));
-      if (d.open && at !== d.id) history.replaceState(history.state, "", "#" + d.id);
-      if (!d.open && at === d.id) history.replaceState(history.state, "", location.pathname + location.search);
-    });
-  }
-})();
-
-// A link to a section, on load or within the page (#part, #ready,
-// #vehicles), takes the focus to the section's heading, so a screen
+// A link to a section, on load or within the page (#part, #held,
+// #reason), takes the focus to the section's heading, so a screen
 // reader starts there rather than at the page's top. The browser has
 // scrolled to the section already; on a load it does so, and settles the
 // focus, once the page has loaded.
@@ -94,77 +54,6 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest('[popover] a[href^="#"]');
   if (a) a.closest("[popover]").hidePopover();
 });
-
-// A vehicle's score past 20 parts (pkg/ui's vehicles.go, dotsCap): the
-// server draws it as a link to the partner's parts' page, which this
-// makes the button that opens its popover (popovertarget), as a score
-// within the cap is. The popover holds no list: once open, it fetches a
-// page of the parts (/ui/vehicle/parts, the page's own query), takes the
-// focus to the first, and says which it shows (vp-count, a status); its
-// Previous and Next fetch theirs in place, a modified or middle click
-// opening their page as a link does. Escape or Close closes it, and the
-// browser gives the focus back to the score. A page that fails to load
-// says to score the source again: the score it read may be gone, and
-// with it the parts' page.
-(() => {
-  for (const a of document.querySelectorAll("a.vscore[data-pop]")) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = a.className;
-    b.setAttribute("popovertarget", a.dataset.pop);
-    b.append(...a.childNodes);
-    a.replaceWith(b);
-  }
-  const busy = new WeakMap();
-  const first = (pop) => {
-    const li = pop.querySelector(".vp-list ol.vparts > li");
-    if (!li) return;
-    li.tabIndex = -1;
-    li.focus();
-  };
-  async function load(pop, url) {
-    const count = pop.querySelector(".vp-count");
-    const list = pop.querySelector(".vp-list");
-    if (busy.has(pop)) busy.get(pop).abort();
-    const ctrl = new AbortController();
-    busy.set(pop, ctrl);
-    pop.setAttribute("aria-busy", "true");
-    count.textContent = "Loading its parts…";
-    let html;
-    try {
-      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "text/html" } });
-      // A score no longer kept has no parts' page either: its link goes.
-      if (res.status === 404 && !pop.dataset.loaded) list.replaceChildren();
-      if (!res.ok) throw new Error(res.status + " " + res.statusText);
-      html = await res.text();
-    } catch (err) {
-      if (err.name === "AbortError") return;
-      busy.delete(pop);
-      pop.removeAttribute("aria-busy");
-      count.textContent = "Its parts did not load: the score they come from may be gone. Score the source again to list them.";
-      return;
-    }
-    busy.delete(pop);
-    pop.removeAttribute("aria-busy");
-    list.innerHTML = html;
-    pop.dataset.loaded = "1";
-    const ol = list.querySelector("ol.vparts");
-    count.textContent = ol ? ol.dataset.count : "";
-    if (pop.matches(":popover-open")) first(pop);
-  }
-  document.addEventListener("toggle", (e) => {
-    const pop = e.target;
-    if (e.newState !== "open" || !pop.matches || !pop.matches(".pop[data-parts]")) return;
-    if (pop.dataset.loaded) first(pop);
-    else if (!busy.has(pop)) load(pop, pop.dataset.parts);
-  }, true);
-  document.addEventListener("click", (e) => {
-    const a = e.target.closest && e.target.closest(".pop[data-parts] .pager a[data-frag]");
-    if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    load(a.closest(".pop"), a.dataset.frag);
-  });
-})();
 
 // A stock source's score: how long ago it was taken, as the server says
 // it (pkg/ui's agoText), counted up from the age the server measured
@@ -537,9 +426,7 @@ document.addEventListener("click", (e) => {
       }
     }
     if (f.dataset.href && how !== "none") {
-      // An open fix list keeps its fragment, so Back reopens it.
-      const at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      const to = f.dataset.href + (at && at.matches("details.why-not[open]") ? location.hash : "#part");
+      const to = f.dataset.href + "#part";
       if (how === "push" && to !== location.pathname + location.search + location.hash) {
         history.pushState(null, "", to);
       } else {
@@ -547,50 +434,12 @@ document.addEventListener("click", (e) => {
       }
     }
     drawn = location.search;
-    // Another part opens in the same order: the links under the lanes and
-    // each fix's example parts.
+    // Another part opens in the same order: the links under the lanes.
     const order = f.querySelector('input[name="lanes"]');
-    // The partner cards stand in the lanes' order, those with no lane
-    // after; each one's Show in lanes adds its lane to these.
-    const all = (f.dataset.all || "").split(",");
-    const cards = document.querySelector(".cards");
-    if (cards && order) {
-      const sorted = [...cards.children].sort((a, b) => all.indexOf(a.dataset.partner) - all.indexOf(b.dataset.partner));
-      if (sorted.some((c, i) => c !== cards.children[i])) cards.append(...sorted);
-    }
-    // A partner with a lane has no Show in lanes.
-    const shown = order ? order.value.split(",") : [];
-    for (const a of document.querySelectorAll("a[data-add]")) {
-      const u = new URL(f.dataset.href, location.href);
-      u.searchParams.set("add", a.dataset.add);
-      a.href = u.pathname + u.search + "#part";
-      a.hidden = shown.includes(a.dataset.add);
-    }
-    // Each vehicle card's rows, and their key, stand in the lanes' order,
-    // numbered as the lanes are.
-    if (order) {
-      const at = all;
-      for (const list of document.querySelectorAll(".dotrows, .dot-key")) {
-        const rows = [...list.children].filter((c) => c.dataset.partner);
-        rows.sort((a, b) => at.indexOf(a.dataset.partner) - at.indexOf(b.dataset.partner));
-        list.append(...rows);
-        for (const r of rows) r.querySelector(".pos").textContent = at.indexOf(r.dataset.partner) + 1;
-      }
-    }
-    for (const a of document.querySelectorAll("[data-more] a, .why-not .eg a, .first .eg a")) {
+    for (const a of document.querySelectorAll("[data-more] a")) {
       const u = new URL(a.href);
       if (order) u.searchParams.set("lanes", order.value);
       a.href = u.pathname + u.search + u.hash;
-    }
-    // Score it keeps the lanes as they stand: their order, those picked
-    // up, and the part typed into the yard's.
-    const kept = (k) => k === "lanes" || k === "pickup" || k.startsWith("f.");
-    for (const sf of document.querySelectorAll("form.score-ask")) {
-      for (const i of [...sf.querySelectorAll('input[type="hidden"]')]) {
-        if (kept(i.name)) i.remove();
-      }
-      const keep = [...new URLSearchParams(location.search)].filter(([k, v]) => v !== "" && kept(k));
-      sf.prepend(...keep.map(([k, v]) => Object.assign(document.createElement("input"), { type: "hidden", name: k, value: v })));
     }
     if (restore) restore(f);
     // The slide starts once focus and its scroll are settled, so they
@@ -795,15 +644,6 @@ document.addEventListener("click", (e) => {
       if (b) b.focus({ preventScroll: true });
     };
   }
-
-  // A partner card's Show in lanes adds its lane in place.
-  document.addEventListener("click", (e) => {
-    const a = e.target.closest("a[data-add]");
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    clearTimeout(timer);
-    update(params(null, { add: a.dataset.add }), addTo(a.dataset.add), "push", true);
-  });
 
   section.addEventListener("submit", (e) => {
     e.preventDefault();

@@ -45,11 +45,10 @@ catalog, and looks up stock.
 
 **Inventory in, each partner's language out.** An owner's inventory goes in.
 Each partner's profile says what that partner speaks and requires, and
-acceptance judges every row against it. The page shows one part in every
-partner's words, each partner's lane reading the yard's, then how many parts are
-ready to send to each partner, and what would make more of them ready,
-each fix with its parts (ADR 0031). The decoder is how a part's vehicle
-is read.
+acceptance judges every row against it. The page, Fix first, shows how
+many parts each partner holds back, how many of those wait on the yard's
+own records, and the reasons, each with the field to change and its
+parts (ADR 0031). The decoder is how a part's vehicle is read.
 
 Its goals are compatibility, answering exactly as vPIC does, and
 interoperability, working with other systems through vPIC's ids, its output
@@ -95,8 +94,8 @@ Success is:
   names, and the same vehicle in every vehicle vocabulary loaded
   (ADR 0034). `GET /inventory` is the landing. On an
   inventory, the Demo Yard, a stock source or a visitor's file, and a
-  partner's profile, it reads one part in every partner's words, each partner's ready
-  count, and the inventory's vehicles (ADR 0031); with none, it says how
+  partner's profile, it says what each partner holds back and why, the
+  reasons in the yard's records first (ADR 0031); with none, it says how
   to add one. The VIN plate, part-number mode, the inventory page and the
   Vocabularies dialog are gone (#456); their links move to the decoder or
   the landing.

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A stock file (ADR 0019) is one stock source for callers with no
@@ -139,8 +141,31 @@ var (
 	envPattern      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
+// MaxLabel is the most characters a stock header's label has.
+const MaxLabel = 80
+
+// labelAt reads raw, at ptr, as a stock header's label: a string of at
+// most MaxLabel characters that is not all white space and has no control
+// character, a newline among them.
+func labelAt(raw []byte, ptr string) (string, error) {
+	s, err := stringAt(raw, ptr)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(s) == "" {
+		return "", errAt(ptr, "must not be empty")
+	}
+	if n := utf8.RuneCountInString(s); n > MaxLabel {
+		return "", errAt(ptr, "is %d characters: a label has at most %d", n, MaxLabel)
+	}
+	if strings.ContainsFunc(s, unicode.IsControl) {
+		return "", errAt(ptr, "must have no control character, so no newline")
+	}
+	return s, nil
+}
+
 // stockHeader reads a stock header's own fields.
-func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pin, acceptanceVehicle []byte) error {
+func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pin, acceptanceVehicle, label []byte) error {
 	s, err := stringAt(source, "/source")
 	if err != nil {
 		return err
@@ -170,6 +195,11 @@ func (f *File) stockHeader(source, asOf, catalog, release, connector, fields, pi
 	}
 	if pin != nil {
 		if f.Pin, err = pinNames(pin, f.Fields); err != nil {
+			return err
+		}
+	}
+	if label != nil {
+		if f.Label, err = labelAt(label, "/label"); err != nil {
 			return err
 		}
 	}

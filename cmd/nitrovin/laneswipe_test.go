@@ -36,7 +36,7 @@ func TestLandingLaneSwipe(t *testing.T) {
 	t.Run("JavaScript off", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, false)
 		tb.window(375, 629)
-		tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard#part"))
+		tb.do(chromedp.Navigate(srv.URL + lanesOpen + "#part"))
 		tb.wait("section.lanes")
 		if got := tb.count(`[data-dots] a[href="#lane2"]`); got != 1 {
 			t.Errorf("the third lane's dot: %d links to #lane2; want one", got)
@@ -51,7 +51,7 @@ func TestLandingLaneSwipe(t *testing.T) {
 	t.Run("JavaScript on", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(375, 629)
-		tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard#part"))
+		tb.do(chromedp.Navigate(srv.URL + lanesOpen + "#part"))
 		tb.wait("html.js section.lanes")
 		tb.still()
 		if !eval[bool](tb, sc+`.scrollWidth > `+sc+`.clientWidth && document.documentElement.scrollWidth <= innerWidth`) {

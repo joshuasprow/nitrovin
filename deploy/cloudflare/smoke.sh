@@ -20,7 +20,7 @@
 # that its first GET may be a HIT whenever the second must be: its URL is
 # the release's, not new. TOOLS is the release's docs/api/mcp-tools.json
 # (default this tree's), whose tools /mcp must list. The pages are never
-# cached: the decoder (/), the landing (/inventory, on the seed's Demo
+# cached: the decoder (/), Fix first (/inventory, on the seed's Demo
 # Yard) and /sw.js, which keeps its own no-cache. Over https it also
 # checks HSTS,
 # always-HTTPS, the www redirect and the TLS floor. A host still answering
@@ -236,21 +236,21 @@ for marker in 'id="dz-name"' 'id="dz-voc-h"'; do
 done
 pass "GET /: 200, a whole page, no-store; the decoder, and a VIN's vehicle in each vocabulary"
 
-# The landing (GET /inventory), never cached: a whole page, drawn on the
-# seed's Demo Yard (NITROVIN_SEED=true on the site, #448). The markers
-# are structure, not copy: the part-lanes, readiness and own files
-# sections' ids, the worker it offers, and the three seed partners' lanes
-# (data-lane, their profile names). Without the seed, it opens on how to
-# add an inventory, and these fail.
+# Fix first (GET /inventory, ADR 0031), never cached: a whole page, drawn
+# on the seed's Demo Yard (NITROVIN_SEED=true on the site, #448). The
+# markers are structure, not copy: the partners' table, the reasons and
+# the reason open, own files, the worker it offers, and the three seed
+# partners' rows (data-partner, their profile names). Without the seed,
+# it opens on how to add an inventory, and these fail.
 status=$(req page "$base/inventory")
 [[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /inventory: $status $(header page content-type)"
 [[ $(header page cache-control) == no-store ]] || fail "GET /inventory: cache-control $(header page cache-control); want no-store"
 grep -q '^<!doctype html>' "$tmp/page.b" || fail "GET /inventory: not a whole page"
-for marker in 'id="part-h"' 'id="ready-h"' 'id="files-h"' 'data-worker="/sw.js"' 'data-lane="yard"' \
-	'data-lane="demo-interchange"' 'data-lane="demo-aces-shaped"' 'data-lane="demo-ymm-marketplace"'; do
+for marker in 'id="held-h"' 'id="reasons"' 'id="reason-h"' 'id="files-h"' 'data-worker="/sw.js"' \
+	'data-partner="demo-interchange"' 'data-partner="demo-aces-shaped"' 'data-partner="demo-ymm-marketplace"'; do
 	grep -qF "$marker" "$tmp/page.b" || fail "GET /inventory: no $marker; is the seed loaded (NITROVIN_SEED=true)?"
 done
-pass "GET /inventory: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, own files, three seed partners"
+pass "GET /inventory: 200, a whole page, no-store; Fix first on the seed: three seed partners, the reasons, one open, own files"
 
 # One acceptance (POST /v1/acceptance, #428): one row of the seed's Demo
 # Yard against one seed profile. One request, far under the site's limit

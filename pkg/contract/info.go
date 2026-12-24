@@ -88,15 +88,19 @@ type VocabularyFile struct {
 }
 
 // StockCounts describe a stock source (ADR 0019): what it holds, its
-// catalog when a shelf, and the order its header declares of its rows'
-// fields; for a stock file, its time, how many rows it has and its latest
-// reload (ADR 0029); for a connector (ADR 0020), how it is read, its
+// catalog when a shelf, its label, and the order its header declares of
+// its rows' fields; for a stock file, its time, how many rows it has and
+// its latest reload (ADR 0029); for a connector (ADR 0020), how it is read, its
 // relation, its status as its latest connection found it and its rows'
 // time as its latest reading of them all found it. Never a DSN, host or
 // user.
 type StockCounts struct {
 	Source  string `json:"source"`
 	Catalog string `json:"catalog,omitempty"`
+	// Label is the words a page uses for the source, as its header's
+	// label gives them, a file's or a connector's; absent when the
+	// header has none.
+	Label string `json:"label,omitempty"`
 	// Fields are the names its header declares, in the order every
 	// row's fields are answered in; absent when it declares none.
 	Fields []string `json:"fields,omitempty"`
@@ -121,8 +125,9 @@ type StockCounts struct {
 	Reason string `json:"reason,omitempty"`
 	// Reload is the latest reload of a stock file (ADR 0029): nil
 	// (absent) for one served as it loaded, never read again, and for a
-	// connector. The file's Version, Blake3, Release, Drift, Fields, Pin,
-	// AsOf and Rows are those of the file served, whatever Reload says.
+	// connector. The file's Version, Blake3, Release, Drift, Label,
+	// Fields, Pin, AsOf and Rows are those of the file served, whatever
+	// Reload says.
 	Reload *StockReload `json:"reload,omitempty"`
 }
 

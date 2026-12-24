@@ -185,7 +185,7 @@ func vocabularyFile(f *vocab.File, drift []vocab.Finding) contract.VocabularyFil
 	}
 	if f.Kind == vocab.KindStock {
 		v.Release = f.Release
-		v.StockCounts = &contract.StockCounts{Source: string(f.Holds), Catalog: f.StockCatalog, Fields: f.Fields, Pin: f.Pin, AsOf: f.AsOf}
+		v.StockCounts = &contract.StockCounts{Source: string(f.Holds), Catalog: f.StockCatalog, Label: f.Label, Fields: f.Fields, Pin: f.Pin, AsOf: f.AsOf}
 		if f.Connector != nil {
 			v.StockCounts.Connector, v.StockCounts.Relation = vocab.ConnectorPostgres, f.Connector.Relation
 		} else {

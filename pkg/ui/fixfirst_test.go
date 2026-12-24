@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"html"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,8 +25,9 @@ import (
 // TestUnreadPartnerAccepting (#488): a partner whose part list is on
 // another spine still reads the inventory when no unmapped-part rule
 // stops it: with one rule, required price, it accepts most of the Demo
-// Yard, and is a card like any other, in Fix first and the vehicles,
-// never under Can't read this inventory.
+// Yard, and has a row among the partners' figures like any other, and
+// its rule's reason is one of the yard's, never under Can't read this
+// inventory.
 func TestUnreadPartnerAccepting(t *testing.T) {
 	d := embedded(t)
 	dir := t.TempDir()
@@ -58,15 +61,22 @@ func TestUnreadPartnerAccepting(t *testing.T) {
 	if strings.Contains(body, `class="unread"`) {
 		t.Error("a partner that accepts parts is under Can't read this inventory")
 	}
-	if !strings.Contains(body, `class="code">demo-aa-other-spine</h3>`) {
-		t.Error("the partner that accepts parts has no card")
+	rows := heldOf(body)
+	i := slices.IndexFunc(rows, func(r heldRow) bool { return r.name == "demo-aa-other-spine" })
+	if i < 0 {
+		t.Fatalf("the partner that accepts parts has no row in the partners' figures: %+v", rows)
 	}
-	first := fixFirstOf(body)
-	if !strings.Contains(first, `demo-aa-other-spine `) {
-		t.Error("the partner that accepts parts is not in Fix first")
+	if r := rows[i]; r.total != 2000 || r.held == 0 || r.held > r.total/2 || r.ours != r.held {
+		t.Errorf("the partner that accepts parts: %+v; want most of the 2,000 accepted, the rest waiting on the yard's prices", r)
 	}
-	if !strings.Contains(body, `<li data-partner="demo-aa-other-spine">`+"\n"+`<span class="pos"`) {
-		t.Error("the partner that accepts parts has no vehicle row")
+	// Its one rule's reason is the yard's, and counts it.
+	reasons := reasonsOf(body)
+	j := slices.IndexFunc(reasons, func(r pageReason) bool { return r.fix == "Give the part a list price." && r.theirs == "" })
+	if j < 0 {
+		t.Fatalf("no reason in the yard's records for a part with no price: %+v", reasons)
+	}
+	if open := openReasonOf(get(t, h, reasons[j].href)); !strings.Contains(open, `<li><span class="code">demo-aa-other-spine</span> `) {
+		t.Errorf("the partner that accepts parts is not among those its rule's reason is for\n%.1500s", open)
 	}
 }
 
@@ -149,8 +159,8 @@ func TestFixFirstByRule(t *testing.T) {
 
 // TestFixFirstPlain (#502): a blank field gets one fix, said plainly,
 // wherever a part's fix is said; Fix first counts the parts a partner
-// can't tell yet under it, ranks by the dollars a fix unlocks, and opens
-// its parts by name, its count the page of them all.
+// can't tell yet under it, ranks by the dollars a fix unlocks, and the
+// page opens its parts by name, with a link to the page of them all.
 func TestFixFirstPlain(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
@@ -188,32 +198,44 @@ func TestFixFirstPlain(t *testing.T) {
 	}
 
 	body := get(t, h, "/inventory?demo=demo-yard")
-	first := fixFirstOf(body)
-	for _, s := range []string{"to check", "typo", "Add or correct"} {
-		if strings.Contains(first[:strings.Index(first, "Only the partner")], s) {
-			t.Errorf("the yard's own fixes say %q", s)
+	ours := 0
+	for _, r := range reasonsOf(body) {
+		if r.theirs != "" {
+			continue
+		}
+		ours++
+		for _, s := range []string{"to check", "typo", "Add or correct"} {
+			if strings.Contains(r.fix, s) {
+				t.Errorf("the yard's own reason %q says %q", r.fix, s)
+			}
 		}
 	}
-	// Its count opens the page of its parts; its examples, by name, open
-	// in the lanes.
-	if !strings.HasPrefix(vin.ID, "ff-vin-") || !strings.Contains(first, `<a href="/inventory?demo=demo-yard&amp;fix=`+vin.ID+`"><strong>17</strong> parts`) {
-		t.Error("Add the VIN.'s count opens no page of its parts")
+	if ours != len(ff.Yard) {
+		t.Errorf("the page lists %d reasons in the yard's records; want Fix first's %d", ours, len(ff.Yard))
 	}
-	if !strings.Contains(first, `>Starter Motor · 2017 Ford F-150 · DEMO-24083-01</a>`) {
-		t.Error("Add the VIN. names no example part by name")
+	// Open, it names its first parts, and links the page of them all.
+	if !strings.HasPrefix(vin.ID, "ff-vin-") {
+		t.Fatalf("Add the VIN.'s id: %q", vin.ID)
 	}
-	if strings.Contains(first, `data-card=`) {
-		t.Error("a Fix first row still leads back to a card's sentence")
+	open := openReasonOf(get(t, h, "/inventory?demo=demo-yard&reason="+vin.ID))
+	if !strings.Contains(open, `<p class="fx-all"><a href="/inventory?demo=demo-yard&amp;fix=`+vin.ID+`">All 17 parts</a></p>`) {
+		t.Errorf("Add the VIN., open, links no page of its parts\n%.1500s", open)
+	}
+	parts := partsOf(open)
+	if len(parts) != fixPageParts || !slices.ContainsFunc(parts, func(p pagePart) bool {
+		return p.name == "Starter Motor · 2017 Ford F-150" && p.stock == "DEMO-24083-01"
+	}) {
+		t.Errorf("Add the VIN., open, lists %d parts: %+v; want its first %d by name, the starter among them", len(parts), parts, fixPageParts)
 	}
 	list := get(t, h, "/inventory?demo=demo-yard&fix="+vin.ID)
-	if n := strings.Count(list, `<p class="osub">`); n != 17 || !strings.Contains(list, "Starter Motor · 2017 Ford F-150") || !strings.Contains(list, `href="/inventory?demo=demo-yard&amp;row=423#part"`) {
-		t.Errorf("Add the VIN.'s parts: %d listed; want its 17, the starter among them, each opening in the lanes", n)
+	if listed := partsOf(list); len(listed) != 17 || listed[0].name != "Starter Motor · 2017 Ford F-150" || !strings.Contains(list, `<p class="back"><a href="/inventory?demo=demo-yard&amp;reason=`+vin.ID+`#reason">Fix first</a></p>`) {
+		t.Errorf("Add the VIN.'s parts: %d listed; want its 17, the starter first, each opening its dialog, and a way back to the reason", len(listed))
 	}
 	if status, _, page := response(t, h, "GET", "/inventory?demo=demo-yard&fix=ff-2", nil); status != http.StatusNotFound || !strings.Contains(page, "have changed since the link was made") {
 		t.Errorf("a fix Fix first no longer holds (a place in an old ranking): %d; want 404, saying so", status)
 	}
 	// A page far past the last is the last, never a negative one.
-	if page := get(t, h, "/inventory?demo=demo-yard&fix="+vin.ID+"&page=9223372036854775807"); !strings.Contains(page, "<p>1–17 of 17</p>") && strings.Count(page, `<p class="osub">`) != 17 {
+	if page := get(t, h, "/inventory?demo=demo-yard&fix="+vin.ID+"&page=9223372036854775807"); len(partsOf(page)) != 17 {
 		t.Error("a huge page of Add the VIN.'s parts is not its last")
 	}
 
@@ -236,7 +258,7 @@ func TestFixFirstPlain(t *testing.T) {
 	// A part with no interchange number gets one fix for it, in its lane
 	// and its search result alike.
 	lane := get(t, h, "/inventory?demo=demo-yard&row=5")
-	lane = lane[strings.Index(lane, `<section class="lanes"`):strings.Index(lane, `id="fix-first"`)]
+	lane = lane[strings.Index(lane, `<section class="lanes"`):strings.Index(lane, `</main>`)]
 	if n := strings.Count(lane, "interchange number"); strings.Contains(lane, "typo") || strings.Contains(lane, "to check") || !strings.Contains(lane, "Look up the part&#39;s interchange number and add it.") {
 		t.Errorf("DEMO-24002-04's lanes: a blank interchange number got another fix (%d mentions)", n)
 	}
@@ -283,8 +305,8 @@ func TestNoVINParts(t *testing.T) {
 
 // TestFixFirstVINOnly (#502): a part with a VIN and no make or model of
 // its own, a file with a VIN column alone, is named by its VIN's decode
-// in Fix first and on a fix's page of parts; "no vehicle named" is for a
-// part with neither.
+// under the reason open and on a reason's page of parts; "no vehicle
+// named" is for a part with neither.
 func TestFixFirstVINOnly(t *testing.T) {
 	d := embedded(t)
 	_, l, h := seedBrowser(t, d, newDisk())
@@ -314,27 +336,321 @@ func TestFixFirstVINOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := get(t, h, "/inventory?file=vins.csv")
-	first := fixFirstOf(body)
-	if !strings.Contains(first, ">Transmission · 2015 CHEVROLET Tahoe · DEMO-24001-01</a>") {
-		t.Errorf("Fix first names no part with a VIN by its type and its decode\n%.2000s", first)
+	reasons := reasonsOf(body)
+	if len(reasons) == 0 {
+		t.Fatal("Fix first lists no reason")
 	}
-	ids := regexp.MustCompile(`<li class="fix(?: unk)?" id="(ff-[^"]+)"`).FindAllStringSubmatch(first, -1)
-	if len(ids) == 0 {
-		t.Fatal("Fix first lists no fix")
-	}
-	for _, id := range ids {
-		list := get(t, h, "/inventory?file=vins.csv&fix="+id[1])
-		for _, li := range regexp.MustCompile(`(?s)<li><a href="[^"]*">([^<]*)<span class="vh">.*?<p class="osub">(.*?)</p>`).FindAllStringSubmatch(list, -1) {
-			if hasVIN := strings.Contains(li[2], "VIN <span"); hasVIN == strings.HasSuffix(li[1], "· no vehicle named") {
-				t.Errorf("%s: %q, VIN %v", id[1], li[1], hasVIN)
+	named := false
+	check := func(where string, parts []pagePart) {
+		if len(parts) == 0 {
+			t.Errorf("%s lists no part", where)
+		}
+		for _, p := range parts {
+			named = named || p.name == "Transmission · 2015 CHEVROLET Tahoe" && p.stock == "DEMO-24001-01"
+			if hasVIN := strings.Contains(p.sub, "VIN <span"); hasVIN == strings.HasSuffix(p.name, "· no vehicle named") {
+				t.Errorf("%s: %q, VIN %v", where, p.name, hasVIN)
 			}
+		}
+	}
+	for _, r := range reasons {
+		check(r.id+", open", partsOf(openReasonOf(get(t, h, r.href))))
+		check(r.id+"'s page", partsOf(get(t, h, "/inventory?file=vins.csv&fix="+r.id)))
+	}
+	if !named {
+		t.Error("no reason names a part with a VIN by its type and its decode")
+	}
+}
+
+// heldRow is one partner's row of the page's figures (table.fx-strip):
+// its held back of its total, and how many of them wait on the yard's
+// records and on the partner.
+type heldRow struct {
+	name                      string
+	held, total, ours, theirs int
+}
+
+// heldOf are the partners' rows of body's table.fx-strip, in the page's
+// order; none when the page draws no such table.
+func heldOf(body string) []heldRow {
+	num := func(s string) int {
+		n, _ := strconv.Atoi(strings.ReplaceAll(s, ",", ""))
+		return n
+	}
+	var out []heldRow
+	for _, m := range regexp.MustCompile(`<tr data-partner="([^"]+)">.*<td class="num"><strong>([\d,]+)</strong> <span class="of">of ([\d,]+)</span></td><td class="num">([\d,]+)</td><td class="num">([\d,]+)</td></tr>`).FindAllStringSubmatch(body, -1) {
+		out = append(out, heldRow{m[1], num(m[2]), num(m[3]), num(m[4]), num(m[5])})
+	}
+	return out
+}
+
+// pageReason is one reason in the page's list (nav#reasons): its fix's
+// id and words, where its link opens it, its parts and its dollars, ""
+// for none, the partner that alone clears it, "" for one in the yard's
+// records, and whether it is the one open.
+type pageReason struct {
+	id, href, fix   string
+	parts           int
+	dollars, theirs string
+	open            bool
+}
+
+// reasonsOf are the reasons body's nav#reasons lists, in its order; none
+// when the page draws no such list.
+func reasonsOf(body string) []pageReason {
+	_, nav, ok := strings.Cut(body, `<nav class="fx-nav" id="reasons"`)
+	if !ok {
+		return nil
+	}
+	nav, _, _ = strings.Cut(nav, "</nav>")
+	var out []pageReason
+	theirs := ""
+	for _, m := range regexp.MustCompile(`<h3 class="code">([^<]*)</h3>|<li><a href="([^"]+)"( aria-current="true")?><span class="fx-do">([^<]*)</span><span class="fx-n"><strong>([\d,]+)</strong>(?: · ([^<]*))?</span></a></li>`).FindAllStringSubmatch(nav, -1) {
+		if m[2] == "" {
+			theirs = m[1]
+			continue
+		}
+		r := pageReason{href: html.UnescapeString(m[2]), fix: html.UnescapeString(m[4]), dollars: m[6], theirs: theirs, open: m[3] != ""}
+		r.parts, _ = strconv.Atoi(strings.ReplaceAll(m[5], ",", ""))
+		if u, err := url.Parse(r.href); err == nil {
+			r.id = u.Query().Get(reasonParam)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// openReasonOf is the markup of the reason body draws open
+// (section#reason), "" for none.
+func openReasonOf(body string) string {
+	_, open, ok := strings.Cut(body, `<section class="fx-open" id="reason"`)
+	if !ok {
+		return ""
+	}
+	open, _, _ = strings.Cut(open, "</section>")
+	return open
+}
+
+// pagePart is one part of an ol.fx-items: the words on its button, its
+// stock number, "" for none, the line under it, and its dialog's markup.
+type pagePart struct{ name, stock, sub, pop string }
+
+// partsOf are the parts s lists as buttons that open a dialog, in its
+// order.
+func partsOf(s string) []pagePart {
+	var out []pagePart
+	for _, m := range regexp.MustCompile(`(?s)<li><button type="button" class="fx-part" popovertarget="(fp\d+)">([^<]*)</button>\n<p class="osub">(.*?)</p>.*?<div class="pop fx-pop" id="(fp\d+)" popover (.*?)\n</div></li>`).FindAllStringSubmatch(s, -1) {
+		if m[1] != m[4] {
+			continue
+		}
+		p := pagePart{name: html.UnescapeString(m[2]), sub: m[3], pop: m[5]}
+		if st := regexp.MustCompile(`^<span class="code">([^<]*)</span> · `).FindStringSubmatch(m[3]); st != nil {
+			p.stock = html.UnescapeString(st[1])
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// TestHeldAddsUp (#540): each partner's held back is every part the
+// acceptance does not accept for it, and its two figures, what waits on
+// the yard's records and what waits on the partner, add up to it: each
+// is the sum of that partner's parts under the reasons of its kind.
+func TestHeldAddsUp(t *testing.T) {
+	d := embedded(t)
+	h, tr := seedServer(t, d, false)
+	body := get(t, h, "/inventory?demo=demo-yard")
+	a, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := heldOf(body)
+	if len(rows) != len(a.Profiles) {
+		t.Fatalf("%d partners' figures: %+v; want one for each of the %d profiles", len(rows), rows, len(a.Profiles))
+	}
+	// What the reasons say of each partner: its own, in the list, and
+	// its share of each of the yard's, in the reason open.
+	ours, theirs := map[string]int{}, map[string]int{}
+	for _, r := range reasonsOf(body) {
+		if r.theirs != "" {
+			theirs[r.theirs] += r.parts
+			continue
+		}
+		open := openReasonOf(get(t, h, r.href))
+		shares := regexp.MustCompile(`<li><span class="code">([^<]+)</span> ([\d,]+)[,<]`).FindAllStringSubmatch(open, -1)
+		if len(shares) == 0 {
+			t.Errorf("%s, open, says no partner it is for", r.id)
+		}
+		for _, m := range shares {
+			n, _ := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+			ours[m[1]] += n
+		}
+	}
+	for _, r := range rows {
+		i := slices.IndexFunc(a.Profiles, func(p contract.AcceptanceProfile) bool { return p.Name == r.name })
+		if i < 0 {
+			t.Errorf("%s is no profile of the acceptance", r.name)
+			continue
+		}
+		p := a.Profiles[i].Parts
+		if r.total != p.Total || r.held != p.Total-p.Accepted {
+			t.Errorf("%s: held back %d of %d; the acceptance accepts %d of %d", r.name, r.held, r.total, p.Accepted, p.Total)
+		}
+		if r.ours+r.theirs != r.held || r.ours == 0 || r.theirs == 0 {
+			t.Errorf("%s: %d wait on the yard's records and %d on the partner; want both, adding up to its %d held back", r.name, r.ours, r.theirs, r.held)
+		}
+		if r.ours != ours[r.name] || r.theirs != theirs[r.name] {
+			t.Errorf("%s: %d wait on the yard's records and %d on the partner; the reasons count %d and %d", r.name, r.ours, r.theirs, ours[r.name], theirs[r.name])
 		}
 	}
 }
 
-// fixFirstOf is the landing body's whole fix-first list, which follows
-// the lanes (#500).
-func fixFirstOf(body string) string {
-	first := body[strings.Index(body, `id="fix-first"`):]
-	return first[:strings.Index(first, `</section>`)]
+// TestReasonsOrder (#540): the reasons in the yard's records stand the
+// most parts first, whatever their dollars: a reason about the price
+// itself holds parts with no dollars, and is not pushed below one with
+// fewer parts.
+func TestReasonsOrder(t *testing.T) {
+	h, _ := seedServer(t, embedded(t), false)
+	var ours []pageReason
+	for _, r := range reasonsOf(get(t, h, "/inventory?demo=demo-yard")) {
+		if r.theirs == "" {
+			ours = append(ours, r)
+		}
+	}
+	if len(ours) < 2 {
+		t.Fatalf("%d reasons in the yard's records: %+v", len(ours), ours)
+	}
+	unpriced := false
+	for i, r := range ours[1:] {
+		if before := ours[i]; r.parts > before.parts {
+			t.Errorf("%q, %d parts, stands below %q, %d parts: want the most parts first", r.fix, r.parts, before.fix, before.parts)
+		} else if before.dollars == "" && r.dollars != "" && r.parts < before.parts {
+			unpriced = true
+		}
+	}
+	if !unpriced {
+		t.Errorf("no reason with no dollars stands above one with fewer parts and dollars: the Demo Yard no longer tells the two orders apart\n%+v", ours)
+	}
+	if !ours[0].open {
+		t.Errorf("with no reason asked for, %q, the largest in the yard's records, is not the one open", ours[0].fix)
+	}
+}
+
+// TestReasonOpens (#540): ?reason=<id> opens that reason, one of the
+// yard's or a partner's own: its link alone is the current one, its fix
+// the open section's heading, said the yard's or the partner's. An id
+// the page does not hold is a 404 that says so.
+func TestReasonOpens(t *testing.T) {
+	h, _ := seedServer(t, embedded(t), false)
+	reasons := reasonsOf(get(t, h, "/inventory?demo=demo-yard"))
+	last := map[bool]pageReason{}
+	for _, r := range reasons {
+		last[r.theirs != ""] = r
+	}
+	if len(last) != 2 || last[false].open {
+		t.Fatalf("the Demo Yard's reasons: %+v; want the yard's and a partner's, the last of the yard's not open", reasons)
+	}
+	for theirs, want := range last {
+		if u, err := url.Parse(want.href); err != nil || u.Path != "/inventory" || u.Fragment != reasonID || want.id == "" {
+			t.Errorf("%q opens at %s; want the page, ?reason= its id, #%s", want.fix, want.href, reasonID)
+		}
+		body := get(t, h, "/inventory?demo=demo-yard&reason="+url.QueryEscape(want.id))
+		for _, r := range reasonsOf(body) {
+			if r.open != (r.id == want.id) {
+				t.Errorf("?reason=%s: %s is current %v", want.id, r.id, r.open)
+			}
+		}
+		open := openReasonOf(body)
+		if !strings.Contains(open, `<h2 id="reason-h">`+html.EscapeString(want.fix)+`</h2>`) {
+			t.Errorf("?reason=%s: the reason open is not %q\n%.600s", want.id, want.fix, open)
+		}
+		kicker, cleared := "In your records", "<dt>What to change</dt>"
+		if theirs {
+			kicker, cleared = "Not yours to fix", "<dt>Who clears it</dt>"
+		}
+		if !strings.Contains(open, `<p class="fx-kicker">`+kicker+`</p>`) || !strings.Contains(open, cleared) {
+			t.Errorf("?reason=%s: not said %q, with %s\n%.900s", want.id, kicker, cleared, open)
+		}
+		if len(partsOf(open)) != min(want.parts, fixPageParts) {
+			t.Errorf("?reason=%s lists none of its %d parts", want.id, want.parts)
+		}
+	}
+	for _, id := range []string{"ff-nope", "ff-2", last[false].id + "x"} {
+		status, _, body := response(t, h, "GET", "/inventory?demo=demo-yard&reason="+url.QueryEscape(id), nil)
+		if status != http.StatusNotFound || !strings.Contains(body, "holds no reason") || strings.Contains(body, `class="fx-strip"`) {
+			t.Errorf("?reason=%s: %d; want 404, saying the page holds no such reason\n%.600s", id, status, body)
+		}
+	}
+	// An empty one asks for none: the largest of the yard's.
+	if rs := reasonsOf(get(t, h, "/inventory?demo=demo-yard&reason=")); len(rs) == 0 || !rs[0].open {
+		t.Error("?reason= with no id does not open the first reason")
+	}
+}
+
+// TestPartDialog (#540): a part's dialog says first what to change: the
+// field the reason open names, and what the part holds in it now, as the
+// inventory's own row has it; a field the row leaves empty is said
+// empty. The field is not said twice among the part's other fields.
+func TestPartDialog(t *testing.T) {
+	h, _ := seedServer(t, embedded(t), false)
+	y, err := h.theYard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byStock := map[string]map[string]string{}
+	for _, r := range y.rows {
+		byStock[r.Fields["stock_number"]] = r.Fields
+	}
+	ds, err := h.theDemoSearch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, holds := 0, 0
+	for _, r := range reasonsOf(get(t, h, "/inventory?demo=demo-yard")) {
+		f := ds.first.byID(r.id)
+		if r.theirs != "" || f == nil || f.field == "" {
+			continue
+		}
+		label := fieldLabel(f.field)
+		open := openReasonOf(get(t, h, r.href))
+		if !strings.Contains(open, `<dt>What to change</dt><dd>The <strong>`+label+`</strong> field of each part`) {
+			t.Errorf("%s, open, does not name its field, %s", r.id, label)
+		}
+		parts := partsOf(open)
+		if len(parts) == 0 {
+			t.Errorf("%s, open, lists no part", r.id)
+		}
+		for _, p := range parts {
+			row, ok := byStock[p.stock]
+			if p.stock == "" {
+				// A part with no stock number is not told from another
+				// by it: only that it has none is known of its row.
+				if f.field != "stock_number" {
+					continue
+				}
+				row = map[string]string{}
+			} else if !ok {
+				t.Errorf("%s lists %q, stock number %q, which is no row of the Demo Yard", r.id, p.name, p.stock)
+				continue
+			}
+			want := `<div class="change"><dt>What to change</dt><dd><strong>` + label + `</strong>: it is empty now</dd></div>`
+			if v := row[f.field]; v != "" {
+				want = `<div class="change"><dt>What to change</dt><dd><strong>` + label + `</strong>: it holds <span class="code">` + html.EscapeString(v) + `</span> now</dd></div>`
+				holds++
+			} else {
+				empty++
+			}
+			if !strings.Contains(p.pop, want) || strings.Count(p.pop, `<div class="change">`) != 1 {
+				t.Errorf("%s, %s %s: its dialog lacks %s\n%s", r.id, p.name, p.stock, want, p.pop)
+			}
+			if f.field != "stock_number" && f.field != "vin" && strings.Contains(p.pop, `<div><dt>`+label+`</dt>`) {
+				t.Errorf("%s, %s %s: its dialog says %s twice", r.id, p.name, p.stock, label)
+			}
+			if !strings.Contains(p.pop, `<span class="ofix">`+html.EscapeString(r.fix)+`</span>`) {
+				t.Errorf("%s, %s %s: no partner's verdict in its dialog says the reason's fix", r.id, p.name, p.stock)
+			}
+		}
+	}
+	if empty == 0 || holds == 0 {
+		t.Errorf("%d dialogs of an empty field, %d of one that holds a value; want both among the Demo Yard's reasons", empty, holds)
+	}
 }

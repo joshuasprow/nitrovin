@@ -22,9 +22,9 @@
 "use strict";
 
 (() => {
-  // A fragment of the Fix first list takes the focus when the page
-  // opens at it or moves to it: the palette's Ask and Fix land there. A
-  // popover's (Developers) opens, its Close taking the focus.
+  // The reasons, or the reason open, take the focus when the page opens
+  // at them or moves to them: the palette's Ask and Fix land there. A
+  // popover's fragment opens it, its Close taking the focus.
   const focusFragment = () => {
     const id = decodeURIComponent(location.hash.slice(1));
     const el = id && document.getElementById(id);
@@ -32,7 +32,7 @@
       if (!el.matches(":popover-open")) el.showPopover();
       return;
     }
-    if (!el || !(el.id === "fix-first" || el.closest("#fix-first"))) return;
+    if (!el || !el.closest("#reasons, #reason, #held")) return;
     el.scrollIntoView({ block: "start" });
     el.focus({ preventScroll: true });
   };

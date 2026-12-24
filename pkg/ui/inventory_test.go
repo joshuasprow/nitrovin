@@ -85,40 +85,36 @@ func demoYardBytes(t *testing.T) []byte {
 	return b
 }
 
-// scoreboardOf is each partner card's figures on a landing, a line a
-// card by the partner's name: ready, total, after a fix, and the dollars
-// ready.
+// scoreboardOf is each partner's figures on a landing, a line a row of
+// its table.fx-strip by the partner's name: held back, total, and the
+// inventory's list price in all, which the page says once.
 func scoreboardOf(t *testing.T, name, body string) []string {
 	t.Helper()
-	card := regexp.MustCompile(`(?s)<article class="card" aria-labelledby="p\d+-h" data-partner="([^"]+)">.*?<span class="n">([0-9,]+)</span> <span class="of">/ ([0-9,]+)</span>.*?<span class="dot dropped" aria-hidden="true"></span>([0-9,]+) after a fix</li>(.*?)</article>`)
-	money := regexp.MustCompile(`<p class="money">([^<]*)</p>`)
-	// The list price in all is said once, for every card.
-	all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body)
+	money := ""
+	if all := regexp.MustCompile(`<span class="list-price">([^<]*)</span>`).FindStringSubmatch(body); all != nil {
+		money = all[1]
+	}
 	var out []string
-	for _, m := range card.FindAllStringSubmatch(body, -1) {
-		dollars := ""
-		if d := money.FindStringSubmatch(m[5]); d != nil && all != nil {
-			dollars = d[1] + " of " + all[1]
-		}
-		out = append(out, strings.Join(append(m[1:5], dollars), " "))
+	for _, r := range heldOf(body) {
+		out = append(out, strings.Join([]string{r.name, count(r.held), count(r.total), money}, " "))
 	}
 	if len(out) == 0 {
-		t.Fatalf("%s: no partner card on the page\n%.600s", name, body)
+		t.Fatalf("%s: no partner's figures on the page\n%.600s", name, body)
 	}
 	slices.Sort(out)
 	return out
 }
 
-// scoreboardOfAnswer is a's scoreboards as scoreboardOf reads them off a
-// card.
+// scoreboardOfAnswer is a's scoreboards as scoreboardOf reads them off
+// the page: a part not accepted is held back.
 func scoreboardOfAnswer(a contract.Acceptance) []string {
 	var out []string
 	for _, p := range a.Profiles {
 		money := ""
 		if d := p.Dollars; d != nil {
-			money = html.EscapeString(wholeMoney(d.Accepted) + " ready of " + wholeMoney(d.Total))
+			money = html.EscapeString(wholeMoney(d.Total))
 		}
-		out = append(out, strings.Join([]string{p.Name, count(p.Parts.Accepted), count(p.Parts.Total), count(p.Parts.Dropped), money}, " "))
+		out = append(out, strings.Join([]string{p.Name, count(p.Parts.Total - p.Parts.Accepted), count(p.Parts.Total), money}, " "))
 	}
 	slices.Sort(out)
 	return out
@@ -212,13 +208,13 @@ func TestInventoryInputs(t *testing.T) {
 // TestInventoryDemoYard: the Demo Yard scores on the server without
 // JavaScript, its columns placed as docs/vocabularies.md maps them and
 // its part codes and interchange numbers read through the seed's
-// vocabularies: the landing's cards say what /v1/acceptance answers for
-// the same rows, every value said invented.
+// vocabularies: the landing's figures say what /v1/acceptance answers
+// for the same rows, every value said invented.
 func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
 	body := get(t, h, "/inventory?demo=demo-yard")
-	if !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
+	if !strings.Contains(body, `<span class="vh">Every value in it is invented</span>`) {
 		t.Error("the Demo Yard is not said invented")
 	}
 	want, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))
@@ -359,7 +355,7 @@ func TestLibraryInventory(t *testing.T) {
 	}
 	unpriced := scoreboardOf(t, "price ignored", body)
 	for _, line := range unpriced {
-		if !strings.HasSuffix(line, " $0 ready of $0") {
+		if !strings.HasSuffix(line, " $0") {
 			t.Errorf("price ignored: %s; want no dollars", line)
 		}
 	}
@@ -529,7 +525,7 @@ func TestLibraryInventoryFiles(t *testing.T) {
 		t.Error("dollars.csv: a price formatted as money is not read")
 	}
 	for _, line := range scoreboardOf(t, "dollars.csv", body) {
-		if !strings.HasSuffix(line, " ready of $1,364") {
+		if !strings.HasSuffix(line, " $1,364") {
 			t.Errorf("dollars.csv: %s; want $1,364 in all", line)
 		}
 	}

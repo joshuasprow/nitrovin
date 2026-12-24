@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -112,12 +113,12 @@ func TestStory(t *testing.T) {
 		t.Fatalf("GET %s with no story: %d, want 404", storyPath, status)
 	}
 
-	landing := get(t, h, "/inventory?demo=demo-yard")
-	m := regexp.MustCompile(`(?s)<h3 id="p\d+-h" class="code">demo-interchange</h3>.*?<span class="n">([\d,]+)</span>`).FindStringSubmatch(landing)
-	if m == nil {
-		t.Fatal("the landing has no card for demo-interchange")
+	held := heldOf(get(t, h, "/inventory?demo=demo-yard"))
+	i := slices.IndexFunc(held, func(r heldRow) bool { return r.name == "demo-interchange" })
+	if i < 0 {
+		t.Fatal("the landing has no figures for demo-interchange")
 	}
-	card := m[1]
+	card := count(held[i].total - held[i].held)
 
 	s, err := ParseStory([]byte(`{"member":"Example Recycling","people":"the parts desk","contact":"partners@example.org","host":"Example Hosting","inventory":"demo=demo-yard","partner":"demo-interchange","lists_through_network":true,"no_licence":true,"first":"Build the ordering side with you.","otherwise":"We keep our own, and license the ids."}`))
 	if err != nil {
@@ -329,17 +330,18 @@ func TestStoryStockSource(t *testing.T) {
 	if status, _, _ := response(t, h, "GET", storyPairPath+"?vin=1GNAC2AA8FR100003", nil); status != http.StatusNotFound {
 		t.Errorf("the pair of a story with no part: %d, want 404", status)
 	}
-	if h.kept.get(source) != nil {
+	key := sourceQuery(t, h, "demo-yard-stock").Encode()
+	if h.kept.get(key) != nil {
 		t.Fatal("the story scored the source")
 	}
 
-	landing := get(t, h, "/inventory?"+source+"&score=1")
-	m := regexp.MustCompile(`(?s)<h3 id="p\d+-h" class="code">demo-interchange</h3>.*?<span class="n">([\d,]+)</span> <span class="of">/ ([\d,]+)</span>`).FindStringSubmatch(landing)
-	if m == nil {
-		t.Fatal("the scored source has no card for demo-interchange")
+	held := heldOf(get(t, h, "/inventory?"+source+"&score=1"))
+	i := slices.IndexFunc(held, func(r heldRow) bool { return r.name == "demo-interchange" })
+	if i < 0 {
+		t.Fatal("the scored source has no figures for demo-interchange")
 	}
 	body = get(t, h, storyPath)
-	if want := m[1] + " of " + m[2] + " "; !strings.Contains(body, want) || !strings.Contains(body, "would pass this partner&#8217;s rules today") {
+	if want := count(held[i].total-held[i].held) + " of " + count(held[i].total) + " "; !strings.Contains(body, want) || !strings.Contains(body, "would pass this partner&#8217;s rules today") {
 		t.Errorf("the story over the scored source lacks %q", want)
 	}
 
@@ -376,11 +378,11 @@ func TestStoryStockSource(t *testing.T) {
 
 	// A live change over a stock source reads the kept score at most:
 	// it never scores the source.
-	kept := h.kept.get(source)
+	kept := h.kept.get(key)
 	if live := get(t, h, storyPairPath+"?vin=5YJ3E1EA3JF100747"); !strings.Contains(live, `<dd class="code">DEMO-ALT</dd>`) || !strings.Contains(live, "<dd>2018 Tesla Model 3</dd>") || !strings.Contains(live, `<p class="state `) {
 		t.Errorf("the pair over a source, another VIN:\n%s", live)
 	}
-	if kept == nil || h.kept.get(source) != kept {
+	if kept == nil || h.kept.get(key) != kept {
 		t.Fatal("a live change scored the source again")
 	}
 }

@@ -707,3 +707,76 @@ describes the result.
     decode the page alone sends, and the lanes on a stock row would still score again.
   - Least-ready-first ordering for vehicles. It put the rows no partner could read, partial
     VINs, at the top of the section.
+
+## Amendment (2026-12-24): the page is Fix first, told for one reader
+
+The landing answered every reader at once. It opened on a headline about translation, then drew
+each partner's scoreboard, a card of first fixes, the lanes, the whole fix list, the vehicles,
+the partners' notes and three kinds of request popover. Its maintainer called it a kitchen sink
+three times in six weeks, and each redesign briefed as a structure was sent back
+([#540](https://github.com/joshuasprow/nitrovin/issues/540)). ADR 0034 gave `/` to a visitor
+with a VIN and ADR 0033 gave a deployer's audience a page of its own, which left `/inventory`
+with one reader of its own.
+
+**The reader is the person at a yard who keeps its inventory records.** The page is what that
+reader asks, in order, each answered by one thing:
+
+1. *How many of our parts aren't going out?* A row for each partner: held back, of the total.
+2. *How much of that is ours to fix?* Beside it, the parts that wait on the yard's records and
+   those that wait on the partner. The two add up to the held back, since a part is under the
+   one fix that is first for it at that partner.
+3. *Which of ours first?* One list of the reasons in the yard's records, then those only a
+   partner can clear, under each partner's name.
+4. *Which parts does this reason cover?* One reason is open beside the list, with the first of
+   its parts and a link to all of them.
+5. *What do I change in our own system?* The open reason's field, and in a part's dialog what
+   that part holds in it now.
+
+[docs/design/page.md](../design/page.md#fix-first) describes the page.
+
+- **The page is named for what it is for.** Its heading and its title are "Fix first". The
+  headline "One inventory, in every partner's language." is the decoder's and the story page's
+  to show, not this page's to claim.
+- **The reasons in the yard's records are ranked by parts, not dollars.** The amendment of
+  2026-12-18 ranked Fix first by the dollars a fix unlocks. On a real shelf of 169,102 parts the
+  largest reason by far was the price itself (a placeholder on 14,776 parts), which has no
+  dollars to rank by and so fell below a reason of 705 parts. One list ranked by parts, each
+  reason showing its dollars where its parts carry a price, ranks both without a second group.
+  A partner's own reasons keep their order.
+- **One reason is open, chosen by a link.** `?reason=<id>` opens a reason by its fix's id, the
+  id a fix has had since #502; with none, the largest reason in the yard's records is open. So
+  the field to change and the parts are on the first page, and the page works whole without
+  JavaScript. A reason the inventory no longer holds answers 404, as a fix's page does.
+- **A part opens a dialog, not the lanes.** A part of the open reason, and of a fix's own page,
+  is a button whose popover says what to change and what the part holds in that field now, its
+  stock number, VIN and other fields, and each partner's verdict with its fix. The reader's
+  question of one part is "what do I change on this one", which the lanes answered with every
+  partner's translation of every field.
+- **The lanes are the page of one part.** A request that names a part (`row`, a field) or asks
+  something of the lanes draws the lanes alone, with a link back. A search result and a
+  vehicle's part open there. Fix first links to none.
+- **What left the page.** Each partner's card with its bar, its "ready on reviewed mappings"
+  and its own list of fixes, which the one list holds; the card of first fixes and "See all N
+  fixes", which the list replaces; Vehicles in the yard; About these partners, of which a
+  profile's note remains beside the reason only that partner can clear; the API call popover on
+  each card and Developers in the foot. A vehicle's page, its parts page and the request it
+  shows remain, reached from search.
+- **The way in is drawn only where it is needed.** The inventory chooser shows where an
+  instance offers more than one inventory or can load a visitor's files, and Your own files
+  where files can load: a public instance with no stock keeps both, and a deployer's instance
+  with one stock source shows neither.
+- **A stock source may name itself.** A stock file's header takes an optional `label`, the
+  words a page uses for the source; with none the page says "stock source" and its name, as
+  before. The words are a deployer's to supply, as a story's are (ADR 0033).
+- **Considered and set aside.** Three structures were built on a real inventory before one was
+  chosen: the five answers down one column, which put the field and the parts behind a click;
+  two columns, the yard's and the partner's, which gave the most room to what the reader cannot
+  act on; and the list with one reason open, chosen. A second group for reasons with no dollars
+  ("No price to rank by") read oddly with one priced reason beside it. Keeping the lanes as the
+  detail behind a reason's part was built and replaced by the dialog. Removing the lanes and a
+  vehicle's pages from `/inventory` altogether is left for a change of its own: search and a
+  vehicle's parts still open them.
+
+This amends "the landing is the one page" (2026-12-18) and "the scoreboards come first"
+(2026-12-18): the scoreboards are the table, and the lanes are no longer on the page.
+Supersedes the ranking in "Fix first ranks by dollars" (2026-12-18) for the yard's reasons.

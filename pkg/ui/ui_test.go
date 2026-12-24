@@ -433,6 +433,8 @@ func TestFootLinks(t *testing.T) {
 		{"/inventory", landingName, http.StatusOK},
 		{"/inventory?demo=demo-yard&" + searchParam + "=tahoe", "", http.StatusOK},
 		{"/inventory?demo=demo-yard&vehicle=1GNAC2AA8FR100003", "", http.StatusOK},
+		{"/inventory?demo=demo-yard&row=3", "", http.StatusOK},
+		{"/inventory?demo=demo-yard&reason=nope", "", http.StatusNotFound},
 		{"/inventory?demo=no-such-yard", "", http.StatusNotFound},
 	} {
 		status, _, body := response(t, h, "GET", c.target, nil)

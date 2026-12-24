@@ -167,12 +167,10 @@ type firstFix struct {
 	// For names the partners it unlocks parts for, in words (forText);
 	// "" for a fix of one partner's, under its name.
 	For string
-	// List is the page of its parts; Examples the first few, by name,
-	// each opening in the lanes.
-	List     string
-	Examples []exampleLink
-	keys     []firstKey
-	by       map[string]*firstSum
+	// List is the page of its parts.
+	List string
+	keys []firstKey
+	by   map[string]*firstSum
 	// kind and field are what it is a fix of: its rule's kind (or
 	// "empty" for a field left empty) and field, which with its partners
 	// name it (name).
@@ -251,69 +249,6 @@ func (f *firstFix) add(partner string, c firstCount) {
 // first fixed by words, is one of f's.
 func (f *firstFix) has(partner, verdict, words string) bool {
 	return slices.Contains(f.keys, firstKey{partner, verdict, words})
-}
-
-// exampleRows are the parts a fix or a partner card names: for each
-// partner's verdict and first fix (firstKey), the first landingExamples
-// parts of the whole inventory it holds, read as the inventory is
-// scored, every row. The first page of rows alone is no sample: on a
-// large source a fix whose parts all lie past it named none. The zero
-// value is empty and ready.
-type exampleRows struct {
-	// rows are the parts kept, each once, in the order read; by are
-	// each key's, by their place in rows.
-	rows []contract.AcceptanceRowResult
-	by   map[firstKey][]int
-}
-
-// add keeps r for each key it is one of the first few of.
-func (e *exampleRows) add(r contract.AcceptanceRowResult) {
-	kept := -1
-	for _, v := range r.Verdicts {
-		if v.Verdict == contract.VerdictAccepted {
-			continue
-		}
-		k := firstKey{v.Profile, v.Verdict, firstWords(v)}
-		if len(e.by[k]) == landingExamples {
-			continue
-		}
-		if kept < 0 {
-			kept = len(e.rows)
-			e.rows = append(e.rows, r)
-		}
-		if e.by == nil {
-			e.by = map[firstKey][]int{}
-		}
-		if !slices.Contains(e.by[k], kept) {
-			e.by[k] = append(e.by[k], kept)
-		}
-	}
-}
-
-// of are the first landingExamples parts any of keys holds, in the
-// inventory's order: each key's first few hold them all, since a part
-// before one of them that the key holds is among them too.
-func (e *exampleRows) of(keys ...firstKey) []contract.AcceptanceRowResult {
-	var at []int
-	for _, k := range keys {
-		at = append(at, e.by[k]...)
-	}
-	slices.Sort(at)
-	at = slices.Compact(at)
-	out := make([]contract.AcceptanceRowResult, 0, min(len(at), landingExamples))
-	for _, i := range at[:min(len(at), landingExamples)] {
-		out = append(out, e.rows[i])
-	}
-	return out
-}
-
-// namer names e's parts as every list of parts names them (partName):
-// each by word, its type, then its vehicle (vehicleOf) and its stock
-// number.
-func (e *exampleRows) namer(word func(contract.AcceptanceRowResult) string) func(contract.AcceptanceRowResult) string {
-	return func(r contract.AcceptanceRowResult) string {
-		return partName(word(r), vehicleOf(r), openFields(r))
-	}
 }
 
 // forText is the partners f unlocks parts for, in words, after the fix:
@@ -478,19 +413,6 @@ func (v *fixFirstView) byID(id string) *firstFix {
 	return out
 }
 
-// withParts gives each fix of v its parts: the page of them all, at
-// input's list, and the first few of examples it holds, each named by
-// name and opening at href.
-func (v *fixFirstView) withParts(input *landingInput, examples *exampleRows, name, href func(contract.AcceptanceRowResult) string) {
-	v.each(func(f *firstFix) {
-		f.Noun = input.Rows
-		f.List = fixListHref(input, f.ID)
-		for _, r := range examples.of(f.keys...) {
-			f.Examples = append(f.Examples, exampleLink{name(r), href(r)})
-		}
-	})
-}
-
 // fixListHref is the page of the parts of fix id of input's Fix first.
 func fixListHref(input *landingInput, id string) string {
 	q := url.Values{}
@@ -527,22 +449,6 @@ func rowVehicle(fields map[string]string) string {
 // said to be on.
 const noVehicle = "no vehicle named"
 
-// vehicleOf is the vehicle part r is on, in words, the one it was judged
-// by: its decode, as the score read it ("2013 NISSAN Altima"), else its
-// own (rowVehicle of openFields: its vehicle field, else its catalog
-// vehicle, and year), else unnamedVehicle.
-func vehicleOf(r contract.AcceptanceRowResult) string {
-	if d := r.Decoded; d != nil {
-		year := ""
-		if d.Year > 0 {
-			year = strconv.Itoa(d.Year)
-		}
-		return strings.Join(strings.Fields(year+" "+d.Make+" "+d.Model), " ")
-	}
-	fs := openFields(r)
-	return cmp.Or(rowVehicle(fs), unnamedVehicle(fs["vin"]))
-}
-
 // unnamedVehicle is what a part that names no vehicle is on: its VIN,
 // which names one no decode here could read; noVehicle for none.
 func unnamedVehicle(vin string) string {
@@ -569,39 +475,8 @@ func partName(word, vehicle string, fields map[string]string) string {
 	return strings.Join(out, " · ")
 }
 
-// vehicleRowName is a row of an inventory of vehicles in words, the one way
-// every list of its rows names one: its vehicle (vehicleOf), then its
-// stock number.
-func vehicleRowName(r contract.AcceptanceRowResult) string {
-	if s := openFields(r)["stock_number"]; s != "" {
-		return vehicleOf(r) + " · " + s
-	}
-	return vehicleOf(r)
-}
-
 // partWord is a part's first words (partName): its type, word, else its
 // part code or interchange number.
 func partWord(word string, fields map[string]string) string {
 	return cmp.Or(word, fields["part_code"], fields["interchange"], "A part with no name")
-}
-
-// partWords is how input's parts are named first (partName): the Demo
-// Yard's own word for a row's part, its Part column, by its row; any
-// other inventory's, its part code's one part type in input's part
-// vocabulary, as the yard's lane names it (newCodeNamer). "" for a code
-// of no type or of several, and for every code when input names no part
-// vocabulary.
-func (h *Handler) partWords(input *landingInput) (func(contract.AcceptanceRowResult) string, error) {
-	if input.query.Get("demo") == demoYard {
-		y, err := h.theYard()
-		if err != nil {
-			return nil, err
-		}
-		return func(r contract.AcceptanceRowResult) string { return y.parts[r.Row] }, nil
-	}
-	c, err := h.newCodeNamer(input.req.Vocabularies)
-	if err != nil {
-		return nil, err
-	}
-	return func(r contract.AcceptanceRowResult) string { return c.word(r.Fields["part_code"]) }, nil
 }

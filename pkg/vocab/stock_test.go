@@ -606,3 +606,82 @@ func TestUnconditionedTranslateAlike(t *testing.T) {
 		t.Error("no vocabulary of testdata/vocab is conditioned; want one, to tell the two apart")
 	}
 }
+
+// TestStockLabel: a stock header, a file's or a connector's, may carry a
+// label, the words a page uses for its source, which reads as written and
+// which a stored index keeps; a label that is no string, is empty or all
+// white space, is longer than MaxLabel characters or has a control
+// character is refused at /label, and so is a label in a header of any
+// other kind. The schema agrees on each.
+func TestStockLabel(t *testing.T) {
+	s := lineSchema(t)
+	const file = `{"format":1,"kind":"stock","name":"y","version":"1","source":"yard","as_of":"2026-11-01"`
+	const connector = `{"format":1,"kind":"stock","name":"y","version":"1","source":"yard","connector":{"postgres":{"relation":"stock.yard","dsn_env":"DSN"}}`
+	open := func(t *testing.T, header string) ([]*File, error) {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "file.jsonl"), []byte(header+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Open(dir)
+	}
+	refused := func(t *testing.T, header, want string) {
+		t.Helper()
+		if _, err := open(t, header); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v\nwant a fault with %q", err, want)
+		}
+		if err := validLine(s, header); err == nil {
+			t.Errorf("the schema takes %s", header)
+		}
+	}
+	for _, head := range []struct{ name, head string }{{"a file's", file}, {"a connector's", connector}} {
+		for _, tc := range []struct{ name, label, want string }{
+			{"not a string", `7`, `:1: /label: must be a string`},
+			{"null", `null`, `:1: /label: must be a string`},
+			{"empty", `""`, `:1: /label: must not be empty`},
+			{"white space", `"  "`, `:1: /label: must not be empty`},
+			{"a no-break space alone", `"\u00a0"`, `:1: /label: must not be empty`},
+			{"81 characters", `"` + strings.Repeat("é", 81) + `"`, `:1: /label: is 81 characters: a label has at most 80`},
+			{"a newline", `"the north yard\nand its shelf"`, `:1: /label: must have no control character`},
+			{"a tab", `"the north\tyard"`, `:1: /label: must have no control character`},
+			{"a C1 control", `"the north\u0085yard"`, `:1: /label: must have no control character`},
+		} {
+			t.Run(head.name+" "+tc.name, func(t *testing.T) {
+				refused(t, head.head+`,"label":`+tc.label+"}", tc.want)
+			})
+		}
+		for _, tc := range []struct{ name, extra, want string }{
+			{"a label", `,"label":"the north yard's shelf"`, "the north yard's shelf"},
+			{"80 characters", `,"label":"` + strings.Repeat("é", 80) + `"`, strings.Repeat("é", 80)},
+			{"an escaped character", `,"label":"the \u006eorth yard"`, "the north yard"},
+			{"none", "", ""},
+		} {
+			header := head.head + tc.extra + "}"
+			files, err := open(t, header)
+			if err != nil {
+				t.Fatalf("%s header, %s: %v", head.name, tc.name, err)
+			}
+			f := files[0]
+			if f.Label != tc.want {
+				t.Errorf("%s header, %s: label %q; want %q", head.name, tc.name, f.Label, tc.want)
+			}
+			if err := validLine(s, header); err != nil {
+				t.Errorf("%s header, %s: the schema refuses it: %v", head.name, tc.name, err)
+			}
+			if f.Connector == nil {
+				if g := indexed(t, f); g.Label != tc.want {
+					t.Errorf("%s header, %s: its index reads back label %q", head.name, tc.name, g.Label)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct{ name, header string }{
+		{"a spine", `{"format":1,"kind":"spine","name":"p","version":"1","label":"the parts"}`},
+		{"a vocabulary", `{"format":1,"kind":"vocabulary","name":"v","version":"1","subject":"vehicle","fields":["make"],"label":"the makes"}`},
+		{"an extension set", `{"format":1,"kind":"extension-set","name":"x","version":"1","label":"the extras"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			refused(t, tc.header, `:1: /label: only a stock file's header has a label`)
+		})
+	}
+}

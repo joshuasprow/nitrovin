@@ -53,97 +53,119 @@ it makes (#429). docs/design/page.md describes it. */}}
 
 {{define "landing" -}}
 {{template "lp-top" .Nav}}
-<main id="main">
-<section class="intro" aria-labelledby="lp-h">
-<h1 id="lp-h">One inventory, in every partner&#8217;s language.</h1>
-<p class="lede">nitrovin reads the stock a yard already has and shows how much each partner would take, and what would make more of it ready.</p>
-{{with .Input}}<nav class="choices" aria-label="Inventory">
+<main id="main" class="fx">
+{{if .Lanes}}<p class="back"><a href="{{.Back}}">Fix first</a></p>
+{{template "lanes" .Lanes}}
+{{else}}<header class="fx-head">
+<h1 id="lp-h">Fix first</h1>
+<p class="lede">What is held back from each partner, and what to change first.</p>
+{{with .Input}}{{if or (not $.OneChoice) $.Files}}<nav class="choices" aria-label="Inventory">
 <ul>
 {{range $.Choices}}<li>{{if $.OneChoice}}<span class="chip-cur" aria-current="page">{{template "choice-chip" .}}</span>{{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}{{with .Hint}} title="{{.}}"{{end}}>{{template "choice-chip" .}}</a>{{end}}{{if .Current}}{{with $.Invented}}<span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></span>{{end}}{{end}}</li>
 {{end}}{{if $.Files}}<li><a class="add" href="#files"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Your own CSV</a></li>{{end}}
 </ul>
 </nav>{{end}}
-</section>
+{{if $.Fix}}<p class="fx-of">{{$.Total}} {{.Rows.For $.Total}} of {{.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}{{if and $.OneChoice (not $.Files)}}{{with $.Invented}}. {{.Long}}{{end}}{{end}}.</p>
+{{with $.Scored}}{{template "score-again" .}}{{end}}
+{{end}}{{end}}</header>
 {{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Error}}<p class="refusal" role="alert">{{.}}</p>{{end}}
 {{with .Input}}{{with .Map}}{{template "column-map" .}}{{end}}{{end}}
-
-{{with .Cards}}<section class="ready" id="ready" aria-labelledby="ready-h">
-<div class="sec-head">
-<h2 id="ready-h">Ready to send, partner by partner</h2>
-{{with $.Score}}{{template "score-ask" .}}
-{{else}}<p>All {{$.Total}} {{$.Input.Rows.For $.Total}} of {{$.Input.Label}}{{with $.ListPrice}}, <span class="list-price">{{.}}</span> at list price{{end}}, checked against each partner&#8217;s rules.</p>
-{{with $.Scored}}{{template "score-again" .}}{{end}}
-{{end}}<p class="sends">nitrovin sends nothing itself: it translates each {{$.Input.Rows.One}} and checks it against each partner&#8217;s rules. What is ready goes out through your own feed, or the partner&#8217;s API.</p>
-</div>
-<div class="cards">
-{{range .}}{{if .Placeholder}}<article class="card unscored" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
-<header class="card-head">
-<h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
-<p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
-<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
-</header>
-<p class="big" aria-hidden="true"><span class="n">&#8212;</span></p>
-<svg class="bar" role="img" aria-label="Not scored yet" viewBox="0 0 1 1" preserveAspectRatio="none" focusable="false"></svg>
-</article>
-{{else}}<article class="card" aria-labelledby="{{.ID}}-h" data-partner="{{.Name}}">
-<header class="card-head">
-<h3 id="{{.ID}}-h" class="code">{{.Name}}</h3>
-<p class="kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
-<a class="show-lane" href="{{.Show}}" data-add="{{.Name}}"{{if .Shown}} hidden{{end}}>Show in lanes<span class="vh">: {{.Name}}</span></a>
-</header>
-<p class="big"><span class="dot accepted" aria-hidden="true"></span><span aria-hidden="true"><span class="n">{{.Ready}}</span> <span class="of">/ {{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} {{.Noun.For .Total}} ready to send</span></p>
-<p class="rev"><a href="#partners-about">{{.Reviewed}}</a></p>
-<svg class="bar" aria-hidden="true" viewBox="0 0 {{.Bar.Total}} 1" preserveAspectRatio="none" focusable="false">
-<rect class="b-ready" x="0" y="0" width="{{.Bar.Ready}}" height="1"/>
-<rect class="b-held" x="{{.Bar.HeldX}}" y="0" width="{{.Bar.Held}}" height="1"/>
-<rect class="b-unknown" x="{{.Bar.UnknownX}}" y="0" width="{{.Bar.Unknown}}" height="1"/>
-</svg>
-<ul class="legend">
-<li><span class="dot dropped" aria-hidden="true"></span>{{.Held}} after a fix</li>
-{{if .UnknownN}}<li><span class="dot unknown" aria-hidden="true"></span>{{.Unknown}} can&#8217;t tell yet</li>{{end}}
-</ul>
-{{with .Dollars}}<p class="money">{{.}}</p>{{end}}
-{{if or .Fixes .Undecided .NotCarried}}<details class="why-not" id="{{.ID}}-fixes">
-<summary>What holds the rest back</summary>
-{{with .Fixes}}<ol class="fixes">
-{{range .}}{{template "card-fix" .}}
-{{end}}</ol>{{end}}
-{{with .Undecided}}<h4><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</h4>
-<ul class="fixes und">
-{{range .}}{{template "card-fix" .}}
-{{end}}</ul>{{end}}
-{{with .NotCarried}}<h4>Ready, with one field left out</h4>
-<ul class="carried">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-</details>{{end}}
-<button type="button" class="api-btn" popovertarget="{{.API.ID}}">API call<span class="vh"> for {{.Name}}</span></button>
-{{template "card-pop" .API}}
-</article>
-{{end}}{{end}}</div>
-{{with $.Unread}}<div class="unread" id="unread">
-<h3>Can&#8217;t read this inventory</h3>
+{{with .Score}}<section class="fx-score" id="score" aria-labelledby="score-h">
+<h2 id="score-h">Not scored yet</h2>
+<p>Scoring reads every {{.Noun.One}} of {{$.Input.Label}} once, where it is loaded, and finds what each partner holds back.</p>
+{{template "score-ask" .}}
+</section>{{end}}
+{{with .Fix}}{{template "fix-page" .}}{{end}}
+{{with .Unread}}<div class="unread" id="unread">
+<h2>Can&#8217;t read this inventory</h2>
 <p>Left out of every count on this page.</p>
 <ul>{{range .}}<li data-partner="{{.Name}}"><span class="code">{{.Name}}</span>{{with .Kind}} <span class="kind">{{.}}</span>{{end}}: {{.Why}}</li>
 {{end}}</ul>
 </div>{{end}}
-{{with $.First}}{{template "fix-top" .}}{{end}}
-{{with $.About}}{{template "about-partners" .}}{{end}}
-</section>{{end}}
-
-{{with .Lanes}}{{template "lanes" .}}{{end}}
-
-{{with .First}}<section class="first-all" aria-labelledby="fix-first-h">
-{{template "fix-first" .}}
-</section>{{end}}
-
-{{with .Vehicles}}{{template "vehicles" .}}{{end}}
 {{with .Files}}{{template "own-files" .}}{{end}}
-</main>
+{{end}}</main>
 <footer class="foot">
-{{if .Dev.ID}}<button type="button" class="api-btn" popovertarget="{{.Dev.ID}}">Developers</button>
-{{end}}{{template "version" .}}
+{{template "version" .}}
 </footer>
-{{if .Dev.ID}}{{template "api-pop" .Dev}}{{end}}
+{{- end}}
+
+{{/* fix-page is Fix first over a scored inventory (fixpage.go): each
+partner's held back, then the reasons and the one open. */}}
+{{define "fix-page" -}}
+<section class="fx-held" id="held" aria-labelledby="held-h" tabindex="-1">
+<h2 id="held-h" class="vh">Held back, partner by partner</h2>
+<table class="fx-strip">
+<thead><tr><th scope="col">Partner</th><th scope="col" class="num">Held back</th><th scope="col" class="num">Wait on your records</th><th scope="col" class="num">Wait on the partner</th></tr></thead>
+<tbody>
+{{range .Partners}}<tr data-partner="{{.Name}}"><th scope="row"><span class="code">{{.Name}}</span>{{if .Invented}} <span class="pill">Invented</span>{{end}}{{with .Kind}}<span class="kind">{{.}}</span>{{end}}</th><td class="num"><strong>{{.Held}}</strong> <span class="of">of {{.Total}}</span></td><td class="num">{{.Ours}}</td><td class="num">{{.Theirs}}</td></tr>
+{{end}}</tbody>
+</table>
+<p class="fx-key"><strong>Your records:</strong> a field to change in your own system. <strong>The partner:</strong> an entry in a list the partner keeps, which nothing in your records clears.</p>
+</section>
+{{if .Open}}<div class="fx-md">
+<nav class="fx-nav" id="reasons" aria-label="Reasons" tabindex="-1">
+{{with .Ours}}<h2>In your records</h2>
+<p class="fx-l">The most {{$.Noun.Many}} first.</p>
+<ol>{{range .}}{{template "fix-reason" .}}
+{{end}}</ol>{{end}}
+{{with .Theirs}}<h2>Not yours to fix</h2>
+{{range .}}<h3 class="code">{{.Name}}</h3>
+<ul>{{range .Reasons}}{{template "fix-reason" .}}
+{{end}}</ul>
+{{end}}{{end}}</nav>
+{{with .Open}}<section class="fx-open" id="reason" aria-labelledby="reason-h" tabindex="-1">
+<p class="fx-kicker">{{if .Theirs}}Not yours to fix{{else}}In your records{{end}}</p>
+<h2 id="reason-h">{{.Reason.Fix}}</h2>
+<dl class="fx-facts">
+<div><dt>Held back</dt><dd><strong>{{.Reason.Parts}}</strong> {{.Reason.Noun.For .Reason.Parts}}{{with .Reason.Dollars}} · {{.}}{{end}}{{if .Reason.Unknown}} · a partner can&#8217;t tell yet{{end}}</dd></div>
+{{if .Theirs}}<div><dt>Who clears it</dt><dd>The partner. It waits on an entry in a list the partner keeps.</dd></div>
+{{else}}{{with .Reason.Field}}<div><dt>What to change</dt><dd>The <strong>{{.}}</strong> field of each {{$.Noun.One}}, in your own system.</dd></div>{{end}}
+{{end}}{{with .Reason.Why}}<div><dt>Why</dt><dd>{{.}}</dd></div>
+{{end}}<div><dt>For</dt><dd><ul class="fx-by">{{range .Reason.Partners}}<li><span class="code">{{.Name}}</span> {{.Parts}}{{with .Dollars}}, {{.}}{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>{{end}}</ul></dd></div>
+</dl>
+{{if .Theirs}}{{range $.Theirs}}{{if eq .Name (index $.Open.Reason.Partners 0).Name}}{{with .Note}}<p class="fx-note">{{.}}</p>{{end}}{{end}}{{end}}{{end}}
+<h3>Its {{$.Noun.Many}} <span class="count">{{.N}}</span></h3>
+{{with .Parts}}<ol class="fx-items">
+{{range .}}{{template "part-item" .}}
+{{end}}</ol>{{end}}
+<p class="fx-all"><a href="{{.All}}">All {{.N}} {{$.Noun.For .N}}</a></p>
+</section>{{end}}
+</div>
+{{else}}<p class="fx-none">Nothing is held back: every partner takes every {{.Noun.One}}.</p>
+{{end}}
+{{- end}}
+
+{{/* fix-reason is one reason in the list: its fix, its count, and its
+dollars where its parts carry a price. */}}
+{{define "fix-reason" -}}
+<li><a href="{{.Href}}"{{if .Open}} aria-current="true"{{end}}><span class="fx-do">{{.Fix}}</span><span class="fx-n"><strong>{{.Parts}}</strong>{{with .Dollars}} · {{.}}{{end}}</span></a></li>
+{{- end}}
+
+{{/* part-item is one part of a reason: a button that opens its dialog
+(part-pop), its stock number and VIN, and every partner's verdict. */}}
+{{define "part-item" -}}
+<li>{{if .PopID}}<button type="button" class="fx-part" popovertarget="{{.PopID}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</button>{{else}}<span class="fx-part">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</span>{{end}}
+<p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}}</p>
+<ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span></li>{{end}}</ul>
+{{if .PopID}}{{template "part-pop" .}}{{end}}</li>
+{{- end}}
+
+{{/* part-pop is one part's dialog: what it is, the field its reason
+asks to change as the part holds it now, the other fields it holds, and
+each partner's verdict with its fix. */}}
+{{define "part-pop" -}}
+<div class="pop fx-pop" id="{{.PopID}}" popover role="dialog" aria-labelledby="{{.PopID}}-h">
+<div class="pop-head"><h3 id="{{.PopID}}-h">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</h3><button type="button" class="close" popovertarget="{{.PopID}}" popovertargetaction="hide" autofocus>Close</button></div>
+<dl class="fx-facts">
+{{with .Change}}<div class="change"><dt>What to change</dt><dd><strong>{{.Label}}</strong>: {{if .Value}}it holds <span class="code">{{.Value}}</span> now{{else}}it is empty now{{end}}</dd></div>
+{{end}}{{with .Stock}}<div><dt>Stock number</dt><dd class="code">{{.}}</dd></div>
+{{end}}<div><dt>VIN</dt><dd>{{if .VIN}}<span class="code">{{.VIN}}</span>{{else}}none{{end}}</dd></div>
+{{range .Fields}}<div><dt>{{.Label}}</dt><dd class="code">{{.Value}}</dd></div>
+{{end}}</dl>
+<h4>Partner by partner</h4>
+<ul class="fx-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span>{{if ne .State "ok"}}{{with .Fix}}<span class="ofix">{{.}}</span>{{end}}{{end}}</li>{{end}}</ul>
+</div>
 {{- end}}
 
 {{/* choice-chip is an inventory's chip: a check when it is the one
@@ -156,7 +178,7 @@ its words hidden), its name, and its parts as a badge. */}}
 {{/* score-ask is a stock source's Score it: a GET form of the source's
 own query and score, which reads the source whole once. */}}
 {{define "score-ask" -}}
-<form class="score-ask" method="get" action="/inventory#ready">
+<form class="score-ask" method="get" action="/inventory#held">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}{{with .Choice}}<div class="vocabs">
 {{template "vocab-choice" .}}
@@ -172,15 +194,18 @@ visitor's own time and marks once the source may have changed, and the
 same form, a round button that turns while it reads. Without a script
 the time is the server's, in UTC. */}}
 {{define "score-again" -}}
-<form class="score-ask again" method="get" action="/inventory#ready">
+<form class="score-ask again" method="get" action="/inventory#held">
 {{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="took-row">
 <button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
 <p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <span class="when"><time datetime="{{.When}}" title="{{.At}}" data-ago data-age-ms="{{.AgeMS}}"><span class="ago">{{.Ago}}</span><span class="abs">{{.At}}</span></time><span class="stale-t"{{if not .Stale}} hidden{{end}}>, may have changed</span></span> · {{.Took}}{{with .AsOf}} · <span class="as-of">the source&#8217;s data as of {{if $.AsOfWhen}}<time datetime="{{$.AsOfWhen}}">{{.}}</time>{{else}}{{.}}{{end}}</span>{{end}}</p>
 </div>
-{{with .Again.Choice}}<div class="vocabs">
+{{with .Again.Choice}}<details class="read-as">
+<summary>How its codes are read</summary>
+<div class="vocabs">
 {{template "vocab-choice" .}}
 </div>
+</details>
 {{end}}</form>
 {{- end}}
 
@@ -203,20 +228,13 @@ holds none: the ways of giving it one. */}}
 </section>
 {{- end}}
 
-{{/* rule is one rule of a profile in words (ruleWords): the same on a
-partner's card, in its lane and on a vehicle's page. */}}
-{{define "rule" -}}
-<p class="fix-do">{{.Fix}}</p>
-{{with .Meta}}<p class="fix-meta">{{.}}</p>{{end}}
-{{- end}}
-
 {{/* lanes is the lanes section: one GET form. landing.js swaps the form
 in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes" -}}
 <section class="lanes" id="part" aria-labelledby="part-h">
 <div class="sec-head">
-<h2 id="part-h">One {{.Noun.One}}, in each partner&#8217;s words</h2>
-<p>Every partner&#8217;s lane reads your yard&#8217;s, as its card does. Type or paste a {{.Noun.One}} into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
+<h1 id="part-h">One {{.Noun.One}}, in each partner&#8217;s words</h1>
+<p>Every partner&#8217;s lane reads your yard&#8217;s. Type or paste a {{.Noun.One}} into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
 </div>
 {{template "lanes-form" .}}
 {{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another {{$.Noun.One}}</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot unknown" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
@@ -244,7 +262,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{end}}<div class="lane-head">
 {{if not .Source}}<span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20" focusable="false"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span>
 {{end}}<div class="who">
-<h3 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h3>
+<h2 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h2>
 <p class="kind{{if gt (len .Kind) 56}} is-long{{end}}" id="{{.DOMID}}-kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 {{if gt (len .Kind) 56}}<button type="button" class="kind-more" aria-expanded="false" aria-controls="{{.DOMID}}-kind" data-kind-more>more<span class="vh"> about {{.Name}}</span></button>
 {{end}}{{if .PickedUp}}<p class="reads up"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.4 9.6l3.2-3.2M7.1 4.7l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.9 11.3l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Picked up: reads <strong>{{.Reads}}</strong></span></p>
@@ -328,7 +346,7 @@ the words say the same to a screen reader. */}}
 lane, which adds its lane last. */}}
 {{define "lane-add" -}}
 <li class="lane-add" id="lanes-add" aria-labelledby="lanes-add-h">
-<h3 id="lanes-add-h" class="add-h"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2"/></svg>Add a partner <span class="n-badge">{{len .}}<span class="vh"> not shown</span></span></h3>
+<h2 id="lanes-add-h" class="add-h"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2"/></svg>Add a partner <span class="n-badge">{{len .}}<span class="vh"> not shown</span></span></h2>
 <ul class="add-list">
 {{range .}}<li><button type="submit" class="add-btn" name="add" value="{{.ID}}"><span class="code add-name">{{.Name}}</span>{{with .Kind}}<span class="add-kind">{{.}}</span>{{end}}<span class="vh">: add its lane, last</span></button></li>
 {{end}}</ul>
@@ -400,134 +418,6 @@ values, in order. */}}
 </div>
 {{- end}}
 
-{{/* fix-first is the one fix-first list across the partners: the
-yard's own fixes, then those only a partner makes, grouped by partner;
-each fix counted once, the most dollars first, naming the partners it
-unlocks parts for. */}}
-{{define "fix-first" -}}
-<div class="first" id="fix-first" tabindex="-1">
-<h2 id="fix-first-h">Fix first, across every partner</h2>
-{{with .Yard}}<p class="first-l">In your own records, the most dollars first:</p>
-<ol class="fixes first-yard">
-{{range .}}{{template "first-fix" .}}{{end}}</ol>{{end}}
-{{with .Partner}}<h3>Only the partner can fix these</h3>
-<p class="first-l">Each is a list the partner keeps: ask them to add your numbers.</p>
-{{range .}}<h4 class="code">{{.Name}}</h4>
-<ul class="fixes first-partner">
-{{range .Fixes}}{{template "first-fix" .}}{{end}}</ul>
-{{end}}{{end}}
-</div>
-{{- end}}
-
-{{/* fix-top is the yard's first fixes of the fix-first list, under the
-scoreboards and above the lanes (#500), and a link to the whole list,
-which follows the lanes. */}}
-{{define "fix-top" -}}
-<section class="first first-top" aria-labelledby="fix-top-h">
-<h3 id="fix-top-h">Fix first</h3>
-{{with .Top}}<p class="first-l">{{if (index . 0).Owner}}Every fix is a partner&#8217;s: the most dollars first{{else}}In your own records, the most dollars first{{end}}:</p>
-<ol class="fixes first-yard">
-{{range .}}<li class="fix{{if .Unknown}} unk{{end}}">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
-<p class="fix-do">{{.Fix}}</p>
-{{with .Owner}}<p class="fix-meta fix-for">Only <span class="code">{{.}}</span> can fix this</p>
-{{else}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
-{{end}}{{end}}</li>
-{{end}}</ol>{{end}}
-<p class="see-all"><a href="#fix-first">See all {{.N}} fixes<span class="vh">, the yard&#8217;s and the partners&#8217;</span></a></p>
-</section>
-{{- end}}
-
-{{/* about-partners is what the page says of the partners beside their
-cards (#500): that every one is invented, each one's profile note in its
-own words, what "ready on reviewed mappings" counts, and who says what
-it costs. */}}
-{{define "about-partners" -}}
-<div class="about" id="partners-about">
-<h3>About these partners</h3>
-{{if .Invented}}<p>Every partner here is invented: each stands in for a kind of partner a yard sends parts to, with rules, lists and ids made up for the demo, not licensed data.</p>
-{{end}}{{with .Notes}}<p>In their profiles&#8217; own words:</p>
-<ul class="notes">{{range .}}<li><span class="code">{{.Name}}</span>: {{.Note}}</li>
-{{end}}</ul>{{end}}
-<p><strong>Ready on reviewed mappings</strong> counts the ready {{.Noun.Many}} whose every mapping a person set (its origin, <code>curated</code>). One imported, made by a rule, or whose list does not say, does not count. A partner whose rules read no list of its own has no mapping to review.</p>
-<p><strong>What it costs:</strong> nitrovin is free software (<a href="{{.License}}">MIT license</a>). Whoever runs it for your yard says what their service costs, and each partner says what it charges to list a part.</p>
-</div>
-{{- end}}
-
-{{/* first-fix is one fix of the fix-first list: the most parts it
-unlocks for any one partner, a link to the page of them all, and their
-dollars; its fix, whether no partner can tell those parts yet, and why;
-each partner's own count; and a few of its parts by name, each opening
-in the lanes. */}}
-{{define "first-fix" -}}
-<li class="fix{{if .Unknown}} unk{{end}}" id="{{.ID}}" tabindex="-1">
-<p class="fix-n"><a href="{{.List}}"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}<span class="vh">{{if .Unknown}} a partner can&#8217;t tell yet{{end}}: list them</span></a>{{with .Dollars}} · {{.}}{{end}}</p>
-<p class="fix-do">{{.Fix}}</p>
-{{if .Unknown}}<p class="fix-meta">Can&#8217;t tell yet{{with .Why}}: {{.}}{{end}}</p>
-{{else}}{{with .Why}}<p class="fix-meta">{{.}}</p>
-{{end}}{{end}}{{with .For}}<p class="fix-meta fix-for">{{.}}</p>
-{{end}}{{with .Examples}}<ul class="eg" aria-label="See one">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
-</li>
-{{- end}}
-
-{{/* card-fix is one fix of a partner card's list: one run of words for
-a screen reader (the parts, the fix, its field, why and dollars), the
-same drawn for the eye, and its example parts, a list of links. */}}
-{{define "card-fix" -}}
-<li class="fix">
-<p class="vh">{{.Parts}} {{.Noun.For .Parts}}: {{.Fix}}{{with .Field}} Field: {{.}}.{{end}}{{with .Why}} {{.}}.{{end}}{{with .Dollars}} {{.}}.{{end}}{{with .Also}} {{.}}{{end}}</p>
-<p class="fix-n" aria-hidden="true"><strong>{{.Parts}}</strong> {{.Noun.For .Parts}}</p>
-<p class="fix-do" aria-hidden="true">{{.Fix}}</p>
-{{with .Meta}}<p class="fix-meta" aria-hidden="true">{{.}}</p>{{end}}
-{{with .Also}}<p class="fix-also" aria-hidden="true">{{.}}</p>{{end}}
-{{with .Examples}}<ul class="eg" aria-label="See one">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
-</li>
-{{- end}}
-
-{{/* card-pop is a partner card's API call: the page's one request as
-commands whose jq prints the card's figure, the partner selected by
-name, and where each of its figures is in the answer. */}}
-{{define "card-pop" -}}
-<div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h" class="code">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
-<p>{{.Lede}}</p>
-{{template "body-link" .}}
-{{with .Curl}}<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
-{{with .MCP}}<h4>MCP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
-{{with .Figure}}<p>Prints <strong>{{.}}</strong>, without its commas.</p>{{end}}
-<h4>Where each figure is in the answer</h4>
-<table class="figs"><thead><tr><th scope="col">Figure</th><th scope="col">Path (jq)</th></tr></thead>
-<tbody>{{range .Figures}}<tr><td>{{.What}}</td><td><code>{{.Path}}</code></td></tr>{{end}}</tbody></table>
-</div>
-{{- end}}
-
-{{/* body-link is where a request popover's body downloads: the
-server's, or a visitor's file's, built in this browser and never sent. */}}
-{{define "body-link" -}}
-{{with .BodyHref}}{{if $.Local}}<p>Your file&#8217;s request is built in this browser from your rows: <a href="{{.}}" download="request.json">save request.json</a>. Nothing here sends it; the commands below do, when you run them.</p>{{else}}<p>The body is long: <a href="{{.}}">download request.json</a>, every row, its columns mapped to row fields.</p>{{end}}{{end}}
-{{- end}}
-
-{{/* api-pop is one request popover: the request on /v1 and on MCP, and
-each figure's path in the answer. */}}
-{{define "api-pop" -}}
-<div class="pop" id="{{.ID}}" popover role="dialog" aria-labelledby="{{.ID}}-h">
-<div class="pop-head"><h3 id="{{.ID}}-h">{{.Title}}</h3><button type="button" class="close" popovertarget="{{.ID}}" popovertargetaction="hide" autofocus>Close</button></div>
-<p>{{.Lede}}{{with .Docs}} <a href="{{.}}">The API&#8217;s documentation</a>.{{end}}</p>
-{{with .Body}}<h4>The request</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
-{{template "body-link" .}}
-{{with .Curl}}<h4>HTTP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
-{{with .MCP}}<h4>MCP</h4>
-<pre tabindex="0"><code>{{.}}</code></pre>{{end}}
-{{with .Figures}}<h4>Where each figure is in the answer</h4>
-<table class="figs"><thead><tr><th scope="col">Figure</th><th scope="col">Path (jq)</th></tr></thead>
-<tbody>{{range .}}<tr><td>{{.What}}</td><td><code>{{.Path}}</code></td></tr>{{end}}</tbody></table>{{end}}
-</div>
-{{- end}}
-
 {{/* yard-fig is a figure's popover: what it is, its request's body, the
 jq that picks it and its value, and the request's commands: a link to
 its vehicle's page, or, with no such page, the commands themselves. Its
@@ -545,42 +435,10 @@ button is the caller's. */}}
 </div>
 {{- end}}
 
-{{/* part-dots are a vehicle's parts for one partner, a dot each, each
-named in its title; a screen reader hears the parts in the list the
-button opens, not in the button's name. */}}
-{{define "part-dots" -}}
-<span class="dots" aria-hidden="true">{{range .}}<span class="dot {{.Verdict}}" title="{{.Part}}: {{.State}}"></span>{{end}}</span>
-{{- end}}
-
-{{/* part-bar is a vehicle's parts for one partner past dotsCap: a bar,
-ready, after a fix and can't tell yet in proportion, as a partner card's
-is; decoration, which the count beside it says in words. */}}
-{{define "part-bar" -}}
-<svg class="bar vbar" aria-hidden="true" viewBox="0 0 {{.Total}} 1" preserveAspectRatio="none" focusable="false">
-<rect class="b-ready" x="0" y="0" width="{{.Ready}}" height="1"/>
-<rect class="b-held" x="{{.HeldX}}" y="0" width="{{.Held}}" height="1"/>
-<rect class="b-unknown" x="{{.UnknownX}}" y="0" width="{{.Unknown}}" height="1"/>
-</svg>
-{{- end}}
-
 {{/* vpart is one part of a vehicle for one partner: its name, its
 state and why. */}}
 {{define "vpart"}}<li><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vp-name">{{.Part}}</span> <span class="vp-state">{{.State}}</span>{{with .Why}}<span class="vp-why">{{.}}</span>{{end}}</li>
 {{end}}
-
-{{/* vparts is one partner's parts of a vehicle, by name, each with its
-state and why: what its score and dots open. Past dotsCap parts the
-list is not in the page: the popover holds where it is, a link to its
-page, and landing.js fetches a page of it into vp-list when it opens,
-saying which in vp-count. */}}
-{{define "vparts" -}}
-<div class="pop" id="{{.PartsID}}" popover role="dialog" aria-labelledby="{{.PartsID}}-h"{{with .PartsFrag}} data-parts="{{.}}"{{end}}>
-<div class="pop-head"><h3 id="{{.PartsID}}-h">{{.Ready}} of {{.Total}} ready for <span class="code">{{.Name}}</span></h3><button type="button" class="close" popovertarget="{{.PartsID}}" popovertargetaction="hide" autofocus>Close</button></div>
-{{if .Bar}}<p class="vp-count" role="status"></p>
-<div class="vp-list"><p><a href="{{.PartsHref}}">Its {{.Total}} parts, {{.PerPage}} a page</a></p></div>
-{{else}}<ul class="vparts">{{range .Dots}}{{template "vpart" .}}{{end}}</ul>
-{{end}}</div>
-{{- end}}
 
 {{/* vparts-page is a page of one partner's parts of a vehicle
 (vehicles.go's vehicleParts): what /ui/vehicle/parts answers, which
@@ -602,7 +460,7 @@ own: where a score past dotsCap links without a script. */}}
 {{define "vehicle-parts" -}}
 {{template "lp-top" .Nav}}
 <main id="main" class="spage vplist">
-<p class="back"><a href="{{.Back}}">All vehicles</a></p>
+<p class="back"><a href="{{.Back}}">Fix first</a></p>
 <h1>{{.Label}}</h1>
 <p class="meta">{{with .VIN}}<span class="vin">{{.}}</span> · {{end}}{{.Ready}} of {{.Total}} ready for <span class="code">{{.Partner}}</span></p>
 <p class="vp-rq">Every figure and state here is one answer: <code>POST /v1/acceptance</code> with <a href="{{.Body}}">this vehicle&#8217;s request</a>, its figure picked by <code>{{.JQ}}</code>.</p>
@@ -616,55 +474,10 @@ own: where a score past dotsCap links without a script. */}}
 </footer>
 {{- end}}
 
-{{define "vehicles" -}}
-<section class="vehicles" id="vehicles" aria-labelledby="veh-h">
-<div class="sec-head">
-<h2 id="veh-h">{{if .Make}}{{.Make}} vehicles{{else}}Vehicles in the yard{{end}} <span class="count">{{.Matched}}</span></h2>
-{{if .Noun.Vehicles}}<p>Each vehicle, partner by partner: ready, after a fix, or can&#8217;t tell yet, and the fix. By make, model and year; partial VINs, and VINs that name no vehicle, last.</p>
-{{else}}<p>Each vehicle&#8217;s parts, partner by partner: one dot a part, in the same order on every line{{with .Barred}}; past {{.}} parts, a bar of them{{end}}.</p>{{end}}
-</div>
-<form class="find" method="get" action="/inventory#vehicles" aria-label="Vehicles by make">
-{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
-{{end}}<div class="field"><label for="find-make">Make</label>
-<select id="find-make" name="make"><option value=""{{if not .Make}} selected{{end}}>All makes ({{.Vehicles}})</option>
-{{range .Makes}}<option value="{{.Name}}"{{if .Current}} selected{{end}}>{{.Name}} ({{.Count}})</option>
-{{end}}</select></div>
-<button type="submit">Show</button>
-</form>
-<p class="dot-key"><span class="key"><span class="dot accepted" aria-hidden="true"></span>Ready</span><span class="key"><span class="dot dropped" aria-hidden="true"></span>After a fix</span><span class="key"><span class="dot unknown" aria-hidden="true"></span>Can&#8217;t tell yet</span>{{range .Lanes}}<span class="key" data-partner="{{.Name}}"><span class="pos" aria-hidden="true">{{.Pos}}</span><span class="pname">{{.Name}}</span></span>{{end}}</p>
-{{if .Cards}}<ol class="vcards">
-{{range .Cards}}<li class="vcard">
-<h3><a href="{{.Href}}">{{.Label}}</a></h3>
-{{if $.Noun.Vehicles}}{{with .Body}}<p class="meta">{{.}}</p>
-{{end}}{{else}}<p class="meta">{{with .Body}}{{.}} · {{end}}{{.Parts}} part{{if ne .Parts 1}}s{{end}}</p>
-{{end}}{{with .VIN}}<p class="vin">{{.}}</p>{{end}}
-<ul class="dotrows" aria-label="Ready, by partner">
-{{range .Partners}}<li data-partner="{{.Name}}">
-<span class="pos" aria-hidden="true">{{.Pos}}</span>
-{{if .State}}<p class="vstate"><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vs-word">{{.State}}</span><span class="vh"> for {{.Name}}{{if .Why}}:{{end}}</span>{{with .Why}} <span class="vs-why">{{.}}</span>{{end}}</p>
-{{else if .Bar}}<a class="vscore" href="{{.PartsHref}}" data-pop="{{.PartsID}}">{{template "part-bar" .Bar}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of"> of {{.Total}} ready</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></a>
-{{else}}<button type="button" class="vscore" popovertarget="{{.PartsID}}">{{template "part-dots" .Dots}}<span class="score" aria-hidden="true"><span class="n">{{.Ready}}</span><span class="of">/{{.Total}}</span></span><span class="vh">{{.Ready}} of {{.Total}} ready for {{.Name}}; list parts</span></button>
-{{end}}<button type="button" class="api-btn icon" popovertarget="{{.Fig.ID}}" title="Request for {{.Name}}"><span class="vh">Request for {{.Name}}</span></button>
-{{if not .State}}{{template "vparts" .}}
-{{end}}{{template "yard-fig" .Fig}}
-</li>
-{{end}}</ul>
-</li>
-{{end}}</ol>
-{{else}}<p class="empty">No vehicle in the yard matches. <a href="{{.All}}">Show every vehicle</a></p>
-{{end}}{{if or .Prev .Next}}<nav class="pager" aria-label="Pages of vehicles">
-<p>{{.First}}–{{.Last}} of {{.Matched}}</p>
-{{with .Prev}}<a href="{{.}}" rel="prev">Previous</a>{{end}}
-{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}
-</nav>
-{{end}}{{if and .NoVINs (not .Make)}}<p class="novin"><a href="{{.NoVINHref}}">{{.NoVINs}} {{.Noun.Many}} carry no VIN</a>: see which partners can still take them.</p>
-{{end}}</section>
-{{- end}}
-
 {{define "vehicle" -}}
 {{template "lp-top" .Nav}}
 <main id="main" class="vpage">
-<p class="back"><a href="{{.Back}}">All vehicles</a></p>
+<p class="back"><a href="{{.Back}}">Fix first</a></p>
 <header class="vhead">
 <div>
 <h1>{{if .Card.VIN}}{{.Card.Label}}{{else}}Parts with no VIN{{end}}</h1>
