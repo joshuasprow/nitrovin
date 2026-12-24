@@ -98,7 +98,7 @@ partner's held back, then the reasons and the one open. */}}
 <table class="fx-strip">
 <thead><tr><th scope="col">Partner</th><th scope="col" class="num">Held back</th><th scope="col" class="num">Wait on your records</th><th scope="col" class="num">Wait on the partner</th></tr></thead>
 <tbody>
-{{range .Partners}}<tr data-partner="{{.Name}}"><th scope="row"><span class="code">{{.Name}}</span>{{with .Kind}}<span class="kind">{{.}}</span>{{end}}</th><td class="num"><strong>{{.Held}}</strong> <span class="of">of {{.Total}}</span></td><td class="num">{{.Ours}}</td><td class="num">{{.Theirs}}</td></tr>
+{{range .Partners}}<tr data-partner="{{.Name}}"><th scope="row"><span class="code">{{.Name}}</span>{{if .Invented}} <span class="pill">Invented</span>{{end}}{{with .Kind}}<span class="kind">{{.}}</span>{{end}}</th><td class="num"><strong>{{.Held}}</strong> <span class="of">of {{.Total}}</span></td><td class="num">{{.Ours}}</td><td class="num">{{.Theirs}}</td></tr>
 {{end}}</tbody>
 </table>
 <p class="fx-key"><strong>Your records:</strong> a field to change in your own system. <strong>The partner:</strong> an entry in a list the partner keeps, which nothing in your records clears.</p>

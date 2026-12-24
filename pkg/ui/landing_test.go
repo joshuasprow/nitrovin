@@ -101,15 +101,15 @@ func TestLanding(t *testing.T) {
 		`<section class="fx-open" id="reason" aria-labelledby="reason-h" tabindex="-1">`,
 		`/landing.css">`, `/landing.js" defer></script>`,
 		`<li><a href="/inventory?demo=demo-yard" aria-current="page"><svg class="check"`,
-		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it, and every partner here, is invented</span></span></li>`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a><span class="pill"><span aria-hidden="true">Invented</span><span class="vh">Every value in it is invented</span></span></li>`,
 		`<li><a href="/inventory#files">Your own files</a></li>`,
 		`<section class="own" id="files" aria-labelledby="files-h" data-worker="/sw.js"`,
 		"Only an inventory&#8217;s VINs go to the server, to be decoded.",
 		// Who the invented partners stand in for, by the lists their
 		// profiles speak (#500).
-		`<tr data-partner="demo-aces-shaped"><th scope="row"><span class="code">demo-aces-shaped</span><span class="kind">Stands in for an ACES-style catalog</span></th>`,
-		`<tr data-partner="demo-interchange"><th scope="row"><span class="code">demo-interchange</span><span class="kind">Stands in for an interchange-numbered network</span></th>`,
-		`<tr data-partner="demo-ymm-marketplace"><th scope="row"><span class="code">demo-ymm-marketplace</span><span class="kind">Stands in for a year/make/model marketplace</span></th>`,
+		`<tr data-partner="demo-aces-shaped"><th scope="row"><span class="code">demo-aces-shaped</span> <span class="pill">Invented</span><span class="kind">Stands in for an ACES-style catalog</span></th>`,
+		`<tr data-partner="demo-interchange"><th scope="row"><span class="code">demo-interchange</span> <span class="pill">Invented</span><span class="kind">Stands in for an interchange-numbered network</span></th>`,
+		`<tr data-partner="demo-ymm-marketplace"><th scope="row"><span class="code">demo-ymm-marketplace</span> <span class="pill">Invented</span><span class="kind">Stands in for a year/make/model marketplace</span></th>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the landing lacks %s", want)
@@ -333,10 +333,10 @@ func TestLandingLanes(t *testing.T) {
 			t.Errorf("after the move, %s is no longer ready", id)
 		}
 	}
-	// Every partner here is invented, which the inventory's pill says
-	// once: no lane says it again.
+	// Every partner here is invented, so none is set apart: no lane
+	// says it.
 	if strings.Contains(moved, ` · invented</p>`) {
-		t.Error("a lane says its partner is invented, which the inventory's pill says")
+		t.Error("a lane says its partner is invented, though none is real")
 	}
 	// The other part links open in the moved order (#432).
 	for _, text := range []string{"Another part", "One that needs a fix", "One that needs its trim or engine"} {
@@ -1026,18 +1026,27 @@ func TestLandingSourceChoice(t *testing.T) {
 	}
 }
 
-// TestLandingInventedMixed: a lane says its partner is invented only
-// when invented and real partners mix; the inventory's pill then says
-// it of no partner. With every partner invented (the seed), only the
-// pill says it.
+// TestLandingInventedMixed: an invented partner says so in its own row
+// of the partners' table, a pill, and a real one does not; the
+// inventory's pill says only that the inventory is invented. A lane says
+// its partner is invented only when invented and real partners mix.
 func TestLandingInventedMixed(t *testing.T) {
 	d := embedded(t)
 	h, _ := seedServer(t, d, false)
-	if body := get(t, h, "/inventory"); !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
-		t.Error("every partner invented: the inventory's pill does not say so")
+	pilled := func(body, partner string) bool {
+		return strings.Contains(body, `<span class="code">`+partner+`</span> <span class="pill">Invented</span>`)
+	}
+	body := get(t, h, "/inventory")
+	if !strings.Contains(body, `<span class="vh">Every value in it is invented</span>`) || strings.Contains(body, "every partner here") {
+		t.Error("every partner invented: the inventory's pill does not say the inventory alone is invented")
+	}
+	for _, partner := range []string{"demo-interchange", "demo-aces-shaped", "demo-ymm-marketplace"} {
+		if !pilled(body, partner) {
+			t.Errorf("every partner invented: %s's row has no Invented pill", partner)
+		}
 	}
 	if lanes := get(t, h, demoLanes); len(laneOrderOf(lanes)) != 4 || strings.Contains(lanes, ` · invented</p>`) {
-		t.Error("every partner invented: a lane says so, which the inventory's pill says")
+		t.Error("every partner invented: a lane says so, though none is real")
 	}
 
 	// The marketplace made real: its note no longer says demo.
@@ -1073,6 +1082,11 @@ func TestLandingInventedMixed(t *testing.T) {
 	for lane, invented := range map[string]bool{"demo-interchange": true, "demo-aces-shaped": true, "demo-ymm-marketplace": false} {
 		if got := strings.Contains(laneOf(lanes, lane), ` · invented</p>`); got != invented {
 			t.Errorf("real and invented partners mixed: %s's lane says invented %v; want %v", lane, got, invented)
+		}
+	}
+	for partner, invented := range map[string]bool{"demo-interchange": true, "demo-aces-shaped": true, "demo-ymm-marketplace": false} {
+		if got := pilled(mixed, partner); got != invented {
+			t.Errorf("real and invented partners mixed: %s's row says invented %v; want %v", partner, got, invented)
 		}
 	}
 	if !strings.Contains(mixed, `at list price. Every value in it is invented.</p>`) || strings.Contains(mixed, "every partner here") || strings.Contains(lanes, "every partner here") {

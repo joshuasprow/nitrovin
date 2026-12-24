@@ -58,7 +58,10 @@ type fixPage struct {
 // heldPartner is one partner's row: its held back of the total, and how
 // many of them wait on the yard's records and on the partner.
 type heldPartner struct {
-	Name, Kind                string
+	Name, Kind string
+	// Invented marks a partner its profile's note says is invented: its
+	// row says so, in a pill.
+	Invented                  bool
 	Held, Total, Ours, Theirs string
 }
 

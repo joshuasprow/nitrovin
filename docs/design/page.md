@@ -147,13 +147,14 @@ One column, at most 80 rem wide, in this order:
      its header's `label`, else its name, each file this browser holds,
      then "+ Your own CSV", which goes to Your own files). The one shown has a check (and `aria-current`); a chip's
      icon says where it is read, a server or this browser (the words are
-     its title and hidden text), and its badge its parts. "Invented" is
-     said once, a pill beside the one shown: the inventory, its partners
-     ("Invented partners"), or both.
+     its title and hidden text), and its badge its parts. An invented
+     inventory says so in a pill beside its chip ("Invented"); an invented
+     partner says so in its own row of the partners' table.
    - **The line naming the inventory**, once it is scored, in `--muted`:
      its parts and its list price in all, "2,000 parts of the Demo Yard,
      $346,825 at list price." With one inventory and no files, so no
-     chips, the line ends with what is invented, in words. A stock source
+     chips, the line ends by saying the inventory is invented, in words,
+     when it is. A stock source
      whose header has a `label` is called by it, else "stock source
      <name>".
    - **A scored stock source's score**: a round ↻ Score it again, 44 px,
@@ -551,7 +552,10 @@ tabular numerals, and none is a link. Under the table one line in
 change in your own system. The partner: an entry in a list the partner
 keeps, which nothing in your records clears."
 
-An invented partner's kind is the real-world kind it stands in for, told
+An invented partner says so beside its name, in a pill ("Invented", the
+chooser's pill: `--muted` on a `--line-strong` edge, `--t-small`), so a
+real partner among invented ones is the one without. An invented
+partner's kind is the real-world kind it stands in for, told
 by the lists its profile speaks, never by its name (#500): parts by
 interchange number, "Stands in for an interchange-numbered network";
 vehicles by an id of its own, "an ACES-style catalog"; vehicles by make

@@ -395,7 +395,8 @@ type landingView struct {
 	Input   *landingInput
 	Choices []landingChoice
 	// OneChoice marks an inventory with no other to choose: its chip is
-	// no link. Invented says what is invented, nil for nothing.
+	// no link. Invented says the inventory is invented, nil when it is
+	// not; an invented partner says so itself, in its row.
 	OneChoice bool
 	Invented  *inventedNote
 	// Empty says how to give the server an inventory, when neither it nor
@@ -531,6 +532,8 @@ func agoText(d time.Duration) string {
 // Placeholder holds only its partner, for a stock source not scored.
 type partnerCard struct {
 	ID, Name, Kind string
+	// Invented marks a partner its profile's note says is invented.
+	Invented bool
 	// Placeholder marks a stock source's partner before it is scored.
 	Placeholder bool
 	// Note is the profile's note in words (noteWords), "" for none.
@@ -827,22 +830,6 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lv.Error = words
 		return v, nil
 	}
-	// "Invented" is said once: of the inventory, its partners, or both;
-	// a lane and a card say it only when invented and real partners mix.
-	invented := 0
-	for _, p := range s.profiles {
-		if _, ok := partnerKind(p.Note); ok {
-			invented++
-		}
-	}
-	mixedPartners := invented > 0 && invented < len(s.profiles)
-	switch {
-	case invented == 0 || mixedPartners:
-	case input.Invented:
-		lv.Invented = &inventedNote{"Invented", "Every value in it, and every partner here, is invented"}
-	default:
-		lv.Invented = &inventedNote{"Invented partners", "Every partner here is invented"}
-	}
 	if len(s.profiles) == 0 {
 		lv.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in this browser, in Your own files below."
 		return v, nil
@@ -902,7 +889,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	var partners []heldPartner
 	notes := map[string]string{}
 	for _, c := range lv.Cards {
-		partners = append(partners, heldPartner{Name: c.Name, Kind: c.Kind, Total: c.Total})
+		partners = append(partners, heldPartner{Name: c.Name, Kind: c.Kind, Invented: c.Invented, Total: c.Total})
 		notes[c.Name] = c.Note
 	}
 	first := newFixFirst(read, ids, s.unknown)
@@ -1183,9 +1170,9 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 // newPartnerCard is profile i's readiness over an inventory whose rows
 // are w: its counts, and its bar.
 func newPartnerCard(i int, p contract.AcceptanceProfile, w rowNoun) partnerCard {
-	kind, _ := partnerKind(p.Note)
+	kind, invented := partnerKind(p.Note)
 	return partnerCard{
-		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Note: noteWords(p.Note), Noun: w,
+		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note), Noun: w,
 		Ready: count(p.Parts.Accepted), Total: count(p.Parts.Total),
 		Held: count(p.Parts.Dropped), Unknown: count(p.Parts.Unknown),
 		UnknownN: p.Parts.Unknown,

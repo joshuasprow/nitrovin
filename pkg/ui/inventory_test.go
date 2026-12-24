@@ -214,7 +214,7 @@ func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
 	body := get(t, h, "/inventory?demo=demo-yard")
-	if !strings.Contains(body, `<span class="vh">Every value in it, and every partner here, is invented</span>`) {
+	if !strings.Contains(body, `<span class="vh">Every value in it is invented</span>`) {
 		t.Error("the Demo Yard is not said invented")
 	}
 	want, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))

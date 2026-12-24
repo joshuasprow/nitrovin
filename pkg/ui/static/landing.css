@@ -1106,3 +1106,4 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 }
 /* A place the page moves the focus to, never a tab stop: no ring. */
 .fx-held:focus, .fx-nav:focus, .fx-open:focus, .fx-open h2:focus { outline: none; }
+.fx-strip .pill { margin-left: .4rem; font-family: var(--sans); white-space: nowrap; }
