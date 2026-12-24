@@ -61,7 +61,7 @@ it makes (#429). docs/design/page.md describes it. */}}
 <p class="lede">What is held back from each partner, and what to change first.</p>
 {{with .Input}}{{if or (not $.OneChoice) $.Files}}<nav class="choices" aria-label="Inventory">
 <ul>
-{{range $.Choices}}<li>{{if $.OneChoice}}<span class="chip-cur" aria-current="page">{{template "choice-chip" .}}</span>{{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}{{with .Hint}} title="{{.}}"{{end}}>{{template "choice-chip" .}}</a>{{end}}{{if .Current}}{{with $.Invented}}<span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></span>{{end}}{{end}}</li>
+{{range $.Choices}}<li>{{if $.OneChoice}}<span class="chip-cur" aria-current="page">{{template "choice-chip" .}}{{if .Current}}{{with $.Invented}} <span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">. {{.Long}}</span></span>{{end}}{{end}}</span>{{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}{{with .Hint}} title="{{.}}"{{end}}>{{template "choice-chip" .}}{{if .Current}}{{with $.Invented}} <span class="pill"><span aria-hidden="true">{{.Short}}</span><span class="vh">. {{.Long}}</span></span>{{end}}{{end}}</a>{{end}}</li>
 {{end}}{{if $.Files}}<li><a class="add" href="#files"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Your own CSV</a></li>{{end}}
 </ul>
 </nav>{{end}}

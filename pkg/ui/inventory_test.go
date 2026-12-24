@@ -172,7 +172,7 @@ func TestInventoryInputs(t *testing.T) {
 	body := get(t, h, "/inventory")
 	for _, want := range []string{
 		`<li><a href="/inventory?demo=demo-yard" aria-current="page"><svg class="check"`,
-		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span></a>`,
+		`The Demo Yard<span class="n-badge">2,000<span class="vh"> parts</span></span> <span class="pill">`,
 		`<li><a href="/inventory?source=demo-shelf" title="stock source on the server"><svg class="where"`,
 		`demo-shelf<span class="vh">, stock source on the server</span></a></li>`,
 		`demo-yard-stock<span class="vh">, stock source on the server</span></a></li>`,
@@ -214,7 +214,7 @@ func TestInventoryDemoYard(t *testing.T) {
 	d := embedded(t)
 	h, tr := seedServer(t, d, false)
 	body := get(t, h, "/inventory?demo=demo-yard")
-	if !strings.Contains(body, `<span class="vh">Every value in it is invented</span>`) {
+	if !strings.Contains(body, `<span class="vh">. Every value in it is invented</span>`) {
 		t.Error("the Demo Yard is not said invented")
 	}
 	want, err := tr.Acceptance(context.Background(), demoYardRequest(t, demoYardBytes(t)))

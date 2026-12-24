@@ -153,8 +153,9 @@ One column, at most 80 rem wide, in this order:
      then "+ Your own CSV", which goes to Your own files). The one shown has a check (and `aria-current`); a chip's
      icon says where it is read, a server or this browser (the words are
      its title and hidden text), and its badge its parts. An invented
-     inventory says so in a pill beside its chip ("Invented"); an invented
-     partner says so in its own row of the partners' table.
+     inventory says so in a pill inside its chip, after the badge
+     ("Invented", its hidden sentence part of the chip's name; #552); an
+     invented partner says so in its own row of the partners' table.
    - **The line naming the inventory**, once it is scored, in `--muted`:
      its parts and its list price in all, "2,000 parts of the Demo Yard,
      $346,825 at list price." With one inventory and no files, so no
