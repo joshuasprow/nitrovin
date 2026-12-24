@@ -52,7 +52,7 @@ const (
 // the landing's, any other a link to a page that is gone (page.go).
 // worker.js keeps the same lists.
 var (
-	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, partnerParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam, fixParam}
+	landingKeys     = []string{"demo", "source", "file", "part_code", "interchange", landingRowParam, "vehicle_vocabulary", lanesParam, moveParam, "moved", pickupParam, linkParam, "linked", dropParam, "dropped", addParam, "added", vehicleParam, partnerParam, vehicleMakeParam, vehicleFindParam, searchParam, vehiclePageParam, scoreParam, fixParam, reasonParam}
 	landingPrefixes = []string{fieldPrefix, pickPrefix, filterPrefix}
 )
 
@@ -414,13 +414,13 @@ type landingView struct {
 	ListPrice string
 	Lanes     *lanesView
 	Cards     []partnerCard
-	// First is the one fix-first list across the cards' partners, nil
-	// with none to make; Unread the partners that cannot read the
+	// Fix is Fix first over a scored inventory (fixpage.go), nil before
+	// a stock source is scored; Unread the partners that cannot read the
 	// inventory, kept out of every count.
-	First  *fixFirstView
+	Fix    *fixPage
 	Unread []unreadCard
-	// About is what the page says of the partners beside their cards.
-	About *aboutView
+	// Back is the inventory's page, from the page of one part (Lanes).
+	Back string
 	// Score is a stock source's Score it, and Scored what its score
 	// found, nil for another inventory.
 	Score  *scoreAsk
@@ -756,8 +756,13 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 			query.Set(k, v)
 		}
 	}
+	label := "stock source " + name
+	if sc := src.StockCounts; sc != nil && sc.Label != "" {
+		// The words its header gives it (#540).
+		label = sc.Label
+	}
 	return &landingInput{
-		Label: "stock source " + name, Rows: rows, holds: holds, unpriced: unpriced,
+		Label: label, Rows: rows, holds: holds, unpriced: unpriced,
 		score: q.Get(scoreParam) != "",
 		query: query,
 		req:   contract.AcceptanceRequest{Stock: []string{name}, Vocabularies: choice.vocabularies(), Limit: contract.Value(int32(0))},
@@ -848,6 +853,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lv.Invented = &inventedNote{"Invented", "Every value in it is invented"}
 	}
 
+	part := lanesAsked(q, want)
 	if want >= 0 && hasFields(q) {
 		// The fields are the part: the row only named where they came from.
 		want = -1
@@ -888,29 +894,11 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		lv.Error = "No partner's profile is loaded here, so nothing is scored. A profile loads as a vocabulary does: on a server with --vocab, or in this browser, in Your own files below."
 		return v, nil
 	}
-	origin := requestOrigin(r)
-	saved := savedRequest(input.req)
-	body, err := acceptanceJSON(saved)
-	if err != nil {
-		return view{}, err
-	}
-	rq := scoreRequest{origin: origin, body: body}
-	if !input.stock() {
-		// A visitor's file's request.json is the worker's, built in this
-		// browser: the link naming the file never reaches the server.
-		rq.bodyHref, rq.local = landingRequestPath+"?"+input.query.Encode(), input.local
-	}
 	specs, err := h.laneSpecs(input, s.profiles)
 	if err != nil {
 		return view{}, err
 	}
 	unread := unreadPartners(specs, s.profiles)
-	partHref := func(r contract.AcceptanceRowResult) string {
-		if !input.stock() {
-			return input.href(r.Row)
-		}
-		return input.fieldsHref(openFields(r), specs)
-	}
 	if input.stock() {
 		cat, err := h.catalog()
 		if err != nil {
@@ -918,16 +906,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
 			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
-		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Noun: input.Rows, Hidden: []hiddenField{{"source", choice.Source}}}
-		// The lanes as they stand go with it: their order, those picked
-		// up, and the part typed into the yard's.
-		for k, vs := range q {
-			if (k == lanesParam || k == pickupParam || strings.HasPrefix(k, fieldPrefix)) && vs[0] != "" {
-				ask.Hidden = append(ask.Hidden, hiddenField{k, vs[0]})
-			}
-		}
-		slices.SortFunc(ask.Hidden, func(a, b hiddenField) int { return strings.Compare(a.Name, b.Name) })
-		ask.Hidden = append(ask.Hidden, hiddenField{scoreParam, "1"})
+		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Noun: input.Rows, Hidden: []hiddenField{{"source", choice.Source}, {scoreParam, "1"}}}
 		if s.scored {
 			at, age := s.stock.at.UTC(), h.now().Sub(s.stock.at)
 			lv.Scored = &scoredStock{Took: tookText(s.stock.took), When: at.Format(time.RFC3339), At: at.Format("15:04 UTC, 2 January 2006"), Ago: agoText(age), AgeMS: age.Milliseconds(), Stale: age >= staleScore, Again: ask}
@@ -937,112 +916,77 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			v.robots = true
 		} else {
 			lv.Score = ask
-			// Each partner's card holds its place until it is scored.
-			for i, p := range s.profiles {
-				kind, invented := partnerKind(p.Note)
-				if why, ok := unread[p.Name]; ok {
-					lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
-					continue
-				}
-				lv.Cards = append(lv.Cards, partnerCard{ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Placeholder: true, Note: noteWords(p.Note)})
-			}
 		}
 	}
-	// Every list of parts names a part the same way (partName); the
-	// parts the fixes name are named at once.
-	var name func(contract.AcceptanceRowResult) string
-	if s.scored {
-		word, err := h.partWords(input)
-		if err != nil {
-			return view{}, err
-		}
-		name = s.examples.namer(word)
-		if input.Rows.Vehicles() {
-			name = vehicleRowName
-		}
-		lv.Total = count(s.total)
-		var read []contract.AcceptanceProfile
-		var ids []string
-		for i, p := range s.profiles {
-			if why, ok := unread[p.Name]; ok {
-				kind, _ := partnerKind(p.Note)
-				lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
-				continue
-			}
-			c := newPartnerCard(i, p, input.Rows, s.examples, s.unknown[p.Name], name, partHref, rq)
-			lv.Cards = append(lv.Cards, c)
-			read, ids = append(read, p), append(ids, c.ID)
-		}
-		lv.First = newFixFirst(read, ids, s.unknown)
-		// Every partner's list price in all is the inventory's.
-		if d := s.profiles[0].Dollars; d != nil {
-			lv.ListPrice = wholeMoney(d.Total)
-		}
+	if part {
+		return h.landingPart(r, q, input, lv, v, s, unread, specs, want)
 	}
-	// An invented partner's card names the real-world kind it stands in
-	// for, which its lists make it (standIn); its profile's own words are
-	// in About.
-	for i := range lv.Cards {
-		j := slices.IndexFunc(specs, func(sp *laneSpec) bool { return sp.ID == lv.Cards[i].Name })
-		if j < 0 || !specs[j].Invented {
+	if !s.scored {
+		return v, nil
+	}
+	lv.Total = count(s.total)
+	var read []contract.AcceptanceProfile
+	var ids []string
+	var partners []heldPartner
+	notes := map[string]string{}
+	for i, p := range s.profiles {
+		kind, _ := partnerKind(p.Note)
+		if why, ok := unread[p.Name]; ok {
+			lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
 			continue
 		}
-		if k := standIn(specs[j]); k != "" {
-			lv.Cards[i].Kind = "Stands in for " + k
-		}
-	}
-	if len(lv.Cards) > 0 {
-		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")
-		lv.About = &aboutView{Noun: input.Rows, Invented: invented == len(s.profiles), License: repoURL + "/blob/" + ref + "/LICENSE"}
-	}
-	if !mixedPartners {
-		for i := range lv.Cards {
-			lv.Cards[i].Invented = false
-		}
-	}
-	// Developers holds the page's request once: every partner card's and
-	// vehicle card's figures point here for its commands.
-	lede := "Scoring the whole inventory is one acceptance request, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance."
-	if s.scored {
-		lede = "Every partner's figures are one acceptance request over the whole inventory, the same on every surface: POST /v1/acceptance, the MCP tool acceptance, the CLI's nitrovin acceptance and the Go module's Fitter.Acceptance."
-	}
-	if input.local {
-		lede += " This inventory is your file, scored in this browser: its rows and its name never reach the server. Its request.json is built here too, from your rows: save it, and the commands below send it when you run them."
-	}
-	lv.Dev = scoreAPI(searchDevID, "Developers", lede, rq, ".total")
-	lv.Dev.Docs = apiDocs(&info)
-	if s.scored {
-		lv.Dev.Figures = []figure{{upperFirst(input.Rows.Many()) + " scored", ".total"}, {"Each partner's scoreboard", ".profiles[]"}, {"Each " + input.Rows.One() + "'s verdicts", ".rows[]"}}
-		if page := int(saved.Limit.V); s.total > page {
-			lv.Dev.Figures[2].What += ", the first " + count(page)
-			lv.Dev.Figures = append(lv.Dev.Figures, figure{"Where the other " + count(s.total-page) + " start, sent back as after", ".next"})
-		}
-		lv.Dev.Figures = append(lv.Dev.Figures, figure{"The files every figure was computed from", ".vocabularies"})
-	}
-
-	switch {
-	case input.query.Get("demo") == demoYard && h.vehiclesOffered():
-		set, err := h.yardVehicles(r, unread)
-		if err != nil {
-			return view{}, err
-		}
-		set.order = allOrder(laneOrder(q.Get(lanesParam), specs), specs)
-		if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
-			return view{}, err
-		}
-	case input.stock() && s.stock != nil && h.b != nil:
-		set, err := h.stockVehicles(r, input, s.stock, unread)
-		if err != nil {
-			return view{}, err
-		}
-		set.order = allOrder(laneOrder(q.Get(lanesParam), specs), specs)
-		if len(set.groups) > 0 {
-			if lv.Vehicles, err = h.newVehicles(r, q, set); err != nil {
-				return view{}, err
+		// An invented partner names the real-world kind it stands in
+		// for, which its lists make it (standIn).
+		if j := slices.IndexFunc(specs, func(sp *laneSpec) bool { return sp.ID == p.Name }); j >= 0 && specs[j].Invented {
+			if k := standIn(specs[j]); k != "" {
+				kind = "Stands in for " + k
 			}
 		}
+		partners = append(partners, heldPartner{Name: p.Name, Kind: kind, Total: count(p.Parts.Total)})
+		notes[p.Name] = noteWords(p.Note)
+		read, ids = append(read, p), append(ids, fmt.Sprintf("p%d", i))
 	}
+	first := newFixFirst(read, ids, s.unknown)
+	if first != nil {
+		first.each(func(f *firstFix) {
+			f.Noun = input.Rows
+			f.List = fixListHref(input, f.ID)
+		})
+	}
+	// Every partner's list price in all is the inventory's.
+	if d := s.profiles[0].Dollars; d != nil {
+		lv.ListPrice = wholeMoney(d.Total)
+	}
+	if lv.Fix, err = h.newFixPage(r, input, first, partners, notes, q.Get(reasonParam)); err != nil {
+		return view{}, err
+	}
+	return v, nil
+}
 
+// lanesAsked reports whether q names a part to read lane by lane, or
+// asks something of the lanes: the page is then the part's (landingPart).
+func lanesAsked(q url.Values, want int) bool {
+	if want >= 0 || hasFields(q) {
+		return true
+	}
+	for k := range q {
+		if slices.Contains([]string{lanesParam, moveParam, dropParam, addParam, pickupParam, linkParam}, k) || strings.HasPrefix(k, pickPrefix) || strings.HasPrefix(k, filterPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// landingPart is the page of one part, read lane by lane: what a search
+// result and a vehicle's part open. Fix first links to none: its parts
+// open a dialog.
+func (h *Handler) landingPart(r *http.Request, q url.Values, input *landingInput, lv *landingView, v view, s landingScored, unread map[string]string, specs []*laneSpec, want int) (view, error) {
+	partHref := func(r contract.AcceptanceRowResult) string {
+		if !input.stock() {
+			return input.href(r.Row)
+		}
+		return input.fieldsHref(openFields(r), specs)
+	}
 	// The part the lanes open on: the row the query names, else the
 	// first ready for every partner that reads the inventory; the other
 	// part links pick by the same partners (rows, the page's rows with
@@ -1064,43 +1008,8 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if loc != "" {
 		return view{location: loc, status: http.StatusSeeOther}, nil
 	}
-	lv.Lanes = lanes
+	lv.Lanes, lv.Back = lanes, input.href(-1)
 	order := url.Values{lanesParam: {lanes.Order}}
-	// The cards stand in the lanes' order, those with no lane after, so
-	// a partner sits in the same place in both; landing.js keeps them in
-	// step with a move. Their ids stay the profiles' (p0, p1, …), so a fix
-	// list's fragment holds. Each card's Show in lanes adds its lane.
-	ids := strings.Split(lanes.All, ",")
-	slices.SortStableFunc(lv.Cards, func(a, b partnerCard) int {
-		return cmp.Compare(slices.Index(ids, a.Name), slices.Index(ids, b.Name))
-	})
-	shown := strings.Split(lanes.Order, ",")
-	for i := range lv.Cards {
-		lv.Cards[i].Show = lanes.Href + "&" + url.Values{addParam: {lv.Cards[i].Name}}.Encode() + "#part"
-		lv.Cards[i].Shown = slices.Contains(shown, lv.Cards[i].Name)
-		if n := lv.Cards[i].Note; n != "" {
-			lv.About.Notes = append(lv.About.Notes, partnerNote{lv.Cards[i].Name, n})
-		}
-	}
-	// Fix first's fixes open their parts: a few by name, in the lanes'
-	// order, and the page of them all.
-	if lv.First != nil {
-		lv.First.withParts(input, s.examples, name, func(r contract.AcceptanceRowResult) string {
-			return partHref(r) + "&" + order.Encode() + "#part"
-		})
-	}
-	// Each fix's example parts open in the lanes' order, as another part
-	// does; landing.js keeps them in step with a move.
-	for i := range lv.Cards {
-		for _, fixes := range [][]fixView{lv.Cards[i].Fixes, lv.Cards[i].Undecided} {
-			for j := range fixes {
-				for k := range fixes[j].Examples {
-					e := &fixes[j].Examples[k]
-					e.Href = strings.TrimSuffix(e.Href, "#part") + "&" + order.Encode() + "#part"
-				}
-			}
-		}
-	}
 	if row != nil && len(rows) > 0 {
 		link := func(keep func(contract.AcceptanceRowResult) bool) string {
 			if n := nextRow(rows, max(at, 0), keep); n >= 0 && rows[n].Row != row.Row {

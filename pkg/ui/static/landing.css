@@ -633,10 +633,10 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
    source may have changed, which its words say too. Beside it, Score it
    again, a round button that turns while it reads. */
 .took-row { display: flex; align-items: center; gap: .6rem; }
-.sec-head .took { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.took { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .took .clock { flex: none; color: var(--muted); }
 .stale-t[hidden] { display: none; }
-.sec-head .took.stale, .took.stale .clock { color: var(--held); }
+.took.stale, .took.stale .clock { color: var(--held); }
 @media (scripting: enabled) {
   .took .abs { display: none; }
   .took .ago { display: inline; }
@@ -1096,3 +1096,87 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .dz-own { margin: 1rem 0 0; max-width: 65ch; color: var(--muted); }
 .dz-more { margin: 1.25rem 0 0; }
 .dz-more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
+/* ---- Fix first, the page (#540; landing.html's fix-page) ------------
+   What is held back from each partner and why: a row for each partner,
+   then the reasons beside the one that is open. A reason's parts open a
+   dialog. */
+.fx { padding-bottom: 2rem; }
+.fx-head { padding-block: clamp(1rem, 3vw, 2.25rem) .5rem; max-width: 56rem; }
+.fx-head h1 { font-size: var(--t-h1); font-weight: 760; letter-spacing: -.03em; line-height: 1.02; }
+.fx-head .lede { margin-top: .8rem; }
+.fx-head .choices { margin-top: 1.25rem; }
+.fx-of { margin: .9rem 0 0; color: var(--muted); max-width: 70ch; }
+.fx-head .score-ask.again { margin-top: .5rem; }
+.read-as summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-size: var(--t-small); font-weight: 600; }
+.fx-score { margin-top: 2rem; max-width: 56rem; }
+.fx-score h2 { font-size: var(--t-h3); font-weight: 740; letter-spacing: -.02em; }
+.fx-score p { color: var(--muted); max-width: 64ch; }
+.fx-none { margin-top: 2rem; font-size: var(--t-h4); }
+.fx .kind { display: block; margin: .15rem 0 0; font-size: var(--t-small); font-weight: 400; color: var(--muted); }
+.fx .of { color: var(--muted); font-weight: 400; }
+
+/* Each partner's held back, and whose it is to clear. */
+.fx-held { margin-top: 1.5rem; }
+.fx-strip { width: 100%; max-width: 62rem; border-collapse: collapse; }
+.fx-strip th, .fx-strip td { padding: .7rem .9rem .7rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.fx-strip thead th { font-size: var(--t-small); font-weight: 600; color: var(--muted); }
+.fx-strip tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.fx-strip .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fx-strip td strong { font-size: var(--t-h4); }
+.fx-key { margin: .9rem 0 0; max-width: 64ch; color: var(--muted); font-size: var(--t-small); }
+
+/* The reasons, and the one open. */
+.fx-md { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 2rem 3rem; margin-top: 2.75rem; align-items: start; }
+.fx-nav h2 { font-size: var(--t-h4); font-weight: 700; margin-top: 1.75rem; }
+.fx-nav h2:first-child { margin-top: 0; }
+.fx-nav h3 { font-size: var(--t-small); font-weight: 600; color: var(--muted); margin-top: 1.1rem; overflow-wrap: anywhere; }
+.fx-l { margin: .2rem 0 0; color: var(--muted); font-size: var(--t-small); }
+.fx-nav ol, .fx-nav ul { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.fx-nav a { display: grid; gap: .15rem; padding: .7rem .85rem; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.fx-nav a:hover { border-color: var(--accent); }
+.fx-nav a[aria-current] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-bg); }
+.fx-do { font-weight: 600; line-height: 1.3; }
+.fx-n { font-size: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+.fx-open { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1.1rem, 3vw, 2rem); box-shadow: var(--shadow); scroll-margin-top: 1rem; }
+.fx-kicker { margin: 0 0 .4rem; font-size: var(--t-small); font-weight: 650; color: var(--muted); }
+.fx-open h2 { font-size: var(--t-h3); font-weight: 740; letter-spacing: -.02em; }
+.fx-open h3 { font-size: var(--t-h4); margin-top: 1.75rem; }
+.fx-note { margin: 1rem 0 0; color: var(--muted); font-size: var(--t-small); max-width: 72ch; }
+.fx-facts { margin: 1.25rem 0 0; display: grid; gap: .9rem; }
+.fx-facts div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .25rem 1rem; }
+.fx-facts dt { font-size: var(--t-small); color: var(--muted); padding-top: .15rem; }
+.fx-facts dd { margin: 0; overflow-wrap: anywhere; }
+.fx-by { list-style: none; margin: 0; padding: 0; }
+.fx-items { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--line); }
+.fx-items > li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.lp .fx-part { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 var(--t-body)/1.3 var(--sans); text-align: left; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
+.lp span.fx-part { color: var(--ink); text-decoration: none; cursor: auto; }
+.fx-items .osub { margin: 0; color: var(--muted); font-size: var(--t-small); overflow-wrap: anywhere; }
+.fx-items .sr-verdicts { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.fx-all { margin: 1rem 0 0; }
+.fx-all a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* A part's dialog. */
+.pop.fx-pop { width: min(36rem, calc(100vw - 1.5rem)); }
+.fx-pop .change { padding: .75rem .9rem; border-radius: 10px; background: var(--held-bg); }
+.fx-pop .change dt { color: var(--held); font-weight: 650; }
+.fx-verdicts { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: .6rem; }
+.fx-verdicts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
+.fx-verdicts .state { padding: .05rem .5rem; }
+.fx-verdicts .ofix { flex-basis: 100%; color: var(--muted); font-size: var(--t-small); }
+
+@media (max-width: 62rem) {
+  .fx-md { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .fx-strip thead { display: none; }
+  .fx-strip, .fx-strip tbody, .fx-strip tr, .fx-strip th, .fx-strip td { display: block; }
+  .fx-strip tr { padding: .8rem 0; border-bottom: 1px solid var(--line); }
+  .fx-strip th, .fx-strip td { border: 0; padding: .1rem 0; text-align: left; }
+  .fx-strip .num { text-align: left; white-space: normal; }
+  .fx-strip td:nth-child(2)::after { content: " held back"; color: var(--muted); }
+  .fx-strip td:nth-child(3)::before { content: "Wait on your records: "; color: var(--muted); }
+  .fx-strip td:nth-child(4)::before { content: "Wait on the partner: "; color: var(--muted); }
+  .fx-facts div { grid-template-columns: minmax(0, 1fr); }
+}

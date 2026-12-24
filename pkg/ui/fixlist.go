@@ -60,37 +60,16 @@ func (h *Handler) fixList(r *http.Request, q url.Values) (view, error) {
 		at = (min(p, len(sc.ix.docs)/fixListPage+2) - 1) * fixListPage
 	}
 	info := h.info()
-	v := &fixListView{Label: input.Label, Back: input.href(-1) + "#" + id, Fix: *f, Nav: h.navOf(&info, input), footView: footOf(&info)}
+	v := &fixListView{Label: input.Label, Back: reasonHref(input, id), Fix: *f, Nav: h.navOf(&info, input), footView: footOf(&info)}
 	v.Fix.Noun = input.Rows
-	ix := sc.ix
-	for i := range ix.docs {
-		d := &ix.docs[i]
-		held := false
-		for j, c := range ix.codesOf(d) {
-			verdict, words := ix.fixes.verdictOf(c)
-			if held = f.has(ix.partners[j], verdict, words); held {
-				break
-			}
-		}
-		if !held {
-			continue
-		}
-		if v.N >= at && v.N < at+fixListPage {
-			v.Items = append(v.Items, sc.part(d))
-		}
-		v.N++
-	}
+	v.Items, v.N = sc.fixParts(f, at, fixListPage)
 	if at >= v.N && v.N > 0 {
 		// A page past the last: the last.
 		at = (v.N - 1) / fixListPage * fixListPage
 		return h.fixList(r, withPage(q, at/fixListPage+1))
 	}
-	// The index names a part's vehicle as the lists do (vehicleOf); one it
-	// names none is said by its VIN.
 	for i := range v.Items {
-		if p := &v.Items[i]; p.Vehicle == "" && !input.Rows.Vehicles() {
-			p.Vehicle = unnamedVehicle(p.VIN)
-		}
+		v.Items[i].pop("fp"+strconv.Itoa(i), f.field)
 	}
 	v.First, v.Last = at+1, at+len(v.Items)
 	link := func(page int) string {
