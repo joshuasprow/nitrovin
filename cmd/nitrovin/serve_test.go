@@ -1176,7 +1176,7 @@ func startServe(t *testing.T, env []string, args ...string) *serving {
 }
 
 // stop interrupts the server and checks it exits 0, having said nothing
-// more.
+// more but the scores it took as it started (startScores).
 func (s *serving) stop(t *testing.T) {
 	t.Helper()
 	if err := s.cmd.Process.Signal(os.Interrupt); err != nil {
@@ -1186,8 +1186,8 @@ func (s *serving) stop(t *testing.T) {
 	if err := s.cmd.Wait(); err != nil {
 		t.Errorf("serve after SIGINT: %v; want exit 0", err)
 	}
-	if s.stderr.Len() > 0 {
-		t.Errorf("serve: stderr %q after the first line", s.stderr.String())
+	if said := startScores.ReplaceAllString(s.stderr.String(), ""); said != "" {
+		t.Errorf("serve: stderr %q after the first line", said)
 	}
 }
 

@@ -1023,7 +1023,9 @@ also where it leaves out what it would not show a customer (ADR 0019):
 `jsonb_strip_nulls(jsonb_build_object('stock_number', stock_no, 'price', list_price)) AS fields`.
 
 **Status and failure.** Nothing connects at load: `nitrovin info` says
-`status: "unchecked"` until a fit asks for the source's stock. Its first
+`status: "unchecked"` until a fit asks for the source's stock; `serve`
+asks first, when it scores each source as it starts
+([The seed](#the-seed)). Its first
 lookup connects and checks the relation's columns against
 `information_schema`; a missing or mistyped column makes the source
 unavailable, naming the column (`column year of stock.shelf_stock is
@@ -1768,6 +1770,25 @@ that took. The score is kept, one a source and vocabulary choice (the newest of
 eight at most), with when it was taken: a plain visit, a make or a page
 of vehicles reads the score kept, never the source, and Score it again
 reads the source anew.
+
+`serve` takes that score itself as it starts: once it listens, it scores
+each stock source, one at a time and the first eight at most, with the
+vocabulary choice the source's own address (`/inventory?source=<name>`)
+opens on, and logs each score in a line (`scored yard-stock at start:
+11745 rows, in 1.2s`). A score is kept in the
+memory of the `serve` that took it, so each of several behind a load
+balancer holds its own, taken at its own start, and the source's address
+answers scored on every one. Starting never waits for it: a page asked
+for first says "Not scored yet" and scores as before, and a Score it
+pressed meanwhile waits for the reading under way, never starting a
+second. A source that cannot be read then (a connector whose database is
+down) stops nothing: its failure is one line of the log, with the
+source's own reason, and its page stays not scored until Score it. A
+score for another vocabulary choice is kept only where it was asked for,
+and a stock file read again
+([Reloading a stock file](#reloading-a-stock-file)) is not scored again:
+its page says how old its score is, and Score it again reads the file
+now served.
 
 **Its built-in drops** are what a real export lacks, in fixed proportions:
 of the 2,000 rows, about 14% have no interchange (the seats among them),

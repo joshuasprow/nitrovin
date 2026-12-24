@@ -357,7 +357,7 @@ func TestServeReload(t *testing.T) {
 	want := regexp.MustCompile(`^nitrovin: reloaded yard-stock from ` + quoted + `: version 12, 2 rows, as of 2026-12-01T06:30:00Z, 0 drift findings, in [0-9.]+[µm]?s
 (nitrovin: refused yard-stock read again from ` + quoted + `, still serving version 12, 2 rows, as of 2026-12-01T06:30:00Z: ` + quoted + `:3: /id: duplicate id "F-1": line 2 has it too
 )+$`)
-	if got := srv.stderr.String(); !want.MatchString(got) {
-		t.Errorf("serve's stderr after its first line:\n%s\nwant\n%s", got, want)
+	if got := startScores.ReplaceAllString(srv.stderr.String(), ""); !want.MatchString(got) {
+		t.Errorf("serve's stderr after its first line and its start-up scores:\n%s\nwant\n%s", got, want)
 	}
 }
