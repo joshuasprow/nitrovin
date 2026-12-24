@@ -143,9 +143,9 @@ One column, at most 80 rem wide, in this order:
    (`--t-h1`), and the lede, "What is held back from each partner, and
    what to change first."
    - **The inventories**, only where the instance offers more than one or
-     can load files: a chip each (the Demo Yard, each stock source, each
-     file this browser holds, then "+ Your own CSV", which goes to Your
-     own files). The one shown has a check (and `aria-current`); a chip's
+     can load files: a chip each (the Demo Yard, each stock source by
+     its header's `label`, else its name, each file this browser holds,
+     then "+ Your own CSV", which goes to Your own files). The one shown has a check (and `aria-current`); a chip's
      icon says where it is read, a server or this browser (the words are
      its title and hidden text), and its badge its parts. "Invented" is
      said once, a pill beside the one shown: the inventory, its partners

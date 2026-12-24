@@ -1115,7 +1115,12 @@ func (h *Handler) landingChoices(in inventoryInputs, cur *landingInput) ([]landi
 		out = append(out, c)
 	}
 	for _, s := range in.Sources {
-		out = append(out, landingChoice{Label: s.Name, Where: "server", Hint: "stock source on the server", Href: landingPath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
+		// A source is called what its header calls it (#540), else its name.
+		label := s.Name
+		if sc := s.StockCounts; sc != nil && sc.Label != "" {
+			label = sc.Label
+		}
+		out = append(out, landingChoice{Label: label, Where: "server", Hint: "stock source on the server", Href: landingPath + "?" + url.Values{"source": {s.Name}}.Encode(), Current: cur.query.Get("source") == s.Name})
 	}
 	for _, f := range in.Files {
 		out = append(out, landingChoice{Label: f.Name, Where: "browser", Hint: "your file, in this browser", Count: count(f.Rows), Href: landingPath + "?" + url.Values{"file": {f.Name}}.Encode(), Current: cur.query.Get("file") == f.Name})

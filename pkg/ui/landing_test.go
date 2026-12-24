@@ -1410,7 +1410,7 @@ func TestPartPage(t *testing.T) {
 // called by it wherever the page names the inventory in a sentence,
 // before it is scored and after, on the page of one part's way back and
 // in a refusal; one with no label is "stock source <name>" as before.
-// Its chip in the chooser stays its name, which its link carries.
+// Its chip in the chooser says the same; its link carries its name.
 func TestStockLabel(t *testing.T) {
 	d := embedded(t)
 	dir := t.TempDir()
@@ -1454,12 +1454,19 @@ func TestStockLabel(t *testing.T) {
 			t.Errorf("%s, scored: the page lacks %q", c.source, want)
 		}
 		for where, body := range map[string]string{"not scored": unscored, "scored": scored} {
-			if strings.Contains(body, c.other) {
-				t.Errorf("%s, %s: the page says %q", c.source, where, c.other)
+			// Outside the chooser, which lists every source, the page
+			// names this one alone.
+			if rest := regexp.MustCompile(`(?s)<nav class="choices".*?</nav>`).ReplaceAllString(body, ""); strings.Contains(rest, c.other) {
+				t.Errorf("%s, %s: the page says %q outside the chooser", c.source, where, c.other)
 			}
-			// The chooser's chip is the source's name, whatever its label.
-			if !regexp.MustCompile(`<a href="/inventory\?source=` + c.source + `" aria-current="page"[^>]*>(?:<svg.*?</svg>)*` + c.source + `<`).MatchString(body) {
-				t.Errorf("%s, %s: its chip in the chooser is not its name", c.source, where)
+			// The chooser's chip says its label, else its name; its link
+			// carries the name.
+			chip := c.source
+			if !strings.HasPrefix(c.name, "stock source ") {
+				chip = c.name
+			}
+			if !regexp.MustCompile(`<a href="/inventory\?source=` + c.source + `" aria-current="page"[^>]*>(?:<svg.*?</svg>)*` + regexp.QuoteMeta(chip) + `<`).MatchString(body) {
+				t.Errorf("%s, %s: its chip in the chooser does not say %q", c.source, where, chip)
 			}
 		}
 		status, _, refused := response(t, h, "GET", base+"&reason=ff-nope", nil)

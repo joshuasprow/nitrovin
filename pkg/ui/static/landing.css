@@ -1104,3 +1104,5 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
   .fx-strip td:nth-child(4)::before { content: "Wait on the partner: "; color: var(--muted); }
   .fx-facts div { grid-template-columns: minmax(0, 1fr); }
 }
+/* A place the page moves the focus to, never a tab stop: no ring. */
+.fx-held:focus, .fx-nav:focus, .fx-open:focus, .fx-open h2:focus { outline: none; }
