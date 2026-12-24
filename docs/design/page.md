@@ -2,19 +2,23 @@
 
 `GET /` is the **decoder** (ADR 0034; [The decoder](#the-decoder), at the
 end). `GET /inventory` is the **landing** (ADR 0031), which was `/` before
-it and which the rest of this file describes: one part of an
-inventory in each partner's words, every partner's **lane** reading the
-yard's, then each partner's **ready count**, then a card per vehicle with
-a dot per part, then **Your own files**; the header's **Search** finds a
-part, a vehicle or a fix in it.
+it and which the rest of this file describes. It is **Fix first** (ADR
+0031's amendment of 2026-12-24): what an inventory has held back from
+each partner, and why. It draws how many parts each partner holds back
+and whose they are to clear, the reasons with the most parts first, and
+the parts of the reason that is open; then **Your own files**. The
+header's **Search** finds a part, a vehicle or a fix in the inventory. One
+part, read in every partner's **lane**, is a page of its own.
 This file describes it as built. The code is the source:
 [landing.html](../../pkg/ui/landing.html),
+[fixlist.html](../../pkg/ui/fixlist.html),
 [landing.css](../../pkg/ui/static/landing.css),
 [landing.js](../../pkg/ui/static/landing.js),
 [files.js](../../pkg/ui/static/files.js),
 [search.html](../../pkg/ui/search.html), [search.js](../../pkg/ui/static/search.js),
 [search.go](../../pkg/ui/search.go),
-[landing.go](../../pkg/ui/landing.go), [lanes.go](../../pkg/ui/lanes.go),
+[landing.go](../../pkg/ui/landing.go), [fixpage.go](../../pkg/ui/fixpage.go),
+[lanes.go](../../pkg/ui/lanes.go),
 [vehicles.go](../../pkg/ui/vehicles.go), [inventory.go](../../pkg/ui/inventory.go)
 and [files.go](../../pkg/ui/files.go). [DESIGN.md](../../DESIGN.md) is
 this file's map.
@@ -28,13 +32,19 @@ look, ADR 0027's, is described in
 
 - **No inline style or script.** The CSP refuses both. Every look is a class
   in the stylesheet; a script moves things only through the CSSOM.
+- **A page is told for one reader.** It answers that reader's questions in
+  order, each by one thing, and a section that answers none of them is
+  not on the page (AGENTS.md, "Design Changes"; GLOSSARY "Reader's
+  story"). Sent back three times, each time as a kitchen sink: the
+  landing grew a section for every reader, the lanes, the scoreboards,
+  the fix list, the vehicles, the partners' notes and the requests.
 - **No raster images.** Icons are inline SVG with `currentColor`.
 - **The page works without JavaScript.** The server draws every answer for
-  what the URL carries: the lanes are one GET form, and everything a script
-  does is a request a form or a link can make too. Scripts only make it
-  live.
-- **Popovers, not scripted overlays.** Every request popover opens by
-  `popovertarget`; a fix list and a choice are `details`.
+  what the URL carries: a reason opens by a link, the lanes are one GET
+  form, and everything a script does is a request a form or a link can
+  make too. Scripts only make it live.
+- **Popovers, not scripted overlays.** A part's dialog and every request
+  popover open by `popovertarget`; a choice is `details`.
 - **WCAG 2.2 AA in both colour schemes.** Text meets 4.5:1, a field's edge
   and every state's mark 3:1 (Contrast pairs). Every control is at least
   44 px high. On a coarse pointer (a finger) an open
@@ -48,19 +58,19 @@ look, ADR 0027's, is described in
   or its name. Its request body (`request.json?file=`) is built by the
   worker in the browser, a link the visitor saves; the commands beside
   it send the saved file only when the visitor runs them.
-- **A visit costs the lanes.** The Demo Yard's acceptance, the whole
+- **A visit scores nothing twice.** The Demo Yard's acceptance, the whole
   yard's and each vehicle's, is scored once while the server runs; a part
   asked for by `row=` is read from it, and a `row` that is no number from
   0 is refused before anything is scored. A visitor's file is scored in
   the browser at each load. A stock source, which may be a live
-  connector, is never scored on a visit: its landing is the lanes, and
-  **Score it** (`score=1`) scores it whole, in one pass, saying how long
-  that took and when (10,000 parts in about 0.2 s, 50,000 in about 1 s,
-  on a laptop). The score is kept, with when it was taken: the page's
-  plain links (a part, a make, a page of vehicles) and Back read it,
-  never the source, and none carries `score` on. Its parts open in the
-  lanes by their fields (`f.`), never by a row. A lane's field, a pick or a filter longer than 256 bytes is
-  refused (400).
+  connector, is never scored on a visit: its landing says **Not scored
+  yet**, and **Score it** (`score=1`) scores it whole, in one pass,
+  saying how long that took and when (10,000 parts in about 0.2 s, 50,000
+  in about 1 s, on a laptop). The score is kept, with when it was taken:
+  the page's plain links (a reason, a fix's parts, a vehicle) and Back
+  read it, never the source, and none carries `score` on. Its parts open
+  in the lanes by their fields (`f.`), never by a row. A lane's field, a
+  pick or a filter longer than 256 bytes is refused (400).
 - **A search reads what is scored, or a bounded part.** The palette
   searches the Demo Yard's score, a stock source's kept score, or a
   visitor's file in the browser's worker, scored there once a file and
@@ -68,117 +78,132 @@ look, ADR 0027's, is described in
   1,000 rows a search, and the results say so and offer Score it. No
   request carries a search of a visitor's file: its query and its rows
   stay in the browser. A query longer than 256 bytes is refused (400).
-- **A lane says what its card says.** A partner's lane reads the yard's
-  row, the row its card counts and `/v1/acceptance` judges, so its state
+- **A lane says what Fix first counts.** A partner's lane reads the yard's
+  row, the row Fix first counts and `/v1/acceptance` judges, so its state
   is theirs whatever the lanes' order (#487); only a lane the visitor
   picks up reads another, and says so in its head. A pick is never
   confirmed: it changes no verdict of its own lane. Sent back twice: a
   chain read lane by lane, where a later partner lost what an earlier one
   dropped and a move changed a verdict.
 - **One word a state.** Ready, After a fix, Can't tell yet, the same on
-  the lanes, the cards, their legend and a vehicle's page; a reason code
-  is in a request popover alone.
+  the lanes, a reason's parts, a part's dialog, the search and a
+  vehicle's page; a reason code is in a request popover alone.
 - **A blank field gets one fix: give it.** "Add the VIN.", "Give it a
   part code.", "Add its interchange number.", the same wherever the part's
   fix is said, and never a second in other words. Sent back twice: "map
   the part code… the part has no part code to check" and "check the
   interchange number for a typo" on a part with none.
-- **Every figure shows its request.** A figure is an acceptance or
-  translate answer, and the page sums nothing. Each opens a popover with
-  the figure's path in the answer (jq), and a vehicle's its request's
-  body and value. A path selects a partner by name
+- **A figure is an acceptance answer, and a request shows it.** Fix
+  first's figures are the inventory's one acceptance answer, each part
+  counted under the one fix that is first for it at each partner; they
+  open no popover. A figure on a vehicle's page and a lane's values each
+  open a request popover: the figure's path in the answer (jq), and the
+  request's body and value. A path selects a partner by name
   (`.profiles[] | select(.name == "…")`), never by its place in
-  `profiles`. A partner card's API call holds the landing's request as
-  `/v1` and MCP commands whose jq prints the card's ready figure, one
-  press from the card; Developers holds the same request whole. The
-  request answers the rows it counts too, each part's verdicts (`limit`
-  every row, up to a page of 1,000, the rest after its `next`), so the
-  request a visitor saves reproduces each part behind a figure. A
-  vehicle's commands are on its page (`#dev`, linked from its figures;
-  following a link to the page closes the popover), a stock source's as
-  the Demo Yard's. A lane's popover lists the requests that gave its
-  values, each with its commands.
+  `profiles`. The inventory's own request is `/inventory/request.json`:
+  it answers the rows it counts too, each part's verdicts (`limit` every
+  row, up to a page of 1,000, the rest after its `next`), so a request a
+  visitor saves reproduces each part behind a figure. A vehicle's
+  commands are on its page (`#dev`, linked from its figures; following a
+  link to the page closes the popover), a stock source's as the Demo
+  Yard's. A lane's popover lists the requests that gave its values, each
+  with its commands.
 - **A partner that cannot read the inventory is in no count.** A
   partner whose part list is on another spine than every list the yard
   reads, and whose scoreboard shows it read none (an unmapped-part rule
-  held parts back and it accepted none), is no card, no vehicle row, no
-  part of "Fix first", a vehicle page's headline or the part the lanes
-  open on: it is named under the cards, in **Can't read this
+  held parts back and it accepted none), is no row of the partners'
+  table, no reason, no part of a vehicle page's headline or the part the
+  lanes open on: it is named under the reasons, in **Can't read this
   inventory**, with why in one line. A partner on another spine with no
   such rule reads the inventory like any other.
-- **What a press opens takes the focus.** Opening a card's What holds
-  the rest back focuses its first fix; every request popover and a
-  vehicle's parts list open on their Close (`autofocus`), and a parts
-  list fetched past 20 parts moves on to its first part once it loads.
-  A fix is one run of words for a screen reader, its example parts a
-  list of links.
+- **What a press opens takes the focus.** A part's dialog and every
+  request popover open on their Close (`autofocus`). A reason is one
+  link for a screen reader, its fix then its count.
 
 ## Composition
+
+The landing is told for one reader, the person at a yard who keeps its
+inventory records, and answers that reader's five questions in order
+([fixpage.go](../../pkg/ui/fixpage.go)):
+
+| The reader asks | What answers it |
+| --- | --- |
+| How many of our parts aren't going out? | the partners' table: each partner's held back, of the total |
+| How much of that is ours to fix? | beside it, what waits on the yard's records and what waits on the partner |
+| Which of ours first? | the reasons: those in the yard's records, the most parts first, with their dollars where the parts carry a price, then those only a partner can clear, by partner |
+| Which parts does this reason cover? | the reason open: its first 8 parts, each opening a dialog, and a link to all |
+| What do I change in our own system? | the reason open's field, and in a part's dialog what the part holds in it now |
 
 One column, at most 80 rem wide, in this order:
 
 1. **The header**: the name, which links to `/`, the decoder, then Search (the
    search palette), Your own files (`/inventory#files`), API, and Update now once
    a new release's worker waits.
-2. **The intro**: the page's one clause of what nitrovin does that the
-   heading does not say, then the inventories, a chip each (the Demo
-   Yard, each stock source, each file this browser holds, then "+ Your
-   own CSV", which goes to Your own files). The one shown has a check
-   (and `aria-current`); a chip's icon says where it is read, a server or
-   this browser (the words are its title and hidden text), and its badge
-   its parts. "Invented" is said once, a pill beside the one shown: the
-   inventory, its partners ("Invented partners"), or both; a lane and a
-   card say "invented" only when invented and real partners mix. With
-   one inventory and no files its chip is no link. On a visitor's file,
-   **How nitrovin reads it** (`#columns`) follows: its column map, each
-   column's guess a select, and Score with this map. A server with no
-   inventory and a browser with none show **No inventory to read yet** in
-   place of sections 3 to 6: one card, Start the server with…, its two
-   commands each labelled (the seed, or a stock source beside profiles);
-   the visitor's own files are the section below it.
-3. **Ready to send, partner by partner** (`#ready`), straight under the
-   intro, so the figures that answer "how much, where, and what first"
-   come before the lanes that show how (#500): its head says, after the
-   inventory's size, "nitrovin sends nothing itself" (kept apart from a
-   lane's "Sent without", a field a partner drops): it translates and
-   checks each part, what is ready going out through the yard's own feed
-   or the partner's API (ADR 0030's seam); then a card per partner; the
-   partners that can't read this inventory; **Fix first**, the first
-   three fixes and **See all N fixes**, a link to the whole list; and
-   **About these partners** (`#partners-about`).
-   For a stock source not scored yet, each card holds its place (a dash
-   and a dashed empty bar, "Not scored yet" to a screen reader), and Score
-   it, with the vocabularies its rows are read through, is in the
-   section's head. Once scored, the head says when: a clock, how long ago
-   and how long it took ("just now · 31 ms"; landing.js counts up from
-   the age the server measured, whatever the visitor's clock says, its
-   time in the visitor's zone as the title; the server's UTC without a
-   script), amber with "may have changed", said with or without a
-   script, once it is 10 minutes old; beside it a
-   round ↻ Score it again, 44 px, `aria-busy` and turning while it reads
-   (under reduced motion it turns not, and says "Scoring…"). When the
-   source says what its rows are as of (a file's `as_of`, a connector's
-   oldest row's), the line ends "the source's data as of 12 November
-   2026".
-4. **One part, in each partner's words** (`#part`): the lanes, then links
-   to another part, each led by its state's mark (Another part, ready
-   everywhere; One that needs a fix; One that needs its trim or engine,
-   which some partner can't tell yet).
-5. **Fix first, across every partner** (`#fix-first`), the whole list,
-   once scored.
-6. **Vehicles in the yard** (`#vehicles`), on the Demo Yard and a scored
-   stock source.
-7. **Your own files** (`#files`): what the browser holds and the inputs
-   to load more, drawn by `files.js` from `/ui/landing/files` once the
-   worker runs; before that, Load your own files and what it costs (the
-   module, about 12 MB, once). Without JavaScript it says the files need
-   it.
-8. **The foot**: Developers, a popover titled so, which holds the whole
-   inventory's request and its commands, once, with a link to the API's
-   documentation (and, once scored, where each figure is in the answer),
-   and the release and data month. The error page's foot is the same
-   release line; its status is a small badge in the data face ("404 Not
-   Found"), its heading plain words ("There is nothing here").
+2. **The head**, at most 56 rem wide: the heading, **Fix first**
+   (`--t-h1`), and the lede, "What is held back from each partner, and
+   what to change first."
+   - **The inventories**, only where the instance offers more than one or
+     can load files: a chip each (the Demo Yard, each stock source, each
+     file this browser holds, then "+ Your own CSV", which goes to Your
+     own files). The one shown has a check (and `aria-current`); a chip's
+     icon says where it is read, a server or this browser (the words are
+     its title and hidden text), and its badge its parts. "Invented" is
+     said once, a pill beside the one shown: the inventory, its partners
+     ("Invented partners"), or both.
+   - **The line naming the inventory**, once it is scored, in `--muted`:
+     its parts and its list price in all, "2,000 parts of the Demo Yard,
+     $346,825 at list price." With one inventory and no files, so no
+     chips, the line ends with what is invented, in words. A stock source
+     whose header has a `label` is called by it, else "stock source
+     <name>".
+   - **A scored stock source's score**: a round ↻ Score it again, 44 px,
+     `aria-busy` and turning while it reads (under reduced motion it turns
+     not, and says "Scoring…"); beside it a clock, how long ago the score
+     was taken and how long it took ("just now · 31 ms"; landing.js
+     counts up from the age the server measured, whatever the visitor's
+     clock says, its time in the visitor's zone as the title; the server's
+     UTC without a script), amber with "may have changed", said with or
+     without a script, once it is 10 minutes old. When the source says
+     what its rows are as of (a file's `as_of`, a connector's oldest
+     row's), the line ends "the source's data as of 12 November 2026".
+     The vocabularies its rows are read through are selects folded under
+     **How its codes are read**, a `details` whose summary is 44 px high.
+3. **No inventory to read yet**, on a server with no inventory in a
+   browser that holds none, in place of 4 to 8: one card, Start the
+   server with…, its two commands each labelled (the seed, or a stock
+   source beside profiles). A refusal (no partner's profile is loaded, so
+   nothing is scored) is a box on `--held-bg` edged in `--held`, in the
+   same place.
+4. **How nitrovin reads it** (`#columns`), on a visitor's file: its
+   column map, each column's guess a select, and Score with this map
+   ([Your own files](#your-own-files)).
+5. **Not scored yet** (`#score`), on a stock source with no score kept,
+   in place of 6 and 7: the heading (`--t-h3`), one sentence (scoring
+   reads every part once, where it is loaded, and finds what each partner
+   holds back), the vocabularies its rows are read through, and **Score
+   it**.
+6. **The partners' table** (`#held`): a row a partner, its held back of
+   its total, and how many of those wait on the yard's records and on the
+   partner ([Fix first](#fix-first)).
+7. **The reasons** (`#reasons`) beside **the reason open** (`#reason`);
+   with nothing held back, one line in their place.
+8. **Can't read this inventory** (`#unread`, its heading `--t-h4`): the
+   partners left out of every count, each with its kind and why in one
+   line, in a dashed box.
+9. **Your own files** (`#files`), where files can load: what the browser
+   holds and the inputs to load more, drawn by `files.js` from
+   `/ui/landing/files` once the worker runs; before that, Load your own
+   files and what it costs (the module, about 12 MB, once). Without
+   JavaScript it says the files need it.
+10. **The foot**: the release and data month, and nothing else. The error
+    page's foot is the same release line; its status is a small badge in
+    the data face ("404 Not Found"), its heading plain words ("There is
+    nothing here").
+
+The page of one part ([Lanes](#lanes)), the page of one fix's parts
+([Fix first](#fix-first)), a vehicle's page ([Vehicles](#vehicles)) and
+the search's results each stand between the same header and foot, under
+a back link.
 
 A link to the plate's part-number mode (`/?from.fitment.number=`) lands
 on `/inventory?f.interchange=…#lane0-interchange`: the number in the yard
@@ -186,6 +211,34 @@ lane's field, brought into view below the lane's head, with a brief
 accent ring (2.4 s; a still ring under reduced motion). A VIN named
 beside it lands the same way in `#lane0-vin`. A link that named a VIN
 alone (`/?from.vin=`) lands on the decoder.
+
+On iOS the root size is the system's body text (`-apple-system-body`, 17
+px at the default size), so Larger Text scales the page; everywhere else
+it is 16 px. A long word in a heading breaks, hyphenated, rather than run
+off a narrow or zoomed screen.
+
+## Lanes
+
+The lanes are the page of one part. A request that names a part (`row=`,
+any `f.` field) or asks something of the lanes (`lanes`, `move`, `drop`,
+`add`, `pickup`, `link`, a `pick.` or a `filter.`) draws a back link, Fix
+first, to the landing of the same inventory, then the lanes
+(`#part`, **One part, in each partner's words**), and nothing else of the
+landing. A search's Parts and a part of a vehicle's page open there. Fix
+first links to none: its parts open a dialog. With no part named the
+lanes open on the first part ready for every partner that reads the
+inventory. Under the lanes, links to another part, each led by its
+state's mark: Another part, ready everywhere; One that needs a fix; One
+that needs its trim or engine, which some partner can't tell yet.
+
+A lane is one language: the yard's, or a partner's profile, which names a
+part in its part vocabulary and a vehicle in its vehicle vocabulary. The
+yard's lane is first and the **source**: its fields are what is typed or
+pasted, the row Fix first counts. Every partner's lane **reads the
+yard's** (#487): each of its names is a `GET /v1/translate` from the
+yard's names, and its readiness is `POST /v1/acceptance` of the yard's
+fields against its own profile, the row and the verdict Fix first counts.
+The lanes' order is display only.
 
 From 69 rem the lanes sit in a row, each at least as wide as its foot on
 one row (four 44 px controls, their gaps, the lane's padding: about 15
@@ -213,27 +266,7 @@ Without a script the dots are in-page links, none marked current, and
 its link in the gap before it: between it and the lane beside it in a
 row, where the gaps cross when it starts a row of two (the corner it
 shares with the lane before); on a phone, where the lane before is a
-screen away, in its own head, beside its place. The partner cards are two columns from 44 rem
-and three from 60 rem, in the lanes' order; from 60 rem a card whose fixes
-are open takes the whole row, its figures beside its fixes. Under 30 rem a
-fix's count sits above its words. Vehicle cards fill columns of at least
-20 rem.
-
-On iOS the root size is the system's body text (`-apple-system-body`, 17
-px at the default size), so Larger Text scales the page; everywhere else
-it is 16 px. A long word in a heading breaks, hyphenated, rather than run
-off a narrow or zoomed screen.
-
-## Lanes
-
-A lane is one language: the yard's, or a partner's profile, which names a
-part in its part vocabulary and a vehicle in its vehicle vocabulary. The
-yard's lane is first and the **source**: its fields are what is typed or
-pasted, the row every partner's card counts. Every partner's lane **reads
-the yard's** (#487): each of its names is a `GET /v1/translate` from the
-yard's names, and its readiness is `POST /v1/acceptance` of the yard's
-fields against its own profile, the row and the verdict its card counts.
-The lanes' order is display only.
+screen away, in its own head, beside its place.
 
 - **Picked up:** a partner's lane from the third place on can read the
   lane before it instead, a partner's, to show how one partner's words
@@ -244,7 +277,7 @@ The lanes' order is display only.
   demo-aces-shaped". A lane picked up says so in its head ("Picked up:
   reads demo-aces-shaped", with the link glyph) and is edged in ink; its
   names are translated from that lane's and its readiness is what reached
-  it, which its card does not count, so a fact the lane before does not
+  it, which Fix first does not count, so a fact the lane before does not
   carry (a grade, an interchange number) is gone. A rule that holds it
   back for a field the lane before dropped says so, in one line, never the
   yard's fix for a field the yard has ("demo-aces-shaped sends no grade,
@@ -286,10 +319,7 @@ The lanes' order is display only.
   partner", counts the partners with no lane and lists each as a button
   (`add=<lane>`, the lane added last). Both answer with a redirect to the
   changed chain, say what changed in the live region, and are each a step
-  Back undoes. Every partner card still shows, those with no lane after
-  the rest, with a "Show in lanes" link that adds its lane, hidden while
-  the partner has one. Adding a lane shown already changes and says
-  nothing.
+  Back undoes. Adding a lane shown already changes and says nothing.
 - **No request certain to fail:** a lane translates a part only from a
   list on its own part spine. When parts reach it on another spine only,
   its slot says "Not reached: <lane> writes it on <spine>; <list> maps
@@ -311,8 +341,7 @@ The lanes' order is display only.
   (`history.pushState`): Back undoes one and Forward makes it again, the
   lanes drawn in place from `/ui/landing/lanes`. Typing replaces the step
   it is in (`history.replaceState`), so Back never walks back keystroke by
-  keystroke. A part opened by `row=` is drawn again from its row. A redraw
-  keeps an open fix list's fragment (`#p0-fixes`) in place of `#part`.
+  keystroke. A part opened by `row=` is drawn again from its row.
 
 A lane's head is its name (a partner's in the data face, broken only at
 its own hyphens, never mid-word), what it is (with "invented" when
@@ -395,7 +424,7 @@ Each of a reading lane's names is a slot:
 ### Readiness
 
 A partner's lane ends in its state, a pill with a mark, in the one word
-the cards, their legend and a vehicle's page use for it:
+a reason's parts, a part's dialog and a vehicle's page use for it:
 
 | State | Mark | Means |
 | --- | --- | --- |
@@ -406,18 +435,15 @@ the cards, their legend and a vehicle's page use for it:
 
 What the lane needs is said once: under the state, each rule that holds
 the part back leads with the field it needs, a dashed chip in the state's
-colour ("VIN" for `no-decode`), then is in the partner's own words, as its
-card says it (the card and the lane share one set of words, `ruleWords`;
-a vehicle's page takes an undecided rule's why from the same words): the
-rule's fix sentence and, for an undecided rule, why it could not be
-decided. The card says the field after the fix, since it has no chip. A
-reason code is the request popover's alone: the lane's API call lists
-each one with its path in the answer, as a card's does. **Sent without**
-names each field of the row the partner does not carry with the value it
-drops ("Sent without: Interchange number (DEMO-11050), Position
-(right)"), which a lane picked up from it loses; its card says the same
-over the inventory, "Sends no position: 544 ready parts have one.", so
-no fitment the yard has is dropped silently.
+colour ("VIN" for `no-decode`), then is in the partner's own words (one
+set of words, `ruleWords`; a vehicle's page takes an undecided rule's why
+from the same words): the rule's fix sentence and, for an undecided
+rule, why it could not be decided. A reason code is the request
+popover's alone: the lane's API call lists each one with its path in the
+answer. **Sent without** names each field of the row the partner does
+not carry with the value it drops ("Sent without: Interchange number
+(DEMO-11050), Position (right)"), which a lane picked up from it loses,
+so no fitment the yard has is dropped silently.
 Each rule is a box on `--sunk` with a full 1 px edge in `--held`, dashed
 and in `--unknown` when the lane can't tell yet, and so is an undecided
 rule beside a rule that drops the part (a lane picked up whose vehicle
@@ -496,172 +522,203 @@ of a lane picked up, draws it again from the lane it now reads. With a
 script, a dialog open when the lanes are drawn again opens again on the
 same lane.
 
-## The partner card
+## Fix first
 
-The page has one vocabulary of states, drawn with the vehicles' marks
-everywhere: **Ready** (a filled dot), **After a fix** (a ring), **Can't
-tell yet** (a dashed ring); the lanes' pills, the cards' legend, the
-vehicles' key and a vehicle's page all use them, and a partner's lane
-says of a part what its card counts it as. The section's lede says
-the inventory's size and its list price in all, once.
+The landing over a scored inventory
+([fixpage.go](../../pkg/ui/fixpage.go), landing.html's `fix-page`). Its
+figures are Fix first's: a part a partner does not take, after a fix or
+can't tell yet, is counted under the one fix that is first for it at that
+partner, so a partner's two figures add up to its held back. The page has
+one vocabulary of states, each with one mark: **Ready** (a filled dot),
+**After a fix** (a ring), **Can't tell yet** (a dashed ring).
 
-**Fix first, across every partner** follows the lanes, one list
-for every partner that reads the inventory, drawn from the cards' own
-figures; under the cards, above the lanes, **Fix first** shows the
-first three of the yard's own fixes, each its count (a link to its
-parts' page), its dollars, its fix and whom it is for, and **See all N
-fixes** links to the whole list (`#fix-first`), N counting the yard's
-and the partners'. When every fix is a partner's, it shows the first
-three of those, by dollars then parts, each saying "Only <partner> can
-fix this"; with no fix at all it is not drawn. A fix's side is its rule's kind
-(`/v1`'s `reasons[].rule`):
-required, one-of and placeholder rules are fixes in the yard's own
-records, and come first; a fix the partners share is one by its rule's
-kind and field, said in the words most of them use. Its parts and its
-dollars are each the most it unlocks for any one partner, and it names
-each partner with that partner's own count, in words. Then, under "Only
-the partner can fix these", the unmapped-vehicle and unmapped-part
-fixes, grouped by partner. Each list is sorted by the dollars a fix
-unlocks, then its parts, so a missing price (no dollars by definition)
-stands after every fix with a price.
+### The partners' table
+
+`#held`, a table at most 62 rem wide, its heading ("Held back, partner
+by partner") hidden text. A row a partner that reads the inventory, in
+the profiles' order, the rows divided by a 1 px `--line`:
+
+| Column | What it counts |
+| --- | --- |
+| Partner | its name, in the data face, and under it its kind, `--t-small` in `--muted` |
+| Held back | the parts the partner does not take, `--t-h4` and bold, then "of 2,000", its total, in `--muted` |
+| Wait on your records | those whose first fix is a field of the yard's own records |
+| Wait on the partner | those whose first fix is an entry in a list the partner keeps |
+
+The two last add up to the first. The figures are right-aligned, in
+tabular numerals, and none is a link. Under the table one line in
+`--muted`, `--t-small`, says the two sides: "Your records: a field to
+change in your own system. The partner: an entry in a list the partner
+keeps, which nothing in your records clears."
+
+An invented partner's kind is the real-world kind it stands in for, told
+by the lists its profile speaks, never by its name (#500): parts by
+interchange number, "Stands in for an interchange-numbered network";
+vehicles by an id of its own, "an ACES-style catalog"; vehicles by make
+and model, "a year/make/model marketplace"; a partner whose lists say
+none of these keeps its note's kind, as a real partner's row and every
+lane do.
+
+Under 40 rem the table's head is not drawn and each partner is a block:
+its name and kind, then a line a figure, left-aligned, each with its
+label in words, "652 of 2,000 held back", "Wait on your records: 410",
+"Wait on the partner: 242", the labels in `--muted`.
+
+### The reasons
+
+`#reasons`, a `nav` labelled "Reasons". Each reason is a fix (GLOSSARY),
+and one link: the fix's words, bold, and under them its parts and, where
+its parts carry a price, its dollars ("410 · $71,300"), `--t-small` in
+`--muted`. A link is a box on `--surface` with a 1 px `--line` edge, at
+least 44 px high, its edge `--accent` under the pointer. The one open
+has `aria-current`: an `--accent` edge, a 3 px `--accent` band inside its
+leading edge, and `--accent-bg`.
+
+- **In your records** (`--t-h4`), "The most parts first.": the yard's
+  reasons, one ordered list by parts, since a reason about the price
+  itself holds parts with no dollars to rank by.
+- **Not yours to fix** (`--t-h4`): under each partner's name, in the data
+  face (`--t-small`, `--muted`), the reasons only that partner can
+  clear, by the dollars a fix unlocks, then its parts.
+
+A fix's side is its rule's kind (`/v1`'s `reasons[].rule`): required,
+one-of and placeholder rules are fixes in the yard's own records; the
+unmapped-vehicle and unmapped-part fixes are the partner's. A fix the
+partners share is one, by its rule's kind and field, said in the words
+most of them use. Its parts and its dollars are each the most it unlocks
+for any one partner.
 
 The parts a partner can't tell yet are in it too, each under the one
-fix that would tell, counted as the card counts them (a part once,
-under its first undecided rule). **A field left empty is one fix, said
-plainly**: "Add the VIN." (no VIN, or a partner that tells its vehicles
-apart only by a decode), "Give it a part code.", "Add its interchange
-number.", else "Add its" and the field. It is the yard's, whatever rule
-waits on the field, and one with a required rule on the same field: the
-partner's words for an unmapped rule assume the field is there (map it,
-check it for a typo), and a blank field has nothing to map or check. The
-fix is marked "Can't tell yet" when all its parts are, with why when the
-decode is what is missing. The lanes, the cards, a vehicle's page and
-the search say the same fix for the same part, and a part never gets a
+fix that would tell (a part once, under its first undecided rule). **A
+field left empty is one fix, said plainly**: "Add the VIN." (no VIN, or a
+partner that tells its vehicles apart only by a decode), "Give it a part
+code.", "Add its interchange number.", else "Add its" and the field. It
+is the yard's, whatever rule waits on the field, and one with a required
+rule on the same field: the partner's words for an unmapped rule assume
+the field is there (map it, check it for a typo), and a blank field has
+nothing to map or check. Fix first, the lanes, a vehicle's page and the
+search say the same fix for the same part, and a part never gets a
 second fix in other words for the field one already asks for.
 
-Each fix opens its parts. Its count is a link to the page of them all
-(`/inventory?…&fix=ff-vin-1a2b3c4d`): each part by name, its vehicle and stock
-number, every partner's state and fix, a page of 100 at a time, a part
-held back for two partners listed once; the page says Fix first's figure
-is the most for any one partner. Up to three of them follow the fix by
-name ("Starter Motor · 2017 Ford F-150 · DEMO-24083-01"), each opening in
-the lanes in their current order: the first three of the whole
-inventory, kept as it is scored, so a fix whose parts all lie past its
-first 1,000 rows names them too. A part's vehicle is the one it was
-scored as: its VIN's decode, as the score read it, the vehicle's card
-heading too; else its own (its vehicle field, else a stock row's catalog
-vehicle, and year); else its VIN; "no vehicle named" is for a part with
-neither. The search's Parts and Vehicles and a fix's page name it the
-same way, from the score, never decoding again. A fix's id names it, not its place: its field and a hash of its
-rule's kind, field and partners. A link to one that no longer matches
-answers 404 and says so.
+A reason opens by its link, `/inventory?…&reason=<id>#reason`, which
+keeps the inventory's own query. A fix's id names it, not its place: its
+field and a hash of its rule's kind, field and partners
+(`ff-vin-1a2b3c4d`). With none named, the yard's reason with the most
+parts is open; where every reason is a partner's, the first of those. A
+link to one that no longer matches answers 404 and says the inventory or
+its partners have changed since the link was made.
 
-**One name a part.** Every list of parts names a part the same way:
-Fix first's and a card's examples, a fix's page, a vehicle's parts
-list, its dots' titles and the search. Its type first: the Demo Yard's
-own word for it, else its part code's part type through the yard's part
-vocabulary, as the yard's lane names it, else the part code or
-interchange number. A code is named by a type only when it maps to one:
-a code filed under every brake rotor names neither rotor, and with no
-part vocabulary chosen no code is named through another list. Then its
-vehicle, where the list is of more than one vehicle's parts, then its
-stock number. A yard that numbers its
-stock by vehicle gives all of a vehicle's parts one stock number: a
-first user's vehicle listed 98 parts as that one number, the type
-nowhere.
+From 62 rem the reasons are a column 16 to 22 rem wide and the reason
+open takes the rest, 3 rem apart, their tops level. Below it they are
+one column, the reasons first.
 
-A card per profile, in the profiles' order: the partner's name and kind,
-the ready figure, "1,309 / 2,000" (display size, led by the ready mark;
-a screen reader hears "1,309 of 2,000 parts ready to send"), under it
-how many of those rest on reviewed mappings alone and their dollars
-("370 ready on reviewed mappings, $67,920", `/v1`'s `reviewed`), or, for
-a partner whose rules read no list (no unmapped-* rule, so no
-`reviewed`), "No mapping to review" rather than its ready figure again;
-a link to About these partners, which says what that counts; a bar of
-ready, after a fix and can't tell yet, a legend of the other two states,
-and the list-price dollars ready. An invented partner's kind is the
-real-world kind it stands in for, told by the lists its profile speaks,
-never by its name (#500): parts by interchange number, "Stands in for
-an interchange-numbered network"; vehicles by an id of its own, "an
-ACES-style catalog"; vehicles by make and model, "a year/make/model
-marketplace"; a partner whose lists say none of these keeps its note's
-kind, as a real partner's card and every lane do. "What holds the rest
-back" opens the fixes, biggest first (most parts, then dollars), every
-card's closed, the fixes above the lanes saying what to do first:
-each its parts, the profile's fix, its field, its dollars, and up to
-three example parts, named as Fix first names them, that open in the
-lanes, in the lanes' current order.
-"Can't tell yet" (its counts grey) and "Ready, with one field left out"
-follow. The card's API call gives the acceptance request over the whole
-inventory as commands that print the card's ready figure, and each
-fix's reason code with its path in the answer, the partner selected by
-name, and each part's verdict for it (`.rows[]`).
+### The reason open
 
-The cards stand in the lanes' order, following a move, so a partner sits
-in the same place in both. A card's open fix list is in the address's
-fragment (`#p0-fixes`, the profile's place, replaced in place): Back from
-one of its example parts opens it again, before the browser restores the
-scroll, and a link to the fragment opens it. Without a script, Back
-reopens it only from the back/forward cache.
+`#reason`, a card on `--surface` (a 1 px `--line` edge, a 14 px radius,
+the lanes' shadow):
 
-The bar is decoration (`aria-hidden`): the figure and the legend say its
-numbers, so its fills are not held to 3:1.
+- Which side it is on, "In your records" or "Not yours to fix",
+  `--t-small` in `--muted`; then its heading, the fix's words, `--t-h3`.
+- Its facts, a label (`--t-small`, `--muted`, a column 9 rem wide) beside
+  each; under 40 rem the label stands above.
+  - **Held back**: its parts, its dollars where they carry a price, and
+    "a partner can't tell yet" when all its parts are.
+  - **What to change**, on a reason in the yard's records that names a
+    field: "The **VIN** field of each part, in your own system." On a
+    partner's, **Who clears it**: "The partner. It waits on an entry in a
+    list the partner keeps."
+  - **Why**, when the fix has one (the decode a partner needs).
+  - **For**: each partner by name with its own count, its dollars, and
+    "can't tell yet".
+- On a partner's reason, that partner's profile note in its own words,
+  `--t-small` in `--muted`.
+- **Its parts** (`--t-h4`) and their count, each part once across the
+  partners, so it may exceed Held back, the most for any one partner.
+  Then the first 8, divided by 1 px `--line` rules, each:
+  - its name and vehicle, a link-styled button (`--accent`, underlined,
+    at least 44 px high) that opens the part's dialog;
+  - its stock number and VIN, or "no VIN", `--t-small` in `--muted`;
+  - every partner's state, a pill and the partner's name, in a row that
+    wraps.
+- **All N parts**, a 44 px link to the page of them.
 
-**About these partners**, after the cards and Fix first, says what
-`/v1/acceptance` alone said before (#500): that every partner is
-invented, when every one is, a stand-in with rules, lists and ids made
-up for the demo, not licensed data; each partner's profile note in its
-own words, its "demo:" mark dropped; what "ready on reviewed mappings"
-counts; and what it costs: nitrovin is free software, linked to its
-license, whoever runs it for a yard says what their service costs, and
-each partner what it charges to list a part. The page states no price.
+### A part's dialog
+
+A popover (`role="dialog"`, opened by `popovertarget`, at most 36 rem
+wide, the screen less 1.5 rem on a phone), titled by the part's name and
+vehicle, its Close taking the focus (`autofocus`):
+
+- **What to change**, first, on a reason that names a field: the field
+  and what the part holds in it now ("Grade: it holds `X` now"), or "it
+  is empty now". It is the one box in the dialog, on `--held-bg`, its
+  label in `--held`.
+- **Stock number**, **VIN** (or "none"), then each other field the part
+  holds, in the page's order, the values in the data face; a field it
+  does not hold is not listed.
+- **Partner by partner**: each partner's state, its name, and where it
+  is not ready its fix under them, `--t-small` in `--muted`.
+
+It holds no link: a part's lanes are reached from the search.
+
+### The page of one fix's parts
+
+`/inventory?…&fix=<id>` ([fixlist.html](../../pkg/ui/fixlist.html)): a
+back link, Fix first, to the landing with that reason open; the fix as
+the heading (`--t-h2`); a sentence that says Fix first's figure is the
+most for any one partner and that the page lists each part once across
+them; each partner's count and dollars; then **Its parts**, drawn as the
+reason open draws them, each with its dialog, 100 at a time, Previous
+and Next under them.
+
+### Nothing held back
+
+The partners' table stands, every figure 0, and in place of the reasons
+one line, `--t-h4`: "Nothing is held back: every partner takes every
+part."
+
+### One name a part
+
+Every list of parts names a part the same way: a reason's parts, a
+part's dialog, a fix's page, a vehicle's page and the search. Its type
+first: the Demo Yard's own word for it, else its part code's part type
+through the yard's part vocabulary, as the yard's lane names it, else
+the part code or interchange number. A code is named by a type only when
+it maps to one: a code filed under every brake rotor names neither
+rotor, and with no part vocabulary chosen no code is named through
+another list. Then its vehicle, where the list is of more than one
+vehicle's parts, then its stock number. A yard that numbers its stock by
+vehicle gives all of a vehicle's parts one stock number: a first user's
+vehicle listed 98 parts as that one number, the type nowhere.
+
+A part's vehicle is the one it was scored as: its VIN's decode, as the
+score read it; else its own (its vehicle field, else a stock row's
+catalog vehicle, and year); else its VIN; "no vehicle named" is for a
+part with neither. The search's Parts and Vehicles, a reason's parts and
+a fix's page name it the same way, from the score, never decoding again.
+
+### What links where
+
+| From | To |
+| --- | --- |
+| a partner's row | nothing |
+| a reason | the landing with it open (`?reason=<id>#reason`) |
+| a part | its dialog, on the same page |
+| All N parts | the page of the fix's parts (`?fix=<id>`) |
+| that page's back link | the landing with the reason open |
+
+Fix first links to no lane and no vehicle.
 
 ## Vehicles
 
-On the Demo Yard, and on a stock source once Score it was pressed, a
-card per VIN, most parts first: the decoded year, make
-and model, body and part count, the VIN, then a row per partner, in the
-lanes' order and labelled with its lane's number (the key under the form
-names each number once; a screen reader hears the partner's name in the
-row's button), with a dot per part in the vehicle's row order (filled
-ready, a ring after a fix, a dashed ring can't tell yet) and its count.
-The dots and the count are one 44 px button that opens the partner's
-parts by name, each with its state and its fix or why; its name is
-short ("9 of 10 ready for demo-interchange; list parts"), and a dot's
-part and state are its title. The request is behind a `{ }`
-button beside it.
-
-Past 20 parts (`dotsCap`) a row draws no dots: a 10 px bar of the
-partner's parts, ready, after a fix and can't tell yet in proportion, as
-a partner card's bar is, and its count in words ("412 of 450 ready"),
-the button's name as short as before; the section's lede adds "past 20
-parts, a bar of them". Its parts list is not in the page. Without a
-script the row is a link to the list as a page of its own
-(`/inventory?…&vehicle=<VIN>&partner=<name>`): the vehicle, the partner's figure,
-the same list for each other partner, and the parts 100 at a time, as a
-fix's parts page pages them. landing.js makes the link the button that
-opens the row's popover, which fetches the first 100 from
-`/ui/vehicle/parts` (the page's own query, the list alone) once it
-opens, takes the focus to the first part and says "Parts 1–100 of 450"
-in a status line; Previous and Next fetch their 100 in place. A stock
-source's list is its kept score's, the vehicle's rows sent as its card
-sends them: no source is read, and with no score kept there is none, so
-a list that fails to load says to score the source again. A visitor's
-file draws no vehicles: a vehicle's page or list asked with `file=`
-answers 404, never the Demo Yard's. A
-vehicle of 450 parts was 10,723 dots with 5,442 titles and 5,360 list
-rows on a first user's landing, 1.84 MB of its 1.96 MB; a landing of 12
-such vehicles is now under 150 KB.
-
-A move in the lanes reorders and
-renumbers the rows. One GET form narrows them: a make select, each make
-with its vehicles counted ("All makes (380)", "HONDA (68)"), and Show;
-pages of 12 follow, and the parts with no VIN are one link under them.
-Their parts list names each part's own vehicle, from its row, or "no
-vehicle named".
-Finding a vehicle by its VIN, year, make or model is the header's Search;
-a link to the section's own search before it (`q=`) moves there for good
-(`301`, `?find=`).
+The landing lists no vehicles. A vehicle's page and the page of one
+partner's parts of it remain, on the Demo Yard and on a stock source
+once it is scored. The search's Vehicles open the first
+([The search palette](#the-search-palette)); the second is reached by
+its address and from the same list for another partner. Each has a back
+link, Fix first, to the landing of the same inventory. A visitor's file draws
+no vehicles: a vehicle's page or list asked with `file=` answers 404,
+never the Demo Yard's. A link to the search the vehicles once had
+(`q=`) moves to the header's Search for good (`301`, `?find=`).
 
 A vehicle's page (`/inventory?vehicle=<VIN>`, or `no-vin`) holds its parts in every
 partner's language: a table, a row a part and a column a partner. A part
@@ -686,12 +743,18 @@ its fields (`f.`), at least 44 px high. Past 100 parts the table draws
 the fixes that would make more of it ready, what a partner can't tell
 yet, and the page's request in full: the whole vehicle's, on every page.
 A stock source's vehicle (`/inventory?source=<name>&vehicle=<VIN>`) has the same
-page, its card's heading and a search's Vehicle open it, read from the
-score kept as its card is, never the source: its rows sent as the card
-sends them, its parts opening in the lanes by their fields, its request
-at `/ui/stock/request`. With no score kept it answers 404 and says to
-score the source first; a VIN the score lacks answers 404 naming the
-source's score, never the Demo Yard.
+page, read from the score kept, never the source: its rows sent as the
+score read them, its parts opening in the lanes by their fields, its
+request at `/ui/stock/request`. With no score kept it answers 404 and
+says to score the source first; a VIN the score lacks answers 404 naming
+the source's score, never the Demo Yard.
+
+The page of one partner's parts of a vehicle
+(`/inventory?…&vehicle=<VIN>&partner=<name>`) is the vehicle, the
+partner's figure, a link to the same list for each other partner, and
+the parts by name, each with its state and its fix or why, 100 at a
+time, as a fix's parts page pages them. A stock source's list is its
+kept score's: no source is read.
 
 The page of the parts with no VIN (`?vehicle=no-vin`) is no one vehicle:
 each part names its own under its name (its row's year, make and model,
@@ -717,45 +780,35 @@ holds vehicles when its column map maps no column to a part field.
 Rows that mix the two count as parts.
 
 In an inventory of vehicles every count the page gives says
-"vehicles", through one noun (`rowNoun`): the cards ("11,639 of 11,745
-vehicles ready to send", "All 11,745 vehicles of …"), the Ready to send
-copy ("translates each vehicle"), Fix first and a fix's page ("106
-vehicles", "Its vehicles"), the Developers figures, a search (its
-results are "Vehicles", each named by its vehicle and stock number, and
-no second list of the same vehicles by VIN), and the lanes' heading and
-source note ("One vehicle, in each partner's words"). A row in a list
-is its vehicle, then its stock number, never "A part with no name".
+"vehicles", through one noun (`rowNoun`): the head's line ("11,745
+vehicles of …"), the reasons ("The most vehicles first."), the reason
+open and a fix's page ("106 vehicles", "Its vehicles", "every partner
+takes every vehicle"), a search (its results are "Vehicles", each named
+by its vehicle and stock number, and no second list of the same
+vehicles by VIN), and the lanes' heading ("One vehicle, in each
+partner's words"). A row in a list is its vehicle, then its stock
+number, never "A part with no name".
 
-The Vehicles section draws no dots and no "0 of 1": each vehicle's row
-for a partner is its state in one word, Ready, After a fix or Can't
-tell yet, its dot beside it and its fix under it (the first after a
-fix, else the first it can't tell yet), and the card says no part
-count. The states are the score's own verdicts, kept with it, so each
-partner's Ready vehicles are exactly its card's ready count, and its
-`{ }` request answers the same. The vehicle's page, its heading's
-link, says "This vehicle, in each partner's language" and counts its
-rows as vehicles. A page of one vehicle counts none (#521): no "0 of 1
-ready for every partner", no "1 vehicle in stock" (it reads "In
-stock"); each partner says its state in the same one word, its dot
-beside it and its fix under it. The vehicles stand by make, model and year as their VINs
-decode, then VIN; a partial VIN, or a VIN that decodes no make, after
-every vehicle named. Pages of 12 and the make select are as above, so
-11,745 vehicles are 979 pages, each of 12 cards. An inventory of parts
-draws as before: the Demo Yard's landing is byte for byte the same.
+A vehicle's page says "This vehicle, in each partner's language" and
+counts its rows as vehicles. A page of one vehicle counts none (#521):
+no "0 of 1 ready for every partner", no "1 vehicle in stock" (it reads
+"In stock"); each partner says its state in the same one word, Ready,
+After a fix or Can't tell yet, its dot beside it and its fix under it.
+The states are the score's own verdicts, kept with it.
 
 ### A stock source's rows, read once
 
 Every figure the page draws of a stock source's row is the verdict its
-score kept, never scored again: a vehicle's card (its word, dots or
-bar), its vehicle's page and a vehicle's parts list, and a lane on a
-stock row, when the yard's fields are the row's own as its link sends
-them (typed or changed, the lane scores what it holds). The score keeps
-each row's verdict for each partner, each distinct verdict once. So a
-row's card, its vehicle's page, its lane and `/v1/acceptance` over the
-source say the same verdict and the same first fix, whatever the row
-carries (`TestStockRowsAgree`, over every row of a lot of vehicles, a
-yard that declares a part field, the seed's yard, a shelf that reads
-its vehicles by catalog, and a yard that names its vehicles itself).
+score kept, never scored again: Fix first's figures, a vehicle's page,
+a vehicle's parts list, and a lane on a stock row, when the yard's
+fields are the row's own as its link sends them (typed or changed, the
+lane scores what it holds). The score keeps each row's verdict for each
+partner, each distinct verdict once. So a row's vehicle's page, its lane
+and `/v1/acceptance` over the source say the same verdict and the same
+first fix, whatever the row carries (`TestStockRowsAgree`, over every
+row of a lot of vehicles, a yard that declares a part field, the seed's
+yard, a shelf that reads its vehicles by catalog, and a yard that names
+its vehicles itself).
 
 A `{ }` request stays the reproducible call: the rows sent again, with
 the source's `holds` and `unpriced`
@@ -766,12 +819,6 @@ own decoded columns or by a catalog vehicle where no VIN decodes, says
 so beside the request ("This source names its vehicles itself; a
 request sent again decodes the VIN."), since no row field carries it.
 One vehicle is "1 vehicle", never "1 vehicles".
-
-A dot is no control of its own. It is 10 px, and a vehicle may have up
-to 20 in a row: a link a dot would be far under 24 px or would make
-the row several times as tall. The row's one button opens the parts
-list instead, and the card's heading opens the vehicle's page, where
-each part is a 44 px link to its lanes.
 
 ## The search palette
 
@@ -794,10 +841,14 @@ results; a newer question drops an older answer. They are:
   (for “Toyta”)"), and the words not read in a dashed chip: they narrow
   nothing.
 - One `listbox`, its `option`s links in typed groups, each option at
-  least 44 px: **Ask** (What should I fix first?, which opens Fix first,
-  scrolled to and focused; How do I call the API?, which opens
-  Developers, its Close focused), **Fixes** (Fix first's own, opening each in
-  the list, focused), **Parts** (a part's name, vehicle, stock number and
+  least 44 px: **Ask** (What should I fix first?, which opens the
+  landing at its reasons, `#reasons`, scrolled to and focused; on a
+  stock source with no score kept it offers Score it instead; How do I
+  call the API?, "The API's documentation: every request on /v1 and
+  MCP", which opens the documentation the header's API links to),
+  **Fixes** (Fix first's own, each opening the landing with that reason
+  open, `?reason=<id>#reason`, scrolled to and focused), **Parts** (a
+  part's name, vehicle, stock number and
   VIN, then each partner's state and its fix where it is not ready,
   opening the part in the lanes), **Vehicles** (opening the vehicle's
   page; on a stock source or a file, its first part in the lanes), the
@@ -813,7 +864,8 @@ Up and Down move the highlight, wrapping; Home and End go to the first
 and the last; Enter opens it, or, with none highlighted, the results
 page. Escape, Close or a press on the backdrop closes the palette, and
 the focus goes back to what had it, Search when nothing did. A result on
-this page (Fix first, a fix) closes the palette and focuses it.
+this page (the reasons, or the reason already open) closes the palette
+and focuses it; any other is a load.
 
 What it reads (search.go has the full list): a model year (four digits,
 '17, or a range, "2015-2017"); a make and model in any order or spelling,
@@ -846,7 +898,7 @@ Colour says readiness and nothing else.
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `--bg` | `#f6f5f1` | `#111318` | the ground |
-| `--surface` | `#ffffff` | `#1a1d23` | lanes, cards, fields |
+| `--surface` | `#ffffff` | `#1a1d23` | lanes, a reason, the reason open, fields |
 | `--sunk` | `#efede7` | `#15171c` | the source lane, gaps, fixes, code |
 | `--ink` | `#17191c` | `#eceef1` | text |
 | `--muted` | `#575c63` | `#a6acb5` | secondary text |
@@ -867,12 +919,17 @@ Measured from the tokens (WCAG 2.x relative luminance):
 | ink on surface | 17.6 | 14.5 |
 | muted on bg | 6.2 | 8.1 |
 | muted on sunk | 5.8 | 7.9 |
+| muted on surface (a reason's count, a fact's label) | 6.7 | 7.4 |
+| accent on bg (a part on a fix's page, How its codes are read) | 6.9 | 9.0 |
 | accent on surface | 7.5 | 8.1 |
 | accent on accent-bg | 6.4 | 7.1 |
+| ink on accent-bg (the reason open, in the list) | 15.0 | 12.7 |
+| muted on accent-bg (its count) | 5.7 | 6.4 |
+| ink on held-bg (a part's What to change) | 15.4 | 12.3 |
 | accent-ink on accent (a button) | 7.5 | 8.8 |
 | ready on ready-bg | 4.7 | 7.1 |
-| held on held-bg | 5.0 | 7.5 |
-| held on sunk (a fix's count) | 4.9 | 9.4 |
+| held on held-bg (After a fix, What to change's label) | 5.0 | 7.5 |
+| held on sunk | 4.9 | 9.4 |
 | unknown on unknown-bg | 5.0 | 6.5 |
 | field-line on surface | 3.6 | 3.4 |
 | field-line on sunk | 3.1 | 3.7 |
@@ -882,16 +939,17 @@ light, 9.0:1 in dark.
 
 ## Type scale
 
-Six steps, each at least 1.25 times the one below at every width. No
-other font size is used.
+Six steps, each at least 1.25 times the one below at every width. Every
+font size the stylesheet sets is one of them, Fix first's block
+included.
 
 | Token | Size | Use |
 | --- | --- | --- |
-| `--t-small` | 0.8 rem, 12.8 px | labels, hints, from-lines, chips' names, legends, buttons |
-| `--t-body` | 1 rem, 16 px | prose, values, fields |
-| `--t-h4` | 1.25 rem, 20 px | lane and card names, the lede, a fix's count |
-| `--t-h3` | 1.5625 rem, 25 px | reserved |
-| `--t-h2` | 31.25–40 px, with the width | section heads, a card's ready count |
+| `--t-small` | 0.8 rem, 12.8 px | labels, hints, from-lines, chips' names, a table's head, a reason's count, a partner's kind, buttons |
+| `--t-body` | 1 rem, 16 px | prose, values, fields, a reason's fix, a part's name |
+| `--t-h4` | 1.25 rem, 20 px | lane names, the lede, a partner's held back, the reasons' two heads, Its parts, Nothing is held back, Can't read this inventory |
+| `--t-h3` | 1.5625 rem, 25 px | the reason open's fix, Not scored yet, the decoder's box label |
+| `--t-h2` | 31.25–40 px, with the width | section heads, a fix's page heading, a vehicle page's ready figure |
 | `--t-h1` | 41.6–62.4 px, with the width | the page's heading |
 
 `--t-h2` is `clamp(1.953125rem, 1.6rem + 1.4vw, 2.5rem)` and `--t-h1`
@@ -919,7 +977,7 @@ That a file stays in the browser is said once, in the section's opening
 sentence; every file the browser keeps then wears the kept mark, a laptop
 with a lock in `--muted` (`role="img"`, "Kept in this browser, never
 uploaded"): each row of the lists, the column map's heading, and its chip
-in the intro (there `aria-hidden`, its words hidden text).
+in the head (there `aria-hidden`, its words hidden text).
 
 A visitor's inventory file opens the landing on it, its column map first
 (`#columns`): its size and the rows read, then the columns in a
@@ -933,28 +991,29 @@ row in Your inventories.
 
 ## Focus order
 
-The page reads, draws and takes the Tab key in one order at every width:
+The landing reads, draws and takes the Tab key in one order at every
+width:
 
 1. Skip to the page, the name, Search, the header's tools.
-2. The other inventories.
-3. Each partner card: its ready on reviewed mappings, What holds the
-   rest back, its example parts, its API call; then the first fixes'
-   counts (their parts' pages) and See all; then About these partners'
-   license link.
-4. Lane by lane, left to right (top to bottom when stacked): the yard's
-   fields and API call, then in each partner's lane its link (from the
-   third), its choices (the summary, then the filter, the options and Go
-   on with this pick), How we made this connection, then its two move
-   buttons, remove and API call.
-5. Another part, and the other part links; then Fix first, each fix's
-   count (its parts' page), then its example parts.
-6. The vehicles: the make select and Show, each card's heading, each
-   row's parts button and its `{ }`, the pages. A parts list fetched
-   into its popover takes the focus on its first part, then its Previous
-   and Next; Escape or Close gives it back to the row's button.
-7. Your own files: Load your own files, then once the worker runs the
+2. The other inventories and Your own CSV, where they are drawn.
+3. On a scored stock source, Score it again, then How its codes are read
+   and its selects; on one not scored, the selects and Score it. On a
+   visitor's file, the column map.
+4. The reasons: the yard's, the most parts first, then each partner's.
+   The partners' table holds no stop.
+5. The reason open: each of its parts, whose dialog opens on its Close
+   and holds no other stop (Escape or Close gives the focus back to the
+   part), then All N parts.
+6. Your own files: Load your own files, then once the worker runs the
    inputs, EPA's vocabulary, each file's Refresh and Remove.
-8. Developers and the release.
+7. The release's link.
+
+The page of one part: Skip to the page, the header, the back link, then
+lane by lane, left to right (top to bottom when stacked): the yard's
+fields and API call, then in each partner's lane its link (from the
+third), its choices (the summary, then the filter, the options and Go on
+with this pick), How we made this connection, then its two move buttons,
+remove and API call; then Another part and the other part links.
 
 The grip is for the pointer and hidden from assistive technology; the move
 buttons are the keyboard's way, and the dragging movement's alternative
@@ -983,18 +1042,25 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
   your pick, not confirmed, one of 24 interchange numbers"). An option is
   one stop too: its radio is named by its value and name, its visible
   words hidden.
-- **A link to a section** (`#part`, `#ready`, `#vehicles`), loaded or
-  followed within the page, takes the focus to the section's heading
-  (`tabindex="-1"`, no ring), so a screen reader starts there, not at the
-  page's top.
+- **A link to the lanes** (`#part`), loaded or followed within the page,
+  takes the focus to the section's heading (`tabindex="-1"`, no ring),
+  so a screen reader starts there, not at the page's top.
+- **The partners' table, the reasons and the reason open** (`#held`,
+  `#reasons`, `#reason`; each `tabindex="-1"`), loaded or followed, are
+  scrolled to and take the focus (search.js), so a reason chosen is read
+  from its heading. Without a script the browser scrolls to the fragment
+  alone.
 - **The palette's focus stays in its box**: the results are one
   `listbox` the box points into (`aria-activedescendant`), its options
   out of the Tab order; the dialog is modal, so Tab goes from the box to
-  Close and back. Fix first (`#fix-first`) and each of its fixes
-  (`#ff-…`), loaded or followed, take the focus, ringed.
+  Close and back.
 
 ## Without JavaScript
 
+- Fix first is whole: choosing a reason is a link (`?reason=<id>#reason`),
+  the page that answers drawn with it open; a part's dialog is a popover
+  its button opens (`popovertarget`); All N parts and its pages are
+  links.
 - The lanes are one GET form to `/inventory#part`. Translate sends the yard's
   fields; the two move buttons send `move=`, which redirects to the
   moved chain; a lane's link sends `link=`, which redirects with the lane
@@ -1003,16 +1069,15 @@ For a screen reader (#487, from a VoiceOver walk in the iOS Simulator):
   leaves out hidden.
 - Details and popovers open natively; every link is a full page.
 - Search is a link to the results page, a GET form.
-- The vehicles' make is one GET form; their pages are links. A row past
-  20 parts is a link to its parts' page.
-- Score it is a GET form; a score's time is the server's, in UTC.
+- Score it and Score it again are GET forms to `/inventory#held`; a
+  score's time is the server's, in UTC.
 - Only a visitor's own file needs a script: the browser holds it. Your
   own files says so in a `noscript` note and offers no input.
 
 ## Motion
 
 A lane moving (a drag, or sliding to its new place after a move or Back),
-a chip lifting and a fix list's chevron turning each take at most 0.35 s,
+a chip lifting and the column map's chevron turning each take at most 0.35 s,
 ease-out; Score it again's ↻ turns, once a second, only while it reads;
 the ring on a field an old link came for fades in and out over 2.4 s.
 Under `prefers-reduced-motion` none of them animate. Under
@@ -1182,8 +1247,8 @@ answer, so the headings alone carry the argument.
   rules) and "needs the VIN to tell which". **From the page:** the pair
   itself, for a story with no `parts` whose inventory names no part
   code.
-- **Colour** is the landing's: the bar's and the state's pairs are the
-  partner card's (Contrast pairs).
+- **Colour** is the landing's: the state's pairs are its states'
+  (Contrast pairs).
 
 ## The decoder
 

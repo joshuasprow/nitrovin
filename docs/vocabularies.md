@@ -1425,11 +1425,11 @@ one.
 
 **In a browser**: `serve`'s front page, `/`, is the VIN decoder: a VIN's
 vehicle, and its names in every vehicle vocabulary loaded, which are
-`/v1/translate`'s (ADR 0034). Its landing, `/inventory`, reads an
-inventory one part at a
-time in each partner's language, every partner's lane reading the yard's
-(ADR 0031), and reads the
-vocabularies through a part's lanes. Older links to a VIN decoder
+`/v1/translate`'s (ADR 0034). Its landing, `/inventory`, says what each
+partner holds back of an inventory and why (ADR 0031); the page of one
+part reads it in each partner's language, every partner's lane reading
+the yard's, and reads the vocabularies through the lanes. Older links to
+a VIN decoder
 (`/?from.vin=…`, `/ui/decode`) move to `/` (`301`) on the VIN they named,
 `/ui/translate` and `/vocab` to the landing, and the
 Vocabularies dialog (`/ui/vocabularies`, `/ui/files`) to the landing's
@@ -1751,9 +1751,9 @@ the yard's own and map to none:
 | `Side` | `side` | `left` or `right`, on a part sold by side |
 
 **On the page**, a server that loaded the seed (`serve --seed`, or the
-files on `--vocab`) opens `/inventory` on the Demo Yard (ADR 0031): one of its
-parts in each partner's words, each partner's ready count over all of it, and
-its vehicles (`/inventory?demo=demo-yard`), with JavaScript or without. It scores
+files on `--vocab`) opens `/inventory` on the Demo Yard (ADR 0031): what
+each partner holds back of it, and the reasons
+(`/inventory?demo=demo-yard`), with JavaScript or without. It scores
 the 2,000 rows on the server against every profile loaded, its columns
 placed as above, its part codes and interchange numbers read through
 `demo-yard-codes` and `demo-interchange-parts`, and its vehicles through

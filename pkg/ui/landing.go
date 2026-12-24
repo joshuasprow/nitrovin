@@ -43,8 +43,6 @@ const (
 	// landingPage is how many rows of the inventory the landing reads the
 	// verdicts of, for the part it opens on and each fix's examples.
 	landingPage = int32(contract.MaxAcceptanceLimit)
-	// landingExamples is how many parts each fix names.
-	landingExamples = 3
 )
 
 // landingKeys are the query keys the landing reads, and landingPrefixes
@@ -262,8 +260,6 @@ type landingScored struct {
 	// unknown are the parts each partner can't tell yet, over every row,
 	// by the fix that would tell: Fix first's.
 	unknown unknownTally
-	// examples are the parts each fix names, over every row.
-	examples *exampleRows
 	// stock is a stock source's score, fresh or kept; nil for any other
 	// inventory, and for a stock source not scored.
 	stock *stockScore
@@ -290,7 +286,7 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 		if err != nil {
 			return landingScored{}, err
 		}
-		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows, unknown: ys.unknown, examples: ys.examples}
+		s := landingScored{profiles: ys.answer.Profiles, scored: true, total: ys.answer.Total, rows: ys.answer.Rows, unknown: ys.unknown}
 		if want >= 0 {
 			if want >= len(s.rows) {
 				return landingScored{}, notFound(s.total)
@@ -313,16 +309,15 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 			a, err := h.p.Acceptance(r.Context(), contract.AcceptanceRequest{Rows: []contract.AcceptanceRow{}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0))})
 			return landingScored{profiles: a.Profiles}, err
 		}
-		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, unknown: st.unknown, examples: st.examples, stock: st}, nil
+		return landingScored{profiles: st.profiles, scored: true, total: st.total, rows: st.rows, unknown: st.unknown, stock: st}, nil
 	}
 	// Every row is read, for the parts a partner can't tell yet and the
 	// parts each fix names; the first page is kept.
-	s := landingScored{scored: true, unknown: unknownTally{}, examples: &exampleRows{}}
+	s := landingScored{scored: true, unknown: unknownTally{}}
 	page := input.req
 	page.Limit = contract.Value(int32(0))
 	page.Each = func(r contract.AcceptanceRowResult) error {
 		s.unknown.add(r)
-		s.examples.add(r)
 		if len(s.rows) < int(landingPage) {
 			s.rows = append(s.rows, r)
 		}
@@ -436,22 +431,6 @@ type landingView struct {
 	footView
 }
 
-// aboutView is what the page says of the partners beside their cards:
-// that every one is invented (Invented), each one's profile note in its
-// own words, and where what nitrovin costs is answered: License, the
-// release's license; a deployer's service and a partner's fees are
-// theirs to say.
-type aboutView struct {
-	Invented bool
-	// Noun is what the inventory's rows are, in words.
-	Noun    rowNoun
-	Notes   []partnerNote
-	License string
-}
-
-// partnerNote is a partner's profile note, as the page says it.
-type partnerNote struct{ Name, Note string }
-
 // footView is a page's foot: the pages a visitor can go to from any
 // page (#543), and the release answering: its version, linked to its
 // release when it is one, and its data month.
@@ -552,25 +531,14 @@ func agoText(d time.Duration) string {
 // Placeholder holds only its partner, for a stock source not scored.
 type partnerCard struct {
 	ID, Name, Kind string
-	Invented       bool
-	Placeholder    bool
+	// Placeholder marks a stock source's partner before it is scored.
+	Placeholder bool
 	// Note is the profile's note in words (noteWords), "" for none.
-	Note string
-	// Reviewed is the ready parts that rest on reviewed mappings alone,
-	// and their dollars, in words, said beside the ready figure.
-	Reviewed string
-	// Show is the lanes with this partner's added, its "Show in lanes",
-	// hidden while Shown, the partner having a lane.
-	Show             string
-	Shown            bool
-	Ready, Total     string
-	Held, Unknown    string
-	UnknownN         int
-	Bar              barView
-	Dollars          string
-	Fixes, Undecided []fixView
-	NotCarried       []string
-	API              apiView
+	Note          string
+	Ready, Total  string
+	Held, Unknown string
+	UnknownN      int
+	Bar           barView
 	// Noun is what the inventory's rows are, in words.
 	Noun rowNoun
 }
@@ -579,16 +547,6 @@ type partnerCard struct {
 // is decoration: the card's figure and legend say what it draws.
 type barView struct {
 	Total, Ready, Held, Unknown, HeldX, UnknownX int
-}
-
-// fixView is one fix: the parts it is the first thing holding back.
-type fixView struct {
-	ruleWords
-	Noun        rowNoun
-	Parts, Also string
-	Examples    []exampleLink
-	parts       int
-	dollars     contract.Dollars
 }
 
 // ruleWords is one rule of a profile in words, as the partner cards, the
@@ -646,9 +604,6 @@ func verdictWords(v contract.AcceptanceVerdict) []ruleWords {
 	}
 	return out
 }
-
-// exampleLink is a part the landing opens on.
-type exampleLink struct{ Label, Href string }
 
 // apiView is one request popover: the request on /v1 and on MCP, and
 // where each figure is in its answer; Docs is the API's documentation.
@@ -750,12 +705,10 @@ func (h *Handler) landingSource(q url.Values, in inventoryInputs) (*landingInput
 		}
 		choice.PartCode, choice.Interchange, choice.Vehicle = guess.PartCode, guess.Interchange, guess.Vehicle
 	}
-	query := url.Values{"source": {name}}
-	for k, v := range map[string]string{"part_code": choice.PartCode, "interchange": choice.Interchange, "vehicle_vocabulary": choice.Vehicle} {
-		if v != "" {
-			query.Set(k, v)
-		}
-	}
+	// Every link of the page names the whole choice, "No vocabulary"
+	// too: a link that left an empty choice out would be guessed again,
+	// and open another score (#512).
+	query := url.Values{"source": {name}, "part_code": {choice.PartCode}, "interchange": {choice.Interchange}, "vehicle_vocabulary": {choice.Vehicle}}
 	label := "stock source " + name
 	if sc := src.StockCounts; sc != nil && sc.Label != "" {
 		// The words its header gives it (#540).
@@ -918,6 +871,27 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 			lv.Score = ask
 		}
 	}
+	// Each partner that reads the inventory: its counts once scored, its
+	// place before. A deployer's story reads them too (storypage.go).
+	var read []contract.AcceptanceProfile
+	var ids []string
+	for i, p := range s.profiles {
+		c := newPartnerCard(i, p, input.Rows)
+		if why, ok := unread[p.Name]; ok {
+			lv.Unread = append(lv.Unread, unreadCard{p.Name, c.Kind, why})
+			continue
+		}
+		c.Placeholder = !s.scored
+		// An invented partner names the real-world kind it stands in
+		// for, which its lists make it (standIn).
+		if j := slices.IndexFunc(specs, func(sp *laneSpec) bool { return sp.ID == p.Name }); j >= 0 && specs[j].Invented {
+			if k := standIn(specs[j]); k != "" {
+				c.Kind = "Stands in for " + k
+			}
+		}
+		lv.Cards = append(lv.Cards, c)
+		read, ids = append(read, p), append(ids, c.ID)
+	}
 	if part {
 		return h.landingPart(r, q, input, lv, v, s, unread, specs, want)
 	}
@@ -925,26 +899,11 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		return v, nil
 	}
 	lv.Total = count(s.total)
-	var read []contract.AcceptanceProfile
-	var ids []string
 	var partners []heldPartner
 	notes := map[string]string{}
-	for i, p := range s.profiles {
-		kind, _ := partnerKind(p.Note)
-		if why, ok := unread[p.Name]; ok {
-			lv.Unread = append(lv.Unread, unreadCard{p.Name, kind, why})
-			continue
-		}
-		// An invented partner names the real-world kind it stands in
-		// for, which its lists make it (standIn).
-		if j := slices.IndexFunc(specs, func(sp *laneSpec) bool { return sp.ID == p.Name }); j >= 0 && specs[j].Invented {
-			if k := standIn(specs[j]); k != "" {
-				kind = "Stands in for " + k
-			}
-		}
-		partners = append(partners, heldPartner{Name: p.Name, Kind: kind, Total: count(p.Parts.Total)})
-		notes[p.Name] = noteWords(p.Note)
-		read, ids = append(read, p), append(ids, fmt.Sprintf("p%d", i))
+	for _, c := range lv.Cards {
+		partners = append(partners, heldPartner{Name: c.Name, Kind: c.Kind, Total: c.Total})
+		notes[c.Name] = c.Note
 	}
 	first := newFixFirst(read, ids, s.unknown)
 	if first != nil {
@@ -1035,17 +994,15 @@ func vehicleFindMoved(q url.Values) string {
 	find := strings.TrimSpace(to.Get(vehicleFindParam))
 	to.Del(vehicleFindParam)
 	to.Del(vehiclePageParam)
-	frag := "#vehicles"
 	if find != "" {
 		to.Del(vehicleMakeParam)
 		to.Set(searchParam, find)
-		frag = ""
 	}
 	loc := landingPath
 	if e := to.Encode(); e != "" {
 		loc += "?" + e
 	}
-	return loc + frag
+	return loc
 }
 
 // navOf is the header of a page on input (nil for none): Your own files
@@ -1218,112 +1175,17 @@ func nextRow(rows []contract.AcceptanceRowResult, i int, keep func(contract.Acce
 	return -1
 }
 
-// newPartnerCard is profile i's readiness, its fixes' examples from
-// examples, the inventory's, each named by name and opening in the
-// lanes at partHref. Its API call is the page's request (rq) as
-// commands whose jq prints the card's figure, and each figure's path in
-// the answer, the partner selected by name, never by its place in
-// profiles.
-func newPartnerCard(i int, p contract.AcceptanceProfile, w rowNoun, examples *exampleRows, unknown map[string]*unknownFix, name, partHref func(contract.AcceptanceRowResult) string, rq scoreRequest) partnerCard {
-	kind, invented := partnerKind(p.Note)
-	c := partnerCard{
-		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Invented: invented, Note: noteWords(p.Note), Noun: w,
+// newPartnerCard is profile i's readiness over an inventory whose rows
+// are w: its counts, and its bar.
+func newPartnerCard(i int, p contract.AcceptanceProfile, w rowNoun) partnerCard {
+	kind, _ := partnerKind(p.Note)
+	return partnerCard{
+		ID: fmt.Sprintf("p%d", i), Name: p.Name, Kind: kind, Note: noteWords(p.Note), Noun: w,
 		Ready: count(p.Parts.Accepted), Total: count(p.Parts.Total),
 		Held: count(p.Parts.Dropped), Unknown: count(p.Parts.Unknown),
 		UnknownN: p.Parts.Unknown,
 		Bar:      barView{Total: max(p.Parts.Total, 1), Ready: p.Parts.Accepted, Held: p.Parts.Dropped, Unknown: p.Parts.Unknown, HeldX: p.Parts.Accepted, UnknownX: p.Parts.Accepted + p.Parts.Dropped},
 	}
-	at := profileJQ(p.Name) + " | "
-	c.API = scoreAPI("api-"+c.ID, p.Name+"'s figures", "The page's one request, its answer picked down to this card's "+c.Ready+": the "+w.Many()+" ready for "+p.Name+".", rq, at+".parts.accepted")
-	c.API.Figure = c.Ready
-	c.API.Figures = []figure{
-		{c.Ready + " ready", at + ".parts.accepted"},
-		{"of " + c.Total + " " + w.Many(), at + ".parts.total"},
-	}
-	// A figure the card does not show is no row.
-	if p.Parts.Dropped > 0 {
-		c.API.Figures = append(c.API.Figures, figure{c.Held + " after a fix", at + ".parts.dropped"})
-	}
-	if p.Parts.Unknown > 0 {
-		c.API.Figures = append(c.API.Figures, figure{c.Unknown + " can't tell yet", at + ".parts.unknown"})
-	}
-	if d := p.Dollars; d != nil {
-		c.Dollars = wholeMoney(d.Accepted) + " ready"
-		c.API.Figures = append(c.API.Figures, figure{wholeMoney(d.Accepted) + " ready", at + ".dollars.accepted"}, figure{wholeMoney(d.Total) + " in all", at + ".dollars.total"})
-	}
-	// Beside the ready figure, how much of it rests on reviewed mappings
-	// alone (#500); a partner whose rules read no list has none to review,
-	// and says so rather than repeat its ready figure.
-	switch rv := p.Reviewed; {
-	case rv == nil:
-		c.Reviewed = "No mapping to review"
-	default:
-		c.Reviewed = count(rv.Parts) + " ready on reviewed mappings"
-		c.API.Figures = append(c.API.Figures, figure{count(rv.Parts) + " on reviewed mappings", at + ".reviewed.parts"})
-		if rv.Dollars != nil {
-			c.Reviewed += ", " + wholeMoney(*rv.Dollars)
-			c.API.Figures = append(c.API.Figures, figure{wholeMoney(*rv.Dollars) + " on reviewed mappings", at + ".reviewed.dollars"})
-		}
-	}
-	c.API.Figures = append(c.API.Figures, figure{"Each " + w.One() + "'s verdict", ".rows[] | {row, verdict: (.verdicts[] | select(.profile == " + strconv.Quote(p.Name) + ") | .verdict)}"})
-	// eg are the first parts whose verdict here is verdict, first fixed
-	// by words (firstWords).
-	eg := func(verdict, words string) []exampleLink {
-		var out []exampleLink
-		for _, r := range examples.of(firstKey{p.Name, verdict, words}) {
-			out = append(out, exampleLink{name(r), partHref(r) + "#part"})
-		}
-		return out
-	}
-	for _, rs := range p.Reasons {
-		if rs.Parts == 0 {
-			continue
-		}
-		f := fixView{Noun: w, Parts: count(rs.Parts), ruleWords: dropWords(rs.Reason, rs.Field, rs.Fix), parts: rs.Parts}
-		if rs.Dollars != nil && *rs.Dollars > 0 {
-			f.Dollars = wholeMoney(*rs.Dollars) + " list price"
-			f.dollars = *rs.Dollars
-		}
-		if rs.Also.Parts > 0 {
-			f.Also = "It also holds back " + count(rs.Also.Parts) + " more, once their first fix is made."
-		}
-		f.Examples = eg(contract.VerdictDropped, rs.Fix)
-		c.Fixes = append(c.Fixes, f)
-	}
-	// What it can't tell yet, by the fix that would tell (firstWords):
-	// a field left empty is one fix, whichever rule waits on it.
-	for _, words := range slices.Sorted(maps.Keys(unknown)) {
-		u := unknown[words]
-		f := fixView{Noun: w, Parts: count(u.parts), ruleWords: ruleWords{Fix: words, Reason: u.reason, Why: u.why}, parts: u.parts, dollars: u.dollars}
-		f.Examples = eg(contract.VerdictUnknown, words)
-		c.Undecided = append(c.Undecided, f)
-	}
-	// Biggest first: the most parts a fix is the first thing holding
-	// back, then its dollars.
-	for _, fixes := range [][]fixView{c.Fixes, c.Undecided} {
-		slices.SortStableFunc(fixes, func(a, b fixView) int {
-			if c := cmp.Compare(b.parts, a.parts); c != 0 {
-				return c
-			}
-			return cmp.Compare(b.dollars, a.dollars)
-		})
-	}
-	for _, f := range c.Fixes {
-		c.API.Figures = append(c.API.Figures, figure{f.Parts + " after a fix: " + f.Reason, at + ".reasons[] | select(.reason == " + strconv.Quote(f.Reason) + ") | .parts"})
-	}
-	for _, rs := range p.Undecided {
-		if rs.Parts > 0 {
-			c.API.Figures = append(c.API.Figures, figure{count(rs.Parts) + " can't tell yet: " + rs.Reason, at + ".undecided[] | select(.reason == " + strconv.Quote(rs.Reason) + ") | .parts"})
-		}
-	}
-	for _, nc := range p.NotCarried {
-		if nc.Parts == 0 {
-			continue
-		}
-		c.NotCarried = append(c.NotCarried, "Sends no "+strings.ToLower(fieldLabel(nc.Field))+": "+count(nc.Parts)+" ready "+w.Of(nc.Parts)+" have one.")
-		c.API.Figures = append(c.API.Figures, figure{count(nc.Parts) + " ready with " + fieldLabel(nc.Field), at + ".not_carried[] | select(.reason == " + strconv.Quote(nc.Reason) + ") | .parts"})
-	}
-	return c
 }
 
 // unreadPartners are the partners that cannot read the inventory, by
@@ -1417,45 +1279,6 @@ func (v *fixFirstView) N() int {
 		n += len(p.Fixes)
 	}
 	return n
-}
-
-// scoreRequest is the page's one acceptance request, as its commands
-// send it: body inline, else fetched from bodyHref on origin. A visitor's
-// file (local) is neither: its request.json is built in this browser at
-// bodyHref (the worker answers it; it never reaches the server), saved
-// by the visitor, and its commands send the saved file when the visitor
-// runs them.
-type scoreRequest struct {
-	origin   string
-	body     []byte
-	bodyHref string
-	local    bool
-}
-
-// commands are the shell pipelines sending the request to /v1/acceptance
-// and to /mcp's acceptance tool, each picking path out of the answer.
-func (q scoreRequest) commands(path string) (curl, mcp string) {
-	post := "curl -s " + q.origin + "/v1/acceptance -H 'Content-Type: application/json'"
-	toMCP := "jq -c '{jsonrpc: \"2.0\", id: 1, method: \"tools/call\", params: {name: \"acceptance\", arguments: .}}'"
-	toMCPPost := "curl -s " + q.origin + "/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary @- |\n  jq '.result.structuredContent | " + shellQuoted(path) + "'"
-	pick := " |\n  jq '" + shellQuoted(path) + "'"
-	switch {
-	case q.local:
-		return post + " --data-binary @request.json" + pick, toMCP + " request.json |\n  " + toMCPPost
-	case q.bodyHref != "":
-		get := "curl -s '" + q.origin + q.bodyHref + "' |\n  "
-		return get + post + " --data-binary @-" + pick, get + toMCP + " |\n  " + toMCPPost
-	}
-	body := shellQuoted(string(q.body))
-	return post + " \\\n  -d '" + body + "'" + pick, "echo '" + body + "' |\n  " + toMCP + " |\n  " + toMCPPost
-}
-
-// scoreAPI is a request popover for the page's request rq, whose
-// commands pick path out of the answer: the request on /v1 and on MCP.
-func scoreAPI(id, title, lede string, rq scoreRequest, path string) apiView {
-	v := apiView{ID: id, Title: title, Lede: lede, BodyHref: rq.bodyHref, Local: rq.local}
-	v.Curl, v.MCP = rq.commands(path)
-	return v
 }
 
 // shellQuoted is s for inside single quotes.

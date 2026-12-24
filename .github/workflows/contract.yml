@@ -32,8 +32,9 @@
 # `serve --seed` with no files, scoring the Demo Yard as the same files on
 # --vocab do and offering it on the landing (TestServeSeed); the landing's
 # one fix-first list against /v1/acceptance, by rule kind (TestFixFirst,
-# TestFixFirstByRule, TestAcceptanceRuleAndStockVehicle), a partner card's
-# commands run with curl and jq (TestCardCommands), a partner that reads
+# TestFixFirstByRule, TestAcceptanceRuleAndStockVehicle), each partner's
+# held back adding up (TestHeldAddsUp), a reason opened by its link
+# (TestReasonOpens), a partner that reads
 # the inventory never set apart (TestUnreadPartnerAccepting), a stock
 # part opened with what it was judged by (TestStockPartOpens), and focus
 # moved to what a press opens (TestLandingFocus); the search palette's
@@ -109,7 +110,7 @@ jobs:
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines,TestLandingSentWithout,TestLandingYardPartFields} "cmd/nitrovin "{TestLanding,TestLandingLanesShown,TestLandingLaneSwipe}
-            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule} "cmd/nitrovin "{TestFixFirst,TestCardCommands,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
+            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule,TestHeldAddsUp,TestReasonOpens} "cmd/nitrovin "{TestFixFirst,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "pkg/ui "{TestStory,TestParseStory,TestStoryStockSource,TestStoryLive,TestStoryFit,TestStoryFitUnavailable,TestStoryFitNoCatalog} "cmd/nitrovin "{TestStoryPage,TestStoryPageLive,TestStoryPageFit,TestServeStory}
             "pkg/ui "{TestDecoder,TestDecoderOldLinks,TestDecoderWordsFrom,TestDecoderFiles} "cmd/nitrovin "{TestDecoderPage,TestServeDecoder}
             "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}

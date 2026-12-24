@@ -9,12 +9,12 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// TestPageOrder (#500): on a tablet on its side, 1024 by 768, the
-// scoreboards are whole within two screens of the top and the yard's first
-// fixes within three, above the lanes; the lanes fit their row, at 1024 px in two
-// columns and at 1280 px four in a row; See all goes to the whole fix
-// list, after the lanes. A lane's How we made this connection says a
-// connection partly reviewed as such, and what counts as reviewed. The
+// TestPageOrder (#500, #540): on a tablet on its side, 1024 by 768, every
+// partner's held back is whole on the first screen of Fix first and the
+// open reason's fix and first part within two; the lanes of a part fit
+// their row, at 1024 px in two columns and at 1280 px four in a row. A
+// lane's How we made this connection says a connection partly reviewed
+// as such, and what counts as reviewed. The
 // page passes axe at 1024 px, the connection open, light and dark. CI (CI
 // set) needs the browser.
 func TestPageOrder(t *testing.T) {
@@ -31,25 +31,29 @@ func TestPageOrder(t *testing.T) {
 	tb := newTab(t, path, srv.URL, true)
 	tb.window(1024, 768)
 	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
-	tb.wait("section.lanes .lane-row")
+	tb.wait("section#reason ol.fx-items")
 
-	if n := eval[int](tb, `document.querySelectorAll(".card .big").length`); n != 3 {
-		t.Fatalf("%d scoreboards; want 3", n)
+	if n := eval[int](tb, `document.querySelectorAll("table.fx-strip tbody tr").length`); n != 3 {
+		t.Fatalf("%d partners' rows; want 3", n)
 	}
-	// The scoreboards whole after one scroll; the first fixes begun after
-	// one, whole after two.
+	// The partners' rows whole with no scroll; the open reason's fix and
+	// its first part after one.
 	for _, c := range []struct {
 		sel     string
 		screens float64
-	}{{".card .big", 2}, {".card .rev", 2}, {".first-top h3", 2}, {".first-top .fix", 3}} {
+	}{{"table.fx-strip tbody tr", 1}, {"#reason-h", 2}, {"#reason ol.fx-items > li:first-child", 2}} {
 		bottom := eval[float64](tb, `Math.max(...[...document.querySelectorAll("`+c.sel+`")].map(e => e.getBoundingClientRect().bottom + scrollY))`)
 		if bottom > c.screens*768 {
 			t.Errorf("%s ends %.0f px down; want it within %.0f screens of 768 px", c.sel, bottom, c.screens)
 		}
 	}
-	if eval[bool](tb, `document.querySelector(".first-top").compareDocumentPosition(document.querySelector("section.lanes")) !== Node.DOCUMENT_POSITION_FOLLOWING`) {
-		t.Error("the first fixes are not above the lanes")
+	if eval[bool](tb, `document.querySelector("#held").compareDocumentPosition(document.querySelector("#reason")) !== Node.DOCUMENT_POSITION_FOLLOWING`) {
+		t.Error("the partners' rows are not above the open reason")
 	}
+	tb.audit("Fix first, 1024 px")
+
+	tb.do(chromedp.Navigate(srv.URL + lanesOpen))
+	tb.wait("section.lanes .lane-row")
 	fits := func(width int64) {
 		t.Helper()
 		row := eval[[]float64](tb, `[document.querySelector(".lane-row").scrollWidth, document.querySelector(".lane-scroll").clientWidth, document.querySelectorAll(".lane").length]`)
@@ -61,15 +65,9 @@ func TestPageOrder(t *testing.T) {
 		}
 	}
 	fits(1024)
-	tb.audit("the landing, 1024 px")
-
-	// See all is the whole list, after the lanes.
-	tb.do(chromedp.Click(chromedp.CSS(".first-top .see-all a")))
-	tb.until("See all at the whole list", `location.hash === "#fix-first" && Math.abs(document.getElementById("fix-first").getBoundingClientRect().top) < 40`)
+	tb.audit("the lanes, 1024 px")
 
 	// Priya's connection: the ACES-style partner's, partly reviewed.
-	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
-	tb.wait("section.lanes .lane-row")
 	lane := `.lane[data-lane="demo-aces-shaped"]`
 	tb.do(chromedp.Click(chromedp.CSS(lane + " .how-btn")))
 	tb.wait(lane + " .pop.how:popover-open")
@@ -85,7 +83,7 @@ func TestPageOrder(t *testing.T) {
 	tb.audit("the ACES-style partner's connection, 1024 px")
 
 	tb.window(1280, 900)
-	tb.do(chromedp.Navigate(srv.URL + "/inventory?demo=demo-yard"))
+	tb.do(chromedp.Navigate(srv.URL + lanesOpen))
 	tb.wait("section.lanes .lane-row")
 	fits(1280)
 	if n := eval[int](tb, `document.querySelectorAll(".lane").length`); n != 4 {

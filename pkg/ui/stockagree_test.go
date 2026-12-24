@@ -186,77 +186,22 @@ func TestStockRowsAgree(t *testing.T) {
 				}
 			}
 
-			// The cards, every page of them.
-			seen := 0
-			for page := 1; page <= len(truth); page++ {
-				sec := html.UnescapeString(vehiclesOf(get(t, h, fmt.Sprintf("/inventory?%s&page=%d", query, page))))
-				cards := strings.Split(sec, `<li class="vcard">`)[1:]
-				for _, card := range cards {
-					m := regexp.MustCompile(`<p class="vin">([^<]*)</p>`).FindStringSubmatch(card)
-					if m == nil {
-						t.Fatalf("a card names no VIN:\n%s", card)
-					}
-					rows := byVIN[m[1]]
-					seen++
-					if c.selfNamed != strings.Contains(card, selfNamedNote) {
-						report("card %s: its requests say the source names its vehicles itself: %v; want %v", m[1], !c.selfNamed, c.selfNamed)
-					}
-					for _, part := range strings.Split(card, `<li data-partner="`)[1:] {
-						p := part[:strings.Index(part, `"`)]
-						var accepted, dropped int
-						fix := ""
-						var dots []string
-						for _, k := range rows {
-							v := verdictOf(k, p)
-							dots = append(dots, v.Verdict)
-							switch v.Verdict {
-							case contract.VerdictAccepted:
-								accepted++
-							case contract.VerdictDropped:
-								if dropped == 0 {
-									fix = firstWords(v)
-								}
-								dropped++
-							default:
-								if fix == "" && dropped == 0 {
-									fix = firstWords(v)
-								}
-							}
-						}
-						switch {
-						case strings.Contains(part, `<p class="vstate">`):
-							want := "Can't tell yet"
-							switch {
-							case accepted == len(rows):
-								want, fix = "Ready", ""
-							case dropped > 0:
-								want = "After a fix"
-							}
-							if !strings.Contains(part, `<span class="vs-word">`+want+`</span>`) || fix != "" && !strings.Contains(part, fix) {
-								report("card %s, %s: draws %q; the source says %s: %s", m[1], p, part[:min(len(part), 400)], want, fix)
-							}
-						case strings.Contains(part, `class="vbar"`) || strings.Contains(part, `<a class="vscore"`):
-							if want := fmt.Sprintf(`<span class="n">%d</span><span class="of"> of %d ready</span>`, accepted, len(rows)); !strings.Contains(part, want) {
-								report("card %s, %s: its bar; the source says %d of %d ready", m[1], p, accepted, len(rows))
-							}
-						default:
-							got := regexp.MustCompile(`<span class="dot (\w+)" title=`).FindAllStringSubmatch(part, -1)
-							var classes []string
-							for _, g := range got {
-								classes = append(classes, g[1])
-							}
-							if strings.Join(classes, " ") != strings.Join(dots, " ") {
-								report("card %s, %s: dots %q; the source says %q", m[1], p, classes, dots)
-							}
-						}
-					}
-				}
-				if !strings.Contains(sec, `rel="next"`) {
-					break
-				}
+			// The page's figures: each partner's held back is every row
+			// the source does not accept for it.
+			held := heldOf(get(t, h, "/inventory?"+query))
+			if len(held) == 0 {
+				t.Error("the scored source draws no partner's figures")
 			}
-			if seen != len(byVIN) {
-				t.Errorf("the cards draw %d vehicles; the source has %d VINs", seen, len(byVIN))
+			for _, r := range held {
+				want := 0
+				for k := range truth {
+					if verdictOf(k, r.name).Verdict != contract.VerdictAccepted {
+						want++
+					}
+				}
+				if r.held != want || r.total != len(truth) || r.ours+r.theirs != r.held {
+					report("%s's figures: %+v; the source holds back %d of its %d rows", r.name, r, want, len(truth))
+				}
 			}
 
 			// Each vehicle's page, every page of its rows.

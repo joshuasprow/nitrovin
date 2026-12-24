@@ -190,8 +190,8 @@ func (sc *searchScope) fixParts(f *firstFix, at, n int) ([]searchPart, int) {
 		}
 		if total >= at && total < at+n {
 			p := sc.part(d)
-			// The index names a part's vehicle as the lists do (vehicleOf);
-			// one it names none is said by its VIN.
+			// A part whose vehicle the index names none of is said by
+			// its VIN.
 			if p.Vehicle == "" && !sc.input.Rows.Vehicles() {
 				p.Vehicle = unnamedVehicle(p.VIN)
 			}

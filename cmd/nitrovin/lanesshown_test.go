@@ -17,14 +17,18 @@ import (
 // shown: seven partners, more than a row at 1280 px holds.
 const allLanes = "/inventory?demo=demo-yard&lanes=yard,demo-interchange,demo-salvage-exchange,demo-aces-shaped,demo-regional-parts-locator,demo-ymm-marketplace,demo-ymm-wholesale,demo-aa-other-spine"
 
+// lanesDefault is the seed's page of one part with no lanes asked for:
+// the lanes shown are the default's.
+const lanesDefault = "/inventory?demo=demo-yard&row=0"
+
 // TestLandingLanesShown (#468) runs the lanes with more partners than a
 // row holds, in Chrome: the default shows the yard's lane and three
 // partners; a lane removed and one added, by their buttons without
-// JavaScript and in place with it, are each a step Back undoes; a card's
-// Show in lanes adds its lane; from 64 rem, and on a phone, the lanes
-// scroll sideways in a region the keyboard reaches, and a lane dragged near the row's edge
-// scrolls the row. axe audits every width in both colour schemes. CI (CI
-// set) needs the browser.
+// JavaScript and in place with it, are each a step Back undoes; from
+// 64 rem, and on a phone, the lanes scroll sideways in a region the
+// keyboard reaches, and a lane dragged near the row's edge scrolls the
+// row. axe audits every width in both colour schemes. CI (CI set) needs
+// the browser.
 func TestLandingLanesShown(t *testing.T) {
 	path := chromePath()
 	if path == "" {
@@ -42,7 +46,7 @@ func TestLandingLanesShown(t *testing.T) {
 	t.Run("JavaScript off", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, false)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
+		tb.do(chromedp.Navigate(srv.URL + lanesDefault))
 		tb.wait("section.lanes")
 		if got := lanes(tb); got != shown {
 			t.Fatalf("the default lanes: %s; want %s", got, shown)
@@ -62,8 +66,6 @@ func TestLandingLanesShown(t *testing.T) {
 		if got := lanes(tb); got != shown+",demo-ymm-wholesale" {
 			t.Errorf("after Add: %s", got)
 		}
-		tb.do(chromedp.Click(chromedp.CSS(`.card[data-partner="demo-ymm-marketplace"] a.show-lane`)))
-		tb.wait(`.lane[data-lane="demo-ymm-marketplace"]`)
 		for _, w := range [][2]int64{{1280, 900}, {744, 1133}, {390, 844}, {320, 640}} {
 			tb.window(w[0], w[1])
 			tb.do(chromedp.Navigate(srv.URL + allLanes))
@@ -75,7 +77,7 @@ func TestLandingLanesShown(t *testing.T) {
 	t.Run("JavaScript on", func(t *testing.T) {
 		tb := newTab(t, path, srv.URL, true)
 		tb.window(1280, 900)
-		tb.do(chromedp.Navigate(srv.URL + "/inventory"))
+		tb.do(chromedp.Navigate(srv.URL + lanesDefault))
 		tb.wait("html.js section.lanes")
 		if got := lanes(tb); got != shown {
 			t.Fatalf("the default lanes: %s; want %s", got, shown)
@@ -91,13 +93,11 @@ func TestLandingLanesShown(t *testing.T) {
 		tb.until("Back from Remove", landingLanes+`.join() === "`+shown+`"`)
 		tb.do(chromedp.Click(chromedp.CSS(`#lanes-add button[value="demo-ymm-wholesale"]`)))
 		tb.until("Add", landingLanes+`.join() === "`+shown+`,demo-ymm-wholesale"`)
-		tb.do(chromedp.Click(chromedp.CSS(`.card[data-partner="demo-regional-parts-locator"] a.show-lane`)))
-		tb.until("Show in lanes", landingLanes+`.join() === "`+shown+`,demo-ymm-wholesale,demo-regional-parts-locator"`)
 		if !eval[bool](tb, `window.marked === true`) {
 			t.Error("Remove or Add reloaded the page; want the lanes drawn in place")
 		}
 		tb.history(-1)
-		tb.until("Back from Show in lanes", landingLanes+`.join() === "`+shown+`,demo-ymm-wholesale"`)
+		tb.until("Back from Add", landingLanes+`.join() === "`+shown+`"`)
 
 		// A long description's more opens the rest. The Back above may
 		// still be redrawing the lanes once their order holds, and a

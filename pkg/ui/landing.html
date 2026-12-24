@@ -124,7 +124,7 @@ partner's held back, then the reasons and the one open. */}}
 {{end}}{{with .Reason.Why}}<div><dt>Why</dt><dd>{{.}}</dd></div>
 {{end}}<div><dt>For</dt><dd><ul class="fx-by">{{range .Reason.Partners}}<li><span class="code">{{.Name}}</span> {{.Parts}}{{with .Dollars}}, {{.}}{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>{{end}}</ul></dd></div>
 </dl>
-{{if .Theirs}}{{range $.Theirs}}{{if eq .Name (index $.Open.Reason.Partners 0).Name}}{{with .Note}}<p class="fx-note"><span class="code">{{$.Open.Reason.For}}</span>{{.}}</p>{{end}}{{end}}{{end}}{{end}}
+{{if .Theirs}}{{range $.Theirs}}{{if eq .Name (index $.Open.Reason.Partners 0).Name}}{{with .Note}}<p class="fx-note">{{.}}</p>{{end}}{{end}}{{end}}{{end}}
 <h3>Its {{$.Noun.Many}} <span class="count">{{.N}}</span></h3>
 {{with .Parts}}<ol class="fx-items">
 {{range .}}{{template "part-item" .}}
@@ -233,8 +233,8 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{define "lanes" -}}
 <section class="lanes" id="part" aria-labelledby="part-h">
 <div class="sec-head">
-<h2 id="part-h">One {{.Noun.One}}, in each partner&#8217;s words</h2>
-<p>Every partner&#8217;s lane reads your yard&#8217;s, as its card does. Type or paste a {{.Noun.One}} into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
+<h1 id="part-h">One {{.Noun.One}}, in each partner&#8217;s words</h1>
+<p>Every partner&#8217;s lane reads your yard&#8217;s. Type or paste a {{.Noun.One}} into your yard&#8217;s lane. The link between two lanes picks a lane up from the one before it, to see one partner&#8217;s words read into another&#8217;s.</p>
 </div>
 {{template "lanes-form" .}}
 {{if or .Next .Mixed .Decode}}<p class="more" data-more>{{with .Next}}<a href="{{.}}"><span class="dot accepted" aria-hidden="true"></span>Another {{$.Noun.One}}</a>{{end}}{{with .Mixed}}<a href="{{.}}"><span class="dot dropped" aria-hidden="true"></span>One that needs a fix</a>{{end}}{{with .Decode}}<a href="{{.}}"><span class="dot unknown" aria-hidden="true"></span>One that needs its trim or engine</a>{{end}}</p>{{end}}
@@ -262,7 +262,7 @@ in from /ui/landing/lanes; the live region stays. */}}
 {{end}}<div class="lane-head">
 {{if not .Source}}<span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20" focusable="false"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span>
 {{end}}<div class="who">
-<h3 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h3>
+<h2 id="{{.DOMID}}-h" class="name{{if .Profile}} code{{end}}">{{.Name}}</h2>
 <p class="kind{{if gt (len .Kind) 56}} is-long{{end}}" id="{{.DOMID}}-kind">{{.Kind}}{{if .Invented}} · invented{{end}}</p>
 {{if gt (len .Kind) 56}}<button type="button" class="kind-more" aria-expanded="false" aria-controls="{{.DOMID}}-kind" data-kind-more>more<span class="vh"> about {{.Name}}</span></button>
 {{end}}{{if .PickedUp}}<p class="reads up"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.4 9.6l3.2-3.2M7.1 4.7l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.9 11.3l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Picked up: reads <strong>{{.Reads}}</strong></span></p>
@@ -346,7 +346,7 @@ the words say the same to a screen reader. */}}
 lane, which adds its lane last. */}}
 {{define "lane-add" -}}
 <li class="lane-add" id="lanes-add" aria-labelledby="lanes-add-h">
-<h3 id="lanes-add-h" class="add-h"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2"/></svg>Add a partner <span class="n-badge">{{len .}}<span class="vh"> not shown</span></span></h3>
+<h2 id="lanes-add-h" class="add-h"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2"/></svg>Add a partner <span class="n-badge">{{len .}}<span class="vh"> not shown</span></span></h2>
 <ul class="add-list">
 {{range .}}<li><button type="submit" class="add-btn" name="add" value="{{.ID}}"><span class="code add-name">{{.Name}}</span>{{with .Kind}}<span class="add-kind">{{.}}</span>{{end}}<span class="vh">: add its lane, last</span></button></li>
 {{end}}</ul>
@@ -435,42 +435,10 @@ button is the caller's. */}}
 </div>
 {{- end}}
 
-{{/* part-dots are a vehicle's parts for one partner, a dot each, each
-named in its title; a screen reader hears the parts in the list the
-button opens, not in the button's name. */}}
-{{define "part-dots" -}}
-<span class="dots" aria-hidden="true">{{range .}}<span class="dot {{.Verdict}}" title="{{.Part}}: {{.State}}"></span>{{end}}</span>
-{{- end}}
-
-{{/* part-bar is a vehicle's parts for one partner past dotsCap: a bar,
-ready, after a fix and can't tell yet in proportion, as a partner card's
-is; decoration, which the count beside it says in words. */}}
-{{define "part-bar" -}}
-<svg class="bar vbar" aria-hidden="true" viewBox="0 0 {{.Total}} 1" preserveAspectRatio="none" focusable="false">
-<rect class="b-ready" x="0" y="0" width="{{.Ready}}" height="1"/>
-<rect class="b-held" x="{{.HeldX}}" y="0" width="{{.Held}}" height="1"/>
-<rect class="b-unknown" x="{{.UnknownX}}" y="0" width="{{.Unknown}}" height="1"/>
-</svg>
-{{- end}}
-
 {{/* vpart is one part of a vehicle for one partner: its name, its
 state and why. */}}
 {{define "vpart"}}<li><span class="dot {{.Verdict}}" aria-hidden="true"></span><span class="vp-name">{{.Part}}</span> <span class="vp-state">{{.State}}</span>{{with .Why}}<span class="vp-why">{{.}}</span>{{end}}</li>
 {{end}}
-
-{{/* vparts is one partner's parts of a vehicle, by name, each with its
-state and why: what its score and dots open. Past dotsCap parts the
-list is not in the page: the popover holds where it is, a link to its
-page, and landing.js fetches a page of it into vp-list when it opens,
-saying which in vp-count. */}}
-{{define "vparts" -}}
-<div class="pop" id="{{.PartsID}}" popover role="dialog" aria-labelledby="{{.PartsID}}-h"{{with .PartsFrag}} data-parts="{{.}}"{{end}}>
-<div class="pop-head"><h3 id="{{.PartsID}}-h">{{.Ready}} of {{.Total}} ready for <span class="code">{{.Name}}</span></h3><button type="button" class="close" popovertarget="{{.PartsID}}" popovertargetaction="hide" autofocus>Close</button></div>
-{{if .Bar}}<p class="vp-count" role="status"></p>
-<div class="vp-list"><p><a href="{{.PartsHref}}">Its {{.Total}} parts, {{.PerPage}} a page</a></p></div>
-{{else}}<ul class="vparts">{{range .Dots}}{{template "vpart" .}}{{end}}</ul>
-{{end}}</div>
-{{- end}}
 
 {{/* vparts-page is a page of one partner's parts of a vehicle
 (vehicles.go's vehicleParts): what /ui/vehicle/parts answers, which
@@ -492,7 +460,7 @@ own: where a score past dotsCap links without a script. */}}
 {{define "vehicle-parts" -}}
 {{template "lp-top" .Nav}}
 <main id="main" class="spage vplist">
-<p class="back"><a href="{{.Back}}">All vehicles</a></p>
+<p class="back"><a href="{{.Back}}">Fix first</a></p>
 <h1>{{.Label}}</h1>
 <p class="meta">{{with .VIN}}<span class="vin">{{.}}</span> · {{end}}{{.Ready}} of {{.Total}} ready for <span class="code">{{.Partner}}</span></p>
 <p class="vp-rq">Every figure and state here is one answer: <code>POST /v1/acceptance</code> with <a href="{{.Body}}">this vehicle&#8217;s request</a>, its figure picked by <code>{{.JQ}}</code>.</p>
@@ -509,7 +477,7 @@ own: where a score past dotsCap links without a script. */}}
 {{define "vehicle" -}}
 {{template "lp-top" .Nav}}
 <main id="main" class="vpage">
-<p class="back"><a href="{{.Back}}">All vehicles</a></p>
+<p class="back"><a href="{{.Back}}">Fix first</a></p>
 <header class="vhead">
 <div>
 <h1>{{if .Card.VIN}}{{.Card.Label}}{{else}}Parts with no VIN{{end}}</h1>

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -96,147 +95,58 @@ func TestRowNoun(t *testing.T) {
 }
 
 // TestLotVehicles (an inventory of vehicles): a stock source whose rows
-// are whole vehicles counts vehicles everywhere it counts, its vehicles
-// each say a partner's state in a word, never "0 of 1", ordered by make,
-// model and year with the partial VINs last, a page at a time.
+// are whole vehicles counts vehicles everywhere it counts, in its
+// figures, its reasons and its lanes, and a vehicle's page says each
+// partner's state in a word, never "0 of 1".
 func TestLotVehicles(t *testing.T) {
 	h, vins := lotServer(t)
 	body := get(t, h, "/inventory?source=lot-yard&score=1")
 	n := len(vins)
-	if !strings.Contains(body, fmt.Sprintf("All %d vehicles of stock source lot-yard", n)) {
-		t.Error("the scoreboards do not count the lot's vehicles")
+	if !strings.Contains(body, fmt.Sprintf(`<p class="fx-of">%d vehicles of stock source lot-yard`, n)) {
+		t.Error("the page does not count the lot's vehicles")
 	}
-	cards := regexp.MustCompile(`<span class="vh">[0-9,]+ of ([0-9,]+) (\w+) ready to send</span>`).FindAllStringSubmatch(body, -1)
-	if len(cards) == 0 {
-		t.Fatal("no partner card scored")
+	held := heldOf(body)
+	if len(held) == 0 {
+		t.Fatal("no partner's figures scored")
 	}
-	for _, c := range cards {
-		if c[2] != "vehicles" || c[1] != fmt.Sprint(n) {
-			t.Errorf("a card says %q; want %d vehicles", c[0], n)
+	for _, r := range held {
+		if r.total != n {
+			t.Errorf("%s: held back of %d; want of the lot's %d vehicles", r.name, r.total, n)
 		}
 	}
-	for _, s := range []string{"it translates each vehicle and checks it", "One vehicle, in each partner&#8217;s words", "Type or paste a vehicle into", "Source: type or paste the vehicle"} {
-		if !strings.Contains(body, s) {
-			t.Errorf("the landing does not say %q", s)
+	lanes := get(t, h, "/inventory?source=lot-yard&lanes=")
+	for _, s := range []string{"One vehicle, in each partner&#8217;s words", "Type or paste a vehicle into", "Source: type or paste the vehicle"} {
+		if !strings.Contains(lanes, s) {
+			t.Errorf("the lanes do not say %q", s)
 		}
 	}
-	for _, s := range []string{"</strong> parts", " parts ready to send", "A part with no name", "ready parts have one"} {
-		if strings.Contains(body, s) {
-			t.Errorf("an inventory of vehicles says %q", s)
-		}
+	reasons := reasonsOf(body)
+	if len(reasons) == 0 {
+		t.Fatal("Fix first lists no fix")
 	}
-	if !strings.Contains(body, "</strong> vehicles") {
-		t.Error("Fix first does not count vehicles")
-	}
-
-	// The vehicles: a word a partner, no score of one, every page.
-	sec := vehiclesOf(body)
-	if sec == "" {
-		t.Fatal("the scored lot draws no vehicles")
-	}
-	if !strings.Contains(sec, fmt.Sprintf(`Vehicles in the yard <span class="count">%d</span>`, n)) {
-		t.Errorf("the section does not count %d vehicles", n)
-	}
-	var labels []string
-	ready := map[string]int{}
-	pages := 0
-	for page := 1; ; page++ {
-		s := sec
-		if page > 1 {
-			s = vehiclesOf(get(t, h, fmt.Sprintf("/inventory?source=lot-yard&page=%d", page)))
-		}
-		pages++
-		for _, bad := range []string{`<span class="of">/1</span>`, " of 1 ready", "1 part<", `class="vscore"`, `class="dots"`} {
-			if strings.Contains(s, bad) {
-				t.Errorf("page %d of the lot's vehicles draws %q", page, bad)
+	for _, r := range reasons {
+		page := get(t, h, r.href)
+		for _, s := range []string{"</strong> part", "Its parts", "field of each part,", "A part with no name"} {
+			if strings.Contains(page, s) || strings.Contains(lanes, s) {
+				t.Errorf("an inventory of vehicles says %q (%s)", s, r.id)
 			}
 		}
-		rows := strings.Count(s, `<li data-partner="`)
-		states := regexp.MustCompile(`<span class="vs-word">(Ready|After a fix|Can&#39;t tell yet)</span>`).FindAllString(s, -1)
-		if rows == 0 || len(states) != rows {
-			t.Errorf("page %d: %d partner rows, %d say a state in a word", page, rows, len(states))
-		}
-		if strings.Count(s, `class="vs-why"`) == 0 && !strings.Contains(s, `>Ready</span>`) {
-			t.Errorf("page %d says no fix and no Ready", page)
-		}
-		for _, m := range regexp.MustCompile(`<li data-partner="([^"]+)">\n<span class="pos" aria-hidden="true">[0-9]+</span>\n<p class="vstate"><span class="dot accepted"`).FindAllStringSubmatch(s, -1) {
-			ready[m[1]]++
-		}
-		for _, m := range regexp.MustCompile(`<h3><a href="[^"]*">([^<]*)</a></h3>\n(?:<p class="meta">[^<]*</p>\n)?<p class="vin">([^<]*)</p>`).FindAllStringSubmatch(s, -1) {
-			labels = append(labels, m[2])
-		}
-		if len(labels) > n || page > n {
-			t.Fatal("the pages never end")
-		}
-		if !strings.Contains(s, `rel="next"`) {
-			break
-		}
-	}
-	// Each vehicle's word agrees with its partner's card: as many Ready
-	// as the card counts ready.
-	scored := regexp.MustCompile(`<article class="card" aria-labelledby="[^"]*" data-partner="([^"]+)">\n<header class="card-head">(?s:.*?)<span class="vh">([0-9,]+) of`).FindAllStringSubmatch(body, -1)
-	if len(scored) != len(cards) {
-		t.Errorf("%d cards read for their partner; want %d", len(scored), len(cards))
-	}
-	for _, m := range scored {
-		if got := fmt.Sprint(ready[m[1]]); got != m[2] {
-			t.Errorf("%s: %s vehicles say Ready; its card counts %s", m[1], got, m[2])
-		}
-	}
-	if len(ready) == 0 {
-		t.Error("no vehicle is Ready for any partner")
-	}
-	if want := (n + cardsPage - 1) / cardsPage; pages != want {
-		t.Errorf("%d pages of %d vehicles; want %d of %d", pages, n, want, cardsPage)
-	}
-	if len(labels) != n {
-		t.Fatalf("the pages list %d vehicles; want %d", len(labels), n)
-	}
-	// By make, model and year as each VIN decodes; partial VINs last.
-	groups := make([]yardGroup, len(vins))
-	for i, v := range vins {
-		groups[i] = yardGroup{Key: v, VIN: v}
-	}
-	names, err := h.decodeNames(groups)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := slices.Clone(vins)
-	slices.SortStableFunc(want, func(a, b string) int {
-		na, nb := names[a], names[b]
-		pa, pb := len(a) < 17 || na.Make == "", len(b) < 17 || nb.Make == ""
-		if pa != pb {
-			if pa {
-				return 1
-			}
-			return -1
-		}
-		up := strings.ToUpper
-		return cmp.Or(strings.Compare(up(na.Make), up(nb.Make)), strings.Compare(up(na.Model), up(nb.Model)), cmp.Compare(na.Year, nb.Year), strings.Compare(a, b))
-	})
-	if !slices.Equal(labels, want) {
-		t.Errorf("the vehicles stand in the order\n%q\nwant make, model, year, partial VINs last\n%q", labels, want)
-	}
-	for _, p := range lotPartials {
-		if i := slices.Index(labels, p); i < n-len(lotPartials) {
-			t.Errorf("partial VIN %s is vehicle %d of %d; want it among the last", p, i+1, n)
+		open := openReasonOf(page)
+		if !regexp.MustCompile(`<dt>Held back</dt><dd><strong>[\d,]+</strong> vehicles?[ <]`).MatchString(open) || !strings.Contains(open, `<h3>Its vehicles <span class="count">`) || len(partsOf(open)) == 0 {
+			t.Errorf("%s, open, does not count and list vehicles\n%.900s", r.id, open)
 		}
 	}
 
-	// A vehicle's page says what its card says, of a vehicle, and keeps
-	// its { } requests.
-	if n := strings.Count(sec, `class="api-btn icon"`); n != strings.Count(sec, `<li data-partner="`) {
-		t.Errorf("%d of the vehicles' partner rows have a request", n)
-	}
-	body0 := regexp.MustCompile(`with <a href="(` + regexp.QuoteMeta(stockRequestPath) + `[^"]*)">this body</a>`).FindStringSubmatch(sec)
+	// A vehicle's page says each partner's state, of a vehicle, and
+	// keeps its { } requests.
+	vpage := get(t, h, "/inventory?source=lot-yard&vehicle="+vins[0])
+	body0 := regexp.MustCompile(`with <a href="(` + regexp.QuoteMeta(stockRequestPath) + `[^"]*)">this body</a>`).FindStringSubmatch(vpage)
 	if body0 == nil {
 		t.Fatal("a vehicle's { } serves no request")
 	}
 	if rq := get(t, h, html.UnescapeString(body0[1])); !strings.Contains(rq, `"unpriced":true,"holds":"yard"`) {
 		t.Errorf("a vehicle's request does not send its rows as the yard's: %s", rq)
 	}
-	first := regexp.MustCompile(`<h3><a href="([^"]*)">`).FindStringSubmatch(sec)
-	vpage := get(t, h, html.UnescapeString(first[1]))
 	if !strings.Contains(vpage, "This vehicle, in each partner&#8217;s language") || strings.Contains(vpage, "list price") || strings.Contains(vpage, "Parts of ") || strings.Contains(vpage, " parts ready") {
 		t.Errorf("a vehicle's page reads as parts, or asks for a price:\n%s", vpage)
 	}
@@ -252,11 +162,11 @@ func TestLotVehicles(t *testing.T) {
 	}
 
 	// A fix's page lists its vehicles.
-	m := regexp.MustCompile(`<p class="fix-n"><a href="([^"]*)">`).FindStringSubmatch(body)
-	if m == nil {
-		t.Fatal("Fix first lists no fix")
+	all := regexp.MustCompile(`<p class="fx-all"><a href="([^"]*)">All [\d,]+ vehicles?</a></p>`).FindStringSubmatch(body)
+	if all == nil {
+		t.Fatal("the reason open links no page of its vehicles")
 	}
-	list := get(t, h, html.UnescapeString(m[1]))
+	list := get(t, h, html.UnescapeString(all[1]))
 	if !strings.Contains(list, `>Its vehicles <span class="count">`) || strings.Contains(list, "A part with no name") || strings.Contains(list, " parts") {
 		t.Errorf("a fix's page does not list vehicles:\n%s", list)
 	}

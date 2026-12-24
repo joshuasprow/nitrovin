@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -127,60 +126,53 @@ func shelfStock(vin string, vins []string) string {
 	return ""
 }
 
-// fixesOf are the fixes body lists, Fix first's and the partner
-// cards': each one's parts, and its example parts by name. Fix first's
-// top few beside the cards name none, and are left out.
-func fixesOf(body string) (parts []int, examples [][]string) {
-	if i := strings.Index(body, `<section class="first first-top"`); i >= 0 {
-		body = body[:i] + body[i+strings.Index(body[i:], "</section>"):]
-	}
-	for _, li := range strings.Split(body, `<li class="fix`)[1:] {
-		m := regexp.MustCompile(`<strong>([\d,]+)</strong> parts`).FindStringSubmatch(li)
+// fixesOf are the reasons body's page lists, the yard's and each
+// partner's own, each opened on h: how many parts it holds, each once,
+// and the first of them the page names.
+func fixesOf(t *testing.T, h *Handler, body string) (parts []int, examples [][]pagePart) {
+	t.Helper()
+	for _, r := range reasonsOf(body) {
+		open := openReasonOf(get(t, h, r.href))
+		m := regexp.MustCompile(`<h3>Its parts <span class="count">([\d,]+)</span></h3>`).FindStringSubmatch(open)
 		if m == nil {
-			continue
+			t.Fatalf("%s, open, counts no parts\n%.900s", r.id, open)
 		}
 		n, _ := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
-		var names []string
-		if eg, _, ok := strings.Cut(li, "</ul>"); ok && strings.Contains(eg, `<ul class="eg"`) {
-			for _, a := range regexp.MustCompile(`<li><a href="[^"]*">([^<]*)</a></li>`).FindAllStringSubmatch(eg, -1) {
-				names = append(names, html.UnescapeString(a[1]))
-			}
-		}
-		parts, examples = append(parts, n), append(examples, names)
+		parts, examples = append(parts, n), append(examples, partsOf(open))
 	}
 	return parts, examples
 }
 
 // TestShelfVehicleParts: a yard that numbers its stock by vehicle, every
 // part of a VIN under one stock number, on a shelf scored whole. Each
-// fix names up to three of its parts, wherever in the source they lie,
-// the first page of rows or past it; every list of parts names each by
+// reason, open, names up to eight of its parts, wherever in the source
+// they lie, the first page of rows or past it; every list of parts names each by
 // its type first, through the yard's part vocabulary, else its part
 // code, never by the stock number its vehicle's parts share; and a
 // vehicle of the score has its page, as the Demo Yard's does, read from
 // the score kept, or a 404 that names the source and says to score it.
 func TestShelfVehicleParts(t *testing.T) {
-	h, _ := shelfServer(t)
+	h, vins := shelfServer(t)
 	if status, _, body := response(t, h, http.MethodGet, "/inventory?source=shelf&vehicle=1N4AL3AP8DC101466", nil); status != http.StatusNotFound || !strings.Contains(body, "No score of stock source shelf is kept: score it on the page first.") || strings.Contains(body, "Demo Yard") {
 		t.Errorf("a vehicle of a source not scored: %d\n%.600s", status, body)
 	}
 	body := get(t, h, "/inventory?source=shelf&score=1")
 
-	// Every fix names its first parts, up to three: the mirrors with no
-	// side and the parts of an unplaced code lie past the first page.
-	parts, examples := fixesOf(body)
+	// Every reason names its first parts, up to eight: the mirrors with
+	// no side and the parts of an unplaced code lie past the first page.
+	parts, examples := fixesOf(t, h, body)
 	if len(parts) == 0 {
 		t.Fatal("the scored shelf lists no fix")
 	}
 	seen := map[string]bool{}
 	for i, n := range parts {
-		if len(examples[i]) != min(n, landingExamples) {
-			t.Errorf("a fix of %d parts names %d: %q; want %d", n, len(examples[i]), examples[i], min(n, landingExamples))
+		if len(examples[i]) != min(n, fixPageParts) {
+			t.Errorf("a fix of %d parts names %d: %+v; want %d", n, len(examples[i]), examples[i], min(n, fixPageParts))
 		}
 		for _, e := range examples[i] {
-			seen[strings.SplitN(e, " · ", 2)[0]] = true
-			if strings.HasPrefix(e, "DEMO-SV") {
-				t.Errorf("a fix names a part by its stock number: %q", e)
+			seen[strings.SplitN(e.name, " · ", 2)[0]] = true
+			if strings.HasPrefix(e.name, "DEMO-SV") || !strings.HasPrefix(e.stock, "DEMO-SV") {
+				t.Errorf("a fix names a part by its stock number, or says none beside it: %+v", e)
 			}
 		}
 	}
@@ -190,28 +182,28 @@ func TestShelfVehicleParts(t *testing.T) {
 		}
 	}
 
-	// A vehicle's card opens its page, read from the score kept.
-	sec := vehiclesOf(body)
-	m := regexp.MustCompile(`<h3><a href="([^"]*)">([^<]*)</a></h3>`).FindStringSubmatch(sec)
-	if m == nil {
-		t.Fatalf("no vehicle card:\n%.2000s", sec)
-	}
-	page, label := html.UnescapeString(m[1]), m[2]
-	u, err := url.Parse(page)
+	// A vehicle of the score has its page, read from the score kept,
+	// its heading the vehicle its VIN decodes to.
+	vin := vins[0]
+	names, err := h.decodeNames([]yardGroup{{Key: vin, VIN: vin}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	vin := u.Query().Get(vehicleParam)
-	if u.Query().Get("source") != "shelf" || len(vin) != 17 {
-		t.Fatalf("a card opens %s; want its vehicle's page on the source", page)
+	label := html.EscapeString(names[vin].Label)
+	base := sourceQuery(t, h, "shelf")
+	if base.Get("part_code") != "demo-yard-codes" {
+		t.Fatalf("the shelf's rows say the choice %v; want its part codes read through demo-yard-codes", base)
 	}
+	of := sourceQuery(t, h, "shelf")
+	of.Set(vehicleParam, vin)
+	page := "/inventory?" + of.Encode()
 	status, _, pg := response(t, h, http.MethodGet, page, nil)
 	if status != http.StatusOK {
 		t.Fatalf("%s: %d\n%.600s", page, status, pg)
 	}
 	for _, want := range []string{
 		"<h1>" + label + "</h1>",
-		`<p class="back"><a href="/inventory?part_code=demo-yard-codes&amp;source=shelf#vehicles">All vehicles</a></p>`,
+		`<p class="back"><a href="/inventory?` + html.EscapeString(base.Encode()) + `">Fix first</a></p>`,
 		`<a class="word" href="/inventory?f.`,
 		`<p><code>POST /v1/acceptance</code> with <a href="` + stockRequestPath + `?`,
 	} {
@@ -223,7 +215,7 @@ func TestShelfVehicleParts(t *testing.T) {
 		t.Errorf("%s says it is the Demo Yard's", page)
 	}
 	// So does a search's Vehicle.
-	if found := get(t, h, "/inventory?part_code=demo-yard-codes&source=shelf&find="+vin); !strings.Contains(found, `href="`+html.EscapeString(page)+`"`) {
+	if found := get(t, h, "/inventory?"+base.Encode()+"&find="+vin); !strings.Contains(found, `href="`+html.EscapeString(page)+`"`) {
 		t.Errorf("a search of %s does not open its page, %s", vin, page)
 	}
 	words := regexp.MustCompile(`<a class="word" href="[^"]*">([^<]*)<span class="vh">`).FindAllStringSubmatch(pg, -1)
@@ -331,14 +323,26 @@ func TestShelfPartNames(t *testing.T) {
 			t.Errorf("with no part vocabulary, %s lists no part", vins[0])
 		}
 	}
-	_, examples := fixesOf(body)
+	_, examples := fixesOf(t, h, body)
 	for _, eg := range examples {
 		for _, e := range eg {
-			if !strings.HasPrefix(e, "DEMO-") {
-				t.Errorf("with no part vocabulary, a fix names %q; want its code first", e)
+			if !strings.HasPrefix(e.name, "DEMO-") {
+				t.Errorf("with no part vocabulary, a fix names %q; want its code first", e.name)
 			}
 		}
 	}
+}
+
+// sourceQuery is the query h's pages name stock source name by when a
+// link names it alone: the source and the whole vocabulary choice its
+// rows say, which its kept score is under.
+func sourceQuery(t *testing.T, h *Handler, name string) url.Values {
+	t.Helper()
+	input, err := h.landingSource(url.Values{"source": {name}}, mustInputs(t, h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return input.query
 }
 
 // mustInputs are h's inventories.
@@ -396,7 +400,7 @@ func TestShelfVerdictNames(t *testing.T) {
 }
 
 // TestShelfSearchNames (#513): the search names a stock source's parts
-// and vehicles as the page's lists do (partName, vehicleOf): a part by
+// and vehicles as the page's lists do (partName): a part by
 // its type through the source's own part vocabulary, else its code; its
 // vehicle by the one it was scored as, its VIN's decode, else its catalog
 // vehicle and year, else its VIN. The shelf files every part under a
@@ -438,14 +442,14 @@ func TestShelfSearchNames(t *testing.T) {
 			t.Errorf("%s: a search of %s finds the vehicle %q; want %s", tc.query, stock, m, decoded)
 		}
 		// The page's own lists say the same.
-		_, examples := fixesOf(body)
+		_, examples := fixesOf(t, h, body)
 		listed := false
 		for _, eg := range examples {
 			for _, e := range eg {
-				if f := strings.Split(e, " · "); len(f) == 3 && f[2] == stock {
+				if f := strings.Split(e.name, " · "); e.stock == stock {
 					listed = true
-					if f[1] != decoded || !slices.Contains(tc.words, f[0]) {
-						t.Errorf("%s: a fix names %q; want its type or code, then %s", tc.query, e, decoded)
+					if len(f) != 2 || f[1] != decoded || !slices.Contains(tc.words, f[0]) {
+						t.Errorf("%s: a fix names %q; want its type or code, then %s", tc.query, e.name, decoded)
 					}
 				}
 			}
@@ -470,9 +474,6 @@ func TestShelfSearchNames(t *testing.T) {
 		{Fields: map[string]string{"vin": vins[2], "part_code": "DEMO-ALT"}},
 	} {
 		b.add(r, "", true)
-		if got, want := vehicleOf(r), cmp.Or(b.ix.docs[len(b.ix.docs)-1].label, "VIN "+r.Fields["vin"]); got != want {
-			t.Errorf("a list names %s's vehicle %q, the search %q", r.Fields["vin"], got, want)
-		}
 	}
 	for i, want := range []string{"2013 NISSAN Altima", "2016 Ford F150", ""} {
 		if got := b.ix.docs[i].label; got != want || b.ix.docs[i].part != "Alternator" {

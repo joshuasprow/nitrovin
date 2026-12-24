@@ -71,8 +71,6 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .foot-nav span { color: var(--ink); font-weight: 600; }
 
 /* ---- Intro ---------------------------------------------------------- */
-.intro { padding-block: clamp(1.25rem, 4vw, 3rem) 1.5rem; max-width: 56rem; }
-.intro h1 { font-size: var(--t-h1); font-weight: 760; letter-spacing: -.03em; line-height: 1.02; max-width: 17ch; }
 .lede { margin: 1.1rem 0 0; font-size: var(--t-h4); color: var(--muted); max-width: 60ch; text-wrap: pretty; }
 /* The inventories, one chip each: a check on the one shown, where it is
    read (a server or a browser), its parts as a badge; "Invented" said
@@ -91,7 +89,7 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 
 /* ---- Section heads -------------------------------------------------- */
 .sec-head { max-width: 56rem; margin-bottom: 1.4rem; }
-.sec-head h2 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
+.sec-head h2, .sec-head h1 { font-size: var(--t-h2); font-weight: 740; letter-spacing: -.025em; }
 /* A section's heading a link to it focused (landing.js) is where a screen
    reader starts, no control: it takes no ring. */
 .sec-head h2[tabindex="-1"]:focus { outline: none; }
@@ -357,15 +355,6 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 }
 
 /* ---- Ready, partner by partner -------------------------------------- */
-.ready { margin-top: clamp(3rem, 7vw, 5rem); }
-.cards { display: grid; gap: 1rem; align-items: start; }
-@media (min-width: 44rem) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 60rem) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.25rem 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: var(--shadow); min-width: 0; }
-.card-head h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; overflow-wrap: normal; hyphens: manual; }
-.card-head .kind { margin: .2rem 0 0; font-size: var(--t-small); color: var(--muted); }
-.show-lane { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--t-small); font-weight: 600; }
-.show-lane[hidden] { display: none; }
 /* The ready figure, "1,309 / 2,000", led by the ready mark; a screen
    reader hears it in words. */
 .big { margin: .6rem 0 0; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
@@ -376,67 +365,30 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .b-ready { fill: var(--bar-ready); background: var(--bar-ready); }
 .b-held { fill: var(--bar-held); background: var(--bar-held); }
 .b-unknown { fill: var(--bar-unknown); background: var(--bar-unknown); }
-.legend { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
-.legend li { display: inline-flex; align-items: center; gap: .4rem; }
-.money { margin: .1rem 0 0; font-size: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Beside the ready figure, how much of it rests on reviewed mappings,
    a link to what that counts. */
-.rev { margin: 0; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
-.rev a { display: inline-flex; align-items: center; min-height: 24px; }
 /* What happens after Ready, said once under the section's heading. */
-.sec-head p.sends { color: var(--ink); }
 
-.why-not { margin-top: .6rem; border-top: 1px solid var(--line); }
-.why-not summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; padding-block: .5rem; font-weight: 650; color: var(--ink); }
-.why-not summary::-webkit-details-marker { display: none; }
-.why-not summary::after { content: ""; flex: none; width: .55rem; height: .55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
-.why-not[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.why-not summary:hover { color: var(--accent); }
-.why-not h4 { margin: 1.4rem 0 .5rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
 .fixes { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
 li.fix { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .75rem; padding: .7rem .75rem; border-radius: 10px; background: var(--sunk); }
 li.fix > * { grid-column: 2; margin: 0; }
-.fix .fix-n { grid-column: 1; grid-row: 1 / span 4; font-size: var(--t-small); color: var(--muted); line-height: 1.2; }
-.fix .fix-n strong { display: block; font-size: var(--t-h4); color: var(--held); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.und .fix .fix-n strong { color: var(--unknown); }
-.why-not h4 .dot { margin-right: .5rem; vertical-align: .1em; }
 .fix-do { font-weight: 550; }
-.fix-meta, .fix-also, .eg { font-size: var(--t-small); color: var(--muted); }
+.fix-meta { font-size: var(--t-small); color: var(--muted); }
 .fix-meta { overflow-wrap: anywhere; }
 .fix-meta .code { font-size: var(--t-small); }
 /* A fix's example parts, and a shared fix's partners: lists of links,
    one stop each for a screen reader; "See one:" is the eye's. */
-ul.eg, ul.by-partner { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; font-size: var(--t-small); }
-ul.eg::before { content: "See one:" / ""; color: var(--muted); }
-ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; }
-.carried { margin: 0; padding-left: 1.1rem; font-size: var(--t-small); color: var(--muted); }
+ul.by-partner { list-style: none; margin: .15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; font-size: var(--t-small); }
+ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; }
 /* Fix first: one list across the partners, after the lanes; the yard's
    own fixes, then each partner's, grouped apart. Its first three of the
    yard's (.first-top) sit under the cards, above the lanes, with a link to it. */
-.first-all { margin-top: clamp(3rem, 7vw, 5rem); scroll-margin-top: 1rem; }
-.first { margin: 0; padding: 1.1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.first-top { margin-top: 1.25rem; }
-.first h2, .first-top h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.02em; }
-.first:not(.first-top) h3 { margin: 1.4rem 0 .25rem; font-size: var(--t-h4); font-weight: 700; letter-spacing: -.01em; }
-.first h4 { margin: .9rem 0 .25rem; font-size: var(--t-small); font-weight: 700; }
-.see-all { margin: .5rem 0 0; }
-.see-all a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 /* What the page says of the partners: invented, their notes, what
    "ready on reviewed mappings" counts, and who says what it costs. */
-.about { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--t-small); color: var(--muted); scroll-margin-top: 1rem; }
-.about h3 { font-size: var(--t-h4); font-weight: 700; color: var(--ink); }
-.about p { margin: .5rem 0 0; max-width: 70ch; }
-.about strong { color: var(--ink); }
-.about .notes { margin: .3rem 0 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; overflow-wrap: anywhere; max-width: 70ch; }
-.about .code { color: var(--ink); }
-.first-l { margin: .3rem 0 .4rem; font-size: var(--t-small); color: var(--muted); }
-@media (min-width: 60rem) { .first .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* A fix's count opens the page of its parts; one no partner can tell
    yet counts in grey, as a card's Can't tell yet does. */
-.first .fix-n a { display: inline-block; min-height: 24px; color: inherit; }
-.first .unk .fix-n strong { color: var(--unknown); }
 .unread { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
-.unread h3 { font-size: var(--t-h4); font-weight: 700; }
+.unread h2 { font-size: var(--t-h4); font-weight: 700; }
 .unread p { margin: .2rem 0 .5rem; font-size: var(--t-small); color: var(--muted); }
 .unread ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; overflow-wrap: anywhere; }
 .unread .kind { color: var(--muted); }
@@ -452,35 +404,16 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .find .field { min-width: 0; }
 .lp .find select { width: auto; max-width: 100%; }
 .lp .find button { font-size: var(--t-body); padding-inline: 1.25rem; }
-.dot-key { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .9rem 0 1rem; font-size: var(--t-small); }
-.dot-key .key { display: inline-flex; align-items: center; gap: .4rem; }
-.dot-key .pos { min-width: 1.5rem; height: 1.5rem; }
 /* Filled ready, a ring not ready yet, a dashed ring can't tell. */
 .dots { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-width: 0; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .dot.accepted { background: var(--ready); }
 .dot.dropped { border: 2px solid var(--held); }
 .dot.unknown { border: 2px dashed var(--unknown); }
-.vcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
-.vcard { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem .8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .2rem; transition: border-color .15s; }
-.vcard:hover { border-color: var(--line-strong); }
-.vcard h3 { font-size: var(--t-h4); font-weight: 720; letter-spacing: -.015em; }
-.vcard h3 a { color: var(--ink); text-decoration: none; }
-.vcard h3 a:hover { text-decoration: underline; }
-.vcard .meta { margin: 0; color: var(--muted); font-size: var(--t-small); }
-.vcard .vin { margin: 0 0 .5rem; color: var(--muted); font: var(--t-small) var(--mono); letter-spacing: .02em; }
-.dotrows { list-style: none; margin: auto 0 0; padding: .45rem 0 0; border-top: 1px solid var(--line); }
 /* A partner's row: its lane's number, its dots, its count. */
-.dotrows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-height: 44px; }
 /* A partner's dots and score are one button: they open its parts. Past
    20 parts a bar stands for the dots, and without a script the score is
    a link to its parts' page. */
-.lp button.vscore, .lp a.vscore { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 0; min-height: 44px; padding: .2rem .4rem; font: inherit; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; text-align: left; text-decoration: none; }
-.lp button.vscore:hover, .lp a.vscore:hover { border-color: var(--line-strong); background: var(--surface); }
-.vscore .vbar { flex: 1 1 auto; min-width: 3rem; height: 10px; margin: 0; }
-.vscore .score { white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; }
-.vscore .n { font-weight: 700; }
-.vscore .of { color: var(--muted); }
 /* In an inventory of vehicles a partner's row is the vehicle's state in
    a word, and the fix where it is not ready. */
 .vstate { margin: 0; min-width: 0; padding: .2rem .4rem; }
@@ -492,12 +425,9 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .vparts .vp-name { font-weight: 600; overflow-wrap: anywhere; }
 .vparts .vp-state { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 .vparts .vp-why { grid-column: 2 / -1; font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; }
-.vp-count { margin: .5rem 0 0; color: var(--muted); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
-.vp-count:empty { display: none; }
 .vparts li:focus { outline: none; }
 .vparts li:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .vp-others, .vp-rq { margin: .5rem 0 0; color: var(--muted); max-width: 56rem; }
-.dotrows .pos { min-width: 1.5rem; height: 1.5rem; }
 .pname { font: var(--t-small) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .fig { font: inherit; color: var(--ink); background: transparent; cursor: pointer; border: 1px solid transparent; border-radius: 6px; min-height: 32px; padding: .1rem .4rem; text-decoration: underline dotted var(--line-strong) 1.5px; text-underline-offset: .25em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lp button.fig { font: inherit; background: transparent; color: var(--ink); border-color: transparent; min-height: 32px; padding: .1rem .4rem; }
@@ -507,9 +437,7 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-top: 1.25rem; }
 .pager p { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-.empty, .novin { margin-top: 1.25rem; }
-.novin { color: var(--muted); }
-.novin a { font-weight: 600; }
+.empty { margin-top: 1.25rem; }
 .rq-dl { margin: .9rem 0 0; display: grid; gap: .35rem; }
 .rq-dl div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .75rem; }
 .rq-dl dt { color: var(--muted); font-size: var(--t-small); }
@@ -654,8 +582,6 @@ ul.eg a, ul.by-partner a { display: inline-flex; align-items: center; gap: .35em
 }
 /* A partner not scored yet holds its card's place: a dash, and a dashed
    empty bar. */
-.card.unscored .big .n { color: var(--muted); }
-.card.unscored .bar { background: transparent; border: 1.5px dashed var(--unknown); }
 
 /* ---- A visitor's file: how nitrovin reads its columns --------------- */
 .colmap { margin-top: clamp(1.5rem, 4vw, 2.5rem); scroll-margin-top: 1rem; }
@@ -777,7 +703,6 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
    hidden text and its title. */
 .lp button.api-btn.icon { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
 .lp button.api-btn.icon::before { content: "{ }" / ""; margin: 0; }
-.card .api-btn { align-self: flex-start; margin-top: .25rem; }
 .pop { width: min(48rem, calc(100vw - 1.5rem)); max-height: min(88vh, 60rem); overflow: auto; overscroll-behavior: contain; padding: 1.25rem 1.4rem 1.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35); text-align: left; white-space: normal; font-size: var(--t-body); font-weight: 400; }
 .pop::backdrop { background: rgb(10 12 20 / .45); }
 .pop-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; position: sticky; top: -1.25rem; margin: -1.25rem -1.4rem 0; padding: 1rem 1.4rem .75rem; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 1; }
@@ -869,9 +794,8 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 /* A narrow fix: its count above its words, so the words keep the width. */
 @media (max-width: 30rem) {
   .fix { grid-template-columns: minmax(0, 1fr); }
-  .fix > *, .fix .fix-n { grid-column: 1; grid-row: auto; }
-  .fix .fix-n strong { display: inline; margin-right: .3rem; }
-}
+  .fix > * { grid-column: 1; grid-row: auto; }
+  }
 
 /* ---- The search palette (search.html, search.js, #493) ------------- */
 /* Search in the header: a link to the results page; with a script, the
@@ -953,7 +877,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 #fix-first:focus-visible, #fix-first li.fix:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .why-not summary::after, .map summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
+  .map summary::after, .lane, .sorting .lane, .chip, .opt { transition: none; }
 }
 @media (forced-colors: active) {
   .dot.accepted, .st::before, .state .dot { background: CanvasText; }
@@ -1113,7 +1037,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .fx-score h2 { font-size: var(--t-h3); font-weight: 740; letter-spacing: -.02em; }
 .fx-score p { color: var(--muted); max-width: 64ch; }
 .fx-none { margin-top: 2rem; font-size: var(--t-h4); }
-.fx .kind { display: block; margin: .15rem 0 0; font-size: var(--t-small); font-weight: 400; color: var(--muted); }
+.fx-strip .kind { display: block; margin: .15rem 0 0; font-size: var(--t-small); font-weight: 400; color: var(--muted); }
 .fx .of { color: var(--muted); font-weight: 400; }
 
 /* Each partner's held back, and whose it is to clear. */

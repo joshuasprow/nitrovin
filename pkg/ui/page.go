@@ -42,7 +42,7 @@ const (
 	homePath    = "/"
 	landingPath = "/inventory"
 	// landingName is the landing's name where a page needs one.
-	landingName = "An inventory, partner by partner"
+	landingName = "Fix first"
 	// homeName is the decoder's name where a page needs one.
 	homeName = "VIN decoder"
 )

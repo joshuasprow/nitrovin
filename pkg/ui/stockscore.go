@@ -99,8 +99,6 @@ type stockScore struct {
 	// unknown are the parts each partner can't tell yet, by the fix that
 	// would tell: Fix first's.
 	unknown unknownTally
-	// examples are the parts each fix names, from every row.
-	examples *exampleRows
 }
 
 // catalogVehicle is a row's catalog vehicle and year as openFields
@@ -212,7 +210,7 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 // whole answer. A source that failed part way keeps no rows.
 func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
 	start := h.now()
-	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, examples: &exampleRows{}, catalogs: []catalogVehicle{{}}}
+	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, catalogs: []catalogVehicle{{}}}
 	sets := map[string]uint32{}
 	vat := map[verdictKey]uint32{}
 	names := newNameTable()
@@ -226,7 +224,6 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 			s.rows = append(s.rows, row)
 		}
 		s.unknown.add(row)
-		s.examples.add(row)
 		if s.partners == nil {
 			for _, v := range row.Verdicts {
 				s.partners = append(s.partners, v.Profile)
@@ -322,7 +319,7 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		return nil, err
 	}
 	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
-		s.rows, s.vehicles, s.byVIN, s.examples = nil, nil, map[string]int{}, &exampleRows{}
+		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
 		s.all, s.codes, s.names = nil, nil, nil
 		s.verdicts, s.vtable, s.oddDollars, s.selfNamed, s.catalog = nil, nil, nil, nil, nil
 	} else {

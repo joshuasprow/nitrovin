@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -49,15 +48,8 @@ func httpPost(t *testing.T, url string, body []byte) []byte {
 
 // acceptanceProfile is what these tests read of a profile's scoreboard.
 type acceptanceProfile struct {
-	Name         string
-	Vocabularies struct {
-		Parts, Vehicles struct{ Name string }
-	}
-	Parts    struct{ Accepted int }
-	Reviewed *struct {
-		Parts   int
-		Dollars *json.Number
-	}
+	Name    string
+	Parts   struct{ Total, Accepted int }
 	Reasons []struct {
 		Reason, Rule, Field, Fix string
 		Parts                    int
@@ -66,7 +58,7 @@ type acceptanceProfile struct {
 }
 
 // demoAcceptance is the Demo Yard's own request, as the landing serves
-// it, answered by /v1/acceptance: the figures every card is drawn from.
+// it, answered by /v1/acceptance: the figures Fix first is drawn from.
 func demoAcceptance(t *testing.T, srvURL string) []acceptanceProfile {
 	t.Helper()
 	body := httpGet(t, srvURL+"/ui/landing/request.json?demo=demo-yard")
@@ -77,80 +69,123 @@ func demoAcceptance(t *testing.T, srvURL string) []acceptanceProfile {
 	return a.Profiles
 }
 
-// TestFixFirst (#488): the landing's one fix-first list is the drop
-// reasons of every partner's scoreboard in /v1/acceptance: the yard's
-// own fixes (a rule of kind required, one-of or placeholder), one a rule
-// kind and field however many partners share it, naming each partner
-// with its own count, then the fixes only a partner can make (unmapped-*),
-// grouped apart; each list sorted by the dollars, then the parts, it
-// unlocks for any one partner (#502). The fixes for parts a partner can't
-// tell yet are TestFixFirstPlain's (pkg/ui). The scoreboards come first,
-// above the lanes, with the yard's first three fixes and a link to the
-// whole list, which follows the lanes (#500).
+// TestFixFirst (#488, #540): Fix first's reasons are the drop reasons of
+// every partner's scoreboard in /v1/acceptance: the yard's own (a rule
+// of kind required, one-of or placeholder), one a rule kind and field
+// however many partners share it, the most parts first, each naming its
+// partners with their own counts once it is open; then those only a
+// partner can clear (unmapped-*), under the partner's name, by the
+// dollars, then the parts (#502). The reasons for parts a partner can't
+// tell yet are TestFixFirstPlain's (pkg/ui). Above them each partner's
+// row says what it holds back of the total, as the answer counts it, in
+// two figures that add up to it and to the reasons' own counts; the
+// largest of the yard's reasons is open.
 func TestFixFirst(t *testing.T) {
 	fixtureData(t)
 	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
 	t.Cleanup(srv.Close)
 	profiles := demoAcceptance(t, srv.URL)
 	page := string(httpGet(t, srv.URL+"/inventory?demo=demo-yard"))
-	at := strings.Index(page, `<div class="first" id="fix-first" tabindex="-1">`)
-	if at < 0 {
-		t.Fatal("the landing has no fix-first list")
+	held, nav, open := strings.Index(page, `<section class="fx-held" id="held"`), strings.Index(page, `<nav class="fx-nav" id="reasons"`), strings.Index(page, `<section class="fx-open" id="reason"`)
+	if held < 0 || nav < held || open < nav {
+		t.Fatalf("the partners' rows at %d, the reasons at %d, the open reason at %d; want them in that order", held, nav, open)
 	}
-	first := page[at:]
-	first = first[:strings.Index(first, `</section>`)]
-	cards, top, lanes := strings.Index(page, `<div class="cards">`), strings.Index(page, `<section class="first first-top"`), strings.Index(page, `<section class="lanes"`)
-	if cards < 0 || top < cards || lanes < top || at < lanes {
-		t.Errorf("the cards at %d, the first fixes at %d, the lanes at %d, the whole list at %d; want them in that order", cards, top, lanes, at)
-	}
-	yardPart, partnerPart, _ := strings.Cut(first, "Only the partner can fix these")
+	reasons := page[nav:open]
+	yardPart, partnerPart, _ := strings.Cut(reasons, "Not yours to fix")
 
 	type entry struct {
-		fix      string
-		fixes    map[string]bool
-		partners map[string]int
-		parts    int
-		dollars  float64
+		fix   string
+		fixes map[string]bool
+		// partners are the partners it holds parts back from; unknown
+		// those that can't tell its parts yet.
+		partners, unknown map[string]int
+		parts             int
+		dollars           float64
 	}
 	number := func(s string) int {
 		n, _ := strconv.Atoi(strings.ReplaceAll(s, ",", ""))
 		return n
 	}
-	// parse reads a list's fixes, but those for parts no partner can
-	// tell yet: each one's words, and each partner's count, said after
-	// the fix ("For demo-x", "For 2 partners: demo-x 67, $10,295 · …"),
-	// or the fix's own under the partner's name.
+	// parse reads a list's reasons: each one's words and its figure in
+	// the list, and, from the page that opens it, each partner's count.
+	opened := 0
 	parse := func(s string) []entry {
 		var out []entry
-		partner := ""
-		for _, m := range regexp.MustCompile(`(?s)<h4 class="code">([^<]+)</h4>|<li class="fix( unk)?" id="ff-[^"]+" tabindex="-1">(.*?)</li>`).FindAllStringSubmatch(s, -1) {
-			if m[1] != "" {
-				partner = m[1]
-				continue
-			}
+		for _, m := range regexp.MustCompile(`<li><a href="([^"]+)"( aria-current="true")?><span class="fx-do">([^<]*)</span><span class="fx-n"><strong>([\d,]+)</strong>`).FindAllStringSubmatch(s, -1) {
+			e := entry{fix: html.UnescapeString(m[3]), parts: number(m[4]), partners: map[string]int{}, unknown: map[string]int{}}
+			href, _, _ := strings.Cut(html.UnescapeString(m[1]), "#")
+			its := string(httpGet(t, srv.URL+href))
 			if m[2] != "" {
+				opened++
+				its = page
+			}
+			its = its[strings.Index(its, `<section class="fx-open" id="reason"`):]
+			if h := regexp.MustCompile(`<h2 id="reason-h">([^<]*)</h2>`).FindStringSubmatch(its); h == nil || html.UnescapeString(h[1]) != e.fix {
+				t.Errorf("%s opens the reason %q; want %q", href, h, e.fix)
 				continue
 			}
-			li := m[3]
-			e := entry{fix: html.UnescapeString(regexp.MustCompile(`<p class="fix-do">([^<]*)</p>`).FindStringSubmatch(li)[1]), partners: map[string]int{}}
-			parts := number(regexp.MustCompile(`<strong>([\d,]+)</strong>`).FindStringSubmatch(li)[1])
-			switch f := regexp.MustCompile(`<p class="fix-meta fix-for">([^<]*)</p>`).FindStringSubmatch(li); {
-			case f == nil:
-				e.partners[partner] = parts
-			case strings.Contains(f[1], " partners: "):
-				_, each, _ := strings.Cut(f[1], " partners: ")
-				for _, p := range strings.Split(each, " · ") {
-					m := regexp.MustCompile(`^(\S+) ([\d,]+)`).FindStringSubmatch(p)
-					e.partners[m[1]] = number(m[2])
+			by := regexp.MustCompile(`<ul class="fx-by">(.*?)</ul>`).FindStringSubmatch(its)
+			if by == nil {
+				t.Errorf("%q names no partner", e.fix)
+				continue
+			}
+			most := 0
+			for _, p := range regexp.MustCompile(`<li><span class="code">([^<]+)</span> ([\d,]+)([^<]*)</li>`).FindAllStringSubmatch(by[1], -1) {
+				to := e.partners
+				if strings.Contains(p[3], "can&#8217;t tell yet") {
+					to = e.unknown
 				}
-			default:
-				e.partners[strings.TrimPrefix(f[1], "For ")] = parts
+				to[p[1]] = number(p[2])
+				most = max(most, number(p[2]))
+			}
+			if most != e.parts {
+				t.Errorf("%q: %d in the list; want the most for any one partner, %d", e.fix, e.parts, most)
 			}
 			out = append(out, e)
 		}
 		return out
 	}
 	gotYard, gotPartner := parse(yardPart), parse(partnerPart)
+	if opened != 1 || len(gotYard) == 0 || !strings.Contains(yardPart, `aria-current="true"><span class="fx-do">`+html.EscapeString(gotYard[0].fix)+`<`) {
+		t.Errorf("%d reasons are open; want the first of the yard's alone", opened)
+	}
+	// A partner's reasons are under its name.
+	for _, m := range regexp.MustCompile(`(?s)<h3 class="code">([^<]+)</h3>\n<ul>(.*?)</ul>`).FindAllStringSubmatch(partnerPart, -1) {
+		for _, f := range regexp.MustCompile(`<span class="fx-do">([^<]*)</span>`).FindAllStringSubmatch(m[2], -1) {
+			i := slices.IndexFunc(gotPartner, func(e entry) bool { return e.fix == html.UnescapeString(f[1]) })
+			if i < 0 || len(gotPartner[i].partners)+len(gotPartner[i].unknown) != 1 || gotPartner[i].partners[m[1]]+gotPartner[i].unknown[m[1]] == 0 {
+				t.Errorf("%q is under %s; want a reason of that partner alone", f[1], m[1])
+			}
+		}
+	}
+
+	// Each partner's row: its held back is what the answer does not
+	// accept, and its two figures are its counts in the two lists.
+	rows := regexp.MustCompile(`<tr data-partner="([^"]+)">.*?<strong>([\d,]+)</strong> <span class="of">of ([\d,]+)</span></td><td class="num">([\d,]+)</td><td class="num">([\d,]+)</td></tr>`).FindAllStringSubmatch(page[held:nav], -1)
+	if len(rows) != len(profiles) {
+		t.Errorf("%d partners' rows; want %d", len(rows), len(profiles))
+	}
+	sum := func(es []entry, name string) int {
+		n := 0
+		for _, e := range es {
+			n += e.partners[name] + e.unknown[name]
+		}
+		return n
+	}
+	for _, r := range rows {
+		i := slices.IndexFunc(profiles, func(p acceptanceProfile) bool { return p.Name == r[1] })
+		if i < 0 {
+			t.Errorf("a row for %s, no partner of the answer", r[1])
+			continue
+		}
+		p := profiles[i]
+		if got, total := number(r[2]), number(r[3]); total != p.Parts.Total || got != p.Parts.Total-p.Parts.Accepted {
+			t.Errorf("%s: %d held back of %d; want the answer's %d of %d", p.Name, got, total, p.Parts.Total-p.Parts.Accepted, p.Parts.Total)
+		}
+		if ours, theirs := number(r[4]), number(r[5]); ours+theirs != number(r[2]) || ours != sum(gotYard, p.Name) || theirs != sum(gotPartner, p.Name) {
+			t.Errorf("%s: %d wait on the yard's records and %d on the partner, of %s held back; want the reasons' %d and %d", p.Name, ours, theirs, r[2], sum(gotYard, p.Name), sum(gotPartner, p.Name))
+		}
+	}
 
 	// What /v1/acceptance says, grouped as the page should group it.
 	want := map[string]*entry{}
@@ -197,8 +232,11 @@ func TestFixFirst(t *testing.T) {
 	}
 	check := func(what string, got []entry, want map[string]*entry, byPartner bool) {
 		t.Helper()
+		// The reasons for parts no partner drops, which a partner can't
+		// tell yet, are no drop reason of the answer.
+		got = slices.DeleteFunc(slices.Clone(got), func(e entry) bool { return len(e.partners) == 0 })
 		if len(got) != len(want) {
-			t.Errorf("%s: %d fixes; want %d, one a rule kind and field", what, len(got), len(want))
+			t.Errorf("%s: %d reasons; want %d, one a rule kind and field", what, len(got), len(want))
 		}
 		var prev *entry
 		var prevGot entry
@@ -213,8 +251,15 @@ func TestFixFirst(t *testing.T) {
 					t.Errorf("%s: %q for %s: %d parts; want the answer's %d", what, g.fix, name, g.partners[name], n)
 				}
 			}
-			// Ordered within a group: the yard's, or one partner's.
-			if prev != nil && (!byPartner || len(g.partners) == 1 && prevGot.partners != nil && sameKeys(prevGot.partners, g.partners)) {
+			// Ordered within a group: the yard's by the parts, one
+			// partner's by the dollars, then the parts.
+			switch {
+			case prev == nil:
+			case !byPartner:
+				if prevGot.parts < g.parts {
+					t.Errorf("%s: %q before %q; want the most parts first", what, prevGot.fix, g.fix)
+				}
+			case sameKeys(prevGot.partners, g.partners):
 				if cmp.Or(cmp.Compare(prev.dollars, w.dollars), cmp.Compare(prev.parts, w.parts)) < 0 {
 					t.Errorf("%s: %q before %q; want by dollars, then parts", what, prevGot.fix, g.fix)
 				}
@@ -222,53 +267,12 @@ func TestFixFirst(t *testing.T) {
 			prev, prevGot = w, g
 		}
 	}
-	check("the yard's fixes", gotYard, want, false)
-	check("the partners' fixes", gotPartner, wantPartner, true)
-	// Shared fixes are counted once: some fix names several partners.
+	check("the yard's reasons", gotYard, want, false)
+	check("the partners' reasons", gotPartner, wantPartner, true)
+	// Shared reasons are counted once: some reason names several partners.
 	if !slices.ContainsFunc(gotYard, func(e entry) bool { return len(e.partners) > 1 }) {
-		t.Error("no fix of the yard's is shared by several partners")
+		t.Error("no reason of the yard's is shared by several partners")
 	}
-	// The first three of the yard's fixes sit under the cards, in the
-	// list's order, with a link to the whole list; no card's list is open.
-	fixDo := regexp.MustCompile(`<p class="fix-do">([^<]*)</p>`)
-	allYard := fixDo.FindAllStringSubmatch(yardPart, -1)
-	topFixes := fixDo.FindAllStringSubmatch(page[top:lanes], -1)
-	if len(topFixes) != min(3, len(allYard)) {
-		t.Errorf("%d fixes above the lanes; want the yard's first 3", len(topFixes))
-	}
-	for i, m := range topFixes {
-		if i < len(allYard) && m[1] != allYard[i][1] {
-			t.Errorf("fix %d above the lanes: %q; want the list's %q", i+1, m[1], allYard[i][1])
-		}
-	}
-	all := len(regexp.MustCompile(`<li class="fix( unk)?" id="ff-`).FindAllString(first, -1))
-	if !strings.Contains(page[top:lanes], `<a href="#fix-first">See all `+strconv.Itoa(all)+` fixes`) {
-		t.Errorf("the first fixes have no link to the whole list, counting its %d fixes", all)
-	}
-	if strings.Contains(page, `-fixes" open>`) {
-		t.Error("a card's What holds the rest back is open")
-	}
-	// Each card says, beside its ready figure, how many of those parts
-	// rest on reviewed mappings, as /v1/acceptance counts them.
-	for _, p := range profiles {
-		card := page[strings.Index(page, `class="code">`+p.Name+`</h3>`):]
-		want := `<p class="rev"><a href="#partners-about">No mapping to review`
-		if p.Reviewed != nil {
-			want = `<p class="rev"><a href="#partners-about">` + humanInt(p.Reviewed.Parts) + ` ready on reviewed mappings`
-		}
-		if !strings.Contains(card[:strings.Index(card, "</article>")], want) {
-			t.Errorf("%s's card does not say %q", p.Name, want)
-		}
-	}
-}
-
-// humanInt is n with thousands commas, as the page writes a count.
-func humanInt(n int) string {
-	s := strconv.Itoa(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }
 
 // sameKeys reports whether a and b name the same partners.
@@ -282,53 +286,4 @@ func sameKeys(a, b map[string]int) bool {
 		}
 	}
 	return true
-}
-
-// TestCardCommands (#488): each partner card's API call holds the
-// page's request as commands, the partner selected by name; run against
-// the server, HTTP and MCP alike, each prints the card's figure.
-func TestCardCommands(t *testing.T) {
-	for _, tool := range []string{"sh", "curl", "jq"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("no %s to run the commands with", tool)
-		}
-	}
-	fixtureData(t)
-	srv := httptest.NewServer(vocabServer(t, nil, demoDir, seedDir))
-	t.Cleanup(srv.Close)
-	page := string(httpGet(t, srv.URL+"/inventory?demo=demo-yard"))
-	cards := regexp.MustCompile(`(?s)<div class="pop" id="api-(p\d+)" popover.*?</div>\n</article>`).FindAllStringSubmatch(page, -1)
-	if len(cards) != 3 {
-		t.Fatalf("%d cards' API calls; want 3", len(cards))
-	}
-	for _, c := range cards {
-		pop := c[0]
-		if regexp.MustCompile(`\.profiles\[\d`).MatchString(pop) {
-			t.Errorf("%s: a path picks a partner by its place in profiles", c[1])
-		}
-		figure := regexp.MustCompile(`<p>Prints <strong>([\d,]+)</strong>`).FindStringSubmatch(pop)
-		big := regexp.MustCompile(`<span class="n">([\d,]+)</span> <span class="of">`).FindStringSubmatch(page[strings.Index(page, `id="`+c[1]+`-h"`):])
-		if figure == nil || big == nil || figure[1] != big[1] {
-			t.Fatalf("%s: prints %v; want the card's figure %v", c[1], figure, big)
-		}
-		for _, h := range []string{"HTTP", "MCP"} {
-			m := regexp.MustCompile(`(?s)<h4>` + h + `</h4>\n<pre tabindex="0"><code>(.*?)</code></pre>`).FindStringSubmatch(pop)
-			if m == nil {
-				t.Errorf("%s: no %s command", c[1], h)
-				continue
-			}
-			cmd := html.UnescapeString(m[1])
-			if !strings.Contains(cmd, `select(.name == "`) {
-				t.Errorf("%s: the %s command selects no partner by name:\n%s", c[1], h, cmd)
-			}
-			out, err := exec.Command("sh", "-c", cmd).Output()
-			if err != nil {
-				t.Errorf("%s: the %s command: %v\n%s", c[1], h, err, cmd)
-				continue
-			}
-			if got, want := string(bytes.TrimSpace(out)), strings.ReplaceAll(big[1], ",", ""); got != want {
-				t.Errorf("%s: the %s command prints %q; want the card's %s", c[1], h, got, want)
-			}
-		}
-	}
 }

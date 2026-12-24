@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
@@ -256,20 +257,24 @@ func TestSearchMatcher(t *testing.T) {
 			t.Errorf("tahoe: %s, ready for more partners, before %s", v.Parts[i-1].Stock, v.Parts[i].Stock)
 		}
 	}
-	// What to fix first is #489's Fix first list, opening on the page.
+	// What to fix first is #489's Fix first list, opening on the page's
+	// reasons; a fix opens its reason there.
 	first := sc.search("what should I fix first")
-	if len(first.Asks) != 1 || first.Asks[0].Href != "/inventory?demo=demo-yard#fix-first" || len(first.Fixes) == 0 || first.PartsN != 0 {
-		t.Fatalf("what should I fix first: %+v; want its Ask opening #fix-first, and its fixes", first)
+	if len(first.Asks) != 1 || first.Asks[0].Href != "/inventory?demo=demo-yard#reasons" || len(first.Fixes) == 0 || first.PartsN != 0 {
+		t.Fatalf("what should I fix first: %+v; want its Ask opening #reasons, and its fixes", first)
 	}
 	read, ids := readProfiles(ys.answer.Profiles, sc.skip, cardIDs(ys.answer.Profiles))
 	ff := newFixFirst(read, ids, ys.unknown)
-	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/inventory?demo=demo-yard#"+ff.Yard[0].ID {
-		t.Errorf("the first fix: %+v; want Fix first's first, %q at #%s", f, ff.Yard[0].Fix, ff.Yard[0].ID)
+	if f := first.Fixes[0]; f.Main != ff.Yard[0].Fix || f.Href != "/inventory?demo=demo-yard&reason="+ff.Yard[0].ID+"#reason" {
+		t.Errorf("the first fix: %+v; want Fix first's first, %q, opening ?reason=%s", f, ff.Yard[0].Fix, ff.Yard[0].ID)
 	}
-	// The API is an Ask opening Developers (#499).
+	if page := get(t, h, first.Fixes[0].Href); !strings.Contains(openReasonOf(page), `<h2 id="reason-h">`+html.EscapeString(first.Fixes[0].Main)+`</h2>`) {
+		t.Errorf("the first fix, %q, opens another reason at %s", first.Fixes[0].Main, first.Fixes[0].Href)
+	}
+	// The API is an Ask opening the API's documentation.
 	for _, q := range []string{"api", "curl", "request.json", "what is the API"} {
-		if v := sc.search(q); len(v.Asks) != 1 || v.Asks[0].Href != "/inventory?demo=demo-yard#"+searchDevID || v.PartsN != 0 || len(v.NotRead) != 0 {
-			t.Errorf("%s: asks %+v, %d parts, not read %q; want its Ask opening Developers alone", q, v.Asks, v.PartsN, v.NotRead)
+		if v := sc.search(q); len(v.Asks) != 1 || v.Asks[0].Href != sc.apiDocs || sc.apiDocs == "" || v.PartsN != 0 || len(v.NotRead) != 0 {
+			t.Errorf("%s: asks %+v, %d parts, not read %q; want its Ask opening the API's documentation alone", q, v.Asks, v.PartsN, v.NotRead)
 		}
 	}
 	for _, f := range sc.search("price").Fixes {
@@ -335,8 +340,8 @@ func TestSearchPage(t *testing.T) {
 			t.Errorf("the landing lacks %s", want)
 		}
 	}
-	if strings.Contains(landing, `id="find-q"`) || !strings.Contains(landing, `<select id="find-make" name="make">`) {
-		t.Error("the vehicles keep their own Find, or lost the make")
+	if strings.Contains(landing, `id="find-q"`) {
+		t.Error("the vehicles keep their own Find")
 	}
 	if vp := get(t, h, "/inventory?vehicle=1FTEW1EG9HF101477"); !strings.Contains(vp, `<a class="search-btn" href="/inventory?demo=demo-yard&amp;find="`) {
 		t.Error("a vehicle's page has no Search")
@@ -360,7 +365,7 @@ func TestSearchPage(t *testing.T) {
 			t.Errorf("the results page lacks %s", want)
 		}
 	}
-	if !strings.Contains(get(t, h, "/inventory?demo=demo-yard&find=what+should+I+fix+first"), `<a href="/inventory?demo=demo-yard#fix-first">What should I fix first?</a>`) {
+	if !strings.Contains(get(t, h, "/inventory?demo=demo-yard&find=what+should+I+fix+first"), `<a href="/inventory?demo=demo-yard#reasons">What should I fix first?</a>`) || !strings.Contains(landing, `id="reasons"`) {
 		t.Error("the results page's Ask does not open Fix first")
 	}
 	// The palette's results: one listbox, its options typed, the count
@@ -376,7 +381,7 @@ func TestSearchPage(t *testing.T) {
 	// The vehicles' own Find moved to the search, for good.
 	for target, want := range map[string]string{
 		"/inventory?demo=demo-yard&q=ford+f150&make=Ford&page=2": "/inventory?demo=demo-yard&find=ford+f150",
-		"/inventory?demo=demo-yard&q=&make=Ford":                 "/inventory?demo=demo-yard&make=Ford#vehicles",
+		"/inventory?demo=demo-yard&q=&make=Ford":                 "/inventory?demo=demo-yard&make=Ford",
 	} {
 		if status, hdr, _ := response(t, h, "GET", target, nil); status != http.StatusMovedPermanently || hdr.Get("Location") != want {
 			t.Errorf("GET %s: %d to %q; want 301 to %q", target, status, hdr.Get("Location"), want)
@@ -436,6 +441,10 @@ func TestSearchStockBounded(t *testing.T) {
 	// vocabularies its rows are read through.
 	get(t, h, "/inventory?source=big-stock")
 	rows.Store(0)
+	q := sourceQuery(t, h, "big-stock")
+	page := html.EscapeString(q.Encode())
+	q.Set(scoreParam, "1")
+	score := html.EscapeString(q.Encode())
 
 	frag := get(t, h, searchPath+"?source=big-stock&find=BIG-0007")
 	if n := rows.Load(); n != searchScan {
@@ -447,11 +456,11 @@ func TestSearchStockBounded(t *testing.T) {
 	if frag := get(t, h, searchPath+"?source=big-stock&find=BIG-1400"); strings.Contains(frag, `class="code">BIG-1400</span>`) {
 		t.Error("the bounded search found a row past the rows it may read")
 	}
-	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?score=1&amp;source=big-stock#ready"`) {
+	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?`+score+`#held"`) {
 		t.Errorf("what to fix first, the source not scored: no Score it\n%s", frag)
 	}
 
-	get(t, h, "/inventory?source=big-stock&score=1")
+	scored := get(t, h, "/inventory?source=big-stock&score=1")
 	rows.Store(0)
 	frag = get(t, h, searchPath+"?source=big-stock&find=BIG-1400")
 	if n := rows.Load(); n != 0 {
@@ -460,8 +469,14 @@ func TestSearchStockBounded(t *testing.T) {
 	if !strings.Contains(frag, `class="code">BIG-1400</span>`) || strings.Contains(frag, "Read the first") {
 		t.Errorf("the scored source's search misses BIG-1400, or says it read only some\n%s", frag)
 	}
-	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?source=big-stock#fix-first"`) && !strings.Contains(frag, `href="/inventory?source=big-stock#ready"`) {
-		t.Errorf("what to fix first, the source scored: no link to the page's list\n%s", frag)
+	// Its reasons, or, with nothing held back, the partners' figures:
+	// whichever the scored page draws.
+	at := "held"
+	if len(reasonsOf(scored)) > 0 {
+		at = "reasons"
+	}
+	if frag := get(t, h, searchPath+"?source=big-stock&find=what+should+I+fix+first"); !strings.Contains(frag, `href="/inventory?`+page+`#`+at+`"`) || !strings.Contains(scored, `id="`+at+`"`) {
+		t.Errorf("what to fix first, the source scored: no link to the page's #%s\n%s", at, frag)
 	}
 }
 

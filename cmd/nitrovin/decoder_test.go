@@ -42,7 +42,7 @@ func TestServeDecoder(t *testing.T) {
 		for target, want := range map[string]string{
 			"/":                               `<h1 class="dz-h"><label for="vin">Decode a VIN</label></h1>`,
 			"/?vin=1FTEW1EG5FF100212":         `<h2 id="dz-name" class="dz-name">2015 Ford F-150</h2>`,
-			"/inventory":                      `<form class="chain" method="get" action="/inventory#part" data-lanes`,
+			"/inventory":                      `<h1 id="lp-h">Fix first</h1>`,
 			"/inventory?demo=demo-yard&row=3": `<form class="chain" method="get" action="/inventory#part" data-lanes`,
 		} {
 			if status, _, body := get(target, accept); status != http.StatusOK || !strings.Contains(body, want) {
@@ -141,7 +141,7 @@ func TestDecoderPage(t *testing.T) {
 	}
 	// Its last link is the landing, at its own address.
 	tb.do(chromedp.Click(chromedp.CSS(".dz-more a")))
-	tb.wait("#part form.chain")
+	tb.wait("main.fx section#reason")
 	if at := eval[string](tb, `location.pathname`); at != "/inventory" {
 		t.Errorf("the decoder's link to the landing: the page is %s; want /inventory", at)
 	}

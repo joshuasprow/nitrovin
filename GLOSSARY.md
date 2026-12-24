@@ -693,25 +693,39 @@ A **profile**'s plain words for clearing one **drop reason**, naming the
 field to change ("add the interchange number").
 _Avoid_: remedy, suggestion, resolution
 
-**Fix list**:
-One **partner**'s **fixes** for an **inventory**, each with the parts it
-would make **ready**: on the page, a partner card's "What would make N
-more ready". No export is built (ADR 0031).
-_Avoid_: work list, error report
+**Fix first**:
+The page at `/inventory` (ADR 0031, amended 2026-12-24): what is **held
+back** from each **partner** of an **inventory**, and why. Its list is one
+across the partners: the **reasons** in the yard's own records, the most
+parts first, then those only a partner can clear. No export is built.
+_Avoid_: fix list, work list, error report
+
+**Held back**:
+The page's word for the rows a **partner** does not take as they are: the
+dropped and the unknown together, so the total less the **ready**. Each
+waits on the yard's records or on the partner.
+_Avoid_: rejected, failed, blocked
+
+**Reason** (on Fix first):
+One **fix** and the parts it is the first thing holding back, counted once
+for each partner. It is the yard's when a field of the yard's own records
+clears it, and the partner's when only an entry in a list the partner
+keeps does.
+_Avoid_: issue, error, problem
 
 **Scoreboard**:
 One **profile**'s counts in an **acceptance** answer, over every row
 scored: the parts and list-price dollars accepted, dropped and unknown,
 and its **drop reasons** (`profiles[]`). The page shows it as a partner's
-ready count, never as a board of drops (ADR 0031).
+held back of its total, in one row of a table (ADR 0031).
 _Avoid_: dashboard, report, scorecard
 
 **Ready**:
 The page's word for a row a **partner** accepts: ready to send. A dropped
 row is "after a fix", and an unknown one "can't tell yet", one whose
 vehicle the partner lists only by trim or engine (`no-decode`) among them.
-Each state has that one word on the lanes, the cards, their legend and a
-vehicle's page (#487).
+Each state has that one word on the lanes, on Fix first's parts and their
+dialogs, and on a vehicle's page (#487).
 _Avoid_: passing, valid, approved, ready after a fix, needs trim or engine
 
 **Reader's story**:
@@ -743,10 +757,11 @@ It checks words, never what a real audience will decide.
 _Avoid_: user test, usability review
 
 **Lane**:
-One language on the landing (ADR 0031): the yard's, or a **partner**'s
-**profile**, holding one part in that language. Every partner's lane reads
-the yard's, by translation, and is judged on the yard's row, as its card
-and the acceptance are, so the lanes' order is display only (#487). A lane
+One language on the page of one part (ADR 0031): the yard's, or a
+**partner**'s **profile**, holding one part in that language. Every
+partner's lane reads the yard's, by translation, and is judged on the
+yard's row, as the acceptance is, so the lanes' order is display only
+(#487). A lane
 **picked up** reads the lane before it instead, to show one partner's
 words read into another's, and is judged on what reached it.
 _Avoid_: column, track, step
@@ -754,11 +769,11 @@ _Avoid_: column, track, step
 **Picked up**:
 A **lane** that reads the lane before it, not the yard's: the visitor's
 choice, made by the link between the two lanes (`pickup=`). Its verdict is
-what reached it, which its card does not count.
+what reached it, which no count of the inventory holds.
 _Avoid_: chained, linked lane
 
 **Search palette**:
-The landing's one search (#493): a dialog the header's Search, Ctrl or Cmd
+The inventory's one search (#493): a dialog the header's Search, Ctrl or Cmd
 K, or `/` opens, whose box reads a query as a counter says it (a VIN, a
 year, make and model in any order, a part, a number, what to fix first)
 and answers with typed results, each opening where it is on the page.
