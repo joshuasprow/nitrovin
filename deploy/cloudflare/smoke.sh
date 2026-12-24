@@ -20,8 +20,9 @@
 # that its first GET may be a HIT whenever the second must be: its URL is
 # the release's, not new. TOOLS is the release's docs/api/mcp-tools.json
 # (default this tree's), whose tools /mcp must list. The pages are never
-# cached: the landing (on the seed's Demo Yard) and /sw.js, which keeps
-# its own no-cache. Over https it also checks HSTS,
+# cached: the decoder (/), the landing (/inventory, on the seed's Demo
+# Yard) and /sw.js, which keeps its own no-cache. Over https it also
+# checks HSTS,
 # always-HTTPS, the www redirect and the TLS floor. A host still answering
 # as another release has 5 minutes to switch before the checks start: after
 # a rollout the old containers answer a while longer (#287).
@@ -195,43 +196,61 @@ pass "POST /mcp tools/list: mcp-tools.json's tools"
 [[ $(header info access-control-allow-origin) == '*' ]] || fail "GET /v1/info: no Access-Control-Allow-Origin: *"
 status=$(req preflight -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: POST' "$base/mcp")
 [[ $status == 204 && $(header preflight access-control-allow-methods) == POST ]] || fail "OPTIONS /mcp: $status"
-status=$(req form "$base/?f.vin=$vin")
-[[ $status == 200 && $(header form content-type) == "text/html; charset=utf-8" ]] || fail "GET /?f.vin=$vin: $status"
-grep -qi '^access-control-' "$tmp/form.h" && fail "GET /?f.vin=$vin: CORS headers on the page"
+status=$(req form "$base/inventory?f.vin=$vin")
+[[ $status == 200 && $(header form content-type) == "text/html; charset=utf-8" ]] || fail "GET /inventory?f.vin=$vin: $status"
+grep -qi '^access-control-' "$tmp/form.h" && fail "GET /inventory?f.vin=$vin: CORS headers on the page"
 pass "CORS: * on /v1 and /mcp, preflight 204; the page has none"
 
-# Old links move to the landing: a VIN to the part lanes read by it, the
+# Old links keep working (ADR 0034): a VIN's old addresses move to the
+# decoder, / with the landing's query to the landing at /inventory, the
 # vocabulary and inventory pages to its own files; a page that acted on
 # one file is gone (410).
-for old in "/?vin=$vin" "/?from.vin=$vin" "/ui/decode?vin=$vin"; do
+for old in "/?from.vin=$vin" "/ui/decode?vin=$vin"; do
 	status=$(req old "$base$old")
-	[[ $status == 301 && $(header old location) == "/?f.vin=$vin#lane0-vin" ]] || fail "GET $old: $status $(header old location)"
+	[[ $status == 301 && $(header old location) == "/?vin=$vin" ]] || fail "GET $old: $status $(header old location)"
 done
+status=$(req old "$base/?f.vin=$vin")
+[[ $status == 301 && $(header old location) == "/inventory?f.vin=$vin" ]] || fail "GET /?f.vin=$vin: $status $(header old location)"
 status=$(req old "$base/vocab")
-[[ $status == 301 && $(header old location) == "/" ]] || fail "GET /vocab: $status $(header old location)"
+[[ $status == 301 && $(header old location) == "/inventory" ]] || fail "GET /vocab: $status $(header old location)"
 for old in /ui/vocabularies /ui/inventory; do
 	status=$(req old "$base$old")
-	[[ $status == 301 && $(header old location) == "/#files" ]] || fail "GET $old: $status $(header old location)"
+	[[ $status == 301 && $(header old location) == "/inventory#files" ]] || fail "GET $old: $status $(header old location)"
 done
 status=$(req old "$base/ui/vocabularies/demo-interchange")
 [[ $status == 410 ]] || fail "GET /ui/vocabularies/demo-interchange: $status; want 410"
-pass "old links: a VIN's 301 to /?f.vin=$vin#lane0-vin, /vocab's to /, the files pages' to /#files; a file's page 410"
+pass "old links: a VIN's 301 to /?vin=$vin, /?f.vin's to /inventory, /vocab's to /inventory, the files pages' to /inventory#files; a file's page 410"
 
-# The landing (GET /), never cached: a whole page, drawn on the seed's
-# Demo Yard (NITROVIN_SEED=true on the site, #448). The markers are
-# structure, not copy: the part-lanes, readiness and own files sections'
-# ids, the worker it offers, and the three seed partners' lanes
-# (data-lane, their profile names). Without the seed, / opens on how to
-# add an inventory, and these fail.
+# The decoder (GET /, ADR 0034), never cached: a whole page with the VIN
+# box, and a VIN's page with its vehicle and its vocabularies' table.
+# The markers are structure, not copy.
 status=$(req page "$base/")
 [[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /: $status $(header page content-type)"
 [[ $(header page cache-control) == no-store ]] || fail "GET /: cache-control $(header page cache-control); want no-store"
 grep -q '^<!doctype html>' "$tmp/page.b" || fail "GET /: not a whole page"
+grep -qF 'id="vin"' "$tmp/page.b" || fail "GET /: no id=\"vin\""
+status=$(req page "$base/?vin=$vin")
+[[ $status == 200 && $(header page cache-control) == no-store ]] || fail "GET /?vin=$vin: $status, cache-control $(header page cache-control)"
+for marker in 'id="dz-name"' 'id="dz-voc-h"'; do
+	grep -qF "$marker" "$tmp/page.b" || fail "GET /?vin=$vin: no $marker"
+done
+pass "GET /: 200, a whole page, no-store; the decoder, and a VIN's vehicle in each vocabulary"
+
+# The landing (GET /inventory), never cached: a whole page, drawn on the
+# seed's Demo Yard (NITROVIN_SEED=true on the site, #448). The markers
+# are structure, not copy: the part-lanes, readiness and own files
+# sections' ids, the worker it offers, and the three seed partners' lanes
+# (data-lane, their profile names). Without the seed, it opens on how to
+# add an inventory, and these fail.
+status=$(req page "$base/inventory")
+[[ $status == 200 && $(header page content-type) == "text/html; charset=utf-8" ]] || fail "GET /inventory: $status $(header page content-type)"
+[[ $(header page cache-control) == no-store ]] || fail "GET /inventory: cache-control $(header page cache-control); want no-store"
+grep -q '^<!doctype html>' "$tmp/page.b" || fail "GET /inventory: not a whole page"
 for marker in 'id="part-h"' 'id="ready-h"' 'id="files-h"' 'data-worker="/sw.js"' 'data-lane="yard"' \
 	'data-lane="demo-interchange"' 'data-lane="demo-aces-shaped"' 'data-lane="demo-ymm-marketplace"'; do
-	grep -qF "$marker" "$tmp/page.b" || fail "GET /: no $marker; is the seed loaded (NITROVIN_SEED=true)?"
+	grep -qF "$marker" "$tmp/page.b" || fail "GET /inventory: no $marker; is the seed loaded (NITROVIN_SEED=true)?"
 done
-pass "GET /: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, own files, three seed partners"
+pass "GET /inventory: 200, a whole page, no-store; the landing on the seed: part lanes, readiness, own files, three seed partners"
 
 # One acceptance (POST /v1/acceptance, #428): one row of the seed's Demo
 # Yard against one seed profile. One request, far under the site's limit
