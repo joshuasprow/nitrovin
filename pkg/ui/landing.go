@@ -272,7 +272,8 @@ type landingScored struct {
 // may be a live connector, which a home page must not read whole on
 // every visit: its landing is the lanes alone until Score it asks
 // (input.score), which scores it whole in one pass and keeps the score
-// (scoreStock); a plain visit then reads the score kept. Its parts open
+// (scoreStock); a plain visit then reads the score kept, Score it's or
+// the one a server takes as it starts (ScoreSources). Its parts open
 // in the lanes by their fields, never by a row, which would read the
 // source whole again.
 func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (landingScored, error) {
@@ -301,7 +302,7 @@ func (h *Handler) landingScore(r *http.Request, input *landingInput, want int) (
 		st := h.kept.get(input.query.Encode())
 		if input.score {
 			var err error
-			if st, err = h.scoreStock(r, input); err != nil {
+			if st, err = h.scoreStock(r.Context(), input, true); err != nil {
 				return landingScored{}, err
 			}
 		}

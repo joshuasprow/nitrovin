@@ -66,7 +66,12 @@ look, ADR 0027's, is described in
   connector, is never scored on a visit: its landing says **Not scored
   yet**, and **Score it** (`score=1`) scores it whole, in one pass,
   saying how long that took and when (10,000 parts in about 0.2 s, 50,000
-  in about 1 s, on a laptop). The score is kept, with when it was taken:
+  in about 1 s, on a laptop). `serve` takes the same score of each source
+  once as it starts, behind its listener, with the vocabulary choice the
+  source's bare address opens on: that address says Not scored yet only
+  until then, or when the source could not be read. A Score it pressed
+  while a score of the same source and choice is being read waits for
+  that one. The score is kept, with when it was taken:
   the page's plain links (a reason, a fix's parts, a vehicle) and Back
   read it, never the source, and none carries `score` on. Its parts open
   in the lanes by their fields (`f.`), never by a row. A lane's field, a

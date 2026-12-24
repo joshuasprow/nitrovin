@@ -21,7 +21,10 @@ import (
 // one a source and vocabulary choice, the newest winning, so that the
 // page's plain links (a make, a page of vehicles, a vehicle's request)
 // read the score kept and never the source. Score it again reads the
-// source anew.
+// source anew. A server scores each source once itself as it starts
+// (ScoreSources, #545), so a visit finds a score kept; a score asked for
+// while another of the same source and choice is being read waits for
+// that one (keptScores.fly), never reading the source twice at once.
 
 const (
 	// stockRequestPath serves one vehicle's acceptance request of a kept
@@ -38,6 +41,41 @@ type keptScores struct {
 	by map[string]*stockScore
 	// drop is told of a score replaced or dropped, nil for none.
 	drop func(*stockScore)
+	// flights are the scores being read now, by the same key.
+	flights map[string]*scoreFlight
+}
+
+// scoreFlight is one reading of a stock source for a score: done closes
+// once s and err are what it came to.
+type scoreFlight struct {
+	done chan struct{}
+	s    *stockScore
+	err  error
+}
+
+// fly is the reading of key's score under way, and whether it is the
+// caller's to make: with none under way, a new one, which the caller
+// reads and then lands.
+func (k *keptScores) fly(key string) (f *scoreFlight, mine bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if f := k.flights[key]; f != nil {
+		return f, false
+	}
+	if k.flights == nil {
+		k.flights = map[string]*scoreFlight{}
+	}
+	f = &scoreFlight{done: make(chan struct{})}
+	k.flights[key] = f
+	return f, true
+}
+
+// land ends f, key's reading, for those waiting on it.
+func (k *keptScores) land(key string, f *scoreFlight) {
+	k.mu.Lock()
+	delete(k.flights, key)
+	k.mu.Unlock()
+	close(f.done)
 }
 
 // stockScore is one score of a stock source: when it was taken and how
@@ -51,7 +89,10 @@ type stockScore struct {
 	// asOf is the time the source says its rows are as of (a file's own,
 	// or its oldest row's, a connector's as_of column), "" when it says
 	// none.
-	asOf     string
+	asOf string
+	// unread is why the source could not be read whole, in the source's
+	// own words and after its name, "" for a source read whole.
+	unread   string
 	profiles []contract.AcceptanceProfile
 	total    int
 	rows     []contract.AcceptanceRowResult
@@ -201,14 +242,125 @@ func (t *fieldTable) lookup(row []string) func(string) string {
 	}
 }
 
-// scoreStock reads input's stock source whole, in one pass that hands
+// scoreStock scores input's stock source whole (readScore) and keeps the
+// score. A score of the same source and vocabulary choice already being
+// read is waited for and answered in its place, when it read the source
+// whole; one that did not is read again. partial keeps the score of a
+// source that could not be read whole, as Score it does, whose page says
+// so; without it such a score is answered and not kept.
+func (h *Handler) scoreStock(ctx context.Context, input *landingInput, partial bool) (*stockScore, error) {
+	key := input.query.Encode()
+	for {
+		f, mine := h.kept.fly(key)
+		if mine {
+			defer h.kept.land(key, f)
+			if f.s, f.err = h.readScore(ctx, input); f.err != nil {
+				return nil, f.err
+			}
+			if partial || f.s.unread == "" {
+				h.kept.put(key, f.s)
+			}
+			return f.s, nil
+		}
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if f.err == nil && f.s != nil && f.s.unread == "" {
+			return f.s, nil
+		}
+	}
+}
+
+// SourceScored is what ScoreSources came to with one stock source: how
+// many rows its score holds and how long it took, or Err, why the
+// handler keeps no score of it.
+type SourceScored struct {
+	Name string
+	Rows int
+	Took time.Duration
+	Err  error
+}
+
+// ScoreSources scores each of the server's stock sources once, one at a
+// time and in load order, with the vocabulary choice its address opens
+// on when it names none (sourceChoice), and keeps each score as Score it
+// does, under the key that address reads: the source's landing then
+// opens scored, with nobody having asked (#545). report is told what
+// each came to. A source that cannot be read whole keeps no score and
+// no guess made of it, so its page is as it was: not scored yet. At
+// most maxKeptScores are scored, the bound of the scores kept; the
+// sources past them are left to Score it. It returns when every source
+// is scored or ctx ends, which also ends the reading under way. The
+// browser's handler scores nothing.
+func (h *Handler) ScoreSources(ctx context.Context, report func(SourceScored)) {
+	if h.b == nil {
+		return
+	}
+	in, err := h.inventoryInputsOf()
+	if err != nil { // only a browser's files fail to list, and this is the server: unreachable
+		panic(err)
+	}
+	kept := 0
+	for _, src := range in.Sources {
+		if ctx.Err() != nil {
+			return
+		}
+		out := SourceScored{Name: src.Name}
+		if kept == maxKeptScores {
+			out.Err = fmt.Errorf("left to Score it: a server keeps %d scores at most", maxKeptScores)
+			report(out)
+			continue
+		}
+		s, err := h.scoreSource(ctx, in, src.Name)
+		switch {
+		case err != nil:
+			out.Err = err
+		case s.unread != "":
+			out.Err = errors.New(s.unread)
+		default:
+			out.Rows, out.Took = s.total, s.took
+			kept++
+		}
+		if out.Err != nil {
+			// What was guessed of a source that could not be read is
+			// guessed again once it can.
+			h.choices.Delete(src.Name)
+			h.rowFields.Delete(src.Name)
+		}
+		if ctx.Err() != nil {
+			return // ended, not failed
+		}
+		report(out)
+	}
+}
+
+// scoreSource is stock source name's score as its bare address asks it,
+// kept when the source was read whole. A panic is its error, with its
+// stack: the server stays up.
+func (h *Handler) scoreSource(ctx context.Context, in inventoryInputs, name string) (s *stockScore, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			s, err = nil, fmt.Errorf("panic: %v\n%s", v, contract.PanicStack(v))
+		}
+	}()
+	input, err := h.landingSource(url.Values{"source": {name}}, in)
+	if err != nil {
+		return nil, err
+	}
+	return h.scoreStock(ctx, input, false)
+}
+
+// readScore reads input's stock source whole, in one pass that hands
 // back each row's verdicts as it is scored (contract.AcceptanceRequest's
-// Each), and keeps the score: the first page of rows, which the other
+// Each), into a score: the first page of rows, which the other
 // parts the lanes offer come from; the first few parts of every fix,
 // which the fixes name; each VIN's rows' fields, which its card's
 // request sends; and what the search reads of every row; never the
-// whole answer. A source that failed part way keeps no rows.
-func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore, error) {
+// whole answer. A source that failed part way keeps no rows, and its
+// score says why (unread). ctx bounds its stock lookups.
+func (h *Handler) readScore(ctx context.Context, input *landingInput) (*stockScore, error) {
 	start := h.now()
 	s := &stockScore{id: h.scoreIDs.Add(1), fields: newFieldTable(), byVIN: map[string]int{}, fixes: newFixTable(), unknown: unknownTally{}, catalogs: []catalogVehicle{{}}}
 	sets := map[string]uint32{}
@@ -314,11 +466,13 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 		}
 		return nil
 	}
-	a, err := h.p.Acceptance(r.Context(), req)
+	a, err := h.p.Acceptance(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }) {
+	if i := slices.IndexFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }); i >= 0 {
+		src := a.Sources[i]
+		s.unread = strings.Join(strings.Fields(src.Name+" "+src.Connector+" "+src.Status), " ") + ": " + src.Reason
 		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
 		s.all, s.codes, s.names = nil, nil, nil
 		s.verdicts, s.vtable, s.oddDollars, s.selfNamed, s.catalog = nil, nil, nil, nil, nil
@@ -332,7 +486,6 @@ func (h *Handler) scoreStock(r *http.Request, input *landingInput) (*stockScore,
 			break
 		}
 	}
-	h.kept.put(input.query.Encode(), s)
 	return s, nil
 }
 

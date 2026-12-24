@@ -182,9 +182,10 @@ A server with no inventory and no profile opens `/inventory` on how to add one.
 **Your own files**, on the same page, loads your inventory's CSV export
 and your partners' profiles into your browser: the page
 then reads your inventory the same way, and nothing of a row but its VIN,
-to be decoded, reaches the server. A server's stock source is scored
-only when you press **Score it**, since it may be a
-live connector. Older links keep working: one to the landing from when it
+to be decoded, reaches the server. A server's stock source is never
+scored by a visit, since it may be a live connector: `serve` scores each
+once as it starts, behind its listener, and **Score it again** reads it
+anew. Older links keep working: one to the landing from when it
 was `/` (`/?demo=…`, `/?file=…`) moves to `/inventory` with its query, and
 one to an earlier VIN decoder (`/?from.vin=…`, `/ui/decode?vin=…`) to `/`
 on that VIN. Everything works without JavaScript, but your own files need
@@ -307,8 +308,9 @@ nitrovin serve --story story.json     # or NITROVIN_STORY=story.json
 
 A member the file misspells, a contact that is no address or an
 `inventory` that names anything else stops `serve`, exit 2. Over a stock
-source the page scores nothing: it reads the score the landing keeps, and
-says "not scored yet" until someone scores it there. nitrovin signs nobody
+source the page scores nothing: it reads the score the landing keeps,
+`serve`'s own from its start or one asked for there, and says "not scored
+yet" while there is none. nitrovin signs nobody
 in: a page that names people belongs behind your own access control.
 
 ### stdio (JSON lines)

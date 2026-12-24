@@ -236,7 +236,9 @@ type batchLimits struct {
 // is a second listener, the internal listener (api.internal, ADR 0032),
 // started and stopped with the first. While it serves it reads its stock
 // files again, each when the file at its path changes and all of them on
-// SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again. A
+// SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again.
+// Once it listens it scores each stock source for the pages, behind the
+// listener (scoreSources, #545). A
 // cors origin other than "" lets browsers there call /v1 and /mcp. With
 // NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
 // to PostHog too, and so does the error it stops with. Its soft memory
@@ -331,16 +333,23 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	defer signal.Stop(hup)
 	ticker := time.NewTicker(stockPoll)
 	defer ticker.Stop()
+	warn := log.New(ph.logTo(e.stderr, severityWarn), "nitrovin: ", 0)
 	watched := make(chan struct{})
 	go func() {
 		defer close(watched)
-		watchStock(ctx, t, ticker.C, hup, reloadLog(info, log.New(ph.logTo(e.stderr, severityWarn), "nitrovin: ", 0)))
+		watchStock(ctx, t, ticker.C, hup, reloadLog(info, warn))
+	}()
+	scored := make(chan struct{})
+	go func() {
+		defer close(scored)
+		scoreSources(ctx, handler.ui, info, warn)
 	}()
 
 	select {
 	case err := <-served:
 		stop()
 		<-watched
+		<-scored
 		for _, srv := range srvs {
 			srv.Close() // the other listener stops with the one that failed
 		}
@@ -349,6 +358,7 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	}
 	stop()
 	<-watched // a reload in flight is logged before the logs close
+	<-scored  // and the start-up score has stopped reading
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// Both listeners drain at once, each its own requests in flight.
@@ -359,6 +369,23 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// scoreSources scores each stock source of pages once, as serve starts
+// (ui.Handler.ScoreSources, #545): every server behind a load balancer
+// then holds each source's score, which the pages keep in memory, with
+// nobody pressing Score it on each. It runs behind the listener, one
+// source at a time, until ctx ends; each score is a line to info, and a
+// source that could not be scored (a connector that is down) one line to
+// warn, the server serving on and the source's page not scored yet.
+func scoreSources(ctx context.Context, pages *ui.Handler, info, warn *log.Logger) {
+	pages.ScoreSources(ctx, func(s ui.SourceScored) {
+		if s.Err != nil {
+			warn.Printf("did not score %s at start: %v", s.Name, s.Err)
+			return
+		}
+		info.Printf("scored %s at start: %d rows, in %s", s.Name, s.Rows, s.Took.Round(time.Millisecond))
+	})
 }
 
 // loaded is the decoder with the files loaded beside it: /v1/info lists
