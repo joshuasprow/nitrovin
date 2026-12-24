@@ -196,8 +196,9 @@ One column, at most 80 rem wide, in this order:
    `/ui/landing/files` once the worker runs; before that, Load your own
    files and what it costs (the module, about 12 MB, once). Without
    JavaScript it says the files need it.
-10. **The foot**: the release and data month, and nothing else. The error
-    page's foot is the same release line; its status is a small badge in
+10. **[The foot](#the-foot)**: the pages a visitor can go to, Fix first
+    the one marked here, then the release and data month. The error
+    page's foot is the same; its status is a small badge in
     the data face ("404 Not Found"), its heading plain words ("There is
     nothing here").
 
@@ -1318,8 +1319,9 @@ are a `nav` labelled "Pages", three in a row: the VIN decoder (`/`), the
 inventory's page (`/inventory`) and the API's documentation, each a 44 px
 link in the accent. The page the visitor is on is words in `--ink`, bold,
 with `aria-current="page"`, and no link: the decoder on `/`, the
-inventory's page on `/inventory`; a page reached from one of them (a
-search, a vehicle, an error) marks neither. The release line is the
+inventory's page, Fix first, on `/inventory`; a page reached from one
+of them (a search, a vehicle, the page of one part, an error) marks
+neither. The release line is the
 version, linked to its release when it is one, and the data month, in the
 data face and `--muted`. A deployer's story page is linked from no foot,
 and its own foot is the release line alone (ADR 0033).

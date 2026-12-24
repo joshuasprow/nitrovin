@@ -955,6 +955,8 @@ func (h *Handler) landingPart(r *http.Request, q url.Values, input *landingInput
 		return view{location: loc, status: http.StatusSeeOther}, nil
 	}
 	lv.Lanes, lv.Back = lanes, input.href(-1)
+	// The page of one part is not the inventory's page: its foot links it.
+	lv.footView = lv.footView.on("")
 	order := url.Values{lanesParam: {lanes.Order}}
 	if row != nil && len(rows) > 0 {
 		link := func(keep func(contract.AcceptanceRowResult) bool) string {
