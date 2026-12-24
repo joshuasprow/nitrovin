@@ -581,3 +581,52 @@ func TestReloadStockConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// TestReloadStockLabel: Info reports a stock file's label as its header
+// writes it, and no label for a file whose header has none; a reload
+// serves the label of the file read, a new one, a changed one and none,
+// and a file whose label has a fault is refused, the label before it
+// still served.
+func TestReloadStockLabel(t *testing.T) {
+	tr, dir := reloading(t)
+	yard := func(version, label string) []string {
+		if label != "" {
+			label = `,"label":` + label
+		}
+		return []string{
+			`{"format":1,"kind":"stock","name":"yard-stock","version":"` + version + `","source":"yard","as_of":"2026-12-01T06:30:00Z"` + label + `}`,
+			`{"id":"Y-3","location":"south","vehicle":{"make":"Chevrolet","model":"Silverado 1500"},"year":2010,"fields":{"stock_number":"Y102"}}`,
+		}
+	}
+	check := func(what, version, want string) {
+		t.Helper()
+		for name, info := range map[string]contract.Info{"Info": tr.Info(), "LoadInfo": tr.LoadInfo()} {
+			b := conforms(t, "Info", info)
+			e := entry(t, info, "yard-stock")
+			if e.Version != version || e.Label != want {
+				t.Errorf("%s: %s's yard-stock is version %s with label %q; want version %s with label %q", what, name, e.Version, e.Label, version, want)
+			}
+			if n, has := strings.Count(string(b), `"label":`), want != ""; (n == 1) != has || n > 1 {
+				t.Errorf("%s: %s's JSON has %d label members; want one only for a header with a label:\n%s", what, name, n, b)
+			}
+		}
+	}
+	check("as loaded", "2026.11.01", "")
+	for _, tc := range []struct{ what, version, label, outcome, want string }{
+		{"a label", "1", `"the north yard"`, contract.ReloadSwapped, "the north yard"},
+		{"another label", "2", `"the yard by the river"`, contract.ReloadSwapped, "the yard by the river"},
+		{"an empty label", "3", `" "`, contract.ReloadRefused, "the yard by the river"},
+		{"a label of two lines", "3", `"the yard\nby the river"`, contract.ReloadRefused, "the yard by the river"},
+		{"no label", "4", "", contract.ReloadSwapped, ""},
+	} {
+		put(t, dir, "yard-stock", yard(tc.version, tc.label)...)
+		got := tr.ReloadStock("yard-stock")
+		if len(got) != 1 || got[0].Outcome != tc.outcome {
+			t.Fatalf("%s: reload %+v; want it %s", tc.what, got, tc.outcome)
+		}
+		if tc.outcome == contract.ReloadRefused && !strings.Contains(got[0].Reason, ":1: /label: ") {
+			t.Errorf("%s: refused for %q; want a fault at /label", tc.what, got[0].Reason)
+		}
+		check(tc.what, got[0].Version, tc.want)
+	}
+}

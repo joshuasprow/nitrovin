@@ -671,6 +671,20 @@ that declares no `fields` still fills the columns another declares:
 none, the rotor `BR-2001`'s print has every shelf's condition and price
 in those columns.
 
+**The words for a source.** A stock header, a file's or a connector's,
+may carry `label`: the words a page uses for the source in a sentence,
+where the file's `name` reads as an identifier:
+
+```json
+{"format":1,"kind":"stock","name":"shelf-north","version":"2026.11.01","source":"shelf","as_of":"2026-11-01","catalog":"parts-catalog","label":"the north yard's shelf"}
+```
+
+It is at most 80 characters, not empty or all white space, with no
+control character and so no newline; any other `label`, or one in a
+header that is not stock's, is a fault at `/label`. `/v1/info` reports it
+as written, absent when the header has none, and no answer's rows
+change. In Go, it is the stock file's `vocab.File.Label`.
+
 **The vehicle an acceptance reads.** A shelf row with no number names
 the vehicle its part is filed under, which is not always the part's own:
 new aftermarket stock, or a used part whose donor VIN is unknown, is

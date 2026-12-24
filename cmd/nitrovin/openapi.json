@@ -2047,6 +2047,12 @@
                   "minLength": 1,
                   "description": "A shelf stock source's catalog; absent for every other kind."
                 },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "The words a page uses for a stock source, as its header's label gives them, a file's or a connector's; absent when its header has none and for every other kind."
+                },
                 "fields": {
                   "type": "array",
                   "minItems": 1,
@@ -2357,6 +2363,11 @@
                         {
                           "required": [
                             "catalog"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "label"
                           ]
                         },
                         {

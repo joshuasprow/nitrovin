@@ -142,7 +142,7 @@ type workerConfig struct {
 // Spine, Vehicles and FiledUnder are the catalog's: the spine its part
 // types are on, its vehicle vocabulary, or vpic, and its filed-under
 // vocabulary, which a browser's own files link against. Holds is a stock
-// source's kind, shelf or yard, and Fields and Pin what its header
+// source's kind, shelf or yard, and Label, Fields and Pin what its header
 // declares. ServerOnly is a server-only catalog's (#443). Each is "", and
 // absent, for every other file, and URL for a file the server does not
 // publish.
@@ -156,6 +156,7 @@ type workerFile struct {
 	Vehicles   string   `json:"vehicles,omitempty"`
 	FiledUnder string   `json:"filed_under,omitempty"`
 	Holds      string   `json:"holds,omitempty"`
+	Label      string   `json:"label,omitempty"`
 	Fields     []string `json:"fields,omitempty"`
 	Pin        []string `json:"pin,omitempty"`
 	ServerOnly bool     `json:"server_only,omitempty"`
@@ -167,7 +168,7 @@ type workerFile struct {
 func configFile(f contract.VocabularyFile) workerFile {
 	w := workerFile{Name: f.Name, Kind: f.Kind, Version: f.Version, Blake3: f.Blake3, Spine: f.Spine, Vehicles: f.Vehicles, FiledUnder: f.FiledUnder, ServerOnly: f.ServerOnly}
 	if f.StockCounts != nil {
-		w.Holds, w.Fields, w.Pin = f.Source, f.Fields, f.Pin
+		w.Holds, w.Label, w.Fields, w.Pin = f.Source, f.Label, f.Fields, f.Pin
 	}
 	return w
 }
@@ -177,7 +178,7 @@ func configFile(f contract.VocabularyFile) workerFile {
 func (w workerFile) served(kind vocab.Kind) contract.VocabularyFile {
 	f := contract.VocabularyFile{Name: w.Name, Kind: string(kind), Version: w.Version, Blake3: w.Blake3, Spine: w.Spine, Vehicles: w.Vehicles, FiledUnder: w.FiledUnder, ServerOnly: w.ServerOnly}
 	if kind == vocab.KindStock {
-		f.StockCounts = &contract.StockCounts{Source: w.Holds, Fields: w.Fields, Pin: w.Pin}
+		f.StockCounts = &contract.StockCounts{Source: w.Holds, Label: w.Label, Fields: w.Fields, Pin: w.Pin}
 	}
 	return f
 }
