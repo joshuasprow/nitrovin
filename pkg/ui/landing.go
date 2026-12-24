@@ -452,20 +452,44 @@ type aboutView struct {
 // partnerNote is a partner's profile note, as the page says it.
 type partnerNote struct{ Name, Note string }
 
-// footView is what a page's foot says of the release answering: its
-// version, linked to its release when it is one, and its data month.
+// footView is a page's foot: the pages a visitor can go to from any
+// page (#543), and the release answering: its version, linked to its
+// release when it is one, and its data month.
 type footView struct {
+	Pages                          []footLink
 	Version, VersionURL, DataMonth string
 }
 
-// footOf is the foot of a page info answers; none when info is nil.
+// footLink is one page of the foot: Current marks the page the visitor
+// is on, drawn as words, not a link.
+type footLink struct {
+	Label, Href string
+	Current     bool
+}
+
+// footOf is the foot of a page info answers; none when info is nil. Its
+// pages are the decoder, the inventory's page and the API's
+// documentation: a deployer's story page is linked from no foot.
 func footOf(info *contract.Info) footView {
 	if info == nil {
 		return footView{}
 	}
-	f := footView{Version: info.DecoderVersion, DataMonth: info.DataMonth}
+	f := footView{Version: info.DecoderVersion, DataMonth: info.DataMonth, Pages: []footLink{
+		{Label: homeName, Href: homePath},
+		{Label: landingName, Href: landingPath},
+		{Label: "API", Href: apiDocs(info)},
+	}}
 	if tag := releaseTagOf(info.DecoderVersion); tag != "" {
 		f.VersionURL = repoURL + "/releases/tag/" + tag
+	}
+	return f
+}
+
+// on is f on the page at href: that page marked Current.
+func (f footView) on(href string) footView {
+	f.Pages = slices.Clone(f.Pages)
+	for i := range f.Pages {
+		f.Pages[i].Current = f.Pages[i].Href == href
 	}
 	return f
 }
@@ -808,7 +832,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 	if err != nil {
 		return view{}, err
 	}
-	lv := &landingView{Input: input, Nav: h.navOf(&info, input), Files: h.ownFilesOf(info), footView: footOf(&info)}
+	lv := &landingView{Input: input, Nav: h.navOf(&info, input), Files: h.ownFilesOf(info), footView: footOf(&info).on(landingPath)}
 	v := view{title: landingName, template: "landing", data: lv}
 	if input == nil {
 		ref := cmp.Or(releaseTagOf(info.DecoderVersion), "main")

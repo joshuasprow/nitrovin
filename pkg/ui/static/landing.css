@@ -66,6 +66,9 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 4.5rem; padding-block: 1.5rem 2.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t-small); }
 .foot p { margin: 0; max-width: 62ch; }
 .foot .version, .foot .version a { color: var(--muted); font: var(--t-small) var(--mono); }
+.foot-nav ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0; padding: 0; list-style: none; }
+.foot-nav a, .foot-nav span { display: inline-flex; align-items: center; min-height: 44px; }
+.foot-nav span { color: var(--ink); font-weight: 600; }
 
 /* ---- Intro ---------------------------------------------------------- */
 .intro { padding-block: clamp(1.25rem, 4vw, 3rem) 1.5rem; max-width: 56rem; }
