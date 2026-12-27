@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/joshuasprow/nitrovin/pkg/contract"
 	"github.com/joshuasprow/nitrovin/pkg/nitrovin"
@@ -19,15 +21,20 @@ import (
 // notScored is what a stock source's landing says with no score kept.
 const notScored = `<h2 id="score-h">Not scored yet</h2>`
 
+// noSecondTry is a wait that ends ScoreSources where it would wait to
+// try a source again.
+func noSecondTry(context.Context, time.Duration) error { return errors.New("no second try") }
+
 // scoreAtStart runs h's ScoreSources as a server does, behind its
-// requests, and answers what it reported once it is done.
+// requests, and answers what it reported once it is done, without a
+// second try.
 func scoreAtStart(t *testing.T, h *Handler) []SourceScored {
 	t.Helper()
 	var out []SourceScored
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.ScoreSources(context.Background(), func(s SourceScored) { out = append(out, s) })
+		h.ScoreSources(context.Background(), noSecondTry, func(s SourceScored) { out = append(out, s) })
 	}()
 	<-done
 	return out
@@ -85,7 +92,7 @@ func TestScoreSources(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	idle, _ := seedServer(t, d, true)
-	idle.ScoreSources(ended, func(s SourceScored) { t.Errorf("after its context ended, ScoreSources reported %+v", s) })
+	idle.ScoreSources(ended, noSecondTry, func(s SourceScored) { t.Errorf("after its context ended, ScoreSources reported %+v", s) })
 	if idle.kept.get(sourceQuery(t, idle, sources[0].Name).Encode()) != nil {
 		t.Error("after its context ended, ScoreSources kept a score")
 	}
@@ -132,7 +139,7 @@ func TestScoreSourcesOneReading(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.ScoreSources(context.Background(), func(SourceScored) {})
+		h.ScoreSources(context.Background(), noSecondTry, func(SourceScored) {})
 	}()
 	<-b.entered // the server's own reading is under way
 	f, mine := h.kept.fly(key)

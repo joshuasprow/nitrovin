@@ -184,7 +184,8 @@ and your partners' profiles into your browser: the page
 then reads your inventory the same way, and nothing of a row but its VIN,
 to be decoded, reaches the server. A server's stock source is never
 scored by a visit, since it may be a live connector: `serve` scores each
-once as it starts, behind its listener, and **Score it again** reads it
+as it starts, behind its listener, trying again one it could not read
+until it is scored, and **Score it again** reads it
 anew. Older links keep working: one to the landing from when it
 was `/` (`/?demo=…`, `/?file=…`) moves to `/inventory` with its query, and
 one to an earlier VIN decoder (`/?from.vin=…`, `/ui/decode?vin=…`) to `/`

@@ -238,7 +238,8 @@ type batchLimits struct {
 // files again, each when the file at its path changes and all of them on
 // SIGHUP (watchStock, ADR 0029); nothing else it loaded is read again.
 // Once it listens it scores each stock source for the pages, behind the
-// listener (scoreSources, #545). A
+// listener, trying again one it could not read (scoreSources, #545,
+// #554). A
 // cors origin other than "" lets browsers there call /v1 and /mcp. With
 // NITROVIN_POSTHOG_TOKEN set (newPostHog), its faults and log lines go
 // to PostHog too, and so does the error it stops with. Its soft memory
@@ -342,7 +343,7 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	scored := make(chan struct{})
 	go func() {
 		defer close(scored)
-		scoreSources(ctx, handler.ui, info, warn)
+		scoreSources(ctx, handler.ui, waitFor, info, warn)
 	}()
 
 	select {
@@ -371,21 +372,42 @@ func serve(e *env, addr string, internal internalListener, cors string, batch ba
 	return errors.Join(errs...)
 }
 
-// scoreSources scores each stock source of pages once, as serve starts
+// scoreSources scores each stock source of pages, as serve starts
 // (ui.Handler.ScoreSources, #545): every server behind a load balancer
 // then holds each source's score, which the pages keep in memory, with
 // nobody pressing Score it on each. It runs behind the listener, one
 // source at a time, until ctx ends; each score is a line to info, and a
-// source that could not be scored (a connector that is down) one line to
-// warn, the server serving on and the source's page not scored yet.
-func scoreSources(ctx context.Context, pages *ui.Handler, info, warn *log.Logger) {
-	pages.ScoreSources(ctx, func(s ui.SourceScored) {
-		if s.Err != nil {
+// source that could not be scored one line to warn, the server serving
+// on and the source's page not scored yet. A source that was
+// unavailable (a connector that is down, or whose query ran out of
+// time) is tried again, wait passing a growing time between tries,
+// until it is scored (#554): its line to warn says so, the tries that
+// fail after it say nothing, and its score is its line to info.
+func scoreSources(ctx context.Context, pages *ui.Handler, wait func(context.Context, time.Duration) error, info, warn *log.Logger) {
+	pages.ScoreSources(ctx, wait, func(s ui.SourceScored) {
+		switch {
+		case s.Err != nil && s.Again:
+			warn.Printf("did not score %s at start: %v; it is tried again until it is scored", s.Name, s.Err)
+		case s.Err != nil:
 			warn.Printf("did not score %s at start: %v", s.Name, s.Err)
-			return
+		default:
+			info.Printf("scored %s at start: %d rows, in %s", s.Name, s.Rows, s.Took.Round(time.Millisecond))
 		}
-		info.Printf("scored %s at start: %d rows, in %s", s.Name, s.Rows, s.Took.Round(time.Millisecond))
 	})
+}
+
+// waitFor returns nil once d has passed, or ctx's error once ctx ends,
+// whichever comes first: the wait between serve's tries at a start-up
+// score.
+func waitFor(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // loaded is the decoder with the files loaded beside it: /v1/info lists

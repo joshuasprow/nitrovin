@@ -69,7 +69,8 @@ look, ADR 0027's, is described in
   in about 1 s, on a laptop). `serve` takes the same score of each source
   once as it starts, behind its listener, with the vocabulary choice the
   source's bare address opens on: that address says Not scored yet only
-  until then, or when the source could not be read. A Score it pressed
+  until then, or while the source cannot be read, which `serve` tries
+  again until it is scored. A Score it pressed
   while a score of the same source and choice is being read waits for
   that one. The score is kept, with when it was taken:
   the page's plain links (a reason, a fix's parts, a vehicle) and Back
