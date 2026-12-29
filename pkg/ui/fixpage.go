@@ -193,6 +193,7 @@ func (sc *searchScope) fixParts(f *firstFix, at, n int) ([]searchPart, int) {
 		}
 		if total >= at && total < at+n {
 			p := sc.part(d)
+			p.Interchange = p.fields["interchange"]
 			// A part whose vehicle the index names none of is said by
 			// its VIN.
 			if p.Vehicle == "" && !sc.input.Rows.Vehicles() {

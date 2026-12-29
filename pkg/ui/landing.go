@@ -484,11 +484,13 @@ type emptyView struct {
 
 // scoreAsk is a stock source's Score it: a GET form of the source, its
 // vocabulary choice (Choice, the selects), the lanes' state, and
-// scoreParam. Source is the source's name.
+// scoreParam. Source is the source's name, and Label the words the page
+// says it by: its header's label, else its name.
 type scoreAsk struct {
 	Hidden []hiddenField
 	Choice *vocabChoice
 	Source string
+	Label  string
 	// Noun is what the source's rows are, in words.
 	Noun rowNoun
 }
@@ -847,7 +849,7 @@ func (h *Handler) landingWith(r *http.Request, q url.Values, sent *mapView) (vie
 		}
 		choice := vocabChoice{PartCode: input.query.Get("part_code"), Interchange: input.query.Get("interchange"), Vehicle: input.query.Get("vehicle_vocabulary"),
 			Offered: fieldVocabularies(cat), Vehicles: vehicleChoices(cat), Source: input.query.Get("source")}
-		ask := &scoreAsk{Source: choice.Source, Choice: &choice, Noun: input.Rows, Hidden: []hiddenField{{"source", choice.Source}, {scoreParam, "1"}}}
+		ask := &scoreAsk{Source: choice.Source, Label: input.Label, Choice: &choice, Noun: input.Rows, Hidden: []hiddenField{{"source", choice.Source}, {scoreParam, "1"}}}
 		if s.scored {
 			at, age := s.stock.at.UTC(), h.now().Sub(s.stock.at)
 			lv.Scored = &scoredStock{Took: tookText(s.stock.took), When: at.Format(time.RFC3339), At: at.Format("15:04 UTC, 2 January 2006"), Ago: agoText(age), AgeMS: age.Milliseconds(), Stale: age >= staleScore, Again: ask}

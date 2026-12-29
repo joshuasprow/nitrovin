@@ -1521,6 +1521,10 @@ type searchPart struct {
 	Noun                                         rowNoun
 	ID, Href, Part, Vehicle, Stock, VIN, Summary string
 	Verdicts                                     []searchVerdict
+	// Interchange is its interchange number where a reason's row says
+	// it (fixParts), "" for none: it tells apart two parts of one type
+	// from one vehicle.
+	Interchange string
 	// PopID is its dialog's id (pop), "" for a part with none; Change
 	// the field its reason asks to change, as the part holds it now, and
 	// Fields the others it holds.

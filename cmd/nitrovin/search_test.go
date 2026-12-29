@@ -85,6 +85,11 @@ func TestSearchPalette(t *testing.T) {
 	if got := tb.focusedID(); got != "palette-q" {
 		t.Fatalf("Ctrl-K: the focus is on %q; want the palette's box", got)
 	}
+	// The palette's label stands clear of the focused box's ring (#549):
+	// the ring is drawn outside the box, over what touches it.
+	if gap := eval[float64](tb, `((h, q) => q.getBoundingClientRect().top - parseFloat(getComputedStyle(q).outlineWidth) - h.getBoundingClientRect().bottom)(document.getElementById("palette-h"), document.getElementById("palette-q"))`); gap < 0 {
+		t.Errorf("the focused box's ring covers %.1f px of the palette's label", -gap)
+	}
 	// The focus moves back on the close event, a task after the close.
 	shut()
 	tb.wait(`a.search-btn:focus`)
