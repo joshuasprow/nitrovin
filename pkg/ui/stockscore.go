@@ -21,8 +21,9 @@ import (
 // one a source and vocabulary choice, the newest winning, so that the
 // page's plain links (a make, a page of vehicles, a vehicle's request)
 // read the score kept and never the source. Score it again reads the
-// source anew. A server scores each source once itself as it starts
-// (ScoreSources, #545), so a visit finds a score kept; a score asked for
+// source anew. A server scores each source itself as it starts
+// (ScoreSources, #545), trying again one that could not be read (#554),
+// so a visit finds a score kept; a score asked for
 // while another of the same source and choice is being read waits for
 // that one (keptScores.fly), never reading the source twice at once.
 
@@ -32,6 +33,11 @@ const (
 	stockRequestPath = "/ui/stock/request"
 	// maxKeptScores bounds the scores kept: past it, the oldest goes.
 	maxKeptScores = 8
+	// scoreAgainFirst is how long ScoreSources waits before it first
+	// tries again the sources it could not read; each wait after is
+	// twice the one before, scoreAgainMost at most (#554).
+	scoreAgainFirst = 5 * time.Second
+	scoreAgainMost  = 5 * time.Minute
 )
 
 // keptScores are the stock scores kept, by their input's query; the zero
@@ -92,13 +98,16 @@ type stockScore struct {
 	asOf string
 	// unread is why the source could not be read whole, in the source's
 	// own words and after its name, "" for a source read whole.
-	unread   string
-	profiles []contract.AcceptanceProfile
-	total    int
-	rows     []contract.AcceptanceRowResult
-	fields   *fieldTable
-	vehicles []stockVehicle
-	byVIN    map[string]int
+	unread string
+	// unreadFinal says no later reading clears unread: the source
+	// cannot list its rows (contract.AcceptanceCannotList).
+	unreadFinal bool
+	profiles    []contract.AcceptanceProfile
+	total       int
+	rows        []contract.AcceptanceRowResult
+	fields      *fieldTable
+	vehicles    []stockVehicle
+	byVIN       map[string]int
 	// all are every row's fields in fields (a row with no VIN's as it
 	// opens in the lanes, its catalog vehicle and year among them), and
 	// what the search reads of each beside them (search.go, which builds
@@ -275,15 +284,18 @@ func (h *Handler) scoreStock(ctx context.Context, input *landingInput, partial b
 
 // SourceScored is what ScoreSources came to with one stock source: how
 // many rows its score holds and how long it took, or Err, why the
-// handler keeps no score of it.
+// handler keeps no score of it. Again says ScoreSources tries a source
+// with an Err again, and reports it once more, when that comes to a
+// score or to an Err it does not try again.
 type SourceScored struct {
-	Name string
-	Rows int
-	Took time.Duration
-	Err  error
+	Name  string
+	Rows  int
+	Took  time.Duration
+	Err   error
+	Again bool
 }
 
-// ScoreSources scores each of the server's stock sources once, one at a
+// ScoreSources scores each of the server's stock sources, one at a
 // time and in load order, with the vocabulary choice its address opens
 // on when it names none (sourceChoice), and keeps each score as Score it
 // does, under the key that address reads: the source's landing then
@@ -291,49 +303,120 @@ type SourceScored struct {
 // each came to. A source that cannot be read whole keeps no score and
 // no guess made of it, so its page is as it was: not scored yet. At
 // most maxKeptScores are scored, the bound of the scores kept; the
-// sources past them are left to Score it. It returns when every source
-// is scored or ctx ends, which also ends the reading under way. The
-// browser's handler scores nothing.
-func (h *Handler) ScoreSources(ctx context.Context, report func(SourceScored)) {
+// sources past them are left to Score it.
+//
+// A source that was unavailable is tried again (#554), after the
+// others: wait is asked to let scoreAgainFirst pass, then twice that,
+// up to scoreAgainMost, and after each wait every source still unread
+// is tried once, in order. Such a source is reported at its first
+// failure, with Again set, and when it is scored; the failures between
+// are not reported. One a request scored meanwhile, whose score is kept
+// under its address's key, is read no more and reported no more. A
+// refusal, a fault and a source that cannot list its rows are not tried
+// again: no later reading clears them.
+//
+// It returns when every source is scored or refused for good, or when
+// ctx ends or wait answers an error, which also ends the reading under
+// way. The browser's handler scores nothing.
+func (h *Handler) ScoreSources(ctx context.Context, wait func(context.Context, time.Duration) error, report func(SourceScored)) {
 	if h.b == nil {
 		return
 	}
-	in, err := h.inventoryInputsOf()
-	if err != nil { // only a browser's files fail to list, and this is the server: unreachable
-		panic(err)
+	inputs := func() inventoryInputs {
+		in, err := h.inventoryInputsOf()
+		if err != nil { // only a browser's files fail to list, and this is the server: unreachable
+			panic(err)
+		}
+		return in
 	}
+	in := inputs()
+	// kept counts the sources scored and those tried again, each of
+	// which a kept score's place waits for.
 	kept := 0
+	var again []string
 	for _, src := range in.Sources {
 		if ctx.Err() != nil {
 			return
 		}
-		out := SourceScored{Name: src.Name}
 		if kept == maxKeptScores {
-			out.Err = fmt.Errorf("left to Score it: a server keeps %d scores at most", maxKeptScores)
-			report(out)
+			report(SourceScored{Name: src.Name, Err: fmt.Errorf("left to Score it: a server keeps %d scores at most", maxKeptScores)})
 			continue
 		}
-		s, err := h.scoreSource(ctx, in, src.Name)
-		switch {
-		case err != nil:
-			out.Err = err
-		case s.unread != "":
-			out.Err = errors.New(s.unread)
-		default:
-			out.Rows, out.Took = s.total, s.took
-			kept++
-		}
-		if out.Err != nil {
-			// What was guessed of a source that could not be read is
-			// guessed again once it can.
-			h.choices.Delete(src.Name)
-			h.rowFields.Delete(src.Name)
-		}
+		out := h.scoreOnce(ctx, in, src.Name)
 		if ctx.Err() != nil {
 			return // ended, not failed
 		}
+		if out.Err == nil || out.Again {
+			kept++
+		}
+		if out.Again {
+			again = append(again, src.Name)
+		}
 		report(out)
 	}
+	for d := scoreAgainFirst; len(again) > 0; d = min(2*d, scoreAgainMost) {
+		if wait(ctx, d) != nil || ctx.Err() != nil {
+			return
+		}
+		in = inputs()
+		still := again[:0]
+		for _, name := range again {
+			if h.scoredSince(in, name) {
+				continue
+			}
+			out := h.scoreOnce(ctx, in, name)
+			if ctx.Err() != nil {
+				return
+			}
+			if out.Again {
+				still = append(still, name)
+				continue
+			}
+			report(out)
+		}
+		again = still
+	}
+}
+
+// scoreOnce is one try at stock source name's score for ScoreSources.
+func (h *Handler) scoreOnce(ctx context.Context, in inventoryInputs, name string) SourceScored {
+	out := SourceScored{Name: name}
+	s, err := h.scoreSource(ctx, in, name)
+	switch {
+	case err != nil:
+		out.Err = err
+	case s.unread != "":
+		out.Err, out.Again = errors.New(s.unread), !s.unreadFinal
+	default:
+		out.Rows, out.Took = s.total, s.took
+	}
+	if out.Err != nil {
+		// What was guessed of a source that could not be read is
+		// guessed again once it can.
+		h.choices.Delete(name)
+		h.rowFields.Delete(name)
+	}
+	return out
+}
+
+// scoredSince reports whether a request scored stock source name whole
+// since ScoreSources last failed to: a score is kept under the key its
+// bare address reads. It reads nothing of the source: with no
+// vocabulary choice kept, which a request's visit guesses and keeps, no
+// request came. Without such a score, what a visit guessed of the
+// source while it could not be read is forgotten, to be guessed of its
+// rows.
+func (h *Handler) scoredSince(in inventoryInputs, name string) bool {
+	if _, ok := h.choices.Load(name); ok {
+		if input, err := h.landingSource(url.Values{"source": {name}}, in); err == nil {
+			if s := h.kept.get(input.query.Encode()); s != nil && s.unread == "" {
+				return true
+			}
+		}
+	}
+	h.choices.Delete(name)
+	h.rowFields.Delete(name)
+	return false
 }
 
 // scoreSource is stock source name's score as its bare address asks it,
@@ -473,6 +556,7 @@ func (h *Handler) readScore(ctx context.Context, input *landingInput) (*stockSco
 	if i := slices.IndexFunc(a.Sources, func(src contract.AcceptanceSource) bool { return src.Status != contract.StockAvailable }); i >= 0 {
 		src := a.Sources[i]
 		s.unread = strings.Join(strings.Fields(src.Name+" "+src.Connector+" "+src.Status), " ") + ": " + src.Reason
+		s.unreadFinal = src.Reason == contract.AcceptanceCannotList
 		s.rows, s.vehicles, s.byVIN = nil, nil, map[string]int{}
 		s.all, s.codes, s.names = nil, nil, nil
 		s.verdicts, s.vtable, s.oddDollars, s.selfNamed, s.catalog = nil, nil, nil, nil, nil

@@ -1782,8 +1782,11 @@ answers scored on every one. Starting never waits for it: a page asked
 for first says "Not scored yet" and scores as before, and a Score it
 pressed meanwhile waits for the reading under way, never starting a
 second. A source that cannot be read then (a connector whose database is
-down) stops nothing: its failure is one line of the log, with the
-source's own reason, and its page stays not scored until Score it. A
+down, or whose query ran out of time) stops nothing: its failure is one
+line of the log, with the source's own reason, and `serve` tries it
+again, after 5 s and then twice as long each time, 5 min at most, until
+it is scored, by `serve` (the line of its score) or by Score it; its
+page stays not scored until then. A
 score for another vocabulary choice is kept only where it was asked for,
 and a stock file read again
 ([Reloading a stock file](#reloading-a-stock-file)) is not scored again:
