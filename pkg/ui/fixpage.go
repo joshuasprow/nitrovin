@@ -82,7 +82,7 @@ type fixTheirs struct {
 
 // fixOpen is the reason drawn open: Theirs when only a partner clears
 // it, the first of its parts, how many it holds across the partners
-// (each part once), and the page of them all.
+// (each part once, the reason's own figure), and the page of them all.
 type fixOpen struct {
 	Reason fixReason
 	Theirs bool
@@ -121,7 +121,7 @@ func (h *Handler) newFixPage(r *http.Request, input *landingInput, first *fixFir
 		for _, pf := range first.Partner {
 			t := fixTheirs{Name: pf.Name, Note: notes[pf.Name]}
 			for _, f := range pf.Fixes {
-				theirs[pf.Name] += f.parts
+				theirs[pf.Name] += f.by[pf.Name].parts
 				t.Reasons = append(t.Reasons, reason(f))
 			}
 			p.Theirs = append(p.Theirs, t)

@@ -780,3 +780,26 @@ reader asks, in order, each answered by one thing:
 This amends "the landing is the one page" (2026-12-18) and "the scoreboards come first"
 (2026-12-18): the scoreboards are the table, and the lanes are no longer on the page.
 Supersedes the ranking in "Fix first ranks by dollars" (2026-12-18) for the yard's reasons.
+
+## Amendment (2026-12-29): a reason has one figure, its parts counted once
+
+A reason carried two totals (#546). Its row in the list and Held back in the open reason gave
+the most parts any one partner holds back for it; Its parts, a few lines below, counted each
+part once across the partners. Where the partners hold back different parts for one reason the
+two differed (705 and 710 on one inventory), and only the page of all its parts said why.
+
+- **A reason's figure is the parts held back for it, each counted once across the partners.**
+  The list of reasons, Held back, Its parts and the page of all its parts give it. Its dollars
+  are the list price of those same parts, each once.
+- **The figure is read from the rows.** A scoreboard counts one partner's parts, so the tally
+  that reads every row for the parts a partner can't tell yet also counts the parts held back
+  by the partners that hold each back.
+- **Each partner's own count and dollars stay under For,** and the partners' table is each
+  partner's own, as before.
+- **The rankings read the figure.** In your records is ranked by it; a partner's own reasons
+  keep their order, dollars then parts.
+- **What left the page.** The sentence on the page of all a reason's parts that explained the
+  two figures.
+
+This amends "one fix-first list" and "Fix first ranks by dollars and opens its parts"
+(2026-12-18), where a fix's figure was the most for any one partner and the page summed nothing.
