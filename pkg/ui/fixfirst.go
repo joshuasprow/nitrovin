@@ -355,6 +355,33 @@ func partnerSide(rule string) bool {
 	return rule == string(vocab.RuleUnmappedPart) || rule == string(vocab.RuleUnmappedVehicle)
 }
 
+// waitsState and waitsWord are the state of a part a partner drops for
+// a rule that is the partner's to clear (#547), its class and its
+// words: a reason's parts, a part's dialog and the search say it where
+// the lanes say After a fix, which there is the yard's move alone.
+const waitsState, waitsWord = "theirs", "Waits on the partner"
+
+// partnerReason names a drop reason of a partner's profile.
+type partnerReason struct{ partner, reason string }
+
+// partnerReasons are the drop reasons that are the partner's to clear,
+// sided as Fix first sides a fix (partnerSide).
+type partnerReasons map[partnerReason]bool
+
+// partnerReasonsOf are the partner's reasons among those profiles'
+// scoreboards count: every rule that dropped a row, first for it or not.
+func partnerReasonsOf(profiles []contract.AcceptanceProfile) partnerReasons {
+	out := partnerReasons{}
+	for _, p := range profiles {
+		for _, rs := range p.Reasons {
+			if partnerSide(rs.Rule) {
+				out[partnerReason{p.Name, rs.Reason}] = true
+			}
+		}
+	}
+	return out
+}
+
 // newFixFirst is the fix-first list of profiles, whose cards are ids,
 // and unknown, the parts each can't tell yet: each drop reason by its
 // rule's kind and field, the yard's shared across partners; a field

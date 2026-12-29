@@ -393,14 +393,22 @@ const (
 	codeUnknown
 )
 
-// fixTable is fixes' words, each once, the first "" (none).
+// fixTable is fixes' words, the first "" (none), each once for each run
+// of drop reasons said with it: drops holds, by the same place, the
+// reason codes of every rule that drops the verdict, a NUL between
+// them, which say whether the part waits on the partner (waits).
 type fixTable struct {
-	words []string
-	at    map[string]uint16
+	words, drops []string
+	at           map[fixKey]uint16
+	// buf is scratch, reused.
+	buf []byte
 }
 
+// fixKey is a fix's words and the drop reasons said with it.
+type fixKey struct{ fix, drops string }
+
 func newFixTable() *fixTable {
-	return &fixTable{words: []string{""}, at: map[string]uint16{"": 0}}
+	return &fixTable{words: []string{""}, drops: []string{""}, at: map[fixKey]uint16{{}: 0}}
 }
 
 // code is v's code, its first fix (firstWords) in t.
@@ -409,11 +417,19 @@ func (t *fixTable) code(v contract.AcceptanceVerdict) uint16 {
 		return codeAccepted
 	}
 	fix := firstWords(v)
-	i, ok := t.at[fix]
+	t.buf = t.buf[:0]
+	for j, hit := range v.Reasons {
+		if j > 0 {
+			t.buf = append(t.buf, 0)
+		}
+		t.buf = append(t.buf, hit.Reason...)
+	}
+	i, ok := t.at[fixKey{fix, string(t.buf)}]
 	if !ok && len(t.words) < 1<<14 {
 		i = uint16(len(t.words))
-		t.at[fix] = i
-		t.words = append(t.words, fix)
+		drops := string(t.buf)
+		t.at[fixKey{fix, drops}] = i
+		t.words, t.drops = append(t.words, fix), append(t.drops, drops)
 	}
 	if v.Verdict == contract.VerdictDropped {
 		return i<<2 | codeDropped
@@ -515,6 +531,25 @@ type searchIndex struct {
 	// unknown are the parts each partner can't tell yet, by the fix that
 	// would tell, as Fix first counts them.
 	unknown unknownTally
+	// theirs are the drop reasons that are a partner's to clear, as Fix
+	// first sides them; nil for a bounded read cut short, whose answer
+	// names no rule's kind.
+	theirs partnerReasons
+}
+
+// waits reports whether c, partner's verdict on a part, is dropped by a
+// rule that is the partner's to clear: a fix in the yard's own records
+// alone does not make the part ready there.
+func (ix *searchIndex) waits(partner string, c uint16) bool {
+	if c&3 != codeDropped || len(ix.theirs) == 0 {
+		return false
+	}
+	for reason := range strings.SplitSeq(ix.fixes.drops[c>>2], "\x00") {
+		if ix.theirs[partnerReason{partner, reason}] {
+			return true
+		}
+	}
+	return false
 }
 
 // codesOf are d's verdicts' codes, a partner each.
@@ -1700,6 +1735,9 @@ func (sc *searchScope) part(d *searchDoc) searchPart {
 		verdict, fix := sc.ix.fixes.verdictOf(c)
 		sv := searchVerdict{Partner: name, Fix: fix}
 		sv.State, sv.Word = verdictState(verdict)
+		if sc.ix.waits(name, c) {
+			sv.State, sv.Word = waitsState, waitsWord
+		}
 		if verdict != contract.VerdictAccepted {
 			held = append(held, name)
 		}
@@ -1905,6 +1943,7 @@ func (h *Handler) buildDemoSearch() (*demoSearch, error) {
 	for _, r := range ys.answer.Rows {
 		b.add(r, y.parts[r.Row], false)
 	}
+	b.ix.theirs = partnerReasonsOf(ys.answer.Profiles)
 	demo, err := h.landingDemo(demoYard)
 	if err != nil {
 		return nil, err
@@ -2112,6 +2151,7 @@ func (h *Handler) stockIndex(ctx context.Context, st *stockScore, vocabularies m
 		}
 		ix := b.ix
 		ix.table, ix.rows, ix.codes, ix.fixes, ix.partners, ix.unknown = st.fields, st.all, st.codes, st.fixes, st.partners, st.unknown
+		ix.theirs = partnerReasonsOf(st.profiles)
 		for i, row := range st.all {
 			b.addFacts(rowFacts{row: -1, field: st.fields.lookup(row), names: st.nameSets[st.names[i]], set: int32(st.names[i])})
 		}
@@ -2149,8 +2189,14 @@ func (h *Handler) scanSource(ctx context.Context, input *landingInput) (*searchI
 		}
 		return nil
 	}
-	if _, err := h.p.Acceptance(ctx, req); err != nil && !errors.Is(err, errSampled) {
+	a, err := h.p.Acceptance(ctx, req)
+	if err != nil && !errors.Is(err, errSampled) {
 		return nil, err
+	}
+	if err == nil {
+		// A source read whole within the bound: its answer names each
+		// rule's kind.
+		b.ix.theirs = partnerReasonsOf(a.Profiles)
 	}
 	return b.ix, nil
 }
@@ -2199,6 +2245,7 @@ func (h *Handler) fileSearch(r *http.Request, input *landingInput) (*searchIndex
 	if err != nil {
 		return nil, nil, err
 	}
+	b.ix.theirs = partnerReasonsOf(a.Profiles)
 	fi = fileIndex{ix: b.ix, profiles: a.Profiles}
 	h.files.mu.Lock()
 	defer h.files.mu.Unlock()

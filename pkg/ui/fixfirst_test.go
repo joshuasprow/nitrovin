@@ -761,3 +761,108 @@ func TestPartDialog(t *testing.T) {
 		t.Errorf("%d dialogs of an empty field, %d of one that holds a value; want both among the Demo Yard's reasons", empty, holds)
 	}
 }
+
+// TestPartnerPill (#547): a part a partner drops reads After a fix only
+// where every rule that drops it is the yard's own, and Waits on the
+// partner where one of them wants an entry in a list the partner keeps,
+// alone or beside a rule of the yard's: in the search's verdicts, in the
+// part's row on its fix's page and in its dialog. The side is read from
+// the acceptance answer's own rule kinds.
+func TestPartnerPill(t *testing.T) {
+	h, _ := seedServer(t, embedded(t), false)
+	ys, err := h.theYardScore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := searchOf(t, h)
+	kinds := map[[2]string]string{}
+	for _, p := range ys.answer.Profiles {
+		for _, rs := range p.Reasons {
+			kinds[[2]string{p.Name, rs.Reason}] = rs.Rule
+		}
+	}
+	cases := []struct {
+		name, class, word string
+		// yard and partner say whether a rule of that side drops the part.
+		yard, partner bool
+		found, drawn  int
+	}{
+		{"held back only by its own records", "wait", "After a fix", true, false, 0, 0},
+		{"held back only by a partner's list", "theirs", "Waits on the partner", false, true, 0, 0},
+		{"held back by both", "theirs", "Waits on the partner", true, true, 0, 0},
+	}
+	// want is, by stock number and partner, the case a dropped part is.
+	want := map[string]map[string]int{}
+	stocks := map[string]int{}
+	for _, r := range ys.answer.Rows {
+		stocks[r.Fields["stock_number"]]++
+	}
+	for _, r := range ys.answer.Rows {
+		stock := r.Fields["stock_number"]
+		if stock == "" || stocks[stock] > 1 {
+			continue
+		}
+		for _, v := range r.Verdicts {
+			if _, skipped := sc.skip[v.Profile]; skipped || v.Verdict != contract.VerdictDropped {
+				continue
+			}
+			yard, partner := false, false
+			for _, hit := range v.Reasons {
+				if strings.HasPrefix(kinds[[2]string{v.Profile, hit.Reason}], "unmapped-") {
+					partner = true
+				} else {
+					yard = true
+				}
+			}
+			for i, c := range cases {
+				if c.yard == yard && c.partner == partner {
+					if want[stock] == nil {
+						want[stock] = map[string]int{}
+					}
+					want[stock][v.Profile] = i
+					cases[i].found++
+				}
+			}
+		}
+	}
+	for i := range sc.ix.docs {
+		d := &sc.ix.docs[i]
+		for _, v := range sc.part(d).Verdicts {
+			if i, ok := want[d.stock][v.Partner]; ok && (v.State != cases[i].class || v.Word != cases[i].word) {
+				t.Errorf("%s for %s, %s: %s %q; want %s %q", d.stock, v.Partner, cases[i].name, v.State, v.Word, cases[i].class, cases[i].word)
+			}
+		}
+	}
+	// Every fix's page: each part's row and its dialog say the same pill.
+	sc.first.each(func(f *firstFix) {
+		for page := 1; ; page++ {
+			body := get(t, h, "/inventory?demo=demo-yard&fix="+f.ID+"&page="+strconv.Itoa(page))
+			items := strings.Split(body, `<li><button type="button" class="fx-part"`)[1:]
+			for _, item := range items {
+				m := regexp.MustCompile(`<p class="osub"><span class="code">([^<]*)</span>`).FindStringSubmatch(item)
+				if m == nil {
+					continue
+				}
+				_, row, _ := strings.Cut(item, `<ul class="sr-verdicts">`)
+				row, _, _ = strings.Cut(row, `</ul>`)
+				_, pop, _ := strings.Cut(item, `<ul class="fx-verdicts">`)
+				pop, _, _ = strings.Cut(pop, `</ul>`)
+				for partner, i := range want[html.UnescapeString(m[1])] {
+					pill := `<span class="state ` + cases[i].class + `"><span class="dot" aria-hidden="true"></span>` + cases[i].word + `</span> <span class="code">` + partner + `</span>`
+					if !strings.Contains(row, pill) || !strings.Contains(pop, pill) {
+						t.Errorf("%s for %s, %s, under %s: its row and its dialog do not both say %q\nrow: %s\ndialog: %s", m[1], partner, cases[i].name, f.ID, cases[i].word, row, pop)
+					}
+					cases[i].drawn++
+				}
+			}
+			if len(items) < fixListPage {
+				break
+			}
+		}
+	})
+	for _, c := range cases {
+		if c.found == 0 || c.drawn == 0 {
+			t.Errorf("a part %s: %d in the Demo Yard, %d drawn on a fix's page; want some of each", c.name, c.found, c.drawn)
+		}
+	}
+}

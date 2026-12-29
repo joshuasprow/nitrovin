@@ -17,7 +17,8 @@ file is its map and stays within 1,600 bytes.
 
 [Colour](docs/design/page.md#colour): custom properties on `:root` in
 [landing.css](pkg/ui/static/landing.css), light and dark. Colour says only
-readiness: green Ready, amber After a fix, grey Can't tell yet, blue a
+readiness: green Ready, amber After a fix, plum Waits on the partner,
+grey Can't tell yet, blue a
 choice; each state has one word and one mark, reason codes only in a
 request popover. [Contrast pairs](docs/design/page.md#contrast-pairs).
 

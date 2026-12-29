@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,11 +155,21 @@ func TestStockRowsAgree(t *testing.T) {
 				t.Fatal("the source's score is not kept")
 			}
 			var truth []contract.AcceptanceRowResult
-			if _, err := h.p.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{c.source}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0)), Each: func(r contract.AcceptanceRowResult) error {
+			answer, err := h.p.Acceptance(context.Background(), contract.AcceptanceRequest{Stock: []string{c.source}, Vocabularies: input.req.Vocabularies, Limit: contract.Value(int32(0)), Each: func(r contract.AcceptanceRowResult) error {
 				truth = append(truth, r)
 				return nil
-			}}); err != nil {
+			}})
+			if err != nil {
 				t.Fatal(err)
+			}
+			// theirs are the drop reasons the answer says are a partner's
+			// to clear: the search says a part one of them drops waits on
+			// the partner (#547).
+			theirs := map[[2]string]bool{}
+			for _, p := range answer.Profiles {
+				for _, rs := range p.Reasons {
+					theirs[[2]string{p.Name, rs.Reason}] = strings.HasPrefix(rs.Rule, "unmapped-")
+				}
 			}
 			if len(truth) != len(st.all) {
 				t.Fatalf("the source has %d rows; the score kept %d", len(truth), len(st.all))
@@ -299,7 +310,11 @@ func TestStockRowsAgree(t *testing.T) {
 					continue
 				}
 				for _, p := range partners {
-					class, word := verdictState(verdictOf(k, p).Verdict)
+					v := verdictOf(k, p)
+					class, word := verdictState(v.Verdict)
+					if slices.ContainsFunc(v.Reasons, func(hit contract.AcceptanceRuleHit) bool { return theirs[[2]string{p, hit.Reason}] }) {
+						class, word = "theirs", "Waits on the partner"
+					}
 					if !strings.Contains(found, `<span class="state `+class+`"><span class="dot" aria-hidden="true"></span>`+word+`</span> <span class="code">`+p+`</span>`) {
 						report("a search for %s, %s: %s; the source says %s", stock, p, found, word)
 					}
