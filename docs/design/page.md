@@ -603,8 +603,11 @@ A fix's side is its rule's kind (`/v1`'s `reasons[].rule`): required,
 one-of and placeholder rules are fixes in the yard's own records; the
 unmapped-vehicle and unmapped-part fixes are the partner's. A fix the
 partners share is one, by its rule's kind and field, said in the words
-most of them use. Its parts and its dollars are each the most it unlocks
-for any one partner.
+most of them use. It has one figure: the parts held back for it, each
+counted once across the partners, and its dollars, the list price of
+those same parts, each once. The list, the reason open and the page of
+all its parts give that figure; a partner's own count and dollars are
+under For.
 
 The parts a partner can't tell yet are in it too, each under the one
 fix that would tell (a part once, under its first undecided rule). **A
@@ -639,8 +642,9 @@ the lanes' shadow):
   `--t-small` in `--muted`; then its heading, the fix's words, `--t-h3`.
 - Its facts, a label (`--t-small`, `--muted`, a column 9 rem wide) beside
   each; under 40 rem the label stands above.
-  - **Held back**: its parts, its dollars where they carry a price, and
-    "a partner can't tell yet" when all its parts are.
+  - **Held back**: its parts, each once across the partners, as the list
+    counts them, its dollars where they carry a price, and "a partner
+    can't tell yet" when all its parts are.
   - **What to change**, on a reason in the yard's records that names a
     field: "The **VIN** field of each part, in your own system." On a
     partner's, **Who clears it**: "The partner. It waits on an entry in a
@@ -650,9 +654,8 @@ the lanes' shadow):
     "can't tell yet".
 - On a partner's reason, that partner's profile note in its own words,
   `--t-small` in `--muted`.
-- **Its parts** (`--t-h4`) and their count, each part once across the
-  partners, so it may exceed Held back, the most for any one partner.
-  Then the first 8, divided by 1 px `--line` rules, each:
+- **Its parts** (`--t-h4`) and their count, the same figure as Held
+  back. Then the first 8, divided by 1 px `--line` rules, each:
   - its name and vehicle, a link-styled button (`--accent`, underlined,
     at least 44 px high) that opens the part's dialog;
   - its stock number, "interchange number" and the part's own when it
@@ -685,11 +688,10 @@ It holds no link: a part's lanes are reached from the search.
 `/inventory?…&fix=<id>` ([fixlist.html](../../pkg/ui/fixlist.html)): a
 back link, Fix first, to the landing with that reason open; the fix as
 the heading (`--t-h2`); "Every part of the Demo Yard held back for this
-reason, each listed once."; a sentence that says Fix first's figure is the
-most for any one partner and that the page lists each part once across
-them; each partner's count and dollars; then **Its parts**, drawn as the
-reason open draws them, each with its dialog, 100 at a time, Previous
-and Next under them.
+reason, each listed once."; each partner's count and dollars; then
+**Its parts** and their count, Fix first's figure for the reason, drawn
+as the reason open draws them, each with its dialog, 100 at a time,
+Previous and Next under them.
 
 ### Nothing held back
 

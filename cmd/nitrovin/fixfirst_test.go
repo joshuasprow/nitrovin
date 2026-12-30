@@ -138,8 +138,15 @@ func TestFixFirst(t *testing.T) {
 				to[p[1]] = number(p[2])
 				most = max(most, number(p[2]))
 			}
-			if most != e.parts {
-				t.Errorf("%q: %d in the list; want the most for any one partner, %d", e.fix, e.parts, most)
+			// One figure (#546): the list's is the open reason's Held
+			// back and Its parts, each part once across the partners.
+			if e.parts < most {
+				t.Errorf("%q: %d in the list; want each part once, so at least the most for any one partner, %d", e.fix, e.parts, most)
+			}
+			for _, re := range []string{`<dt>Held back</dt><dd><strong>([\d,]+)</strong>`, `<h3>Its parts <span class="count">([\d,]+)</span></h3>`} {
+				if n := regexp.MustCompile(re).FindStringSubmatch(its); n == nil || number(n[1]) != e.parts {
+					t.Errorf("%q: %d in the list; the open reason's %s reads %q", e.fix, e.parts, re, n)
+				}
 			}
 			out = append(out, e)
 		}

@@ -707,10 +707,11 @@ waits on the yard's records or on the partner.
 _Avoid_: rejected, failed, blocked
 
 **Reason** (on Fix first):
-One **fix** and the parts it is the first thing holding back, counted once
-for each partner. It is the yard's when a field of the yard's own records
-clears it, and the partner's when only an entry in a list the partner
-keeps does.
+One **fix** and the parts it is the first thing holding back at any
+partner. Its figure counts each part once across the partners; a
+partner's own count is beside it. It is the yard's when a field of the
+yard's own records clears it, and the partner's when only an entry in a
+list the partner keeps does.
 _Avoid_: issue, error, problem
 
 **Scoreboard**:

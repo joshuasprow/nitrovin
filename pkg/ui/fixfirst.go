@@ -96,12 +96,29 @@ func firstWords(v contract.AcceptanceVerdict) string {
 	return ""
 }
 
-// unknownTally is, for each partner by name, the parts it can't tell
+// unknownTally is what Fix first reads of every row, which no scoreboard
+// counts. by is, for each partner by name, the parts it can't tell
 // yet by the fix that would tell (firstWords), counted as its
 // scoreboard counts them: each part once, under its first undecided
 // rule. A scoreboard counts them by rule alone; the fix that would tell
-// is the row's, so the tally reads every row.
-type unknownTally map[string]map[string]*unknownFix
+// is the row's, so the tally reads every row. held are the parts held
+// back, by the partners that hold each back and their first fixes
+// there, so a fix several partners share counts a part once (figure).
+type unknownTally struct {
+	by   map[string]map[string]*unknownFix
+	held map[string]*heldParts
+	key  []byte
+}
+
+// heldParts are the parts the same partners hold back for the same
+// first fixes, priced by the same of them: keys, a partner, verdict and
+// fix each; how many parts; and their list price as each key's partner
+// counts it.
+type heldParts struct {
+	keys    []firstKey
+	dollars []contract.Dollars
+	parts   int
+}
 
 // unknownFix is the parts one partner can't tell yet until one fix is
 // made: its first rule's reason, the field to fix (the empty one, when
@@ -114,18 +131,60 @@ type unknownFix struct {
 	dollars            contract.Dollars
 }
 
-// add counts r's verdicts a partner can't tell yet.
-func (t unknownTally) add(r contract.AcceptanceRowResult) {
+// add counts r's verdicts a partner can't tell yet, and r among the
+// parts held back.
+func (t *unknownTally) add(r contract.AcceptanceRowResult) {
+	t.key = t.key[:0]
+	for _, v := range r.Verdicts {
+		if v.Verdict == contract.VerdictAccepted {
+			continue
+		}
+		priced := byte(0)
+		if v.Dollars != nil && *v.Dollars > 0 {
+			priced = 1
+		}
+		t.key = append(append(append(append(t.key, v.Profile...), 0, v.Verdict[0], priced), firstWords(v)...), 0)
+	}
+	if len(t.key) > 0 {
+		h := t.held[string(t.key)]
+		if h == nil {
+			h = &heldParts{}
+			for _, v := range r.Verdicts {
+				if v.Verdict != contract.VerdictAccepted {
+					h.keys = append(h.keys, firstKey{v.Profile, v.Verdict, firstWords(v)})
+				}
+			}
+			h.dollars = make([]contract.Dollars, len(h.keys))
+			if t.held == nil {
+				t.held = map[string]*heldParts{}
+			}
+			t.held[string(t.key)] = h
+		}
+		h.parts++
+		i := 0
+		for _, v := range r.Verdicts {
+			if v.Verdict == contract.VerdictAccepted {
+				continue
+			}
+			if v.Dollars != nil {
+				h.dollars[i] += *v.Dollars
+			}
+			i++
+		}
+	}
 	for _, v := range r.Verdicts {
 		if v.Verdict != contract.VerdictUnknown || len(v.Undecided) == 0 {
 			continue
 		}
 		hit := v.Undecided[0]
 		w := undecidedWords(hit.Reason, hit.Fix, hit.Why, hit.Field)
-		m := t[v.Profile]
+		m := t.by[v.Profile]
 		if m == nil {
 			m = map[string]*unknownFix{}
-			t[v.Profile] = m
+			if t.by == nil {
+				t.by = map[string]map[string]*unknownFix{}
+			}
+			t.by[v.Profile] = m
 		}
 		u := m[w.Fix]
 		if u == nil {
@@ -151,9 +210,9 @@ type fixFirstView struct {
 // firstFix is one fix and what it unlocks: for each partner, the parts
 // it is the first thing holding back there, or the first thing it
 // can't tell yet until, and their list price, as that partner's card
-// counts them; Parts and Dollars are each the most for any one partner,
-// the fix counted once however many partners share it. Its words are
-// the fix the most partners say for it.
+// counts them; Parts and Dollars are its one figure, those parts and
+// their list price, each part once however many partners hold it back
+// (figure). Its words are the fix the most partners say for it.
 type firstFix struct {
 	ruleWords
 	// ID is its item's id in the list, which a search's Fix opens.
@@ -229,12 +288,6 @@ func (f *firstFix) add(partner string, c firstCount) {
 	}
 	s.parts += c.parts
 	s.dollars += c.dollars
-	if s.parts > f.parts {
-		f.parts, f.Parts = s.parts, count(s.parts)
-	}
-	if s.dollars > f.dollars {
-		f.dollars, f.ruleWords.Dollars = s.dollars, wholeMoney(s.dollars)
-	}
 	if f.Why == "" {
 		f.Why = c.why
 	}
@@ -242,6 +295,29 @@ func (f *firstFix) add(partner string, c firstCount) {
 	f.said[c.words]++
 	if n := f.said[c.words]; n > f.said[f.Fix] || f.Fix == "" {
 		f.ruleWords.Fix, f.ruleWords.Reason = c.words, c.reason
+	}
+}
+
+// figure sets f's one figure from held, every part held back: the parts
+// f is first for at any of its partners, each once, and their list
+// price, a part's the most any of those partners counts for it.
+func (f *firstFix) figure(held map[string]*heldParts) {
+	f.parts, f.dollars = 0, 0
+	for _, h := range held {
+		in, d := false, contract.Dollars(0)
+		for i, k := range h.keys {
+			if f.has(k.partner, k.verdict, k.words) {
+				in, d = true, max(d, h.dollars[i])
+			}
+		}
+		if in {
+			f.parts += h.parts
+			f.dollars += d
+		}
+	}
+	f.Parts, f.ruleWords.Dollars = count(f.parts), ""
+	if f.dollars > 0 {
+		f.ruleWords.Dollars = wholeMoney(f.dollars)
 	}
 }
 
@@ -284,7 +360,8 @@ func partnerSide(rule string) bool {
 // rule's kind and field, the yard's shared across partners; a field
 // left empty, whether a required rule drops the part for it or an
 // unmapped rule can't tell it without it, is the yard's one fix, giving
-// it; each sorted by the dollars it unlocks, then the parts.
+// it; each sorted by the dollars it unlocks, then the parts, a part
+// counted once across its partners (figure).
 func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown unknownTally) *fixFirstView {
 	biggest := func(a, b firstFix) int {
 		return cmp.Or(cmp.Compare(b.dollars, a.dollars), cmp.Compare(b.parts, a.parts))
@@ -330,7 +407,7 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 		for _, rs := range p.Undecided {
 			rules[rs.Reason] = rs.Rule
 		}
-		mapped := unknown[p.Name]
+		mapped := unknown.by[p.Name]
 		for _, words := range slices.Sorted(maps.Keys(mapped)) {
 			u := mapped[words]
 			c := firstCount{verdict: contract.VerdictUnknown, words: words, reason: u.reason, why: u.why, parts: u.parts, dollars: u.dollars}
@@ -345,12 +422,18 @@ func newFixFirst(profiles []contract.AcceptanceProfile, ids []string, unknown un
 		}
 		if len(mine.Fixes) > 0 {
 			mine.Name, mine.ID = p.Name, ids[i]
+			for j := range mine.Fixes {
+				mine.Fixes[j].figure(unknown.held)
+			}
 			slices.SortStableFunc(mine.Fixes, biggest)
 			v.Partner = append(v.Partner, mine)
 		}
 	}
 	if len(v.Yard) == 0 && len(v.Partner) == 0 {
 		return nil
+	}
+	for i := range v.Yard {
+		v.Yard[i].figure(unknown.held)
 	}
 	slices.SortStableFunc(v.Yard, biggest)
 	slices.SortStableFunc(v.Partner, func(a, b partnerFixes) int { return biggest(a.Fixes[0], b.Fixes[0]) })

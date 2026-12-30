@@ -7,7 +7,7 @@ script or style. */}}
 <main id="main" class="spage flist">
 <p class="back"><a href="{{.Back}}">Fix first</a></p>
 <h1>{{.Fix.Fix}}</h1>
-<p class="flist-sum">Every {{.Fix.Noun.One}} of {{.Label}} held back for this reason, each listed once{{if .Fix.Unknown}}; a partner can&#8217;t tell yet until the fix is made{{end}}.{{with .Fix.Why}} Why: {{.}}.{{end}} Fix first&#8217;s figure, {{.Fix.Parts}}, is the most for any one partner; this page lists each {{.Fix.Noun.One}} once across them, so it counts {{.N}}.</p>
+<p class="flist-sum">Every {{.Fix.Noun.One}} of {{.Label}} held back for this reason, each listed once{{if .Fix.Unknown}}; a partner can&#8217;t tell yet until the fix is made{{end}}.{{with .Fix.Why}} Why: {{.}}.{{end}}</p>
 <ul class="flist-for" aria-label="By partner">{{range .Fix.Partners}}<li><span class="code">{{.Name}}</span>: {{.Parts}} {{if eq .Parts "1"}}{{$.Fix.Noun.One}}{{else}}{{$.Fix.Noun.Many}}{{end}}{{with .Dollars}}, {{.}} at list price{{end}}{{if .Unknown}}, can&#8217;t tell yet{{end}}</li>
 {{end}}</ul>
 <section class="sres" aria-labelledby="fl-parts"><h2 id="fl-parts">Its {{.Fix.Noun.Many}} <span class="count">{{.N}}</span></h2>

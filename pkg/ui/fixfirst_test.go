@@ -85,7 +85,7 @@ func TestUnreadPartnerAccepting(t *testing.T) {
 // fix names no list it keeps ("onto the part spine"), and is still the
 // partner's. A fix shared by several partners is one, by its rule's kind
 // and field, whatever words each partner uses for it; its parts and
-// dollars are each the most for any one partner.
+// dollars are those of the parts any of them holds back, each once.
 func TestFixFirstByRule(t *testing.T) {
 	files, err := vocab.Open("../../testdata/vocab", "../../testdata/vocab/profile", "../../testdata/vocab/acceptance")
 	if err != nil {
@@ -138,22 +138,129 @@ func TestFixFirstByRule(t *testing.T) {
 		t.Errorf("receiver's required interchange is not the yard's: %v", side)
 	}
 
-	// Two partners saying one fix in different words, with different
-	// parts and dollars.
+	// Three partners saying one fix in different words, each holding
+	// back other parts for it: three parts in all, each counted once.
 	dollars := func(d contract.Dollars) *contract.Dollars { return &d }
-	p := func(name string, parts int, d contract.Dollars, fix string) contract.AcceptanceProfile {
-		return contract.AcceptanceProfile{Name: name, Reasons: []contract.AcceptanceReason{{Reason: "no-price", Rule: "required", Field: "price", Fix: fix, Parts: parts, Dollars: dollars(d)}}}
+	words := map[string]string{"a": "Grade the part.", "b": "Give the part a grade.", "c": "Grade the part."}
+	p := func(name string, parts int, d contract.Dollars) contract.AcceptanceProfile {
+		return contract.AcceptanceProfile{Name: name, Reasons: []contract.AcceptanceReason{{Reason: "no-grade", Rule: "required", Field: "grade", Fix: words[name], Parts: parts, Dollars: dollars(d)}}}
 	}
-	shared := newFixFirst([]contract.AcceptanceProfile{
-		p("a", 10, 10000, "Give the part a list price."),
-		p("b", 5, 90000, "Price the part."),
-		p("c", 3, 100, "Give the part a list price."),
-	}, []string{"p0", "p1", "p2"}, nil)
+	held := unknownTally{}
+	for _, r := range []struct {
+		price contract.Dollars
+		drops string
+	}{{10000, "ab"}, {5000, "a"}, {2500, "bc"}, {700, ""}} {
+		var row contract.AcceptanceRowResult
+		for _, name := range []string{"a", "b", "c"} {
+			v := contract.AcceptanceVerdict{Profile: name, Verdict: contract.VerdictAccepted, Dollars: dollars(r.price)}
+			if strings.Contains(r.drops, name) {
+				v.Verdict, v.Reasons = contract.VerdictDropped, []contract.AcceptanceRuleHit{{Reason: "no-grade", Field: "grade", Fix: words[name]}}
+			}
+			row.Verdicts = append(row.Verdicts, v)
+		}
+		held.add(row)
+	}
+	shared := newFixFirst([]contract.AcceptanceProfile{p("a", 2, 15000), p("b", 2, 12500), p("c", 1, 2500)}, []string{"p0", "p1", "p2"}, held)
 	if len(shared.Yard) != 1 {
 		t.Fatalf("%d fixes; want the three partners' one", len(shared.Yard))
 	}
-	if f := shared.Yard[0]; f.parts != 10 || f.dollars != 90000 || f.Fix != "Give the part a list price." || len(f.Partners) != 3 {
-		t.Errorf("the shared fix: %d parts, %d cents, %q, %d partners; want 10, 90000, the most partners' words, 3", f.parts, f.dollars, f.Fix, len(f.Partners))
+	if f := shared.Yard[0]; f.parts != 3 || f.Parts != "3" || f.dollars != 17500 || f.Dollars != "$175" || f.Fix != "Grade the part." || len(f.Partners) != 3 {
+		t.Errorf("the shared fix: %d parts (%q), %d cents (%q), %q, %d partners; want 3, $175, each part once, the most partners' words, 3", f.parts, f.Parts, f.dollars, f.Dollars, f.Fix, len(f.Partners))
+	}
+}
+
+// TestReasonOneFigure (#546): a reason has one figure, the parts held
+// back for it, each counted once across the partners. Over an inventory
+// where two partners hold back different parts for one reason (each two
+// of its three), the list of reasons, Held back in the open reason, Its
+// parts there and the page of all its parts read the same count, and the
+// dollars beside it are the list price of those parts, each once; each
+// partner's own count and dollars stay under For. The page of all its
+// parts explains no second figure.
+func TestReasonOneFigure(t *testing.T) {
+	d := embedded(t)
+	dir := t.TempDir()
+	write := func(name string, lines ...string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each partner asks for a field of its own before the grade, so a
+	// part with no grade is under another reason at one of them.
+	const grade = `{"rule":"required","field":"grade","reason":"no-grade","fix":"Grade the part."}`
+	write("first-grader.jsonl",
+		`{"format":1,"kind":"profile","name":"first-grader","version":"1","note":"synthetic: an invented partner","vehicles":{"name":"vpic"},"parts":{"name":"demo-part-types"}}`,
+		`{"rule":"required","field":"side","reason":"no-side","fix":"Say which side the part is from."}`, grade)
+	write("second-grader.jsonl",
+		`{"format":1,"kind":"profile","name":"second-grader","version":"1","note":"synthetic: an invented partner","vehicles":{"name":"vpic"},"parts":{"name":"demo-part-types"}}`,
+		`{"rule":"required","field":"interchange","reason":"no-interchange","fix":"Add the interchange number."}`, grade)
+	part := func(stock, fields string) string {
+		return `{"id":"` + stock + `","location":"lot","part":{"spine":"demo-part-types","id":"alternator"},"vehicle":{"make":"Ford","model":"F150"},"year":2016,"fields":{"stock_number":"` + stock + `","part_code":"DEMO-ALT",` + fields + `}}`
+	}
+	write("graded.jsonl",
+		`{"format":1,"kind":"stock","name":"graded","version":"1","source":"shelf","as_of":"2026-12-01","catalog":"demo-catalog","acceptance_vehicle":"catalog","fields":["stock_number","part_code","interchange","grade","price","side"]}`,
+		part("G-1", `"price":"100.00","side":"left","interchange":"DEMO-10001"`),
+		part("G-2", `"price":"30.00","interchange":"DEMO-10002"`),
+		part("G-3", `"price":"50.00","side":"left"`),
+		part("G-4", `"price":"7.00","side":"left","interchange":"DEMO-10004","grade":"A"`))
+	files, err := vocab.Open(demoDir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := nitrovin.NewTranslator(d, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	h := New(served{tr}, log.New(io.Discard, "", 0))
+
+	body := get(t, h, "/inventory?source=graded&score=1")
+	var reason pageReason
+	for _, r := range reasonsOf(body) {
+		if r.fix == "Grade the part." {
+			reason = r
+		}
+	}
+	if reason.id == "" {
+		t.Fatalf("the scored inventory lists no reason Grade the part.: %+v", reasonsOf(body))
+	}
+	open := openReasonOf(get(t, h, reason.href))
+	all := regexp.MustCompile(`<p class="fx-all"><a href="([^"]+)">`).FindStringSubmatch(open)
+	if all == nil {
+		t.Fatalf("the open reason links no page of all its parts\n%.1500s", open)
+	}
+	list := get(t, h, html.UnescapeString(all[1]))
+	for _, c := range []struct{ what, in, re, want string }{
+		{"the list of reasons", strconv.Itoa(reason.parts) + " · " + reason.dollars, `^(.*)$`, "3 · $180"},
+		{"Held back, in the open reason", open, `<dt>Held back</dt><dd><strong>([\d,]+)</strong> parts · ([^<]*)</dd>`, "3 · $180"},
+		{"Its parts, in the open reason", open, `<h3>Its parts <span class="count">([\d,]+)</span></h3>`, "3"},
+		{"the link to all its parts", open, `<p class="fx-all"><a href="[^"]+">All ([\d,]+) parts</a></p>`, "3"},
+		{"Its parts, on the page of them all", list, `<h2 id="fl-parts">Its parts <span class="count">([\d,]+)</span></h2>`, "3"},
+		{"first-grader's own, under For", open, `<li><span class="code">first-grader</span> ([^<]*)</li>`, "2, $150"},
+		{"second-grader's own, under For", open, `<li><span class="code">second-grader</span> ([^<]*)</li>`, "2, $130"},
+		{"first-grader's own, on the page of them all", list, `<li><span class="code">first-grader</span>: ([^<]*)</li>`, "2 parts, $150 at list price"},
+	} {
+		m := regexp.MustCompile(c.re).FindStringSubmatch(c.in)
+		if m == nil {
+			t.Errorf("%s: no figure\n%.1500s", c.what, c.in)
+			continue
+		}
+		if got := strings.Join(m[1:], " · "); got != c.want {
+			t.Errorf("%s reads %q; want %q, each part once across the partners", c.what, got, c.want)
+		}
+	}
+	if n := len(partsOf(list)); n != 3 {
+		t.Errorf("the page of all its parts lists %d; want 3", n)
+	}
+	if strings.Contains(list, "any one partner") || strings.Contains(list, "once across") {
+		t.Errorf("the page of all its parts still explains two figures\n%.1500s", list)
+	}
+	// The partners' table is each partner's own: both hold back three.
+	for _, r := range heldOf(body) {
+		if r.held != 3 || r.total != 4 || r.ours != 3 || r.theirs != 0 {
+			t.Errorf("%s's row: %+v; want 3 held back of 4, all waiting on the yard's records", r.name, r)
+		}
 	}
 }
 
