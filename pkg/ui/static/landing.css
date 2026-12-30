@@ -2,7 +2,7 @@
    stands alone: every page loads it and nothing else. A quiet, plain page whose
    one loud thing is the part handed lane to lane: names are set in the
    data face, prose in the system's. Colour says only readiness: green
-   ready, amber after a fix, grey can't tell yet, violet a trim or engine to
+   ready, amber after a fix, plum waits on the partner, grey can't tell yet, violet a trim or engine to
    learn, blue a choice to make. A gap is a dashed slot, a choice a stack
    of chips with its count. docs/design/page.md describes it; every font
    size is a step of the type scale below. */
@@ -13,6 +13,7 @@
   --field-line: #83888f;
   --accent: #2b45c9; --accent-ink: #ffffff; --accent-bg: #e8ecfd;
   --ready: #14794a; --ready-bg: #e3f3ea; --held: #a84b06; --held-bg: #fbeedf; --unknown: #5f646c; --unknown-bg: #ececec;
+  --theirs: #7a3a9a; --theirs-bg: #f4e8f8;
   --bar-ready: #1f9a60; --bar-held: #e08a2e; --bar-unknown: #b3b7bd;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace;
@@ -27,6 +28,7 @@
   :root { --bg: #111318; --surface: #1a1d23; --sunk: #15171c; --ink: #eceef1; --muted: #a6acb5; --line: #2b2f37; --line-strong: #3b404a; --field-line: #6b717c;
     --accent: #9fb0ff; --accent-ink: #10142a; --accent-bg: #1f2647;
     --ready: #5ad09a; --ready-bg: #143326; --held: #f4ad62; --held-bg: #3a2614; --unknown: #a9aeb6; --unknown-bg: #262a31;
+    --theirs: #d3a8ec; --theirs-bg: #33203f;
     --bar-ready: #3fbf83; --bar-held: #e8963d; --bar-unknown: #5b616b;
     --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .3);
     --lift: 0 2px 4px rgb(0 0 0 / .5), 0 12px 26px rgb(0 0 0 / .45); }
@@ -250,6 +252,8 @@ body.lp { margin: 0; background: var(--bg); color: var(--ink); font: var(--t-bod
 .state.ok { color: var(--ready); background: var(--ready-bg); }
 .state.wait { color: var(--held); background: var(--held-bg); }
 .state.wait .dot { background: transparent; border: 2px solid currentColor; }
+.state.theirs { color: var(--theirs); background: var(--theirs-bg); }
+.state.theirs .dot { background: transparent; border-radius: 0; border-inline: .19rem solid currentColor; }
 .state.maybe { color: var(--unknown); background: var(--unknown-bg); }
 .state.maybe .dot { background: transparent; border: 2px dashed currentColor; }
 /* Why, in the partner's words: each rule's fix as its card says it, led

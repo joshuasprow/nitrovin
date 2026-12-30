@@ -85,7 +85,7 @@ func TestYardVehicles(t *testing.T) {
 		t.Errorf("%d vehicles listed for %d partners, %d words", rows, partners, len(words))
 	} else {
 		for _, w := range words {
-			if w != "Ready" && w != "After a fix" && w != "Can’t tell yet" {
+			if w != "Ready" && w != "After a fix" && w != "Waits on the partner" && w != "Can’t tell yet" {
 				t.Errorf("a vehicle's state reads %q", w)
 			}
 		}

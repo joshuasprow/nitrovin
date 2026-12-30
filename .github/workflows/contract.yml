@@ -37,7 +37,8 @@
 # TestFixFirstByRule, TestAcceptanceRuleAndStockVehicle), each partner's
 # held back adding up (TestHeldAddsUp), a reason opened by its link
 # (TestReasonOpens) with one figure, its parts each once
-# (TestReasonOneFigure), a partner that reads
+# (TestReasonOneFigure), a part that waits on a partner's list saying so
+# (TestPartnerPill), a partner that reads
 # the inventory never set apart (TestUnreadPartnerAccepting), a stock
 # part opened with what it was judged by (TestStockPartOpens), and focus
 # moved to what a press opens (TestLandingFocus); the search palette's
@@ -113,7 +114,7 @@ jobs:
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines,TestLandingSentWithout,TestLandingYardPartFields} "cmd/nitrovin "{TestLanding,TestLandingLanesShown,TestLandingLaneSwipe}
-            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule,TestHeldAddsUp,TestReasonOpens,TestFixFirstWording,TestReasonOneFigure} "cmd/nitrovin "{TestFixFirst,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
+            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule,TestHeldAddsUp,TestReasonOpens,TestFixFirstWording,TestReasonOneFigure,TestPartnerPill} "cmd/nitrovin "{TestFixFirst,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "pkg/ui "{TestStory,TestParseStory,TestStoryStockSource,TestStoryLive,TestStoryFit,TestStoryFitUnavailable,TestStoryFitNoCatalog} "cmd/nitrovin "{TestStoryPage,TestStoryPageLive,TestStoryPageFit,TestServeStory}
             "pkg/ui "{TestDecoder,TestDecoderOldLinks,TestDecoderWordsFrom,TestDecoderFiles} "cmd/nitrovin "{TestDecoderPage,TestServeDecoder}
             "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}

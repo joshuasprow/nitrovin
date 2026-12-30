@@ -729,6 +729,14 @@ Each state has that one word on the lanes, on Fix first's parts and their
 dialogs, and on a vehicle's page (#487).
 _Avoid_: passing, valid, approved, ready after a fix, needs trim or engine
 
+**Waits on the partner**:
+The word, on Fix first's parts, their dialogs and the search, for a
+dropped row that a rule of the partner's side drops: an entry in a list
+the partner keeps is missing, so no change in the yard's own records
+alone makes it **ready**. There "after a fix" is a dropped row every
+rule drops for a field of the yard's own (#547).
+_Avoid_: blocked, pending, on hold
+
 **Reader's story**:
 The paragraph a page is designed from: one reader, named by what they do,
 saying in their own voice what they saw and what they would repeat to a

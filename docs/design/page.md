@@ -93,7 +93,12 @@ look, ADR 0027's, is described in
   dropped and a move changed a verdict.
 - **One word a state.** Ready, After a fix, Can't tell yet, the same on
   the lanes, a reason's parts, a part's dialog, the search and a
-  vehicle's page; a reason code is in a request popover alone.
+  vehicle's page; a reason code is in a request popover alone. A
+  reason's parts, a part's dialog and the search say After a fix only
+  where a change in the yard's own records clears the part for that
+  partner, and **Waits on the partner** where a list the partner keeps
+  holds it back (#547); the lanes and a vehicle's page say After a fix
+  for both.
 - **A blank field gets one fix: give it.** "Add the VIN.", "Give it a
   part code.", "Add its interchange number.", the same wherever the part's
   fix is said, and never a second in other words. Sent back twice: "map
@@ -545,7 +550,22 @@ figures are Fix first's: a part a partner does not take, after a fix or
 can't tell yet, is counted under the one fix that is first for it at that
 partner, so a partner's two figures add up to its held back. The page has
 one vocabulary of states, each with one mark: **Ready** (a filled dot),
-**After a fix** (a ring), **Can't tell yet** (a dashed ring).
+**After a fix** (a ring), **Waits on the partner** (two upright bars),
+**Can't tell yet** (a dashed ring).
+
+A part a partner drops reads one of two, by the kinds of all the rules
+that drop it there, sided as a reason is ([The reasons](#the-reasons)):
+
+| State | Mark | Means |
+| --- | --- | --- |
+| After a fix | ring, amber | every rule that drops it is a field of the yard's own records: a change there clears it for that partner |
+| Waits on the partner | two upright bars, plum | a rule that drops it wants an entry in a list the partner keeps, whatever else does: the yard's fix alone does not clear it |
+
+So a part whose first fix is the yard's and whose second is the
+partner's is counted under **Wait on your records**, the side of its
+first fix, and reads Waits on the partner. A search of a stock source
+with no score kept, read part way, knows no rule's kind and says After
+a fix for every part dropped.
 
 ### The partners' table
 
@@ -662,7 +682,7 @@ the lanes' shadow):
     has one, which tells apart two parts of one type from one vehicle,
     and its VIN, or "no VIN", `--t-small` in `--muted`; the line wraps;
   - every partner's state, a pill and the partner's name, in a row that
-    wraps.
+    wraps: Ready, After a fix, Waits on the partner or Can't tell yet.
 - **All N parts**, a 44 px link to the page of them.
 
 ### A part's dialog
@@ -678,8 +698,9 @@ vehicle, its Close taking the focus (`autofocus`):
 - **Stock number**, **VIN** (or "none"), then each other field the part
   holds, in the page's order, the values in the data face; a field it
   does not hold is not listed.
-- **Partner by partner**: each partner's state, its name, and where it
-  is not ready its fix under them, `--t-small` in `--muted`.
+- **Partner by partner**: each partner's state, as its row says it, its
+  name, and where it is not ready its first fix under them, `--t-small`
+  in `--muted`.
 
 It holds no link: a part's lanes are reached from the search.
 
@@ -873,7 +894,8 @@ results; a newer question drops an older answer. They are:
   **Fixes** (Fix first's own, each opening the landing with that reason
   open, `?reason=<id>#reason`, scrolled to and focused), **Parts** (a
   part's name, vehicle, stock number and
-  VIN, then each partner's state and its fix where it is not ready,
+  VIN, then each partner's state, as a reason's parts say it, and its
+  fix where it is not ready,
   opening the part in the lanes), **Vehicles** (opening the vehicle's
   page; on a stock source or a file, its first part in the lanes), the
   parts found with **No VIN** (exactly those: one in the lanes, more on
@@ -931,6 +953,7 @@ Colour says readiness and nothing else.
 | `--accent`, `--accent-bg` | `#2b45c9`, `#e8ecfd` | `#9fb0ff`, `#1f2647` | links, focus, a choice to make |
 | `--ready`, `--ready-bg` | `#14794a`, `#e3f3ea` | `#5ad09a`, `#143326` | ready |
 | `--held`, `--held-bg` | `#a84b06`, `#fbeedf` | `#f4ad62`, `#3a2614` | after a fix |
+| `--theirs`, `--theirs-bg` | `#7a3a9a`, `#f4e8f8` | `#d3a8ec`, `#33203f` | waits on the partner |
 | `--unknown`, `--unknown-bg` | `#5f646c`, `#ececec` | `#a9aeb6`, `#262a31` | can't tell yet |
 
 ## Contrast pairs
@@ -954,6 +977,7 @@ Measured from the tokens (WCAG 2.x relative luminance):
 | ready on ready-bg | 4.7 | 7.1 |
 | held on held-bg (After a fix, What to change's label) | 5.0 | 7.5 |
 | held on sunk | 4.9 | 9.4 |
+| theirs on theirs-bg (Waits on the partner) | 6.1 | 7.5 |
 | unknown on unknown-bg | 5.0 | 6.5 |
 | field-line on surface | 3.6 | 3.4 |
 | field-line on sunk | 3.1 | 3.7 |
