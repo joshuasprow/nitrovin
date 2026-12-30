@@ -143,10 +143,11 @@ dollars where its parts carry a price. */}}
 {{- end}}
 
 {{/* part-item is one part of a reason: a button that opens its dialog
-(part-pop), its stock number and VIN, and every partner's verdict. */}}
+(part-pop), its stock number, its interchange number when it has one,
+its VIN, and every partner's verdict. */}}
 {{define "part-item" -}}
 <li>{{if .PopID}}<button type="button" class="fx-part" popovertarget="{{.PopID}}">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</button>{{else}}<span class="fx-part">{{.Part}}{{with .Vehicle}} · {{.}}{{end}}</span>{{end}}
-<p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}}</p>
+<p class="osub">{{with .Stock}}<span class="code">{{.}}</span> · {{end}}{{with .Interchange}}interchange number <span class="code">{{.}}</span> · {{end}}{{if .VIN}}VIN <span class="code">{{.VIN}}</span>{{else}}no VIN{{end}}</p>
 <ul class="sr-verdicts">{{range .Verdicts}}<li><span class="state {{.State}}"><span class="dot" aria-hidden="true"></span>{{.Word}}</span> <span class="code">{{.Partner}}</span></li>{{end}}</ul>
 {{if .PopID}}{{template "part-pop" .}}{{end}}</li>
 {{- end}}
@@ -184,7 +185,7 @@ own query and score, which reads the source whole once. */}}
 {{template "vocab-choice" .}}
 </div>
 {{end}}<button type="submit" class="go" aria-describedby="score-why">Score it</button>
-<p class="vh" id="score-why">Reads every {{.Noun.One}} of {{.Source}} once, where it is loaded.</p>
+<p class="vh" id="score-why">Reads every {{.Noun.One}} of {{.Label}} once, where it is loaded.</p>
 </form>
 {{- end}}
 
@@ -197,7 +198,7 @@ the time is the server's, in UTC. */}}
 <form class="score-ask again" method="get" action="/inventory#held">
 {{range .Again.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="took-row">
-<button type="submit" class="again" title="Score {{.Again.Source}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Source}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
+<button type="submit" class="again" title="Score {{.Again.Label}} again"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vh">Score {{.Again.Label}} again</span><span class="busy-t" aria-hidden="true">Scoring&#8230;</span></button>
 <p class="took{{if .Stale}} stale{{end}}"><svg class="clock" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="vh">Scored</span> <span class="when"><time datetime="{{.When}}" title="{{.At}}" data-ago data-age-ms="{{.AgeMS}}"><span class="ago">{{.Ago}}</span><span class="abs">{{.At}}</span></time><span class="stale-t"{{if not .Stale}} hidden{{end}}>, may have changed</span></span> · {{.Took}}{{with .AsOf}} · <span class="as-of">the source&#8217;s data as of {{if $.AsOfWhen}}<time datetime="{{$.AsOfWhen}}">{{.}}</time>{{else}}{{.}}{{end}}</span>{{end}}</p>
 </div>
 {{with .Again.Choice}}<details class="read-as">

@@ -600,7 +600,9 @@ ul.by-partner a { display: inline-flex; align-items: center; gap: .35em; min-hei
 .col-h { font: 700 var(--t-body)/1.25 var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .col-v { margin: 0; font: var(--t-small)/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .col .hint { margin: 0; }
-.lp select { width: 100%; min-height: 44px; padding: .4rem 2rem .4rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
+/* A select draws itself: an engine's own menu button takes none of the
+   height, edge or radius, so its arrow is drawn here, in muted. */
+.lp select { appearance: none; -webkit-appearance: none; width: 100%; min-height: 44px; padding: .4rem 2rem .4rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 1.05rem center / .35rem .35rem no-repeat, linear-gradient(135deg, var(--muted) 50%, transparent 50%) right .7rem center / .35rem .35rem no-repeat, var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }
 .lp select:hover { border-color: var(--muted); }
 .lp select:focus-visible { outline-offset: 0; border-color: var(--accent); }
 .unfilled { margin: 1rem 0 0; color: var(--muted); }
@@ -810,7 +812,7 @@ html[data-update] .top li.update { visibility: visible; transform: none; transit
 .palette[open] { display: flex; flex-direction: column; }
 .palette::backdrop { background: rgb(10 12 20 / .45); }
 .palette-form { margin: 0; padding: .6rem .75rem .5rem; border-bottom: 1px solid var(--line); }
-.palette-h { margin: 0 0 .4rem; font-size: var(--t-small); font-weight: 700; color: var(--muted); }
+.lp .palette-h { margin: 0 0 .4rem; font-size: var(--t-small); font-weight: 700; color: var(--muted); }
 .palette-row { display: flex; align-items: center; gap: .5rem; }
 .palette-icon { flex: none; color: var(--muted); }
 .palette input, .sform input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: .45rem .7rem; font: var(--t-body) var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: 10px; }

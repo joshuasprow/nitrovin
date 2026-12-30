@@ -112,7 +112,7 @@ jobs:
             "cmd/nitrovin TestServeSeed" "pkg/ui TestSeed" "pkg/vocab TestOpenWith"
             "pkg/vocab TestStockAcceptanceVehicle" "cmd/nitrovin TestVocabCheckAcceptanceVehicle"
             "pkg/ui "{TestLanding,TestLandingLanes,TestLandingSource,TestLandingVehicles,TestLandingLongValue,TestLandingReasons,TestLandingUnread,TestLibraryLanding,TestLandingLanesShown,TestDefaultOrderSpines,TestLandingSentWithout,TestLandingYardPartFields} "cmd/nitrovin "{TestLanding,TestLandingLanesShown,TestLandingLaneSwipe}
-            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule,TestHeldAddsUp,TestReasonOpens} "cmd/nitrovin "{TestFixFirst,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
+            "pkg/ui "{TestStockPartOpens,TestUnreadPartnerAccepting,TestFixFirstByRule,TestHeldAddsUp,TestReasonOpens,TestFixFirstWording} "cmd/nitrovin "{TestFixFirst,TestLandingFocus} "pkg/nitrovin TestAcceptanceRuleAndStockVehicle"
             "pkg/ui "{TestStory,TestParseStory,TestStoryStockSource,TestStoryLive,TestStoryFit,TestStoryFitUnavailable,TestStoryFitNoCatalog} "cmd/nitrovin "{TestStoryPage,TestStoryPageLive,TestStoryPageFit,TestServeStory}
             "pkg/ui "{TestDecoder,TestDecoderOldLinks,TestDecoderWordsFrom,TestDecoderFiles} "cmd/nitrovin "{TestDecoderPage,TestServeDecoder}
             "pkg/ui "{TestEditDistance,TestSearchMatcher,TestSearchPage,TestSearchStockBounded,TestSearchStockIndexes,TestSearchBuildPanic,TestSearchStopWords,TestSearchOwnFile} "cmd/nitrovin "{TestSearchPalette,TestSearchOwnFileInBrowser}

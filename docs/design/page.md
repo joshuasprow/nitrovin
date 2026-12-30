@@ -165,6 +165,9 @@ One column, at most 80 rem wide, in this order:
      whose header has a `label` is called by it, else "stock source
      <name>".
    - **A scored stock source's score**: a round ↻ Score it again, 44 px,
+     named "Score <the source> again" by the words the line above calls
+     the source, as Score it's hidden sentence is ("Reads every vehicle
+     of <the source> once, where it is loaded."),
      `aria-busy` and turning while it reads (under reduced motion it turns
      not, and says "Scoring…"); beside it a clock, how long ago the score
      was taken and how long it took ("just now · 31 ms"; landing.js
@@ -176,6 +179,9 @@ One column, at most 80 rem wide, in this order:
      row's), the line ends "the source's data as of 12 November 2026".
      The vocabularies its rows are read through are selects folded under
      **How its codes are read**, a `details` whose summary is 44 px high.
+     Each select is the page's control in every engine: 44 px high, a
+     1 px `--field-line` edge, a 10 px radius, `--t-body`, the focus
+     ring. The page draws it (`appearance: none`), its arrow in `--muted`.
 3. **No inventory to read yet**, on a server with no inventory in a
    browser that holds none, in place of 4 to 8: one card, Start the
    server with…, its two commands each labelled (the seed, or a stock
@@ -649,7 +655,9 @@ the lanes' shadow):
   Then the first 8, divided by 1 px `--line` rules, each:
   - its name and vehicle, a link-styled button (`--accent`, underlined,
     at least 44 px high) that opens the part's dialog;
-  - its stock number and VIN, or "no VIN", `--t-small` in `--muted`;
+  - its stock number, "interchange number" and the part's own when it
+    has one, which tells apart two parts of one type from one vehicle,
+    and its VIN, or "no VIN", `--t-small` in `--muted`; the line wraps;
   - every partner's state, a pill and the partner's name, in a row that
     wraps.
 - **All N parts**, a 44 px link to the page of them.
@@ -676,7 +684,8 @@ It holds no link: a part's lanes are reached from the search.
 
 `/inventory?…&fix=<id>` ([fixlist.html](../../pkg/ui/fixlist.html)): a
 back link, Fix first, to the landing with that reason open; the fix as
-the heading (`--t-h2`); a sentence that says Fix first's figure is the
+the heading (`--t-h2`); "Every part of the Demo Yard held back for this
+reason, each listed once."; a sentence that says Fix first's figure is the
 most for any one partner and that the page lists each part once across
 them; each partner's count and dollars; then **Its parts**, drawn as the
 reason open draws them, each with its dialog, 100 at a time, Previous
@@ -840,7 +849,8 @@ inventory shown) that `search.js` makes a button (`aria-haspopup`
 It, Ctrl or Cmd K anywhere, and `/` when the focus is in no field open
 the palette: a modal `dialog` near the top, at most 42 rem wide and
 80 % of the window high (the whole width less 1 rem under 30 rem), titled
-"Search the Demo Yard" (the inventory shown). It holds one box, a
+"Search the Demo Yard" (the inventory shown), `--t-small` in `--muted`,
+.4 rem above the box, clear of the box's focus ring. It holds one box, a
 `combobox` whose `aria-activedescendant` is the highlighted result, a
 line of what it takes, Close (44 px), then the results, which scroll, and
 the keys (↑ ↓ move, Enter open, Esc close; hidden on a coarse pointer).
@@ -931,7 +941,7 @@ Measured from the tokens (WCAG 2.x relative luminance):
 | ink on surface | 17.6 | 14.5 |
 | muted on bg | 6.2 | 8.1 |
 | muted on sunk | 5.8 | 7.9 |
-| muted on surface (a reason's count, a fact's label) | 6.7 | 7.4 |
+| muted on surface (a reason's count, a fact's label, a select's arrow) | 6.7 | 7.4 |
 | accent on bg (a part on a fix's page, How its codes are read) | 6.9 | 9.0 |
 | accent on surface | 7.5 | 8.1 |
 | accent on accent-bg | 6.4 | 7.1 |
